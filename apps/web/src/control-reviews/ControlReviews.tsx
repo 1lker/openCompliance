@@ -1,7 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
-import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -19,7 +19,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Actions, Facts, IndentedRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
+import { Actions, IndentedRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { InlineRowSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -66,20 +66,13 @@ function isAccessFailure(failure: unknown) {
   return failure instanceof ControlScopeError || isAuthError(failure);
 }
 
-function intervalText(months: number | null) {
-  if (months === null) return "No interval: each review decides when the next one is due.";
-  if (months % 12 === 0) return months === 12 ? "Every year" : `Every ${months / 12} years`;
-  return months === 1 ? "Every month" : `Every ${months} months`;
-}
-
-/** The remediation item's row while it loads: its state, owner and due date, and its menu, in the row's own places. */
-function RemediationPending() {
-  return <InlineRowSkeleton label="Loading remediation item" />;
-}
-
 /** The remediation item a "needs work" review opened, with what an operator does to it. */
-function ReviewRemediation({ access, control, review, onAccessError }: {
-  access: WorkspaceAccess; control: Control; review: ControlReview; onAccessError: (failure: unknown) => boolean;
+function ReviewRemediation({ access, control, review, onAccessError, onChanged }: {
+  access: WorkspaceAccess;
+  control: Control;
+  review: ControlReview;
+  onAccessError: (failure: unknown) => boolean;
+  onChanged?: () => void;
 }) {
   const queryClient = useQueryClient();
   const toast = useActionToast();
@@ -102,7 +95,7 @@ function ReviewRemediation({ access, control, review, onAccessError }: {
       onRetry={() => void tasks.refetch()}
     />
   );
-  if (tasks.isPending && !tasks.isError) return <RemediationPending />;
+  if (tasks.isPending && !tasks.isError) return <InlineRowSkeleton label="Loading remediation item" />;
   if (!item) return failed || null;
   return (
     <TightStack>
@@ -111,6 +104,7 @@ function ReviewRemediation({ access, control, review, onAccessError }: {
         copy={REMEDIATION_COPY} access={access} linked={null}
         onSaved={(message) => {
           void queryClient.invalidateQueries({ queryKey: key, exact: true });
+          onChanged?.();
           toast.done(message);
         }}
         onAccessChange={(error) => { onAccessError(error); }} />
@@ -127,15 +121,28 @@ function ReviewsPending() {
 export type ControlSchedule = Pick<Control, "reviewDueOn" | "reviewIntervalMonths" | "reviewState">;
 
 /** The review schedule of one control, its recorded reviews, and the review action. */
-export default function ControlReviews({ access, control, canChange, onAccessError, onReloadControl, onControlChange }: {
+export default function ControlReviews({
+  access,
+  control,
+  canChange,
+  openReviewSignal = 0,
+  onAccessError,
+  onReloadControl,
+  onControlChange,
+  onRefreshEvidence,
+}: {
   access: WorkspaceAccess; control: Control;
   /** Whether the member may change this control: only then do they record reviews or set the interval. */
   canChange: boolean;
+  /** Incremented by the control page header to open the Record review drawer directly. */
+  openReviewSignal?: number;
   onAccessError: (failure: unknown) => boolean;
   /** Reads the control's current revision and shows it; resolves to it, or to nothing when the read ended the page's view of the control. */
   onReloadControl: (signal: AbortSignal) => Promise<Control | undefined>;
   /** Shows a newer state of the control: its moved schedule, or the revision a review saved. */
   onControlChange: (change: ControlSchedule | Control) => void;
+  /** Quietly reloads derived control health after a review or remediation update. */
+  onRefreshEvidence?: () => void;
 }) {
   const sectionLevel = useControlSectionLevel();
   const subsectionLevel = useControlSubsectionLevel();
@@ -157,8 +164,7 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
   const [error, setError] = useState("");
   const request = useRef<{ key: string; id: string } | null>(null);
   const recordButton = useRef<HTMLButtonElement>(null);
-  const intervalButton = useRef<HTMLButtonElement>(null);
-  const opener = useRef<"review" | "interval">("review");
+  const handledReviewSignal = useRef(0);
   const closeFocusCleanup = useRef<(() => void) | null>(null);
   useEffect(() => () => {
     closeFocusCleanup.current?.();
@@ -195,10 +201,22 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
     }
   }
 
+  const effectiveCanChange = canChange && !control.retirement;
+
+  useEffect(() => {
+    if (openReviewSignal > handledReviewSignal.current && schedule && effectiveCanChange) {
+      handledReviewSignal.current = openReviewSignal;
+      closeFocusCleanup.current?.();
+      closeFocusCleanup.current = null;
+      request.current = null;
+      setError("");
+      setTask("review");
+    }
+  }, [openReviewSignal, schedule, effectiveCanChange]);
+
   function open(next: "review" | "interval") {
     closeFocusCleanup.current?.();
     closeFocusCleanup.current = null;
-    opener.current = next;
     request.current = null;
     setError("");
     setTask(next);
@@ -209,11 +227,8 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
     setChoice(null);
     setError("");
     request.current = null;
-    const target = opener.current;
     closeFocusCleanup.current?.();
-    closeFocusCleanup.current = focusAfterClosingModals(
-      () => (target === "interval" ? intervalButton.current : recordButton.current),
-    );
+    closeFocusCleanup.current = focusAfterClosingModals(() => recordButton.current);
   }
 
   /** The request ID of a review: the same while the operator retries the same review, new once it changes. */
@@ -236,7 +251,10 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
         reloading = true;
         const latest = await onReloadControl(signal);
         if (latest) onControlChange(latest);
-      } else scheduleChanged(saved.schedule);
+      } else {
+        scheduleChanged(saved.schedule);
+        if (review.outcome === "needs_work") onRefreshEvidence?.();
+      }
       close();
       toast.done(message);
     } catch (failure) {
@@ -305,12 +323,17 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
     }
   }
 
-  const actions = schedule && canChange ? (
+  const actions = schedule && effectiveCanChange ? (
     <>
-      <Button ref={intervalButton} label="Set review interval" variant="secondary" isDisabled={busy}
-        onClick={() => open("interval")} />
       <Button ref={recordButton} label="Record review" variant="secondary" isDisabled={busy}
         onClick={() => open("review")} />
+      <MoreMenu
+        label="More review actions"
+        alignment="end"
+        items={[
+          { label: "Change review interval", isDisabled: busy, onClick: () => open("interval") },
+        ]}
+      />
     </>
   ) : undefined;
 
@@ -326,9 +349,6 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
       )}
       {schedule && (
         <>
-          <Facts aria-label="Review schedule">
-            <MetadataListItem label="Review interval">{intervalText(schedule.intervalMonths)}</MetadataListItem>
-          </Facts>
           {refreshFailed && (
             <PageFailure
               kind="refresh"
@@ -354,7 +374,13 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
                       <WrittenText as="p">{review.note}</WrittenText>
                       {review.remediationTaskId && (
                         <IndentedRow>
-                          <ReviewRemediation access={access} control={control} review={review} onAccessError={onAccessError} />
+                          <ReviewRemediation
+                            access={access}
+                            control={control}
+                            review={review}
+                            onAccessError={onAccessError}
+                            onChanged={onRefreshEvidence}
+                          />
                         </IndentedRow>
                       )}
                     </TightStack>
@@ -398,7 +424,7 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
       <OverlayPresence value={task === "interval" && schedule ? schedule : null}>
         {(activeSchedule) => (
           <ReviewIntervalDialog control={control} current={activeSchedule.intervalMonths} max={activeSchedule.intervalMonthsMax}
-            busy={busy} error={error} returnFocusFallbackRef={intervalButton} onClose={close}
+            busy={busy} error={error} returnFocusFallbackRef={recordButton} onClose={close}
             onSubmit={(months) => void saveInterval(months)} />
         )}
       </OverlayPresence>

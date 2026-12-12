@@ -597,22 +597,34 @@ test("region, form drawer, info drawer and dialog actions stack primary-first at
   await page.goto("/controls/12");
   const evidenceRegion = page.getByRole("region", { name: "Evidence items", exact: true });
   const reviewButton = evidenceRegion.getByRole("button", { name: "Review items", exact: true });
-  const addItemButton = evidenceRegion.getByRole("button", { name: "Add item", exact: true });
+  const addEvidenceButton = evidenceRegion.getByRole("button", { name: "Add evidence", exact: true });
   await expect(reviewButton).toBeVisible();
-  await expect(addItemButton).toBeVisible();
-  await expectActionsResponsive(
-    evidenceRegion,
-    [reviewButton, addItemButton],
-    viewportWidth,
-    "Two-button Region",
-  );
+  await expect(addEvidenceButton).toBeVisible();
+  if (viewportWidth < 640) {
+    const [regionBox, reviewBox, addBox] = await Promise.all([
+      evidenceRegion.boundingBox(),
+      reviewButton.boundingBox(),
+      addEvidenceButton.boundingBox(),
+    ]);
+    expect(regionBox && reviewBox && addBox).toBeTruthy();
+    expect(Math.abs(reviewBox!.y - addBox!.y)).toBeLessThanOrEqual(2);
+    expect(addBox!.x + addBox!.width).toBeGreaterThanOrEqual(regionBox!.x + regionBox!.width - 2);
+  } else {
+    await expectActionsResponsive(
+      evidenceRegion,
+      [reviewButton, addEvidenceButton],
+      viewportWidth,
+      "Button and menu Region",
+      "row",
+    );
+  }
 
-  const pinnedRegion = page.getByRole("region", { name: "Pinned documents", exact: true });
-  const pinButton = pinnedRegion.getByRole("button", { name: "Pin document", exact: true });
-  await expect(pinButton).toBeVisible();
+  const requestsRegion = page.getByRole("region", { name: "Evidence requests", exact: true });
+  const requestButton = requestsRegion.getByRole("button", { name: "Request evidence", exact: true });
+  await expect(requestButton).toBeVisible();
   await expectActionsResponsive(
-    pinnedRegion,
-    [pinButton],
+    requestsRegion,
+    [requestButton],
     viewportWidth,
     "Single-button Region",
   );
@@ -1187,7 +1199,8 @@ test("Pin document shows every long version option in full at 360 px without cut
     }));
 
   await page.goto("/controls/12");
-  await page.getByRole("button", { name: "Pin document", exact: true }).click();
+  await page.getByRole("region", { name: "Evidence items", exact: true }).getByRole("button", { name: "Add evidence", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Pin document", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Pin document" });
   await expect(drawer).toBeVisible();
   await waitForFiniteAnimations(page);
@@ -1196,14 +1209,14 @@ test("Pin document shows every long version option in full at 360 px without cut
     drawer.locator(".oc-actions"),
     [
       drawer.getByRole("button", { name: "Cancel", exact: true }),
-      drawer.getByRole("button", { name: "Pin version", exact: true }),
+      drawer.getByRole("button", { name: "Pin document", exact: true }),
     ],
-    ["Cancel", "Pin version"],
+    ["Cancel", "Pin document"],
     [
-      drawer.getByRole("button", { name: "Pin version", exact: true }),
+      drawer.getByRole("button", { name: "Pin document", exact: true }),
       drawer.getByRole("button", { name: "Cancel", exact: true }),
     ],
-    ["Pin version", "Cancel"],
+    ["Pin document", "Cancel"],
     viewportWidth,
     "Pin document FormDrawer",
   );

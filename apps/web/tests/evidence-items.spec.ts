@@ -11,7 +11,7 @@ test("an adopted control lists each evidence item with its type, cadence, provid
   const stale = row(evidenceItems[0].name);
   await expect(stale.getByText(/^Stale · collected/)).toBeVisible();
   await expect(stale.locator('time[datetime="2026-06-30"]')).toBeVisible();
-  await expect(stale.getByText("Recurring evidence · Every quarter · IT · Suggested")).toBeVisible();
+  await expect(stale.getByText("Recurring evidence · Every quarter · IT")).toBeVisible();
   await expect(row(evidenceItems[1].name).getByText(/^Current · evidence/)).toBeVisible();
   await expect(row(evidenceItems[2].name).getByText("Missing", { exact: true })).toBeVisible();
   const required = row(evidenceItems[3].name);
@@ -83,7 +83,7 @@ test("not applicable needs a reason, and a document version is linked to one ite
   await page.getByRole("option", { name: "Q3 removals log" }).click();
   await expect(link.getByRole("combobox", { name: "Version" })).toContainText("Version 1");
   await link.getByLabel("Evidence date").fill("2026-10-03");
-  await link.getByRole("button", { name: "Link version" }).click();
+  await link.getByRole("button", { name: "Link document" }).click();
   await expect(link).toHaveCount(0);
   expect(writes[1]).toEqual({
     path: "documents",
@@ -178,7 +178,7 @@ test("a document version that is no longer available is reported in the link dra
   await mockEvidenceItems(page, [], { fail: ({ path }) => path === "documents" ? { status: 404, error: "not_found" } : undefined });
   const section = await openControl(page);
   const link = await openLinkDrawer(page, section, requiredItem.name);
-  await link.getByRole("button", { name: "Link version" }).click();
+  await link.getByRole("button", { name: "Link document" }).click();
   await expect(link.getByText("That document version is no longer available.")).toBeVisible();
   await expect(section.getByRole("listitem").filter({ hasText: requiredItem.name })).toBeVisible();
   await expect(page.getByText("Controls unavailable")).toHaveCount(0);
@@ -191,7 +191,7 @@ test("a not found answer on a link while the control itself is gone still withdr
   });
   const section = await openControl(page);
   const link = await openLinkDrawer(page, section, requiredItem.name);
-  await link.getByRole("button", { name: "Link version" }).click();
+  await link.getByRole("button", { name: "Link document" }).click();
   await expect(page.getByRole("region", { name: "Evidence items", exact: true })).toHaveCount(0);
   await expect(page.getByRole("alert").filter({ hasText: "Control unavailable" })).toBeVisible();
 });
@@ -339,7 +339,8 @@ test("the same item submitted again keeps its request ID, and a changed item get
   const writes: Write[] = [];
   await mockEvidenceItems(page, writes, { fail: (_write, index) => index < 2 ? "lost" : undefined });
   const section = await openControl(page);
-  await section.getByRole("button", { name: "Add item" }).click();
+  await section.getByRole("button", { name: "Add evidence", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Add item", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Add evidence item" });
   await drawer.getByRole("textbox", { name: "Name" }).fill("Signed screening consent");
   await drawer.getByRole("textbox", { name: "Description" }).fill("The candidate's signed consent to the check.");
@@ -360,7 +361,8 @@ test("the same item submitted again keeps its request ID, and a changed item get
   expect(ids[2]).not.toBe(ids[0]);
 
   // Once a change went through, adding the very same item again is a new change with a new ID.
-  await section.getByRole("button", { name: "Add item" }).click();
+  await section.getByRole("button", { name: "Add evidence", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Add item", exact: true }).click();
   await drawer.getByRole("textbox", { name: "Name" }).fill("Signed screening consent form");
   await drawer.getByRole("textbox", { name: "Description" }).fill("The candidate's signed consent to the check.");
   await drawer.getByRole("textbox", { name: "Provided by" }).fill("HR");
@@ -440,12 +442,12 @@ test("other actions wait while an item is being marked applicable", async ({ pag
   try {
     await section.getByRole("button", { name: `More actions for ${item.name}` }).click();
     await page.getByRole("menuitem", { name: "Mark applicable" }).click();
-    await expect(section.getByRole("button", { name: "Add item" })).toBeDisabled();
+    await expect(section.getByRole("button", { name: "Add evidence", exact: true })).toBeDisabled();
     await expect(section.getByRole("button", { name: "Review items" })).toBeDisabled();
     await expect(section.getByRole("button", { name: `More actions for ${item.name}` })).toBeDisabled();
     releaseWrite();
     await expect.poll(() => writes.length).toBe(1);
-    await expect(section.getByRole("button", { name: "Add item" })).toBeEnabled();
+    await expect(section.getByRole("button", { name: "Add evidence", exact: true })).toBeEnabled();
   } finally {
     releaseWrite();
   }
@@ -509,7 +511,7 @@ test("a control owner reads the evidence items of another owner's control and it
   const section = await openControl(page);
   const row = section.getByRole("listitem").filter({ hasText: evidenceItems[0].name });
   await expect(row).toBeVisible();
-  await expect(section.getByRole("button", { name: "Add item" })).toHaveCount(0);
+  await expect(section.getByRole("button", { name: "Add evidence" })).toHaveCount(0);
   await expect(section.getByRole("button", { name: "Review items" })).toHaveCount(0);
   await row.getByRole("button", { name: `More actions for ${evidenceItems[0].name}` }).click();
   await expect(page.getByRole("menuitem")).toHaveText(["View history"]);
@@ -518,7 +520,7 @@ test("a control owner reads the evidence items of another owner's control and it
 test("a control owner adds and changes the evidence items of their own control", async ({ page }) => {
   await mockEvidenceItems(page, [], { session: { ...operator, presets: ["control_owner"], capabilities: controlOwnerGrant } });
   const section = await openControl(page);
-  await expect(section.getByRole("button", { name: "Add item" })).toBeVisible();
+  await expect(section.getByRole("button", { name: "Add evidence", exact: true })).toBeVisible();
   await section.getByRole("listitem").filter({ hasText: evidenceItems[0].name })
     .getByRole("button", { name: `More actions for ${evidenceItems[0].name}` }).click();
   await expect(page.getByRole("menuitem", { name: "Edit" })).toBeVisible();
@@ -620,7 +622,7 @@ test("Link document shows Version loading and blocks Link version until the chos
   await link.getByRole("combobox", { name: "Document" }).click();
   await page.getByRole("option", { name: "Q3 removals log" }).click();
 
-  const submitButton = link.getByRole("button", { name: "Link version", exact: true });
+  const submitButton = link.getByRole("button", { name: "Link document", exact: true });
   const versionField = link.getByRole("combobox", { name: "Version" });
   await expect(submitButton).toBeDisabled();
   await expect(versionField).toContainText("Loading versions");

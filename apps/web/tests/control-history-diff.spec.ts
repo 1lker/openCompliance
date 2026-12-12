@@ -386,8 +386,9 @@ test("opens Request evidence, Record manual evidence, Attach Prowler report in F
   await expect(requestDrawer).toHaveCount(0);
 
   // Record manual evidence opens a FormDrawer with dirty-close discard protection.
-  const manualRegion = page.getByRole("region", { name: "Manual evidence", exact: true });
-  await manualRegion.getByRole("button", { name: "Record manual evidence", exact: true }).click();
+  const itemsRegion = page.getByRole("region", { name: "Evidence items", exact: true });
+  await itemsRegion.getByRole("button", { name: "Add evidence", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Record manual evidence", exact: true }).click();
   const manualDrawer = page.getByRole("dialog", { name: "Record manual evidence", exact: true });
   await expect(manualDrawer).toBeVisible();
   await expect(manualDrawer.getByRole("button", { name: "Save manual evidence", exact: true })).toBeVisible();
@@ -407,7 +408,7 @@ test("opens Request evidence, Record manual evidence, Attach Prowler report in F
   await expect(prowlerDrawer).toHaveCount(0);
 
   // Inspect receipt opens the receipt peek InfoDrawer with shortened Identifiers and full-value copy buttons.
-  const linkedRegion = page.getByRole("region", { name: "Linked evidence", exact: true });
+  const linkedRegion = page.getByRole("region", { name: "Linked checks", exact: true });
   const inspectButton = linkedRegion.getByRole("button", { name: "Inspect receipt", exact: true });
   await inspectButton.click();
 
@@ -484,7 +485,8 @@ test("changing a control's review interval records a revision whose history entr
   await page.goto("/controls/12?tab=details");
   const reviews = page.getByRole("region", { name: "Reviews", exact: true });
   await expect(reviews).toBeVisible();
-  await reviews.getByRole("button", { name: "Set review interval", exact: true }).click();
+  await reviews.getByRole("button", { name: "More review actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Change review interval", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Set review interval" });
   await dialog.getByRole("spinbutton", { name: /Review every/ }).fill("6");
   await dialog.getByRole("button", { name: "Save interval" }).click();

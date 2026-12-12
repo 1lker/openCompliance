@@ -24,16 +24,18 @@ import LinkPolicyDrawer from "./LinkPolicyDrawer";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 
 /** The policies linked to a control, with in-place linking and unlinking through the Policies link API. */
-export default function ControlPolicies({ access, controlId, onAccessError }: {
+export default function ControlPolicies({ access, controlId, controlTitle, isRetired = false, onAccessError }: {
   access: WorkspaceAccess;
   controlId: string;
+  controlTitle?: string;
+  isRetired?: boolean;
   onAccessError: (failure: unknown) => boolean;
 }) {
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const sectionLevel = useControlSectionLevel();
   const subsectionLevel = useControlSubsectionLevel();
-  const canManage = meets(access, MANAGE_CONTROL_REQUIRES);
+  const canManage = !isRetired && meets(access, MANAGE_CONTROL_REQUIRES);
   const canOpenPolicies = !lacksViewCapability(access, "policies");
   const [linking, setLinking] = useState(false);
   const linkButton = useRef<HTMLButtonElement>(null);
@@ -124,6 +126,7 @@ export default function ControlPolicies({ access, controlId, onAccessError }: {
         <LinkPolicyDrawer
           access={access}
           controlId={controlId}
+          controlTitle={controlTitle}
           linkedPolicyIds={linkedPolicyIds}
           isOpen
           onClose={() => setLinking(false)}

@@ -6,6 +6,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { controlEventLabels, dueDateChanged } from "../activity/controlEventLabels";
+import { DEFAULT_ACTIVITY_FILTERS } from "../activity/filters";
 import { ActivityScopeError, listActivity, policyEventLabels, type ActivityEvent } from "../activity/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { workspaceHref } from "../routes/paths";
@@ -20,6 +21,15 @@ import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 const eventLabels = new Map([
   ...controlEventLabels,
   ...policyEventLabels,
+  ["control_evidence_attached", "Evidence linked"],
+  ["control_manual_evidence_recorded", "Manual evidence recorded"],
+  ["control_evidence_requested", "Evidence requested"],
+  ["control_evidence_submitted", "Evidence submitted"],
+  ["control_evidence_submission_reviewed", "Evidence submission reviewed"],
+  ["framework_requirement_mapped", "Framework requirement mapped"],
+  ["framework_requirement_unmapped", "Framework requirement unmapped"],
+  ["policy_control_linked", "Policy linked"],
+  ["policy_control_unlinked", "Policy unlinked"],
 ]);
 
 type LoadedActivity = {
@@ -79,7 +89,7 @@ const WIDE_COLUMNS: TableColumn<ActivityEvent>[] = [
 const STACKED_COLUMNS: TableColumn<ActivityEvent>[] = [
   {
     key: "event",
-    header: "Activity",
+    header: "Events",
     width: proportional(1),
     renderCell: (event) => {
       const actor = actorOf(event);
@@ -131,7 +141,11 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
     setState((current) => (sameTarget && current.kind === "ready"
       ? { ...current, turning: true, pageError: false }
       : { kind: "loading" }));
-    void listActivity(access, before, controller.signal).then(
+    void listActivity(access, before, controller.signal, {
+      ...DEFAULT_ACTIVITY_FILTERS,
+      recordType: "control",
+      recordId: controlId,
+    }).then(
       ({ events, nextBefore }) => {
         if (controller.signal.aborted) return;
         const matching = events.filter((event) => event.controlId === controlId);

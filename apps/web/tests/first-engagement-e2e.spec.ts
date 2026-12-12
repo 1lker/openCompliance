@@ -505,7 +505,7 @@ test(
       await selectOption(page, linkDocDrawer, /^Document/, documentTitle);
       await expect(linkDocDrawer.getByRole("combobox", { name: "Version" })).toContainText("Version 1");
       await fillDate(linkDocDrawer, "Evidence date", todayUtc);
-      await linkDocDrawer.getByRole("button", { name: "Link version", exact: true }).click();
+      await linkDocDrawer.getByRole("button", { name: "Link document", exact: true }).click();
       await expect(linkDocDrawer).toBeHidden();
 
       const afterEvidence = await goHomeAndReadChecklist(page);

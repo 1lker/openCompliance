@@ -69,5 +69,6 @@ export function useScopeRecords<T extends { id: string }>(
     isPageCurrent: pageReader.read === read,
     mutationSignal: () => pending.current ? undefined : lifetime.current?.signal,
     remember: (item: T) => setPage((current) => current && { ...current, items: merge(current.items, [item]) }),
+    forget: (id: string) => setPage((current) => current && { ...current, items: current.items.filter((item) => item.id !== id) }),
   };
 }

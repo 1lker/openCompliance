@@ -11,14 +11,18 @@ import { isProgramRecordId } from "../program-scope/transport";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { ApiError } from "../shared/apiError";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
+import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
+import { formatDate } from "../ui/format";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { Page, PageFailure } from "../ui/layout";
+import { ContentStack, Page, PageFailure, PageHeaderMenu } from "../ui/layout";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { changesControl } from "../workspace-session/capabilities";
+import { changesControl, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import ControlDefinitionForm from "./ControlDefinitionForm";
 import ControlDetailSection, { ControlFactsStrip, useStaleControlPins } from "./ControlDetailSection";
+import { controlNextAction } from "./ControlHealthMark";
 import { ControlRecordSkeleton } from "./ControlRecordSkeleton";
 import {
   CONTROL_TAB_LABELS,
@@ -36,6 +40,7 @@ import { SavedRevisionNotice } from "./SavedRevisionNotice";
 import {
   ControlScopeError,
   listControlRevisions,
+  retireControl,
   reviseControl,
   type Control,
   type ControlDefinition,
@@ -156,6 +161,12 @@ export default function FocusedControl({
   const [attempt, setAttempt] = useState(0);
   const stalePins = useStaleControlPins();
   const [editing, setEditing] = useState<Control>();
+  const [retiring, setRetiring] = useState<Control>();
+  const [retireBusy, setRetireBusy] = useState(false);
+  const [retireError, setRetireError] = useState("");
+  const [openReviewSignal, setOpenReviewSignal] = useState(0);
+  const [openAddEvidenceSignal, setOpenAddEvidenceSignal] = useState(0);
+  const retireRequestId = useRef<string | null>(null);
   const [receiptRefresh, setReceiptRefresh] = useState<{ kind: "loading" | "error"; receipt: Control }>();
   const queryClient = useQueryClient();
   const toast = useActionToast();
@@ -363,6 +374,41 @@ export default function FocusedControl({
     }
   }
 
+  async function confirmRetire() {
+    if (!retiring || retireBusy) return;
+    const target = retiring;
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted) return;
+    const requestId = retireRequestId.current ?? (retireRequestId.current = createRequestId());
+    setRetireBusy(true);
+    setRetireError("");
+    try {
+      const { control: retired } = await retireControl(access, target.id, requestId, null, withRequestTimeout(signal));
+      if (signal.aborted) return;
+      invalidateControlData(queryClient, access);
+      setControl(retired);
+      setRetiring(undefined);
+      retireRequestId.current = null;
+      toast.done("Control retired.");
+      pendingFocus.current = true;
+    } catch (failure) {
+      if (signal.aborted) return;
+      if (handleAccessError(failure)) {
+        setRetiring(undefined);
+        return;
+      }
+      if (failure instanceof ApiError && failure.code === "control_retired") {
+        setRetiring(undefined);
+        void refreshControlQuietly();
+        toast.done("Control is already retired.");
+        return;
+      }
+      setRetireError("Could not retire this control. Try again.");
+    } finally {
+      if (!signal.aborted) setRetireBusy(false);
+    }
+  }
+
   const ahead = control !== undefined && expectedRevision !== undefined && expectedRevision > control.revision;
   const missing = !focus || status === "not_found";
   useOwnPageHeader(true);
@@ -443,6 +489,75 @@ export default function FocusedControl({
     </TabList>
   );
 
+  const canChange = !control.retirement && changesControl(access, control);
+  const canRetire = !control.retirement && meets(access, MANAGE_CONTROL_REQUIRES);
+  const nextAction = canChange ? controlNextAction(control) : null;
+  const headerBusy = Boolean(editing) || retireBusy;
+
+  const openRecordReview = () => {
+    selectTab("details");
+    setOpenReviewSignal((n) => n + 1);
+  };
+  const openAddEvidence = () => {
+    selectTab("evidence");
+    setOpenAddEvidenceSignal((n) => n + 1);
+  };
+
+  const primaryAction = nextAction?.kind === "review" ? (
+    <Button label="Record review" variant="primary" isDisabled={headerBusy} onClick={openRecordReview} />
+  ) : nextAction?.kind === "evidence" ? (
+    <Button label="Add evidence" variant="primary" isDisabled={headerBusy} onClick={openAddEvidence} />
+  ) : nextAction?.kind === "edit" ? (
+    <Button label="Edit control" variant="primary" isDisabled={headerBusy} onClick={() => setEditing(control)} />
+  ) : undefined;
+
+  const menuItems = [
+    ...(canChange && nextAction?.kind !== "edit"
+      ? [{ label: "Edit control", isDisabled: headerBusy, onClick: () => setEditing(control) }]
+      : []),
+    ...(canChange && nextAction?.kind !== "review"
+      ? [{ label: "Record review", isDisabled: headerBusy, onClick: openRecordReview }]
+      : []),
+    ...(canRetire
+      ? [{
+        label: "Retire control",
+        variant: "destructive" as const,
+        isDisabled: headerBusy,
+        onClick: () => {
+          retireRequestId.current = null;
+          setRetireError("");
+          setRetiring(control);
+        },
+      }]
+      : []),
+  ];
+
+  const retiredNotice = control.retirement ? (
+    <Banner
+      status="info"
+      title="Retired control"
+      description={[
+        `Retired on ${formatDate(control.retirement.retiredAt)} by ${control.retirement.retiredBy?.displayName ?? control.retirement.retiredByMemberId}.`,
+        "Excluded from active readiness and recurring evidence requests; history and evidence stay readable.",
+        control.retirement.reason ? `Reason: ${control.retirement.reason}` : null,
+      ].filter(Boolean).join(" ")}
+    />
+  ) : null;
+  const revisionNotice = openedFrom !== undefined ? (
+    <Banner
+      status="warning"
+      role="alert"
+      title="The control revision changed."
+      description={`Opened from revision ${openedFrom}. Showing current revision ${control.revision}.`}
+    />
+  ) : null;
+  const notice = retiredNotice && revisionNotice ? (
+    <ContentStack>
+      {retiredNotice}
+      {revisionNotice}
+    </ContentStack>
+  ) : (retiredNotice ?? revisionNotice ?? undefined);
+
   return (
     <Page
       type="record"
@@ -450,38 +565,49 @@ export default function FocusedControl({
       title={control.title}
       description={control.objective}
       headingRef={detailHeading}
-      primaryAction={changesControl(access, control)
-        ? <Button label="Edit control" variant="primary" isDisabled={Boolean(editing)} onClick={() => setEditing(control)} />
-        : undefined}
+      primaryAction={primaryAction}
+      secondaryActions={menuItems.length > 0 ? (
+        <PageHeaderMenu label="More control actions" items={menuItems} />
+      ) : undefined}
       tabs={tabs}
       facts={<ControlFactsStrip control={control} />}
-      notice={openedFrom !== undefined ? (
-        <Banner
-          status="warning"
-          role="alert"
-          title="The control revision changed."
-          description={`Opened from revision ${openedFrom}. Showing current revision ${control.revision}.`}
-        />
-      ) : undefined}
+      notice={notice}
       overlays={(
-        <OverlayPresence value={editing ?? null}>
-          {(activeEditing) => (
-            <ControlDefinitionForm
-              key={`${activeEditing.id}:${activeEditing.revision}`}
-              access={access}
-              initial={activeEditing}
-              onAccessChange={onAccessChange}
-              save={revise}
-              onLoadLatest={loadLatestForEdit}
-              onSaved={({ status: saved, control: receipt }) => {
-                setEditing(undefined);
-                if (saved === 200) void refreshReplayed(receipt);
-                else showSaved(receipt);
-              }}
-              onCancel={() => setEditing(undefined)}
-            />
-          )}
-        </OverlayPresence>
+        <>
+          <OverlayPresence value={editing ?? null}>
+            {(activeEditing) => (
+              <ControlDefinitionForm
+                key={`${activeEditing.id}:${activeEditing.revision}`}
+                access={access}
+                initial={activeEditing}
+                onAccessChange={onAccessChange}
+                save={revise}
+                onLoadLatest={loadLatestForEdit}
+                onSaved={({ status: saved, control: receipt }) => {
+                  setEditing(undefined);
+                  if (saved === 200) void refreshReplayed(receipt);
+                  else showSaved(receipt);
+                }}
+                onCancel={() => setEditing(undefined)}
+              />
+            )}
+          </OverlayPresence>
+          <OverlayPresence value={retiring ?? null}>
+            {(target) => (
+              <ConfirmDialog
+                title={`Retire ${target.title}?`}
+                description="This control leaves the active register, readiness counts, and recurring evidence requests. Its revision history, reviews, and evidence stay readable."
+                actionLabel="Retire control"
+                actionVariant="destructive"
+                isBusy={retireBusy}
+                error={retireError || undefined}
+                returnFocusFallbackRef={detailHeading}
+                onClose={() => { if (!retireBusy) setRetiring(undefined); }}
+                onConfirm={() => void confirmRetire()}
+              />
+            )}
+          </OverlayPresence>
+        </>
       )}
     >
       <ControlSectionLevel value={2}>
@@ -491,6 +617,8 @@ export default function FocusedControl({
           openedFromRevision={openedFrom}
           activeTab={activeTab}
           onTabChange={selectTab}
+          openReviewSignal={openReviewSignal}
+          openAddEvidenceSignal={openAddEvidenceSignal}
           titleInPageHeader
           tabsInPageHeader
           factsInPageHeader

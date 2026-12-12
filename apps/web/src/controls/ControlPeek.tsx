@@ -12,7 +12,8 @@ import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { changesControl } from "../workspace-session/capabilities";
-import { applicabilityLabel, ControlEvidenceState, NextReview } from "./ControlFields";
+import { applicabilityLabel, ControlEvidenceState, ControlLatestCheck, NextReview } from "./ControlFields";
+import { controlNextAction } from "./ControlHealthMark";
 import { evidenceLabel } from "./evidenceType";
 import { CONTROL_TAB_LABELS, CONTROL_TABS, controlRecordHref, type ControlTab } from "./links";
 import type { Control } from "./transport";
@@ -68,8 +69,11 @@ export default function ControlPeek({
   const subtitle = control
     ? (externalCode ? `${externalCode} · Revision ${control.revision}` : `Revision ${control.revision}`)
     : undefined;
-  const canEdit = control ? changesControl(access, control) : false;
+  const canEdit = control && !control.retirement ? changesControl(access, control) : false;
   const canRequest = canEdit;
+  const nextAction = control && canEdit ? controlNextAction(control) : null;
+  const primaryIsReview = nextAction?.kind === "review";
+  const primaryIsRequest = nextAction?.kind === "evidence" && canRequest && Boolean(onRequestEvidence);
 
   const footer = control ? (
     <>
@@ -80,12 +84,25 @@ export default function ControlPeek({
           href={controlRecordHref(control.id, { tab, from, revision })}
         />
       </OriginScope>
-      {canRequest && onRequestEvidence && (
+      {canRequest && onRequestEvidence && !primaryIsRequest && (
         <Button label="Request evidence" variant="secondary" onClick={() => onRequestEvidence(control)} />
       )}
-      {canEdit && onEdit && (
-        <Button label="Edit control" variant="primary" onClick={() => onEdit(control)} />
+      {canEdit && onEdit && (primaryIsReview || primaryIsRequest) && (
+        <Button label="Edit control" variant="secondary" onClick={() => onEdit(control)} />
       )}
+      {primaryIsReview ? (
+        <OriginScope origin={originLabel}>
+          <Button
+            label="Record review"
+            variant="primary"
+            href={controlRecordHref(control.id, { tab: "details", from, revision })}
+          />
+        </OriginScope>
+      ) : primaryIsRequest && onRequestEvidence ? (
+        <Button label="Request evidence" variant="primary" onClick={() => onRequestEvidence(control)} />
+      ) : canEdit && onEdit ? (
+        <Button label="Edit control" variant="primary" onClick={() => onEdit(control)} />
+      ) : null}
     </>
   ) : undefined;
 
@@ -134,9 +151,16 @@ export default function ControlPeek({
               <MetadataListItem label="Owner">
                 <MemberPerson person={control.owner} operator={control.ownerActive} />
               </MetadataListItem>
-              <MetadataListItem label="Applicability">{applicabilityLabel(control)}</MetadataListItem>
-              <MetadataListItem label="Next review"><NextReview control={control} /></MetadataListItem>
-              <MetadataListItem label="Evidence"><ControlEvidenceState control={control} /></MetadataListItem>
+              {control.applicability === "excluded" && (
+                <MetadataListItem label="Applicability">{applicabilityLabel(control)}</MetadataListItem>
+              )}
+              <MetadataListItem label="Health"><ControlEvidenceState control={control} /></MetadataListItem>
+              {control.health?.latestCheckResult && (
+                <MetadataListItem label="Latest check"><ControlLatestCheck control={control} /></MetadataListItem>
+              )}
+              {!control.retirement && (
+                <MetadataListItem label="Next review"><NextReview control={control} showInterval /></MetadataListItem>
+              )}
               <MetadataListItem label="Evidence type">{evidenceLabel(control)}</MetadataListItem>
             </Facts>
           </ContentStack>

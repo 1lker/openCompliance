@@ -232,7 +232,7 @@ test("a not applicable review on a page opened from a revision link follows the 
   await page.getByRole("button", { name: "Details", exact: true }).click();
   await page.getByRole("region", { name: "Reviews", exact: true }).getByRole("button", { name: "Record review" }).click();
   const drawer = page.getByRole("dialog", { name: "Record review" });
-  await drawer.getByRole("radio", { name: /Not applicable any more/ }).check();
+  await drawer.getByRole("radio", { name: /Exclude control/ }).check();
   await drawer.getByLabel("Reason").fill("Releases moved to the vendor's platform, which approves them.");
   await drawer.getByRole("button", { name: "Record review" }).click();
 
@@ -462,9 +462,10 @@ test("on the control page section forms open in drawers from level-2 sections", 
     route.fulfill({ json: { access: operator, requirements: [], nextBefore: null } }));
 
   await page.goto("/controls?control=12");
-  const manual = page.getByRole("region", { name: "Manual evidence", exact: true });
-  await expect(manual.getByRole("heading", { level: 2, name: "Manual evidence" })).toBeVisible();
-  await manual.getByRole("button", { name: "Record manual evidence", exact: true }).click();
+  const evidenceItems = page.getByRole("region", { name: "Evidence items", exact: true });
+  await expect(evidenceItems.getByRole("heading", { level: 2, name: "Evidence items" })).toBeVisible();
+  await evidenceItems.getByRole("button", { name: "Add evidence", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Record manual evidence", exact: true }).click();
   const manualDrawer = page.getByRole("dialog", { name: "Record manual evidence", exact: true });
   await expect(manualDrawer).toBeVisible();
   await manualDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -473,7 +474,8 @@ test("on the control page section forms open in drawers from level-2 sections", 
   await page.getByRole("button", { name: "Mappings", exact: true }).click();
   const references = page.getByRole("region", { name: "Framework requirements", exact: true });
   await expect(references.getByRole("heading", { level: 2, name: "Framework requirements" })).toBeVisible();
-  await references.getByRole("button", { name: "Add external reference", exact: true }).click();
+  await references.getByRole("button", { name: "More framework actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Add external reference", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Add external reference", exact: true })).toBeVisible();
 });
 

@@ -298,7 +298,7 @@ test("automated evidence items covered by linked checks are not missing and expo
   // A 409 error clears when going back to choose another check.
   await drawer.getByRole("button", { name: "Link check", exact: true }).click();
   await expect(drawer.getByRole("alert")).toBeVisible();
-  await drawer.getByRole("button", { name: "Choose another check", exact: true }).click();
+  await drawer.getByRole("button", { name: "Back", exact: true }).click();
   await expect(drawer.getByRole("alert")).toHaveCount(0);
 
   await drawer.getByText("Branch protection #202").click();
@@ -438,7 +438,7 @@ test("an evidence item covered by a pinned document is not missing, exposes a di
   await drawer.getByRole("combobox", { name: "Document" }).click();
   await page.getByRole("option", { name: "Access review register" }).click();
   await drawer.getByLabel("Evidence date").fill("2026-12-10");
-  await drawer.getByRole("button", { name: "Link version" }).click();
+  await drawer.getByRole("button", { name: "Link document" }).click();
   await expect(drawer).toHaveCount(0);
 
   expect(docLinksPosted).toHaveLength(1);
@@ -456,7 +456,7 @@ test("an evidence item covered by a pinned document is not missing, exposes a di
   await secondDrawer.getByRole("combobox", { name: "Document" }).click();
   await page.getByRole("option", { name: "Access review register" }).click();
   await secondDrawer.getByLabel("Evidence date").fill("2026-12-10");
-  await secondDrawer.getByRole("button", { name: "Link version" }).click();
+  await secondDrawer.getByRole("button", { name: "Link document" }).click();
   await expect(page.getByRole("heading", { name: "Sign in to view controls" })).toBeVisible();
 });
 
@@ -729,8 +729,8 @@ test("uploads a file in place from Evidence items, Pin document, and Evidence pe
   await expect(itemRow.getByText(/^Current/)).toBeVisible();
 
   // 2. Pin document -> Upload a file in place.
-  const pinnedRegion = page.getByRole("region", { name: "Pinned documents", exact: true });
-  await pinnedRegion.getByRole("button", { name: "Pin document", exact: true }).click();
+  await itemsRegion.getByRole("button", { name: "Add evidence", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Pin document", exact: true }).click();
   const pinDrawer = page.getByRole("dialog", { name: "Pin document", exact: true });
   await expect(pinDrawer).toBeVisible();
   await pinDrawer.getByRole("radio", { name: "Upload a file" }).check();
@@ -744,6 +744,7 @@ test("uploads a file in place from Evidence items, Pin document, and Evidence pe
   expect(uploads).toHaveLength(2);
   expect(pinWrites[1]).toEqual(expect.objectContaining({ documentId: "52", version: 1, evidenceOn: "2026-11-28", expectedRevision: 2 }));
   await expect(page.getByText(/^Revision 2 ·/)).toBeVisible();
+  const pinnedRegion = page.getByRole("region", { name: "Pinned documents", exact: true });
   await expect(pinnedRegion).toContainText("firewall-ruleset");
 
   // 3a. Evidence periods -> uncovered period with no open request uploads and pins directly.

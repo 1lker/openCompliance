@@ -1,6 +1,6 @@
 import { isCheckStatus, isOptionalSelfReported, type WorkspaceAccess } from "../api";
 import { INTERVAL_LABELS } from "../controls/evidenceType";
-import { ControlScopeError, isControlDate, requestControlPayload } from "../controls/transport";
+import { ControlScopeError, isControlDate, requestControlPayload, type EvidenceInterval } from "../controls/transport";
 import type { components } from "../generated/schema";
 import { isPersonOf } from "../people/personRecord";
 import type { ScopePage } from "../program-scope/transport";
@@ -46,9 +46,15 @@ export const ITEM_NEED_LABELS: Record<EvidenceItemNeed, string> = {
   suggested: "Suggested",
 };
 
-/** How often an item's evidence is collected, with the interval once there is one. */
-export function cadenceText({ cadence, interval }: Pick<EvidenceItemDefinition, "cadence" | "interval">) {
-  if (cadence === "periodic") return interval ? INTERVAL_LABELS[interval] : "Interval not set";
+/** How often an item's evidence is collected, falling back to the control's interval for periodic items. */
+export function cadenceText(
+  { cadence, interval }: Pick<EvidenceItemDefinition, "cadence" | "interval">,
+  controlInterval?: EvidenceInterval | null,
+) {
+  if (cadence === "periodic") {
+    const effective = interval ?? controlInterval ?? null;
+    return effective ? INTERVAL_LABELS[effective] : "Interval not set";
+  }
   return ITEM_CADENCE_LABELS[cadence];
 }
 

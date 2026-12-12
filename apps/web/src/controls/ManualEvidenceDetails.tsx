@@ -1,13 +1,13 @@
 import { Code } from "@astryxdesign/core/Code";
 import { Text } from "@astryxdesign/core/Text";
-import { BreakAtSeparators } from "../ui/BreakAtSeparators";
-import { Identifier } from "../ui/Identifier";
 import { ReferenceOnly } from "../evidence-documents/ReferenceOnly";
 import { StoredFile } from "../evidence-documents/StoredFile";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { InlineRow, TightStack } from "../ui/layout";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { Identifier } from "../ui/Identifier";
+import { InlineFacts, InlineRow, TightStack } from "../ui/layout";
 import { DispositionText } from "../ui/status/DispositionText";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import type { ManualEvidence, StoredEvidenceFile } from "./manualEvidenceTransport";
 
 /** The day or period the evidence is about, and beside it when the server received it. */
@@ -50,27 +50,47 @@ type ShownEvidence = Pick<ManualEvidence, "controlRevision" | "documentReference
  * Control evidence, or what a submission proposes as evidence. Who submitted and who accepted it
  * are named where the record is shown, never here.
  */
-export default function ManualEvidenceDetails({ evidence, file, canDownload }: {
+export default function ManualEvidenceDetails({
+  evidence,
+  file,
+  canDownload,
+  showReceiptDetails = false,
+}: {
   evidence: ShownEvidence;
   file: StoredEvidenceFile | null | undefined;
   canDownload: boolean;
+  /** When true (such as in a review drawer), also displays the document reference and SHA-256 digest. */
+  showReceiptDetails?: boolean;
 }) {
-  const { controlRevision, documentReference, documentDigest, acceptance } = evidence;
+  const { documentReference, documentDigest, acceptance } = evidence;
   return (
     <TightStack>
-      <Text type="supporting">Control revision {controlRevision}</Text>
-      <EvidenceFile file={file} canDownload={canDownload} />
-      <EvidenceDates evidence={evidence} />
-      <Text type="supporting">
-        Document reference{" "}
-        <Code size="inherit">
-          <BreakAtSeparators value={documentReference} />
-        </Code>
-      </Text>
       <InlineRow>
-        <Text type="supporting">SHA-256</Text>
-        <Identifier value={documentDigest} label="SHA-256 hash" />
+        <EvidenceFile file={file} canDownload={canDownload} />
+        <InlineFacts
+          items={[
+            <>Evidence date <DateText value={evidence.evidenceOn} /></>,
+            evidence.coversFrom && evidence.coversTo && (
+              <>Covers <DateText value={evidence.coversFrom} /> – <DateText value={evidence.coversTo} /></>
+            ),
+            evidence.validUntil && <>Valid until <DateText value={evidence.validUntil} /></>,
+          ]}
+        />
       </InlineRow>
+      {showReceiptDetails && (
+        <>
+          <Text type="supporting" color="secondary">
+            Document reference{" "}
+            <Code size="inherit">
+              <BreakAtSeparators value={documentReference} />
+            </Code>
+          </Text>
+          <InlineRow>
+            <Text type="supporting" color="secondary">SHA-256</Text>
+            <Identifier value={documentDigest} label="SHA-256 hash" />
+          </InlineRow>
+        </>
+      )}
       <EvidenceAcceptanceText acceptance={acceptance} />
     </TightStack>
   );

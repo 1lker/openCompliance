@@ -2,26 +2,42 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
+import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { Actions, DividerRows, InlineFacts, InlineRow, PageFailure, Region, TightStack } from "../ui/layout";
+import {
+  Actions,
+  DividerRows,
+  Facts,
+  InlineFacts,
+  InlineRow,
+  PageFailure,
+  Region,
+  RowWithAction,
+  TightStack,
+} from "../ui/layout";
+import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { EvidenceAcceptanceText, EvidenceDates, EvidenceFile } from "./ManualEvidenceDetails";
+import { changesControl } from "../workspace-session/capabilities";
+import { EvidenceAcceptanceText, EvidenceFile } from "./ManualEvidenceDetails";
 import ManualEvidenceForm from "./ManualEvidenceForm";
+import type { ManualEvidence } from "./manualEvidenceTransport";
+import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 import type { Control } from "./transport";
 import { useControlManualEvidence } from "./useControlManualEvidence";
-import { changesControl } from "../workspace-session/capabilities";
-import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 
 export default function ControlManualEvidence({
   access,
   control,
   needsReload,
+  openRecordSignal = 0,
+  hideWhenEmpty = false,
   onAccessError,
   onStaleControl,
   onReloadControl,
@@ -30,6 +46,8 @@ export default function ControlManualEvidence({
   access: WorkspaceAccess;
   control: Control;
   needsReload: boolean;
+  openRecordSignal?: number;
+  hideWhenEmpty?: boolean;
   onAccessError: (failure: unknown) => boolean;
   onStaleControl: () => void;
   onReloadControl: (signal: AbortSignal) => Promise<unknown>;
@@ -41,10 +59,20 @@ export default function ControlManualEvidence({
   const recordButton = useRef<HTMLButtonElement>(null);
   const reloadButton = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(false);
+  const handledOpen = useRef(openRecordSignal);
+  const [inspected, setInspected] = useState<ManualEvidence | null>(null);
+  const canChange = !control.retirement && changesControl(access, control);
 
-  const formVisible = !needsReload && vm.formOpen;
+  const formVisible = !needsReload && canChange && vm.formOpen;
   const needsReloadRef = useRef(needsReload);
   needsReloadRef.current = needsReload;
+
+  useEffect(() => {
+    if (openRecordSignal > handledOpen.current && canChange && !needsReload) {
+      handledOpen.current = openRecordSignal;
+      vm.openForm();
+    }
+  }, [openRecordSignal, canChange, needsReload, vm]);
 
   useLayoutEffect(() => {
     const wasOpen = wasEditing.current;
@@ -54,15 +82,76 @@ export default function ControlManualEvidence({
     }
   }, [formVisible]);
 
+  const overlays = (
+    <>
+      <OverlayPresence value={formVisible}>
+        <ManualEvidenceForm
+          subtitle={`${control.title} · Revision ${control.revision}`}
+          busy={vm.busy}
+          error={vm.error}
+          onRecord={vm.record}
+          onCancel={vm.closeForm}
+        />
+      </OverlayPresence>
+      <OverlayPresence value={inspected}>
+        {(item) => (
+          <InfoDrawer
+            title={item.title}
+            subtitle={control.title}
+            isOpen
+            onClose={() => setInspected(null)}
+          >
+            <Facts placement="peek" aria-label="Manual evidence details">
+              <MetadataListItem label="Submitted by">
+                <MemberPerson person={item.submittedBy} inline />
+              </MetadataListItem>
+              <MetadataListItem label="Evidence date">
+                <DateText value={item.evidenceOn} />
+              </MetadataListItem>
+              {item.coversFrom && item.coversTo && (
+                <MetadataListItem label="Covers">
+                  <DateText value={item.coversFrom} /> – <DateText value={item.coversTo} />
+                </MetadataListItem>
+              )}
+              {item.validUntil && (
+                <MetadataListItem label="Valid until">
+                  <DateText value={item.validUntil} />
+                </MetadataListItem>
+              )}
+              <MetadataListItem label="Uploaded">
+                <DateText value={item.recordedAt} withTime />
+              </MetadataListItem>
+              <MetadataListItem label="Control revision">Revision {item.controlRevision}</MetadataListItem>
+              <MetadataListItem label="Document reference">
+                <Code size="inherit">
+                  <BreakAtSeparators value={item.documentReference} />
+                </Code>
+              </MetadataListItem>
+              <MetadataListItem label="SHA-256">
+                <Identifier value={item.documentDigest} label="SHA-256 hash" />
+              </MetadataListItem>
+            </Facts>
+            {item.acceptance && <EvidenceAcceptanceText acceptance={item.acceptance} />}
+          </InfoDrawer>
+        )}
+      </OverlayPresence>
+    </>
+  );
+
+  if (hideWhenEmpty && !needsReload && !vm.listError && (!vm.page || vm.page.evidence.length === 0)) {
+    return overlays;
+  }
+
   return (
     <Region
       title="Manual evidence"
       level={sectionLevel}
       headingId="manual-evidence-heading"
-      actions={!needsReload && changesControl(access, control) ? (
+      actions={!needsReload && canChange && !hideWhenEmpty ? (
         <Button ref={recordButton} label="Record manual evidence" variant="secondary" onClick={vm.openForm} />
       ) : undefined}
     >
+      {overlays}
       {needsReload && (
         <Banner
           status="warning"
@@ -75,15 +164,6 @@ export default function ControlManualEvidence({
           }
         />
       )}
-      <OverlayPresence value={formVisible}>
-        <ManualEvidenceForm
-          subtitle={`${control.title} · Revision ${control.revision}`}
-          busy={vm.busy}
-          error={vm.error}
-          onRecord={vm.record}
-          onCancel={vm.closeForm}
-        />
-      </OverlayPresence>
       {vm.listBusy && !vm.page && (
         <RegionSkeleton label="Loading manual evidence" rows={2} />
       )}
@@ -96,43 +176,50 @@ export default function ControlManualEvidence({
       )}
       {vm.page?.evidence.length ? (
         <DividerRows aria-label="Manual evidence records">
-          {vm.page.evidence.map((item) => (
-            <TightStack key={item.id}>
-              <InlineRow>
-                <Text weight="semibold">{item.title}</Text>
-                <EvidenceFile file={item.document} canDownload />
-              </InlineRow>
-              <InlineRow>
-                <MemberPerson person={item.submittedBy} secondary="Submitted by" inline />
-                <InlineFacts
-                  items={[
-                    `Control revision ${item.controlRevision}`,
-                    <EvidenceDates key="dates" evidence={item} />,
-                  ]}
-                />
-              </InlineRow>
-              <InlineRow>
-                <Text type="supporting">
-                  Document reference{" "}
-                  <Code size="inherit">
-                    <BreakAtSeparators value={item.documentReference} />
-                  </Code>
-                </Text>
-                <InlineRow>
-                  <Text type="supporting">SHA-256</Text>
-                  <Identifier value={item.documentDigest} label="SHA-256 hash" />
-                </InlineRow>
-                <EvidenceAcceptanceText acceptance={item.acceptance} />
-              </InlineRow>
-            </TightStack>
-          ))}
+          {vm.page.evidence.map((item) => {
+            const captionId = `manual-evidence-${item.id}`;
+            return (
+              <RowWithAction
+                key={item.id}
+                summary={(
+                  <TightStack>
+                    <InlineRow>
+                      <Text id={captionId} weight="semibold">{item.title}</Text>
+                      <EvidenceFile file={item.document} canDownload />
+                    </InlineRow>
+                    <InlineRow>
+                      <MemberPerson person={item.submittedBy} inline />
+                      <InlineFacts
+                        items={[
+                          <>Evidence date <DateText value={item.evidenceOn} /></>,
+                          item.coversFrom && item.coversTo && (
+                            <>Covers <DateText value={item.coversFrom} /> – <DateText value={item.coversTo} /></>
+                          ),
+                          item.validUntil && <>Valid until <DateText value={item.validUntil} /></>,
+                        ]}
+                      />
+                    </InlineRow>
+                    {item.acceptance && <EvidenceAcceptanceText acceptance={item.acceptance} />}
+                  </TightStack>
+                )}
+                action={(
+                  <Button
+                    label="Inspect details"
+                    aria-describedby={captionId}
+                    variant="ghost"
+                    onClick={() => setInspected(item)}
+                  />
+                )}
+              />
+            );
+          })}
         </DividerRows>
       ) : vm.page && (
         <EmptyState
           isCompact
           headingLevel={subsectionLevel}
-          title="No manual evidence has been recorded."
-          description="Reference a file kept outside Open Compliance. To store the file here, pin a document below."
+          title="No manual evidence recorded"
+          description="Reference a file kept outside Open Compliance."
         />
       )}
       {vm.page?.nextBefore && (

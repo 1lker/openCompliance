@@ -269,7 +269,7 @@ test("picks an older scope entry and requires explicit reload and a fresh choice
 
   const section = await openControl(page);
   const rows = section.getByRole("list", { name: "Control scope assignments" });
-  await expect(rows).toContainText("Control revision 1");
+  await expect(rows).toContainText(environment.name);
   expect(catalogCursors).toHaveLength(0);
   await section.getByRole("button", { name: "Load older scope assignments" }).click();
   await expect(rows).toContainText(entity.name);
@@ -286,7 +286,7 @@ test("picks an older scope entry and requires explicit reload and a fresh choice
   await expect(section.getByRole("button", { name: "Assign scope entry", exact: true })).toHaveCount(0);
   await section.getByRole("button", { name: "Reload control revision" }).click();
   await section.getByRole("button", { name: "Assign scope entry", exact: true }).click();
-  await expect(form).toContainText("Control revision 3");
+  await expect(form).toContainText(control.title);
   const submit = form.getByRole("button", { name: "Save scope assignment" });
   await expect(submit).toBeDisabled();
   const loadMore = form.getByRole("button", { name: "Load more scope entries", exact: true });
@@ -294,8 +294,8 @@ test("picks an older scope entry and requires explicit reload and a fresh choice
   await selectEntry(form, system.name);
   await submit.click();
   await expect(notifications(page).getByText("Scope entry assigned.")).toBeVisible();
-  await expect(rows.getByRole("listitem").filter({ hasText: system.name })).toContainText("Control revision 3");
-  await expect(rows.getByRole("listitem").filter({ hasText: environment.name })).toContainText("Control revision 1");
+  await expect(rows.getByRole("listitem").filter({ hasText: system.name })).toBeVisible();
+  await expect(rows.getByRole("listitem").filter({ hasText: environment.name })).toBeVisible();
   expect(writes).toEqual([2, 3].map((expectedRevision) => ({
     expectedRevision, workspaceId: operator.workspaceId, memberId: operator.memberId, scopeEntryId: system.id,
   })));
@@ -370,9 +370,8 @@ test("previews distinct coverage for entries with the same name and type before 
   await firstCheckbox.check();
   const preview = form.locator("#selected-scope-description");
   await expect(preview).toHaveText(environment.description);
-  await expect(secondCheckbox).toBeDisabled();
-  await firstCheckbox.uncheck();
   await expect(secondCheckbox).toBeEnabled();
+  await firstCheckbox.uncheck();
   await secondCheckbox.check();
   await expect(preview).toBeVisible();
   await expect(preview).toHaveJSProperty("textContent", internal.description);
@@ -405,7 +404,11 @@ test("accepts the original assignment actor on an exact replay and drops history
   await expect(notifications(page).getByText("Scope entry already assigned.")).toBeVisible();
   const rows = section.getByRole("list", { name: "Control scope assignments" }).getByRole("listitem");
   await expect(rows).toHaveCount(2);
-  await expect(rows.filter({ hasText: "Control revision 2" })).toContainText("Assigned by Dana Okafor");
+  await rows.first().getByRole("link", { name: environment.name }).click();
+  const detailPeek = page.getByRole("dialog", { name: environment.name });
+  await expect(detailPeek).toContainText("Dana Okafor");
+  await expect(detailPeek).toContainText("Revision 2");
+  await detailPeek.getByRole("button", { name: "Close" }).click();
   await section.getByRole("button", { name: "Assign scope entry", exact: true }).click();
   await selectEntry(form, system.name);
   await form.getByRole("button", { name: "Save scope assignment" }).click();
@@ -1016,14 +1019,14 @@ test("assigning a scope entry searches past the first page on the server and kee
   expect(scopeRequests.some((url) => url.searchParams.get("search") === "clearinghouse")).toBe(true);
 
   await pickerTable.getByRole("checkbox", { name: target.name, exact: true }).check();
-  await expect(trayCount(form)).toHaveText("1 of 1 selected");
+  await expect(trayCount(form)).toHaveText("1 of 20 selected");
   await showTrayItems(form);
   await expect(form.getByLabel("Selected items", { exact: true })).toContainText(target.name);
 
   // Clearing the search returns page 1 while preserving the chosen entry from beyond page 1.
   await search.fill("");
   await expect(pickerTable.getByRole("checkbox")).toHaveCount(30);
-  await expect(trayCount(form)).toHaveText("1 of 1 selected");
+  await expect(trayCount(form)).toHaveText("1 of 20 selected");
   await expect(form.locator("#selected-scope-description")).toHaveText(target.description);
 
   await form.getByRole("button", { name: "Save scope assignment", exact: true }).click();

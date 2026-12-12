@@ -124,7 +124,7 @@ export default function ControlEvidencePeriods({
   const toast = useActionToast();
   const [localRefresh, setLocalRefresh] = useState(0);
   const [task, setTask] = useState<PeriodTask>();
-  const canUpload = changesControl(access, control) && canUploadDocuments(access);
+  const canUpload = !control.retirement && changesControl(access, control) && canUploadDocuments(access);
   const pinAction = useDocumentPinAction({
     access,
     control,
@@ -144,13 +144,15 @@ export default function ControlEvidencePeriods({
     (refreshToken ?? 0) + localRefresh,
   );
 
-  const hasAnyAction = state.kind === "ready"
+  const hasAnyAction = !control.retirement
+    && state.kind === "ready"
     && state.periods.some((period) =>
       openRequestForUser(period, access.memberId) !== null
       || canUploadForPeriod(period, canUpload, access.memberId));
 
   const { wideColumns, stackedColumns } = useMemo(() => {
     function renderAction(period: PeriodRow, describedBy: string) {
+      if (control.retirement) return null;
       const requestId = openRequestForUser(period, access.memberId);
       if (requestId !== null) {
         return (
@@ -228,7 +230,7 @@ export default function ControlEvidencePeriods({
     ];
 
     return { wideColumns: baseWide, stackedColumns: narrow };
-  }, [access.memberId, busy, canUpload, hasAnyAction, task]);
+  }, [access.memberId, busy, canUpload, control.retirement, hasAnyAction, task]);
 
   return (
     <Region
@@ -307,7 +309,7 @@ export default function ControlEvidencePeriods({
             error={pinAction.error}
             label="Upload evidence"
             subtitle={`${formatDate(activeTask.period.start)} – ${formatDate(activeTask.period.end)}`}
-            submitLabel="Pin version"
+            submitLabel="Pin document"
             uploadSubmitLabel="Upload and pin"
             initialMode="upload"
             periodRange={{

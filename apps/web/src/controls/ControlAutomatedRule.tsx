@@ -3,7 +3,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { coverageHref, setupGuideHref } from "../connector-coverage/display";
+import { setupGuideHref } from "../connector-coverage/display";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { testHref, versionLabel } from "../test-catalog/display";
@@ -25,9 +25,10 @@ function entryOf(entries: TestCatalogEntry[], rule: string) {
  * The automated test that checks a control: the rule and its version, the source that runs it and
  * whether that source is connected. A control with no connected source has no result to show.
  */
-export default function ControlAutomatedRule({ access, rule, onAccessError }: {
+export default function ControlAutomatedRule({ access, rule, hasLinkedChecks = false, onAccessError }: {
   access: WorkspaceAccess;
   rule: string;
+  hasLinkedChecks?: boolean;
   onAccessError: (failure: unknown) => boolean;
 }) {
   const sectionLevel = useControlSectionLevel();
@@ -65,12 +66,9 @@ export default function ControlAutomatedRule({ access, rule, onAccessError }: {
           )}
         </MetadataListItem>
         <MetadataListItem label="Source">
-          <TightStack>
-            <Text as="span" color={entry ? undefined : "secondary"}>
-              {loading ? "Loading" : entry ? providerDisplay[entry.provider].label : NOT_AVAILABLE}
-            </Text>
-            {entry && <Link href={coverageHref(entry.provider)} hasUnderline>What {providerDisplay[entry.provider].label} would test</Link>}
-          </TightStack>
+          <Text as="span" color={entry ? undefined : "secondary"}>
+            {loading ? "Loading" : entry ? providerDisplay[entry.provider].label : NOT_AVAILABLE}
+          </Text>
         </MetadataListItem>
         <MetadataListItem label="Connection">
           {loading ? <Text as="span" color="secondary">Loading</Text>
@@ -80,7 +78,10 @@ export default function ControlAutomatedRule({ access, rule, onAccessError }: {
                 {notConnected && setup && (
                   setup.href !== null ? (
                     <Text color="secondary">
-                      No result can be recorded until it is connected. <Link href={setup.href} hasUnderline>{setup.label}</Link>
+                      {hasLinkedChecks
+                        ? "Historical checks remain on this control; new checks cannot run until it is connected."
+                        : "Connect this source to run automated checks."}{" "}
+                      <Link href={setup.href} hasUnderline>{setup.label}</Link>
                     </Text>
                   ) : (
                     <Text color="secondary">

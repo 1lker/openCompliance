@@ -1,21 +1,40 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import type { WorkspaceAccess } from "../api";
-import { useControlSectionLevel } from "../controls/outline";
+import { useControlSectionLevel, useControlSubsectionLevel } from "../controls/outline";
 import type { Control } from "../controls/transport";
 import { ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
+import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { InlineFacts, Region, Rows, TightStack } from "../ui/layout";
+import { Facts, InlineFacts, Region, Rows, TightStack } from "../ui/layout";
+import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
+import { WrittenText } from "../ui/WrittenText";
+import { lacksViewCapability, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
+import { scopeHref } from "./route";
 import ScopeAssignmentForm from "./ScopeAssignmentForm";
-import { ScopePageActions, ScopeRecordTime } from "./ScopeRecords";
-import { assignScopeEntry, listScopeAssignments, scopeKinds, type ScopeEntry } from "./transport";
+import { personInSentence, ScopePageActions } from "./ScopeRecords";
+import {
+  assignScopeEntry,
+  listScopeAssignments,
+  removeScopeLink,
+  scopeKinds,
+  type ScopeAssignment,
+  type ScopeEntry,
+} from "./transport";
 import { useScopeRecords } from "./useScopeRecords";
+
+function isPlainClick(event: MouseEvent) {
+  return !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0;
+}
 
 export default function ControlScopeAssignments({
   access, control, needsReload, onAccessError, onStaleControl, onReloadControl,
@@ -28,10 +47,12 @@ export default function ControlScopeAssignments({
   onReloadControl: (signal: AbortSignal) => Promise<unknown>;
 }) {
   const sectionLevel = useControlSectionLevel();
+  const subsectionLevel = useControlSubsectionLevel();
   const { id, revision } = control;
   const read = useCallback((before: string | null, signal: AbortSignal) => listScopeAssignments(access, id, before, signal), [access, id]);
   const records = useScopeRecords(read, onAccessError);
   const [formOpen, setFormOpen] = useState(false);
+  const [inspected, setInspected] = useState<ScopeAssignment | null>(null);
   const [busy, setBusy] = useState(false);
   const toast = useActionToast();
   const [error, setError] = useState("");
@@ -40,7 +61,9 @@ export default function ControlScopeAssignments({
   const reloadButton = useRef<HTMLButtonElement>(null);
   const hadForm = useRef(false);
   const cursor = records.page?.nextBefore ?? null;
-  const formVisible = !needsReload && formOpen;
+  const canManage = !control.retirement && meets(access, MANAGE_CONTROL_REQUIRES);
+  const canOpenProgramScope = !lacksViewCapability(access, "program-scope");
+  const formVisible = !needsReload && canManage && formOpen;
   const needsReloadRef = useRef(needsReload);
   needsReloadRef.current = needsReload;
 
@@ -76,14 +99,44 @@ export default function ControlScopeAssignments({
     }
   }
 
-  function save(entry: ScopeEntry) {
-    if (needsReload || !formOpen || !records.page) return;
+  function save(entries: ScopeEntry[]) {
+    if (needsReload || !formOpen || !records.page || entries.length === 0) return;
     void act(async (signal) => {
-      const result = await assignScopeEntry(access, id, revision, entry, withRequestTimeout(signal));
-      if (signal.aborted) return;
-      records.remember(result.link);
+      let created = 0;
+      for (const entry of entries) {
+        const result = await assignScopeEntry(access, id, revision, entry, withRequestTimeout(signal));
+        if (signal.aborted) return;
+        records.remember(result.link);
+        if (result.status === 201) created += 1;
+      }
       setFormOpen(false);
-      toast.done(result.status === 200 ? "Scope entry already assigned." : "Scope entry assigned.");
+      if (entries.length === 1) {
+        toast.done(created === 0 ? "Scope entry already assigned." : "Scope entry assigned.");
+      } else {
+        toast.done(`Assigned ${entries.length} scope entries.`);
+      }
+    });
+  }
+
+  function unassign(link: ScopeAssignment) {
+    if (!records.page || needsReload || !canManage) return;
+    void act(async (signal) => {
+      try {
+        await removeScopeLink(access, id, link.id, withRequestTimeout(signal));
+        if (signal.aborted) return;
+        records.forget(link.id);
+        setInspected((current) => (current?.id === link.id ? null : current));
+        toast.done(`Unassigned ${link.scopeEntry.name}.`);
+      } catch (failure) {
+        if (signal.aborted || records.rejectScope(failure)) return;
+        if (failure instanceof ApiError && failure.status === 404) {
+          records.forget(link.id);
+          setInspected((current) => (current?.id === link.id ? null : current));
+          toast.done(`${link.scopeEntry.name} was already unassigned.`);
+          return;
+        }
+        toast.failed(`Could not unassign ${link.scopeEntry.name}.`, { retry: () => unassign(link) });
+      }
     });
   }
 
@@ -92,7 +145,7 @@ export default function ControlScopeAssignments({
       title="Scope assignments"
       level={sectionLevel}
       headingId="scope-assignments-heading"
-      actions={!needsReload && records.page && meets(access, MANAGE_CONTROL_REQUIRES) ? (
+      actions={!needsReload && records.page && canManage ? (
         <Button
           ref={assignButton}
           label="Assign scope entry"
@@ -109,22 +162,87 @@ export default function ControlScopeAssignments({
             isDisabled={records.status === "loading"} onClick={() => void act(onReloadControl, true)} />} />
       )}
       <OverlayPresence value={formVisible}>
-        <ScopeAssignmentForm access={access} revision={revision} busy={busy} error={error} onAccessError={onAccessError}
+        <ScopeAssignmentForm access={access} controlTitle={control.title} busy={busy} error={error} onAccessError={onAccessError}
           save={save} cancel={() => setFormOpen(false)} />
+      </OverlayPresence>
+      <OverlayPresence value={inspected}>
+        {(target) => (
+          <InfoDrawer
+            title={target.scopeEntry.name}
+            subtitle={scopeKinds[target.scopeEntry.kind]}
+            isOpen
+            onClose={() => setInspected(null)}
+            footer={canOpenProgramScope ? (
+              <Button
+                label="Open in Program scope"
+                variant="secondary"
+                href={scopeHref({ filter: "active", entryId: target.scopeEntry.id })}
+              />
+            ) : undefined}
+          >
+            <WrittenText as="p">{target.scopeEntry.description}</WrittenText>
+            <Facts placement="peek" aria-label="Scope assignment details">
+              <MetadataListItem label="Kind">{scopeKinds[target.scopeEntry.kind]}</MetadataListItem>
+              <MetadataListItem label="Assigned by">{personInSentence(target.linkedBy)}</MetadataListItem>
+              <MetadataListItem label="Assigned on"><DateText value={target.linkedAt} withTime /></MetadataListItem>
+              <MetadataListItem label="Control revision">Revision {target.controlRevision}</MetadataListItem>
+            </Facts>
+          </InfoDrawer>
+        )}
       </OverlayPresence>
       {records.page?.items.length ? (
         <Rows aria-label="Control scope assignments">
           {records.page.items.map((link) => (
-            <ListItem key={link.id} label={<Text weight="semibold">{link.scopeEntry.name}</Text>} description={(
-              <TightStack>
-                <InlineFacts items={[scopeKinds[link.scopeEntry.kind], `Control revision ${link.controlRevision}`]} />
-                <Text as="p">{link.scopeEntry.description}</Text>
-                <ScopeRecordTime member={link.linkedBy} timestamp={link.linkedAt} label="Assigned by" />
-              </TightStack>
-            )} />
+            <ListItem
+              key={link.id}
+              label={(
+                <Link
+                  href={scopeHref({ filter: "active", entryId: link.scopeEntry.id })}
+                  hasUnderline
+                  onClick={(event) => {
+                    if (!isPlainClick(event)) return;
+                    event.preventDefault();
+                    setInspected(link);
+                  }}
+                >
+                  {link.scopeEntry.name}
+                </Link>
+              )}
+              description={(
+                <TightStack>
+                  <InlineFacts
+                    items={[
+                      scopeKinds[link.scopeEntry.kind],
+                      <Fragment key="assigned">Assigned <DateText value={link.linkedAt} /></Fragment>,
+                    ]}
+                  />
+                  <Text as="p" color="secondary">{link.scopeEntry.description}</Text>
+                </TightStack>
+              )}
+              endContent={canManage && !needsReload ? (
+                <MoreMenu
+                  label={`More actions for ${link.scopeEntry.name}`}
+                  isDisabled={busy || formOpen}
+                  items={[{
+                    label: "Unassign",
+                    variant: "destructive",
+                    onClick: () => unassign(link),
+                  }]}
+                />
+              ) : undefined}
+            />
           ))}
         </Rows>
-      ) : records.page && <Text as="p" color="secondary">No scope assignments recorded.</Text>}
+      ) : records.page && (
+        <EmptyState
+          isCompact
+          headingLevel={subsectionLevel}
+          title="No scope assignments"
+          description={canManage
+            ? "Assign systems, teams, or environments covered by this control."
+            : "No program scope entries are assigned to this control."}
+        />
+      )}
       <ScopePageActions label="scope assignments" status={records.status} hasOlder={cursor !== null}
         disabled={busy || formOpen} load={() => void records.load(cursor)} />
     </Region>

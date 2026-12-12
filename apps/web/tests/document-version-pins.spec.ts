@@ -125,19 +125,27 @@ test("a control keeps its pinned version, notes the newer one and token provenan
 
   await page.goto("/controls/12");
   const section = page.getByRole("region", { name: "Pinned documents", exact: true });
-  await expect(section.getByRole("listitem").filter({ hasText: tokenPin.documentTitle })).toContainText(throughToken);
   const item = section.getByRole("listitem").filter({ hasText: pin.documentTitle });
-  await expect(item.getByText(/^Version 1 ·/)).toBeVisible();
+  await expect(item.getByText(/Version 1/)).toBeVisible();
   await expect(item.getByText(/Version 2 is newer/)).toBeVisible();
   await expect(item.locator(`time[datetime="${pin.evidenceOn}"]`)).toBeVisible();
-  await expect(item.locator(`time[datetime="${pin.uploadedAt}"]`)).toBeVisible();
-  await expect(item.getByText("Priya Shah", { exact: true })).toBeVisible();
   await expect(item.getByText(digestOne)).toHaveCount(0);
   await expect(item).not.toContainText(/API token/);
+  await item.getByRole("button", { name: "Inspect details", exact: true }).click();
+  const detailDrawer = page.getByRole("dialog", { name: pin.documentTitle });
+  await expect(detailDrawer.locator(`time[datetime="${pin.uploadedAt}"]`)).toBeVisible();
+  await expect(detailDrawer.getByText("Priya Shah", { exact: true })).toBeVisible();
+  await detailDrawer.getByRole("button", { name: "Close" }).click();
+  const tokenItem = section.getByRole("listitem").filter({ hasText: tokenPin.documentTitle });
+  await tokenItem.getByRole("button", { name: "Inspect details", exact: true }).click();
+  const tokenDrawer = page.getByRole("dialog", { name: tokenPin.documentTitle });
+  await expect(tokenDrawer).toContainText(throughToken);
+  await tokenDrawer.getByRole("button", { name: "Close" }).click();
 
-  await section.getByRole("button", { name: "Pin document", exact: true }).click();
+  await page.getByRole("region", { name: "Evidence items", exact: true }).getByRole("button", { name: "Add evidence", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Pin document", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Pin document" });
-  await drawer.getByRole("button", { name: "Pin version" }).click();
+  await drawer.getByRole("button", { name: "Pin document" }).click();
   expect(writes).toHaveLength(0);
   await drawer.getByRole("combobox", { name: "Document" }).click();
   await page.getByRole("option", { name: pin.documentTitle }).click();
@@ -148,11 +156,11 @@ test("a control keeps its pinned version, notes the newer one and token provenan
   await expect(page.getByRole("option", { name: /^Version 1/ })).toContainText(throughToken);
   await page.getByRole("option", { name: /^Version 2/ }).click();
   await drawer.getByLabel("Evidence date").fill("2026-12-31");
-  await drawer.getByRole("button", { name: "Pin version" }).click();
+  await drawer.getByRole("button", { name: "Pin document" }).click();
   // A 404 names the document version, not the control: the drawer and the control stay open.
   await expect(drawer.locator('[role="alert"]:not([data-astryx-modal-live-region])').filter({ hasText: /\S/ })).toBeVisible();
   await expect(section).toBeVisible();
-  await drawer.getByRole("button", { name: "Pin version" }).click();
+  await drawer.getByRole("button", { name: "Pin document" }).click();
   await expect(page.getByRole("dialog", { name: "Pin document" })).toHaveCount(0);
   const sent = {
     workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.stringMatching(/^pin-/),
@@ -397,23 +405,24 @@ test("the pin drawer searches documents and reaches older documents and versions
   });
 
   await page.goto("/controls/12");
-  await page.getByRole("region", { name: "Pinned documents", exact: true }).getByRole("button", { name: "Pin document", exact: true }).click();
+  await page.getByRole("region", { name: "Evidence items", exact: true }).getByRole("button", { name: "Add evidence", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Pin document", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Pin document" });
   await drawer.getByRole("button", { name: "Load more documents" }).click();
   await expect(drawer.getByRole("button", { name: "Load more documents" })).toHaveCount(0);
-  await drawer.getByRole("combobox", { name: "Document" }).click();
+  const docCombo = drawer.getByRole("combobox", { name: "Document" });
+  await docCombo.click();
   await expect(page.getByRole("option")).toHaveText([pin.documentTitle, "Vendor security policy"]);
+  await docCombo.fill("vendor");
+  await expect.poll(() => documentReads.at(-1)).toBe("search=vendor");
   await page.getByRole("option", { name: "Vendor security policy" }).click();
   await expect(drawer.getByRole("combobox", { name: "Version" })).toContainText("Version 2");
   await drawer.getByRole("button", { name: "Load older versions" }).click();
   await expect(drawer.getByRole("button", { name: "Load older versions" })).toHaveCount(0);
   await drawer.getByRole("combobox", { name: "Version" }).click();
   await page.getByRole("option", { name: /^Version 1,/ }).click();
-  await drawer.getByLabel("Search documents").fill("vendor");
-  await expect.poll(() => documentReads.at(-1)).toBe("search=vendor");
-  await expect(drawer.getByRole("combobox", { name: "Document" })).toContainText("Vendor security policy");
   await drawer.getByLabel("Evidence date").fill("2026-03-31");
-  await drawer.getByRole("button", { name: "Pin version" }).click();
+  await drawer.getByRole("button", { name: "Pin document" }).click();
   await expect(page.getByRole("dialog", { name: "Pin document" })).toHaveCount(0);
   expect(documentReads).toEqual(["", "before=7", "search=vendor"]);
   expect(writes).toEqual([expect.objectContaining({ documentId: "3", version: 1, evidenceOn: "2026-03-31" })]);

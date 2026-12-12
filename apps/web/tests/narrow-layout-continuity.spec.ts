@@ -266,27 +266,27 @@ test("focused Region actions keep focus and DOM identity across 640 px, with and
   await setViewportAcross640(page, 768);
   await page.goto("/controls/12");
 
-  // 1. Region with actions and no description (Pinned documents).
-  const pinnedRegion = page.getByRole("region", { name: "Pinned documents", exact: true });
-  const pinButton = pinnedRegion.getByRole("button", { name: "Pin document", exact: true });
-  await expect(pinButton).toBeVisible();
-  await pinButton.focus();
-  await expect(pinButton).toBeFocused();
-  const pinHandle = await pinButton.elementHandle();
-  expect(pinHandle).not.toBeNull();
+  // 1. Region with actions and no description (Evidence requests).
+  const requestsRegion = page.getByRole("region", { name: "Evidence requests", exact: true });
+  const requestButton = requestsRegion.getByRole("button", { name: "Request evidence", exact: true });
+  await expect(requestButton).toBeVisible();
+  await requestButton.focus();
+  await expect(requestButton).toBeFocused();
+  const requestHandle = await requestButton.elementHandle();
+  expect(requestHandle).not.toBeNull();
 
   await setViewportAcross640(page, 360);
-  await expect(pinnedRegion.locator(".oc-actions-stretched")).toHaveCount(1);
-  await expect(pinButton, "Pin document keeps focus when shrinking below 640 px").toBeFocused();
-  expect(await pinButton.evaluate((node, orig) => node === orig, pinHandle!)).toBe(true);
-  expect(await page.evaluate((orig) => document.activeElement === orig, pinHandle!)).toBe(true);
+  await expect(requestsRegion.locator(".oc-actions-stretched")).toHaveCount(1);
+  await expect(requestButton, "Request evidence keeps focus when shrinking below 640 px").toBeFocused();
+  expect(await requestButton.evaluate((node, orig) => node === orig, requestHandle!)).toBe(true);
+  expect(await page.evaluate((orig) => document.activeElement === orig, requestHandle!)).toBe(true);
 
   await setViewportAcross640(page, 768);
-  await expect(pinnedRegion.locator(".oc-actions-stretched")).toHaveCount(0);
-  await expect(pinButton, "Pin document keeps focus when widening past 640 px").toBeFocused();
-  expect(await pinButton.evaluate((node, orig) => node === orig, pinHandle!)).toBe(true);
-  expect(await page.evaluate((orig) => document.activeElement === orig, pinHandle!)).toBe(true);
-  await pinHandle!.dispose();
+  await expect(requestsRegion.locator(".oc-actions-stretched")).toHaveCount(0);
+  await expect(requestButton, "Request evidence keeps focus when widening past 640 px").toBeFocused();
+  expect(await requestButton.evaluate((node, orig) => node === orig, requestHandle!)).toBe(true);
+  expect(await page.evaluate((orig) => document.activeElement === orig, requestHandle!)).toBe(true);
+  await requestHandle!.dispose();
 
   // 2. Region with actions and a description (Evidence items with starter library updates offered).
   const itemsRegion = page.getByRole("region", { name: "Evidence items", exact: true });

@@ -3,10 +3,15 @@ import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
+import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { controlReviewKeys } from "../control-reviews/queries";
+import { listControlReviews } from "../control-reviews/transport";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { MemberPerson } from "../people/useMemberPeople";
+import { personInSentence } from "../program-scope/ScopeRecords";
+import { withRequestTimeout } from "../shared/timeouts";
 import { versionLabel } from "../test-catalog/display";
 import { readCatalog, type TestCatalogEntry } from "../test-catalog/transport";
 import { DateText } from "../ui/DateText";
@@ -19,15 +24,26 @@ import {
   MachineText,
   PageFailure,
   Region,
+  Rows,
   TightStack,
 } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
+import { ListItem } from "@astryxdesign/core/List";
 import { evidenceTypeLabel, INTERVAL_LABELS } from "./evidenceType";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
-import type { Control, ControlFieldChange, ControlRevision } from "./transport";
+import type { Control, ControlFieldChange, ControlRetirement, ControlRevision } from "./transport";
 import { useControlHistory } from "./useControlHistory";
+
+const PROSE_FIELD_KEYS: ReadonlySet<string> = new Set([
+  "title",
+  "objective",
+  "scope",
+  "applicabilityRationale",
+  "applicability_rationale",
+]);
 
 interface FieldRow {
   key: string;
@@ -322,14 +338,49 @@ function FullRevisionFacts({
   entries: readonly TestCatalogEntry[] | undefined;
 }) {
   const populated = CONTROL_HISTORY_FIELDS.filter((field) => field.read(control) !== null);
+  const metaFields = populated.filter((field) => !PROSE_FIELD_KEYS.has(field.key));
+  const proseFields = populated.filter((field) => PROSE_FIELD_KEYS.has(field.key));
   return (
-    <Facts placement="stack" aria-label="Full revision">
-      {populated.map((field) => (
-        <MetadataListItem key={field.key} label={field.label}>
-          {field.show(control, entries)}
-        </MetadataListItem>
-      ))}
-    </Facts>
+    <ContentStack role="group" aria-label="Full revision">
+      {metaFields.length > 0 && (
+        <Facts aria-label="Revision metadata">
+          {metaFields.map((field) => (
+            <MetadataListItem key={field.key} label={field.label}>
+              {field.show(control, entries)}
+            </MetadataListItem>
+          ))}
+        </Facts>
+      )}
+      {proseFields.length > 0 && (
+        <Facts placement="stack" aria-label="Revision details">
+          {proseFields.map((field) => (
+            <MetadataListItem key={field.key} label={field.label}>
+              {field.show(control, entries)}
+            </MetadataListItem>
+          ))}
+        </Facts>
+      )}
+    </ContentStack>
+  );
+}
+
+function RetirementEntry({ retirement }: { retirement: ControlRetirement }) {
+  return (
+    <ContentStack>
+      <TightStack>
+        <Text weight="semibold">Retired</Text>
+        <InlineRow>
+          <MemberPerson person={retirement.retiredBy} inline />
+          <Text as="span" type="supporting" color="secondary" aria-hidden>·</Text>
+          <Text type="supporting" color="secondary">
+            <DateText value={retirement.retiredAt} withTime />
+          </Text>
+        </InlineRow>
+      </TightStack>
+      {retirement.reason && (
+        <WrittenText as="p">{retirement.reason}</WrittenText>
+      )}
+    </ContentStack>
   );
 }
 
@@ -363,16 +414,24 @@ function RevisionEntry({
         <Facts placement="stack" aria-label="Changed fields">
           {changes.map((change) => (
             <MetadataListItem key={change.key} label={change.label}>
-              <TightStack>
-                <InlineRow wrap="nowrap" fill="end" vAlign="start">
-                  <Text type="supporting" color="secondary">Was</Text>
+              {PROSE_FIELD_KEYS.has(change.key) ? (
+                <TightStack>
+                  <TightStack>
+                    <Text type="supporting" color="secondary">Previous</Text>
+                    {change.before}
+                  </TightStack>
+                  <TightStack>
+                    <Text type="supporting" color="secondary">Updated</Text>
+                    {change.after}
+                  </TightStack>
+                </TightStack>
+              ) : (
+                <InlineRow>
                   {change.before}
-                </InlineRow>
-                <InlineRow wrap="nowrap" fill="end" vAlign="start">
-                  <Text type="supporting" color="secondary">Now</Text>
+                  <Text as="span" type="supporting" color="secondary" aria-hidden>→</Text>
                   {change.after}
                 </InlineRow>
-              </TightStack>
+              )}
             </MetadataListItem>
           ))}
         </Facts>
@@ -405,66 +464,99 @@ export default function ControlHistory({
   }, [access.workspaceId, access.memberId, access.role]);
   const needsCatalog = state.kind === "ready" && hasAutomatedRuleReference(state.revisions);
 
+  const reviews = useQuery({
+    queryKey: [...controlReviewKeys.control(access, controlId), "history-summary"] as const,
+    queryFn: ({ signal }) => listControlReviews(access, controlId, null, withRequestTimeout(signal)),
+    retry: false,
+  });
+  const retirement = state.kind === "ready" ? state.revisions[0]?.retirement ?? null : null;
+  const recordedReviews = reviews.data?.reviews ?? [];
+
   return (
-    <Region title="Revision history" level={sectionLevel} headingId="control-history-heading">
-      {needsCatalog && (
-        <RuleCatalogLoader
-          key={`${access.workspaceId}:${access.memberId}:${access.role}`}
-          access={access}
-          onAccessError={onAccessError}
-          onEntries={setCatalogEntries}
-        />
-      )}
-      {state.kind === "loading" && (
-        <RegionSkeleton label="Loading revision history" rows={2} />
-      )}
-      {state.kind === "error" && (
-        <PageFailure
-          kind="load"
-          title="Could not load revision history."
-          onRetry={retry}
-        />
-      )}
-      {state.kind === "ready" && (
-        <>
-          {!state.revisions.length ? (
-            <EmptyState
-              isCompact
-              headingLevel={subsectionLevel}
-              title="No revisions recorded."
-              description="Saved revisions appear here after this control is created or updated."
-            />
-          ) : (
-            <DividerRows aria-label="Control revisions">
-              {state.revisions.map((revision) => (
-                <RevisionEntry
-                  key={revision.revision}
-                  revision={revision}
-                  previous={state.revisions.find(({ revision: number }) => number === revision.revision - 1)}
-                  entries={catalogEntries}
-                />
-              ))}
-            </DividerRows>
-          )}
-          {paging === "error" && (
-            <PageFailure
-              kind="load"
-              title="Could not load older revisions."
-              onRetry={() => void loadOlder()}
-            />
-          )}
-          {state.nextBefore && paging !== "error" && (
-            <Actions>
-              <Button
-                label="Load older revisions"
-                variant="secondary"
-                isLoading={paging === "loading"}
-                onClick={() => void loadOlder()}
+    <>
+      <Region title="Revision history" level={sectionLevel} headingId="control-history-heading">
+        {needsCatalog && (
+          <RuleCatalogLoader
+            key={`${access.workspaceId}:${access.memberId}:${access.role}`}
+            access={access}
+            onAccessError={onAccessError}
+            onEntries={setCatalogEntries}
+          />
+        )}
+        {state.kind === "loading" && (
+          <RegionSkeleton label="Loading revision history" rows={2} />
+        )}
+        {state.kind === "error" && (
+          <PageFailure
+            kind="load"
+            title="Could not load revision history."
+            onRetry={retry}
+          />
+        )}
+        {state.kind === "ready" && (
+          <>
+            {!state.revisions.length ? (
+              <EmptyState
+                isCompact
+                headingLevel={subsectionLevel}
+                title="No revisions recorded"
+                description="Saved revisions appear here after this control is created or updated."
               />
-            </Actions>
-          )}
-        </>
+            ) : (
+              <DividerRows aria-label="Control revisions">
+                {retirement && <RetirementEntry key="retired" retirement={retirement} />}
+                {state.revisions.map((revision) => (
+                  <RevisionEntry
+                    key={revision.revision}
+                    revision={revision}
+                    previous={state.revisions.find(({ revision: number }) => number === revision.revision - 1)}
+                    entries={catalogEntries}
+                  />
+                ))}
+              </DividerRows>
+            )}
+            {paging === "error" && (
+              <PageFailure
+                kind="load"
+                title="Could not load older revisions."
+                onRetry={() => void loadOlder()}
+              />
+            )}
+            {state.nextBefore && paging !== "error" && (
+              <Actions>
+                <Button
+                  label="Load older revisions"
+                  variant="secondary"
+                  isLoading={paging === "loading"}
+                  onClick={() => void loadOlder()}
+                />
+              </Actions>
+            )}
+          </>
+        )}
+      </Region>
+      {recordedReviews.length > 0 && (
+        <Region title="Review history" level={sectionLevel} headingId="control-history-reviews-heading">
+          <Rows aria-label="Recorded review history">
+            {recordedReviews.map((review) => (
+              <ListItem
+                key={review.id}
+                label={<LifecycleText kind="control_review" state={review.outcome} />}
+                description={(
+                  <TightStack>
+                    <Text type="supporting" color="secondary">
+                      <bdi>{personInSentence(review.reviewedBy)}</bdi>
+                      {" · "}<DateText value={review.reviewedAt} withTime />
+                      {" · "}Revision {review.revision}{review.resultRevision ? ` → ${review.resultRevision}` : ""}
+                    </Text>
+                    <WrittenText as="p">{review.note}</WrittenText>
+                  </TightStack>
+                )}
+              />
+            ))}
+          </Rows>
+        </Region>
       )}
-    </Region>
+    </>
   );
 }

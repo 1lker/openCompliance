@@ -3,7 +3,13 @@ import { FileInput } from "@astryxdesign/core/FileInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector, SelectorOption, type SelectorOptionData } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import {
+  Typeahead,
+  TypeaheadItem,
+  type SearchableItem,
+  type SearchSource,
+} from "@astryxdesign/core/Typeahead";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { allowedTypesText, uploadFailureMessages } from "../evidence-documents/DocumentUploadDrawer";
@@ -167,6 +173,7 @@ export function useDocumentVersionPicker(
   const documentsRead = useRef<AbortController | null>(null);
   const versionsRead = useRef<AbortController | null>(null);
   const uploadController = useRef<AbortController | null>(null);
+  const returnedDocs = useRef<Map<string, EvidenceDocument>>(new Map());
   const onAccessChangeRef = useRef(onAccessChange);
   onAccessChangeRef.current = onAccessChange;
 
@@ -190,6 +197,9 @@ export function useDocumentVersionPicker(
         if (controller.signal.aborted) return;
         setLimits(page.limits ?? null);
         setStorageSetUp(page.limits !== null);
+        for (const item of page.documents) {
+          returnedDocs.current.set(item.id, item);
+        }
         setDocuments((current) => before && current
           ? [...current, ...page.documents.filter((item) => !current.some(({ id }) => id === item.id))]
           : page.documents);
@@ -255,6 +265,7 @@ export function useDocumentVersionPicker(
     setOlderDocuments(null);
     setLoadingDocuments(false);
     setChosen(undefined);
+    returnedDocs.current.clear();
     setVersions(undefined);
     setOlderVersions(null);
     setLoadingVersions(false);
@@ -274,9 +285,9 @@ export function useDocumentVersionPicker(
     if (!isOpen) return;
     setDocuments(undefined);
     setOlderDocuments(null);
-    const controller = readDocuments(search, null);
+    const controller = readDocuments("", null);
     return () => controller.abort();
-  }, [isOpen, search]);
+  }, [isOpen]);
 
   useEffect(() => () => {
     documentsRead.current?.abort();
@@ -285,13 +296,55 @@ export function useDocumentVersionPicker(
   }, []);
 
   function chooseDocument(id: string) {
-    const next = documents?.find((item) => item.id === id) ?? (chosen?.id === id ? chosen : undefined);
+    const next = documents?.find((item) => item.id === id)
+      ?? returnedDocs.current.get(id)
+      ?? (chosen?.id === id ? chosen : undefined);
     if (!next) return;
     setChosen(next);
     setVersion(undefined);
     setVersions(undefined);
     setOlderVersions(null);
     readVersions(id, null);
+  }
+
+  function clearDocument() {
+    versionsRead.current?.abort();
+    setChosen(undefined);
+    setVersion(undefined);
+    setVersions(undefined);
+    setOlderVersions(null);
+  }
+
+  async function searchDocuments(term: string): Promise<EvidenceDocument[]> {
+    const trimmed = term.trim();
+    setSearch(trimmed);
+    documentsRead.current?.abort();
+    const controller = new AbortController();
+    documentsRead.current = controller;
+    setLoadingDocuments(true);
+    setLoadError(null);
+    try {
+      const page = await listDocuments({ search: trimmed, classification: null }, null, controller.signal);
+      if (controller.signal.aborted) return [];
+      setLimits(page.limits ?? null);
+      setStorageSetUp(page.limits !== null);
+      for (const item of page.documents) {
+        returnedDocs.current.set(item.id, item);
+      }
+      setDocuments(page.documents);
+      setOlderDocuments(page.nextBefore);
+      return page.documents;
+    } catch (failure: unknown) {
+      if (controller.signal.aborted) return [];
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+        onAccessChangeRef.current(failure);
+        return [];
+      }
+      setLoadError({ kind: "documents", message: "Could not load documents.", before: null });
+      return [];
+    } finally {
+      if (!controller.signal.aborted) setLoadingDocuments(false);
+    }
   }
 
   function retry() {
@@ -430,13 +483,17 @@ export function useDocumentVersionPicker(
     uploadUnavailable,
     search,
     setSearch,
+    searchDocuments,
+    cancelSearch: () => documentsRead.current?.abort(),
     documents,
     documentId: chosen?.id,
+    chosenDocument: chosen,
     documentOptions,
     olderDocuments,
     loadingDocuments,
     loadMoreDocuments: () => { if (olderDocuments) readDocuments(search, olderDocuments); },
     chooseDocument,
+    clearDocument,
     versions,
     version,
     setVersion,
@@ -495,7 +552,29 @@ export function DocumentVersionPickerFields({ picker, containerRef, isDisabled =
     ? "Loading documents"
     : picker.documents.length === 0
       ? picker.search.trim() ? "No documents match" : "No documents available"
-      : "Choose a document";
+      : "Search or choose a document";
+
+  const pickerRef = useRef(picker);
+  pickerRef.current = picker;
+  const searchSource = useMemo<SearchSource<SearchableItem>>(() => ({
+    bootstrap: async () => {
+      const current = pickerRef.current;
+      if (current.documents) {
+        return current.documentOptions.map((option) => ({ id: option.value, label: option.label ?? option.value }));
+      }
+      const docs = await current.searchDocuments("");
+      return docs.map((doc) => ({ id: doc.id, label: doc.title }));
+    },
+    search: async (text: string) => {
+      const docs = await pickerRef.current.searchDocuments(text);
+      return docs.map((doc) => ({ id: doc.id, label: doc.title }));
+    },
+    cancel: () => pickerRef.current.cancelSearch(),
+  }), []);
+
+  const selectedDocItem: SearchableItem | null = picker.chosenDocument
+    ? { id: picker.chosenDocument.id, label: picker.chosenDocument.title }
+    : null;
 
   return (
     <ContentStack containerRef={containerRef} tabIndex={-1}>
@@ -586,29 +665,24 @@ export function DocumentVersionPickerFields({ picker, containerRef, isDisabled =
               }}
             />
           )}
-          <TextInput
-            label="Search documents"
-            type="search"
-            startIcon="search"
-            hasClear
-            value={picker.search}
-            onChange={picker.setSearch}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") event.preventDefault();
-            }}
-            isOptional
-            isDisabled={locked}
-          />
-          <Selector
+          <Typeahead<SearchableItem>
             label="Document"
             placeholder={documentPlaceholder}
-            value={picker.documentId ?? ""}
-            onChange={(value) => { if (value) picker.chooseDocument(value); }}
-            options={picker.documentOptions}
-            renderOption={renderWrappedOption}
-            renderValue={renderWrappedValue}
+            description={picker.olderDocuments ? "Type part of the title to narrow the list." : undefined}
+            searchSource={searchSource}
+            value={selectedDocItem}
+            onChange={(item) => {
+              if (item) picker.chooseDocument(item.id);
+              else picker.clearDocument();
+            }}
+            hasEntriesOnFocus
+            hasClear
+            maxMenuItems={100}
+            startIcon="search"
             status={documentProblem ? { type: "error", message: documentProblem } : undefined}
-            isDisabled={locked || picker.documentOptions.length === 0}
+            emptySearchText="No documents match."
+            isDisabled={locked}
+            renderItem={(item) => <TypeaheadItem item={item} />}
           />
           {picker.olderDocuments && (
             <Actions>
