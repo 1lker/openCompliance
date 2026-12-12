@@ -1,11 +1,10 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
-import { Facts, InlineRow, PageFailure, TightStack } from "../ui/layout";
+import { Facts, PageFailure } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -20,14 +19,9 @@ export interface FindingPeekProps {
   summary?: Finding;
   detailState: DetailState;
   isTester: boolean;
-  isOperator: boolean;
-  isDemoWorkspace: boolean;
   isRetest: boolean;
   viewer: MemberViewer;
   fullRecordHref: string;
-  reportsTabHref: string;
-  remediationTabHref: string;
-  detailsTabHref: string;
   onClose: () => void;
   onPrevious?: () => void;
   onNext?: () => void;
@@ -46,14 +40,9 @@ export function FindingPeek({
   summary,
   detailState,
   isTester,
-  isOperator,
-  isDemoWorkspace,
   isRetest,
   viewer,
   fullRecordHref,
-  reportsTabHref,
-  remediationTabHref,
-  detailsTabHref,
   onClose,
   onPrevious,
   onNext,
@@ -148,30 +137,16 @@ export function FindingPeek({
               <MetadataListItem label="Created">
                 <DateText value={details.createdAt} withTime />
               </MetadataListItem>
+              {reportCountText && (
+                <MetadataListItem label="Reports">
+                  <Text hasTabularNumbers>{reportCountText}</Text>
+                </MetadataListItem>
+              )}
             </Facts>
           </PeekBlock>
 
           <PeekBlock title="Scope">
             <WrittenText as="p">{details.scope}</WrittenText>
-          </PeekBlock>
-
-          <PeekBlock title="Sections">
-            <TightStack>
-              <InlineRow justify="between">
-                <Link href={reportsTabHref}>Report history</Link>
-                {reportCountText && (
-                  <Text type="supporting" color="secondary" hasTabularNumbers>{reportCountText}</Text>
-                )}
-              </InlineRow>
-              {isOperator && !isDemoWorkspace && (
-                <InlineRow justify="between">
-                  <Link href={remediationTabHref}>Remediation</Link>
-                </InlineRow>
-              )}
-              <InlineRow justify="between">
-                <Link href={detailsTabHref}>Details</Link>
-              </InlineRow>
-            </TightStack>
           </PeekBlock>
         </>
       ) : null}

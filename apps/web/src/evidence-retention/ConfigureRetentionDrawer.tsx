@@ -18,7 +18,6 @@ import {
   MAX_RETENTION_DAYS,
   MIN_RETENTION_DAYS,
   RETENTION_REASON_MAX,
-  type RetentionRuleResponse,
   type RetentionRuleSummary,
 } from "./types";
 
@@ -43,14 +42,12 @@ export function ConfigureRetentionDrawer({
   rule,
   access,
   onClose,
-  onSaved,
   onAccessChange,
 }: {
   open: boolean;
   rule: RetentionRuleSummary | null;
   access: WorkspaceAccess;
   onClose: () => void;
-  onSaved?: (response: RetentionRuleResponse) => void;
   onAccessChange?: (error?: ApiError) => void;
 }) {
   const toast = useActionToast();
@@ -112,7 +109,6 @@ export function ConfigureRetentionDrawer({
               ? `${classLabel} retention rule cleared.`
               : `${classLabel} retention set to ${formatRetentionDays(response.rule.retentionDays)}.`,
           );
-          onSaved?.(response);
           onClose();
         },
         onError: (failure) => {

@@ -368,7 +368,7 @@ States the inventory found in code but the sheet did not capture:
 - A register's main table (`RegisterTable`) sits directly on the page with no outer frame.
 - `muted` is not used. Attention is a `Banner`'s job.
 - Inside a drawer, peek or dialog there are no frames at all (except `SecretCard` around a one-time secret value).
-- The header facts strip at the top of a record or connection page is `Facts` (`MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}`, at most five items) with no frame (§4.9). Inside a peek or split detail pane, `Facts placement="peek"` renders vertically (`columns="single" label={{ position: "start", width: 96 }}`) with no frame.
+- The header facts strip at the top of a record or connection page is `Facts` (`MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}`, at most five items) with no frame (§4.9). Inside a peek or split detail pane, `Facts placement="peek"` renders vertically (`columns="single" label={{ position: "start" }}`, the label column as wide as the longest label so the values share one edge) with no frame. A fact with no value (`null`, blank text, an empty fragment) is not drawn, and below 640 px the strip is label and value pairs on one line.
 - Module CSS does not exist outside `src/ui`.
 
 ### 4.2 Headings
@@ -378,8 +378,8 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | Role | Component |
 | --- | --- |
 | Page title; on a record page this is the record's title | `Heading level={1}`, from `PageHeader` only |
-| Region title | `Heading level={2}`, from `Region` only |
-| Sub-region title | `Heading level={3}` |
+| Region title | `Text type="label"` as an `h2` (`h3` for `level={3}`), medium weight, from `Region` only (decision D6) |
+| Sub-region title | A `Region level={3}` is drawn like a region title, as an `h3`; outside `Region`, `Heading level={3}` |
 | Anything smaller | `Text type="label"`; never a fourth heading size |
 | Title of a peek, drawer or dialog | `DrawerHeader` / `DialogHeader` title |
 | Section title inside a peek (`PeekBlock`) | `Text as="h3" type="label"` with `aria-level={2}`: 14 / 20, medium, the same step as a `Region` title |
@@ -390,9 +390,9 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | Step | Token | Neutral | Used for |
 | --- | --- | --- | --- |
 | 1 | `--text-heading-1-size` | 24 px | Page title |
-| 2 | `--text-heading-2-size` | 20 px | Region title |
-| 3 | `--text-heading-3-size` | 17 px | Sub-region title; a count that leads a cell (`Text type="large"`) |
-| 4 | `--text-body-size` | 14 px | Body, labels, links, buttons and machine identifiers (`body`, `label`, `code`) |
+| 2 | `--text-heading-2-size` | 20 px | `Heading level={2}` outside `Region` (a peek or drawer section title) |
+| 3 | `--text-heading-3-size` | 17 px | `Heading level={3}` outside `Region`; a count that leads a cell (`Text type="large"`) |
+| 4 | `--text-body-size` | 14 px | Body, region titles, labels, links, buttons and machine identifiers (`body`, `label`, `code`) |
 | 5 | `--text-supporting-size` | 12 px | Supporting lines: counts, "as of" times, column headings, navigation group labels |
 
 - No display size, and nothing below 12 px: `--font-size-xs` (10 px) and the `heading-6` size are not used.
@@ -402,7 +402,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 - Body text is plain `<Text>` with no `type`, `size` or `color` prop (`type="body"` and `size` on `Text` are forbidden).
 - A sentence that supports something is `<Text color="secondary">` at body size: page, region and settings descriptions, test statements and explanations. Descriptions are never `type="supporting"`.
 - `type="supporting"` (12 px) is only for metadata: timestamps, counts, "as of", captions, the supporting line of `ItemLines` and column headings.
-- One lead per region: the `Heading` from `Region`, or `Text weight="semibold"` as an item's lead. No bold run-ins before a value; a label is a `MetadataList` label.
+- One lead per region: the title from `Region` (`Text type="label"`), or `Text weight="semibold"` as an item's lead. No bold run-ins before a value; a label is a `MetadataList` label.
 - Never set `type`, `weight`, `size`, letter spacing or line height on a heading.
 - A record page shows no module title above the record title; the breadcrumb names the module. This removes the "Policies / Policies / Access control policy" stack.
 - `EmptyState headingLevel` is one below its host region.
@@ -524,6 +524,7 @@ Registers, overviews, splits, and settings pages keep quiet title-only headers w
   | --- | --- | --- | --- | --- |
   | Navigation | Rail | Mobile drawer | Mobile drawer | `AppShell mobileNav.breakpoint` (1024 px) |
   | Page header actions | On the title row | On the title row | Stack under the title, full width | `useIsNarrow` (`useMediaQuery`) in `PageHeader` |
+  | Region heading row | Title with its count beside it, the action at the end | Same | The action (a button, several, a `SegmentedControl`) stays at the end of the title's row when it fits and takes its own line under the title, start-aligned, when it does not; the count goes under the title and no label is cut | `Region` wrapping flex in `ui.css` |
   | Register table | Columns where they fit its box, else stacked rows | Columns where they fit its box, else stacked rows | Stacked rows | `RegisterTable` (`narrowColumns`) measures its own box (§4.3) |
   | Content column (every workspace page, R1) | Centred `960` (`640` for short forms) | Fills | Fills | `Layout contentWidth={960}` (`640` for forms) in `Page` |
   | `Facts`, `TileGrid`, `SettingsGroup` | Reflow by themselves | Reflow | Reflow | `MetadataList columns="multi"`, `Grid columns={{ minWidth, max }}` |
@@ -547,7 +548,7 @@ Every page, in every page type, uses these steps and no others. A screen never p
 | Page inset (the content line) | `6` (`--spacing-6`) on every edge, at every width | `Page` → `LayoutHeader padding={6}`, `LayoutContent padding={6}` | `shell-side-nav`, `work-item-detail`, `dashboard`, `library` |
 | Page header → first region | The header's own `padding={6}` (`paddingBlockEnd={3}`), no rule at rest (opaque canvas surface and quiet 1 px bottom hairline only while scrolled), then `LayoutContent` compact top handoff (`--spacing-1` under a toolbar or tabs, `--spacing-4` otherwise) (R2, R3, R6) | `Page` | `library`, `work-item-detail`, `headers-and-footers` |
 | Between top-level regions | `gap={6}` with space (`--spacing-2` block-start padding), no full-bleed rules between regions (R6) | `Page` body | `work-item-detail`, `dashboard`, `layout` |
-| Region heading row → region content | `gap={4}` | `Region` | `work-item-detail`, `settings`, `detail-page` |
+| Region heading row → region content | `gap={3}` | `Region` | `work-item-detail`, `settings`, `detail-page` |
 | Region title → its description | `gap={1}` | `Region` | `settings`, `layout-spacing` |
 | Inside a heading row (title, meta, actions) | `gap={2}`, `justify="between"`, `wrap` | `Region`, `PageHeader` | `work-item-detail` |
 | Buttons in one row | `gap={2}` | `Actions`, `PageHeader`, drawer and dialog footers | `DrawerForm`, `detail-page` |
@@ -577,7 +578,7 @@ Every workspace page sits in one centred column (`Layout contentWidth={960}`, or
 | **Overview**: Home, My work, Connector coverage | `dashboard` | `Layout height="fill" contentWidth={960}`. `header`: title-only `PageHeader` in `LayoutHeader padding={6}` (`paddingBlockEnd={3}`, no divider). `content`: `LayoutContent padding={6}` holding bands separated by space | Centred `960` | Counts in `TileGrid`; work queue and recent activity as `Rows`, `DividerRows` or `RegisterTable`. `Tile` (`Card`) is used only for count tiles |
 | **Split**: Evidence inspector, framework requirement tree | `table-inbox` | `Page type="split"` wraps `SplitView` in `.oc-page-split-frame` (`max-inline-size: 960px`, centred): list on the left and resizable `LayoutPanel` reading pane on the right (`ResizeHandle isReversed hasDivider`, 58% default share clamped to preserve list width) | Centred `960` | Stacks with `Divider` below 1024 px |
 | **Drawer form** | `DrawerForm` block | `FormDrawer`: `Drawer purpose="form"` → `Layout` with `DrawerHeader`, `LayoutContent` (default inset) holding `FormLayout`, and `LayoutFooter` holding `Actions` end-aligned | `default` (400) / `wide` | Screens pass fields only. Side-by-side pairs use `FormRow` (`FormLayout direction="horizontal"`) |
-| **Peek** | `incident-console` inspector | `InfoDrawer` and `PeekPanel` with `hasScrim={false}` | `wide` (default) / `default` (400) | Body: `PeekBlock`s at `gap={4}` separated by space; facts via `Facts placement="peek"` (`columns="single" label={{ position: "start", width: 96 }}`); Record sections as clickable `ListItem href` rows with no underline |
+| **Peek** | `incident-console` inspector | `InfoDrawer` and `PeekPanel` with `hasScrim={false}` | `wide` (default) / `default` (400) | Body: `PeekBlock`s at `gap={4}` separated by space; facts via `Facts placement="peek"` (`columns="single" label={{ position: "start" }}`); Record sections as clickable `ListItem href` rows with no underline |
 | **Dialog** | `DialogFormDialog` block | `FormDialog` / `ReasonDialog` (`Dialog purpose="form" width="var(--oc-dialog-width)"`), `InfoDialog` (same width), `ConfirmDialog` (`AlertDialog`, same width) | `520` | Built only by `FormDialog`, `ConfirmDialog`, `ReasonDialog` and `InfoDialog` in `src/ui/overlay/Dialogs.tsx` |
 
 **Header slot.** Every page type pins its header in `Layout`'s `header` slot so every screen shares one `Page` wrapper.
@@ -679,7 +680,7 @@ Existing and kept as they are: `format.ts`, `DateText`, `DateField`, `Identifier
 | `status/DueText` (exists) | `StatusMark`, `DateText` | `state`, `date` | "Open · Overdue", raw ISO due dates |
 | `layout/Page` | `Layout`, `LayoutHeader`, `LayoutContent`, `PageHeader`, `Divider` | `type: "register" \| "record" \| "connection" \| "settings" \| "form" \| "overview" \| "split"`, `title`, `description`, `breadcrumbs?`, `status?`, `actions?`, `toolbar?`, `tabs?`, `facts?`, `notice?`, `overlays?`, `children` | `PageWithHeader`, per-screen shell padding and width CSS |
 | `PageHeader` | `Breadcrumbs`, `Heading`, `Text`, `Actions`, `MoreMenu`, `marks/Mark` | `title`, `mark?`, `description?`, `breadcrumbs?`, `status?`, `primaryAction?`, `secondaryActions?`, `actions?`, `headingId?`, `headingRef?` | `WorkspacePageHeader`, in-body record headers, `.oc-page-header*` CSS |
-| `Region` | `Heading`, `HStack`, `VStack`, `Text`, `Actions`, `marks/Mark` | `title`, `mark?`, `headingId?`, `level?: 2 \| 3`, `meta?`, `description?`, `actions?`, `menu?`, `isFocusTarget?`, `children` | Each module's region header row, `ActionRegion` |
+| `Region` | `HStack`, `VStack`, `Text`, `Actions`, `marks/Mark` | `title`, `mark?`, `headingId?`, `level?: 2 \| 3`, `meta?`, `description?`, `actions?`, `menu?`, `isFocusTarget?`, `children` | Each module's region header row, `ActionRegion` |
 | `layout/Facts` | `MetadataList` | `placement?: "page" \| "peek" \| "stack"`, `items?`, `children?` | `Panel layout="columns"`, `ConnectionFacts`, per-screen `MetadataList` |
 | `layout/RegisterTable` | `Table`, `SizeProvider`, `Pagination` | `kind?: "records" \| "log"`, `data`, `columns`, `narrowColumns?`, `idKey`, `plugins?`, `pagination?`, `emptyState?`, `recentlySavedRowId?`, `onRecentlySavedEnd?` | Per-screen `Table`, density props, narrow hooks, bespoke current-row plugins/CSS (`.oc-register-table` highlights `aria-current="true"` and `data-oc-recently-saved="true"` rows) |
 | `layout/Rows`, `DividerRows`, `DividerRow` | `List`, `SizeProvider`, `VStack` | `kind?: "records" \| "log" \| "settings"`, `as?: "ul" \| "ol"`, `listStyle?`, `aria-label?`, `aria-labelledby?` | `Panel layout="rows"`, raw `<ul>`/`<li>` lists |
@@ -1154,7 +1155,7 @@ Use for email and webhook notifications about due, overdue and failed work, per 
 | --- | --- | --- |
 | Header | `Notifications`, `Save` primary | Same |
 | My notifications | Events by channels table | One event per row, switches stacked under it |
-| Workspace webhooks (operators) | Destination list, `Add destination` | Same, actions full width |
+| Workspace webhooks (operators) | Destination list, `Add destination` | Same, `Add destination` on the heading row, or under the title when it does not fit |
 
 ```text
 1440: Event                     | Email [x] | Webhook [ ]
@@ -1173,8 +1174,8 @@ Use for email and webhook notifications about due, overdue and failed work, per 
 Use for the workspace activity, a record's Activity tab and sign-in and export trails.
 
 - Components: `Table`, `TextInput`, `MultiSelector` (actor, action, record type), `DateRangeInput`, `Pagination`, `Link`, `DateText`, `Text`, `Code`, `EmptyState`.
-- Each row: time, actor by name, action as a sentence (`Alex Kim approved Access policy revision 3`), the record as a link, and details behind a `Collapsible` when an event carries changed values. Newest first, server paged, filters in the URL.
-- 1440 px: columns time, actor, action, record. 360 px: time and actor on one line, sentence below; details collapse.
+- Each row: the action as a short label (`Signed in`) in the row's ink, over one muted line with the actor by name and the time, then the record as a link, and details behind a `Collapsible` when an event carries changed values. Newest first, server paged, filters in the URL.
+- 1440 px: two columns, Activity (the action over who did it and when) and Record. 360 px: the action, then who and when, then the record, stacked; details collapse.
 - Loading: skeleton rows in the same columns; paging keeps the filters.
 - States: empty names the filters in effect; denied for roles without activity access; failure keeps loaded pages.
 - Focus: filters precede the table; opening a record from the log and returning restores focus to the row.

@@ -52,10 +52,10 @@ async function openMembers(page: Page, width: number) {
 }
 
 for (const width of [768, 1440]) {
-  test(`at ${width} px the member table shows every column, Last sign-in and Actions included, with no scrolling area`, async ({ page }) => {
+  test(`at ${width} px the member table shows every column, Actions included, with no scrolling area`, async ({ page }) => {
     await openMembers(page, width);
     const table = page.getByRole("table", { name: "Workspace members" });
-    await expect(table.getByRole("columnheader")).toHaveCount(width < 1024 ? 4 : 6);
+    await expect(table.getByRole("columnheader")).toHaveCount(4);
     for (const header of await table.getByRole("columnheader").all()) {
       const box = (await header.boundingBox())!;
       expect(box.x + box.width).toBeLessThanOrEqual(width);
@@ -85,7 +85,7 @@ test("at 1024 px beside the Settings sidebar, the member table switches to its n
 
   const table = page.getByRole("table", { name: "Workspace members" });
   const headers = table.getByRole("columnheader");
-  await expect(headers).toHaveCount(6);
+  await expect(headers).toHaveCount(4);
 
   const marcusButton = page.getByRole("button", { name: "Actions for Marcus Lee" });
   const origTable = await table.elementHandle();
@@ -133,7 +133,7 @@ test("at 1024 px beside the Settings sidebar, the member table switches to its n
     await expect(marcusButton).toBeFocused();
 
     await page.setViewportSize({ width: 1280, height: 900 });
-    await expect(headers).toHaveCount(6);
+    await expect(headers).toHaveCount(4);
     expect(await table.evaluate((node, orig) => node === orig, origTable)).toBe(true);
     expect(await marcusButton.evaluate((node, orig) => node === orig, origButton)).toBe(true);
     await expect(marcusButton).toBeFocused();

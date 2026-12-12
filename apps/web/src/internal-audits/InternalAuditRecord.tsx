@@ -22,6 +22,7 @@ import {
   InlineFact,
   InlineFacts,
   InlineRow,
+  ListRow,
   Page,
   PageFailure,
   Rows,
@@ -30,7 +31,6 @@ import {
 import { Person } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { Region } from "../ui/Region";
-import { RowWithAction } from "../ui/RowWithAction";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
@@ -155,7 +155,7 @@ function InternalAuditHistory({
   }, [scopeEntries, scopeEntriesLookup.items]);
 
   return (
-    <Region title="Revision history" meta={`${revisionCount}`}>
+    <Region title="Revision history">
       {revisions.status === "unavailable" ? (
         <PageFailure kind="denied" title="Revision history is not available" />
       ) : (
@@ -316,7 +316,7 @@ export default function InternalAuditRecord({
         <Text color="secondary">
           Viewing pinned revision {audit.revision} in read-only mode.
         </Text>
-        <Link href={internalAuditHref(audit.id)} hasUnderline>
+        <Link href={internalAuditHref(audit.id)}>
           View latest revision
         </Link>
       </InlineRow>
@@ -360,12 +360,9 @@ export default function InternalAuditRecord({
     <Facts placement="page">
       <MetadataListItem label="Auditor">
         {audit.auditor ? (
-          <Person person={audit.auditor} secondary={audit.auditorAffiliation ?? undefined} inline />
+          <Person person={audit.auditor} inline />
         ) : (
-          <Text>
-            {audit.auditorName}
-            {audit.auditorAffiliation ? ` · ${audit.auditorAffiliation}` : ""}
-          </Text>
+          <Text>{audit.auditorName}</Text>
         )}
       </MetadataListItem>
       <MetadataListItem label="Planned date">
@@ -408,6 +405,11 @@ export default function InternalAuditRecord({
         <>
           <Region title="Program and independence">
             <ContentStack>
+              {audit.auditorAffiliation && (
+                <ProseBlock label="Auditor affiliation">
+                  <Text>{audit.auditorAffiliation}</Text>
+                </ProseBlock>
+              )}
               <ProseBlock label="Scope">
                 <WrittenText as="p">{audit.scope}</WrittenText>
               </ProseBlock>
@@ -515,7 +517,6 @@ export default function InternalAuditRecord({
       {tab === "findings" && (
         <Region
           title="Findings"
-          meta={`${detail.findings.length}`}
           actions={canMutate
             ? <Button label="Record finding" variant="secondary" onClick={() => onAddFinding(detail)} />
             : undefined}
@@ -532,47 +533,43 @@ export default function InternalAuditRecord({
           ) : (
             <Rows aria-label="Audit findings">
               {detail.findings.map((finding) => (
-                <ListItem
+                <ListRow
                   key={finding.id}
-                  label={(
-                    <RowWithAction
-                      summary={(
-                        <TightStack>
-                          <InlineRow>
-                            <Text type="label">{finding.title}</Text>
-                            <FindingGradeText grade={finding.grade} />
-                          </InlineRow>
-                          <InlineFacts>
-                            <InlineFact>{finding.recordedBy ? personName(finding.recordedBy) : "Recorded"}</InlineFact>
-                            <InlineFact><DateText value={finding.recordedAt} withTime /></InlineFact>
-                            <InlineFact>Revision {finding.auditRevision}</InlineFact>
-                            {finding.clauseRef && <InlineFact>Clause {finding.clauseRef}</InlineFact>}
-                            {finding.controlTitle && <InlineFact>{finding.controlTitle}</InlineFact>}
-                          </InlineFacts>
-                          <WrittenText as="p">{finding.description}</WrittenText>
-                        </TightStack>
-                      )}
-                      action={finding.nonconformityIds.length > 0 ? (
-                        <InlineRow>
-                          {finding.nonconformityIds.map((ncId) => (
-                            <Link
-                              key={ncId}
-                              href={nonconformityHref(ncId, pinnedEngagementId ? { engagementId: pinnedEngagementId } : undefined)}
-                              hasUnderline
-                            >
-                              {finding.nonconformityIds.length === 1 ? "View corrective action" : `NC-${ncId}`}
-                            </Link>
-                          ))}
-                        </InlineRow>
-                      ) : canMutate ? (
-                        <Button
-                          label="Raise corrective action"
-                          variant="ghost"
-                          onClick={() => onRaiseNonconformity(detail, finding)}
-                        />
-                      ) : undefined}
-                    />
+                  title={finding.title}
+                  status={<FindingGradeText grade={finding.grade} />}
+                  meta={(
+                    <InlineFacts>
+                      <InlineFact>{finding.recordedBy ? personName(finding.recordedBy) : "Recorded"}</InlineFact>
+                      <InlineFact><DateText value={finding.recordedAt} withTime /></InlineFact>
+                    </InlineFacts>
                   )}
+                  body={(
+                    <>
+                      <WrittenText as="p">{finding.description}</WrittenText>
+                      <InlineFacts>
+                        <InlineFact>Revision {finding.auditRevision}</InlineFact>
+                        {finding.clauseRef && <InlineFact>Clause {finding.clauseRef}</InlineFact>}
+                        {finding.controlTitle && <InlineFact>{finding.controlTitle}</InlineFact>}
+                        {finding.nonconformityIds.map((ncId) => (
+                          <InlineFact key={ncId}>
+                            <Link
+                              type="supporting"
+                              href={nonconformityHref(ncId, pinnedEngagementId ? { engagementId: pinnedEngagementId } : undefined)}
+                            >
+                              Corrective action NC-{ncId}
+                            </Link>
+                          </InlineFact>
+                        ))}
+                      </InlineFacts>
+                    </>
+                  )}
+                  menu={canMutate && finding.nonconformityIds.length === 0 ? (
+                    <Button
+                      label="Raise corrective action"
+                      variant="ghost"
+                      onClick={() => onRaiseNonconformity(detail, finding)}
+                    />
+                  ) : undefined}
                 />
               ))}
             </Rows>

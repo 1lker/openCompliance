@@ -58,7 +58,6 @@ import type {
 
 export type GovernanceRegisterShellProps = {
   title: string;
-  description: string;
   primaryAction?: ReactNode;
   secondaryActions?: ReactNode;
   facts?: ReactNode;
@@ -585,20 +584,6 @@ export default function InternalAuditsView({
       </Facts>
     ) : undefined;
 
-  const pageDescription = effectiveSection === "reviews"
-    ? canManageProgram
-      ? "Periodic leadership reviews, required review topics, and recorded decisions."
-      : "Management reviews shared with you."
-    : effectiveSection === "corrective-actions"
-      ? canManageProgram
-        ? "Nonconformities, corrective actions, and effectiveness reviews."
-        : canReadProgramRecords
-          ? "Corrective actions shared with you."
-          : "Corrective actions assigned to you."
-      : canManageProgram
-        ? "Plan and conduct internal audits and record findings."
-        : "Internal audits shared with you.";
-
   const secondaryActions = canManageProgram && effectiveSection !== "corrective-actions" ? (
     <PageHeaderMenu
       label={effectiveSection === "reviews" ? "More management review actions" : "More internal audit actions"}
@@ -608,7 +593,6 @@ export default function InternalAuditsView({
 
   const registerShell: GovernanceRegisterShellProps = {
     title: pageTitle,
-    description: pageDescription,
     primaryAction,
     secondaryActions,
     facts: cadenceFacts,

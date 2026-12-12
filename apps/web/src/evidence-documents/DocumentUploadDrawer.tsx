@@ -219,8 +219,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
     <FormDrawer
       isOpen={isOpen}
       title={heading}
-      size="wide"
-      subtitle={target?.kind === "version" ? target.title : "Stored privately with its SHA-256 hash."}
+      subtitle={target?.kind === "version" ? target.title : undefined}
       onClose={() => onClose(storedUpload?.documentId)}
       onSubmit={() => void submit()}
       submitLabel={submitLabel}

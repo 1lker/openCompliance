@@ -162,7 +162,6 @@ export default function PublishNewerVersionDialog({
             actions={(
               <Link
                 href={workspaceHref("evidence", { section: "documents", document: publishedDoc.documentId })}
-                hasUnderline
               >
                 Open in Evidence
               </Link>

@@ -75,9 +75,10 @@ export default function SubprocessorsSection({
   return (
     <Region
       title="Subprocessor list"
+      meta={!enabled ? "Hidden" : undefined}
       description={(
         <>
-          In-use subprocessors from <Link href={workspaceHref("vendors")} hasUnderline>Vendors</Link>.
+          In-use subprocessors from <Link href={workspaceHref("vendors")}>Vendors</Link>.
         </>
       )}
       actions={!enabled ? (
@@ -113,7 +114,7 @@ export default function SubprocessorsSection({
             ? "Mark an in-use vendor as a subprocessor to list it on the public Trust Center."
             : "Mark an in-use vendor as a subprocessor to list it here."}
           actions={(
-            <Link href={workspaceHref("vendors")} hasUnderline>
+            <Link href={workspaceHref("vendors")}>
               Open Vendors
             </Link>
           )}
