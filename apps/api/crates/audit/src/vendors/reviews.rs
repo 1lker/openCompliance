@@ -581,14 +581,15 @@ pub async fn record(
                 .map(|sqlx::types::Json(answers)| answers);
                 match saved_draft {
                     Some(raw) if !raw.is_empty() => {
-                        let validated = super::questionnaire_draft::validate_answers_for_vendor(
-                            super::questions::shipped()?,
-                            tier,
-                            draft.data_shared,
-                            draft.tier_answers.as_ref(),
-                            raw,
-                        )?;
-                        (!validated.is_empty()).then_some(validated)
+                        let normalized =
+                            super::questionnaire_draft::normalize_stored_answers_for_vendor(
+                                super::questions::shipped()?,
+                                tier,
+                                draft.data_shared,
+                                draft.tier_answers.as_ref(),
+                                raw,
+                            )?;
+                        (!normalized.is_empty()).then_some(normalized)
                     }
                     _ => None,
                 }

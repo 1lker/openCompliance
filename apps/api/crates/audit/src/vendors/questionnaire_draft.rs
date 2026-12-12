@@ -185,17 +185,19 @@ struct DraftVendorScope {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum OutOfScope {
-    /// Reject unknown, invalid, or out-of-scope entries with `400 invalid_request` (`PUT` / `POST`).
+    /// Reject unknown, invalid, or out-of-scope entries with `400 invalid_request` (request bodies
+    /// on `PUT /review-questions/draft`).
     Reject,
-    /// Drop unknown, invalid, or out-of-scope entries (when narrowing vendor scope and on `GET`).
+    /// Drop unknown, invalid, or out-of-scope entries (when pruning stored drafts for a known
+    /// tier, reading `GET /review-questions/draft`, and snapshotting stored drafts on
+    /// `POST /reviews`).
     Drop,
 }
 
-/// Validates stored or submitted questionnaire answers against this vendor's active questionnaire:
-/// every answered question ID must belong to the active questionnaire for `(tier, data_shared,
-/// tier_answers)` (evaluated with the answers' own gate responses), and every value must be
-/// allowed for that question.
-pub(super) fn validate_answers_for_vendor(
+/// Normalizes stored questionnaire draft answers against this vendor's active questionnaire,
+/// dropping unknown, invalid, or out-of-scope entries so `POST /reviews` records the same
+/// in-scope answers that `GET /review-questions/draft` shows.
+pub(super) fn normalize_stored_answers_for_vendor(
     set: &QuestionSet,
     tier: Tier,
     data_shared: DataShared,
@@ -209,7 +211,7 @@ pub(super) fn validate_answers_for_vendor(
         tier_answers,
         answers,
         Vec::new(),
-        OutOfScope::Reject,
+        OutOfScope::Drop,
     )?;
     Ok(normalized_answers)
 }
@@ -309,13 +311,13 @@ struct StoredDraftRow {
 }
 
 /// Drops now out-of-scope answers and excluded rules from every saved questionnaire draft of a
-/// vendor when its `data_shared`, `tier`, or `tier_answers` changes, within the caller's
-/// transaction (which already holds `FOR UPDATE` on the `vendors` row).
+/// vendor when its `data_shared`, `tier`, or `tier_answers` changes and it has a known tier,
+/// within the caller's transaction (which already holds `FOR UPDATE` on the `vendors` row).
 pub(super) async fn prune_stored_drafts_for_vendor(
     connection: &mut PgConnection,
     workspace_id: &str,
     vendor_id: i64,
-    tier: Option<Tier>,
+    tier: Tier,
     data_shared: DataShared,
     tier_answers: Option<&BTreeMap<String, String>>,
 ) -> Result<(), AppError> {
@@ -340,7 +342,7 @@ pub(super) async fn prune_stored_drafts_for_vendor(
     for row in rows {
         let (answers, excluded_rule_ids) = normalize_draft_for_vendor(
             set,
-            tier,
+            Some(tier),
             data_shared,
             tier_answers,
             row.answers.clone(),

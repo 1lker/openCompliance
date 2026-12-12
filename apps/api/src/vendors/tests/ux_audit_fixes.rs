@@ -719,8 +719,8 @@ async fn questionnaire_draft_and_review_validate_answers_against_vendor_scope() 
 
     // 2. Vendor edited from personal/High down to internal/Medium after saving only VRQ-PRI-03:
     // the edit drops VRQ-PRI-03 from the stored draft so submitting useQuestionnaireDraft without
-    // other evidence fails with review_evidence_required (not invalid_request), while a directly
-    // stored out-of-scope row is still refused by POST /reviews with 400 invalid_request.
+    // other evidence fails with review_evidence_required. A directly stored out-of-scope-only row
+    // is likewise normalized with OutOfScope::Drop, leaving no evidence (review_evidence_required).
     let downgraded = fx
         .create("scope-down", "Downscoped SaaS", "personal", "processor")
         .await;
@@ -767,8 +767,8 @@ async fn questionnaire_draft_and_review_validate_answers_against_vendor_scope() 
     assert_eq!(status, StatusCode::BAD_REQUEST, "{missing_after_prune}");
     assert_eq!(missing_after_prune["error"], "review_evidence_required");
 
-    // Defense in depth: if an out-of-scope row exists directly in the table, POST /reviews
-    // still refuses it with 400 invalid_request.
+    // If an out-of-scope-only row exists directly in the table, POST /reviews drops the
+    // out-of-scope entry just like GET /draft, leaving no questionnaire evidence.
     sqlx::query(
         "INSERT INTO vendor_review_questionnaire_drafts
              (workspace_id, vendor_id, member_id, answers, excluded_rule_ids)
@@ -788,7 +788,7 @@ async fn questionnaire_draft_and_review_validate_answers_against_vendor_scope() 
         )
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{refused_review}");
-    assert_eq!(refused_review["error"], "invalid_request");
+    assert_eq!(refused_review["error"], "review_evidence_required");
 
     // 3. One valid applicable answer on the internal/Medium vendor succeeds.
     let (status, ok_draft) = put_draft(
@@ -1457,4 +1457,341 @@ async fn narrowing_vendor_scope_prunes_stored_questionnaire_draft_and_unblocks_s
         json!({ "VRQ-GOV-01": "sec@batch.example" })
     );
     assert_eq!(normalized_read["draft"]["excludedRuleIds"], json!([]));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn clearing_tier_preserves_saved_draft_until_retiered_then_prunes_and_reviews() {
+    let fx = fixture(Some(30)).await;
+
+    // 1. Personal-data vendor tiered via empty answers (as TierDrawer submits for High baseline)
+    // saves Low/Medium/High (VRQ-GOV-01), Medium/High (VRQ-GOV-05), and High/personal (VRQ-PRI-03)
+    // answers plus excluded rules.
+    let vendor = fx
+        .create("clear-tier-v1", "Acme CRM", "personal", "processor")
+        .await;
+    let vendor = fx
+        .changed(
+            &vendor,
+            "tier",
+            "clear-tier-initial",
+            json!({ "answers": {} }),
+        )
+        .await;
+    assert_eq!(vendor["tier"], "high");
+    let vendor = fx.in_use(&vendor).await;
+    let vendor_id = vendor["id"].as_str().unwrap();
+    let vendor_id_num: i64 = vendor_id.parse().unwrap();
+    let draft_path = format!("{VENDORS}/{vendor_id}/review-questions/draft");
+
+    let initial_answers = json!({
+        "VRQ-GOV-01": "security@acme.example",
+        "VRQ-GOV-05": "no",
+        "VRQ-PRI-03": "yes",
+    });
+    let initial_excluded = json!(["VRQ-GOV-05", "VRQ-PRI-03"]);
+    let (status, saved) = put_draft(
+        &fx.app,
+        &draft_path,
+        &fx.operator,
+        json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "answers": initial_answers,
+            "excludedRuleIds": initial_excluded,
+            "questionnaire": null,
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+
+    // Edit dataShared from personal -> none so Draft::settle clears tier to None.
+    let mut edit = fx.vendor_body("clear-tier-edit", "Acme CRM", "none", "none");
+    edit["expectedRevision"] = vendor["revision"].clone();
+    let (status, cleared) = call(
+        &fx.app,
+        &format!("{VENDORS}/{vendor_id}/revisions"),
+        Some(&fx.operator),
+        Some(edit),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{cleared}");
+    assert!(cleared["vendor"]["tier"].is_null(), "{cleared}");
+    assert!(cleared["vendor"]["tierAnswers"].is_null(), "{cleared}");
+
+    // While tier is unknown, GET /review-questions/draft returns empty, but the stored row keeps
+    // every saved answer and excluded rule.
+    let (status, read_while_untiered) = call(&fx.app, &draft_path, Some(&fx.operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{read_while_untiered}");
+    assert!(
+        read_while_untiered["draft"].is_null(),
+        "{read_while_untiered}"
+    );
+
+    let stored_while_untiered: Option<(Value, Value)> = sqlx::query_as(
+        "SELECT answers, excluded_rule_ids
+         FROM vendor_review_questionnaire_drafts
+         WHERE (workspace_id, vendor_id, member_id) = ($1, $2, 'priya')",
+    )
+    .bind(&fx.workspace)
+    .bind(vendor_id_num)
+    .fetch_optional(&fx.pool)
+    .await
+    .unwrap();
+    let (stored_answers, stored_excluded) =
+        stored_while_untiered.expect("clearing tier must not delete saved questionnaire draft");
+    assert_eq!(stored_answers, initial_answers);
+    assert_eq!(stored_excluded, initial_excluded);
+
+    // Re-answering tier questions to Medium (system_access=yes, service_dependency=no) prunes only
+    // VRQ-PRI-03 (High/personal) while preserving VRQ-GOV-01 and VRQ-GOV-05, and review submit
+    // succeeds with those 2 answers.
+    let retiered = fx.tier(&cleared["vendor"], "yes", "no").await;
+    assert_eq!(retiered["tier"], "medium");
+
+    let (pruned_answers, pruned_excluded): (Value, Value) = sqlx::query_as(
+        "SELECT answers, excluded_rule_ids
+         FROM vendor_review_questionnaire_drafts
+         WHERE (workspace_id, vendor_id, member_id) = ($1, $2, 'priya')",
+    )
+    .bind(&fx.workspace)
+    .bind(vendor_id_num)
+    .fetch_one(&fx.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        pruned_answers,
+        json!({
+            "VRQ-GOV-01": "security@acme.example",
+            "VRQ-GOV-05": "no",
+        })
+    );
+    assert_eq!(pruned_excluded, json!(["VRQ-GOV-05"]));
+
+    let (status, read_after_retier) = call(&fx.app, &draft_path, Some(&fx.operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{read_after_retier}");
+    assert_eq!(read_after_retier["draft"]["answers"], pruned_answers);
+    assert_eq!(
+        read_after_retier["draft"]["excludedRuleIds"],
+        pruned_excluded
+    );
+
+    let (status, reviewed) = fx
+        .review(
+            &retiered,
+            "clear-tier-review-med",
+            json!({ "useQuestionnaireDraft": true }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{reviewed}");
+    assert_eq!(reviewed["review"]["questionnaireAnswerCount"], 2);
+
+    let review_id: i64 = reviewed["review"]["id"].as_str().unwrap().parse().unwrap();
+    let recorded_answers: Value = sqlx::query_scalar(
+        "SELECT questionnaire_answers
+         FROM vendor_reviews
+         WHERE (workspace_id, id) = ($1, $2)",
+    )
+    .bind(&fx.workspace)
+    .bind(review_id)
+    .fetch_one(&fx.pool)
+    .await
+    .unwrap();
+    assert_eq!(recorded_answers, pruned_answers);
+
+    // 2. Internal-data vendor tiered via empty answers (Medium baseline) edited to none -> Low
+    // preserves VRQ-GOV-01 while dropping Medium-only VRQ-GOV-05 on re-tier.
+    let internal = fx
+        .create("clear-tier-v2", "Build Cache", "internal", "none")
+        .await;
+    let internal = fx
+        .changed(
+            &internal,
+            "tier",
+            "clear-tier-v2-initial",
+            json!({ "answers": {} }),
+        )
+        .await;
+    assert_eq!(internal["tier"], "medium");
+    let internal = fx.in_use(&internal).await;
+    let internal_id = internal["id"].as_str().unwrap();
+    let internal_id_num: i64 = internal_id.parse().unwrap();
+    let internal_draft_path = format!("{VENDORS}/{internal_id}/review-questions/draft");
+
+    let (status, saved_v2) = put_draft(
+        &fx.app,
+        &internal_draft_path,
+        &fx.operator,
+        json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "answers": {
+                "VRQ-GOV-01": "sec@cache.example",
+                "VRQ-GOV-05": "yes",
+            },
+            "excludedRuleIds": [],
+            "questionnaire": null,
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved_v2}");
+
+    let mut edit_v2 = fx.vendor_body("clear-tier-v2-edit", "Build Cache", "none", "none");
+    edit_v2["expectedRevision"] = internal["revision"].clone();
+    let (status, cleared_v2) = call(
+        &fx.app,
+        &format!("{VENDORS}/{internal_id}/revisions"),
+        Some(&fx.operator),
+        Some(edit_v2),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{cleared_v2}");
+    assert!(cleared_v2["vendor"]["tier"].is_null(), "{cleared_v2}");
+
+    let stored_v2: Option<Value> = sqlx::query_scalar(
+        "SELECT answers
+         FROM vendor_review_questionnaire_drafts
+         WHERE (workspace_id, vendor_id, member_id) = ($1, $2, 'priya')",
+    )
+    .bind(&fx.workspace)
+    .bind(internal_id_num)
+    .fetch_optional(&fx.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        stored_v2,
+        Some(json!({
+            "VRQ-GOV-01": "sec@cache.example",
+            "VRQ-GOV-05": "yes",
+        }))
+    );
+
+    let retiered_low = fx.tier(&cleared_v2["vendor"], "no", "no").await;
+    assert_eq!(retiered_low["tier"], "low");
+
+    let pruned_v2: Value = sqlx::query_scalar(
+        "SELECT answers
+         FROM vendor_review_questionnaire_drafts
+         WHERE (workspace_id, vendor_id, member_id) = ($1, $2, 'priya')",
+    )
+    .bind(&fx.workspace)
+    .bind(internal_id_num)
+    .fetch_one(&fx.pool)
+    .await
+    .unwrap();
+    assert_eq!(pruned_v2, json!({ "VRQ-GOV-01": "sec@cache.example" }));
+
+    let (status, reviewed_low) = fx
+        .review(
+            &retiered_low,
+            "clear-tier-review-low",
+            json!({ "useQuestionnaireDraft": true }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{reviewed_low}");
+    assert_eq!(reviewed_low["review"]["questionnaireAnswerCount"], 1);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn review_submit_normalizes_legacy_stored_draft_and_records_only_in_scope_answers() {
+    let fx = fixture(Some(30)).await;
+
+    let vendor = fx
+        .create("legacy-draft-v1", "Legacy Metrics", "internal", "none")
+        .await;
+    let vendor = fx.tier(&vendor, "yes", "no").await;
+    assert_eq!(vendor["tier"], "medium");
+    let vendor = fx.in_use(&vendor).await;
+    let vendor_id = vendor["id"].as_str().unwrap();
+    let vendor_id_num: i64 = vendor_id.parse().unwrap();
+    let draft_path = format!("{VENDORS}/{vendor_id}/review-questions/draft");
+
+    // Simulate a pre-prune legacy stored draft row containing both an in-scope answer and
+    // out-of-scope High/personal answers.
+    sqlx::query(
+        "INSERT INTO vendor_review_questionnaire_drafts
+             (workspace_id, vendor_id, member_id, answers, excluded_rule_ids)
+         VALUES ($1, $2, 'priya', $3, $4)",
+    )
+    .bind(&fx.workspace)
+    .bind(vendor_id_num)
+    .bind(sqlx::types::Json(json!({
+        "VRQ-GOV-01": "security@legacy.example",
+        "VRQ-PRI-03": "yes",
+        "VRQ-IAM-08": "no",
+    })))
+    .bind(sqlx::types::Json(json!(["VRQ-PRI-03"])))
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+
+    // GET /review-questions/draft shows only the in-scope answer.
+    let (status, draft_read) = call(&fx.app, &draft_path, Some(&fx.operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{draft_read}");
+    assert_eq!(
+        draft_read["draft"]["answers"],
+        json!({ "VRQ-GOV-01": "security@legacy.example" })
+    );
+    assert_eq!(draft_read["draft"]["excludedRuleIds"], json!([]));
+
+    // POST /reviews with useQuestionnaireDraft agrees with GET: it drops the out-of-scope answers,
+    // succeeds for Medium tier, and records only the in-scope answer on the review.
+    let (status, reviewed) = fx
+        .review(
+            &vendor,
+            "legacy-draft-review",
+            json!({ "useQuestionnaireDraft": true }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{reviewed}");
+    assert_eq!(reviewed["review"]["questionnaireAnswerCount"], 1);
+
+    let review_id: i64 = reviewed["review"]["id"].as_str().unwrap().parse().unwrap();
+    let recorded_answers: Value = sqlx::query_scalar(
+        "SELECT questionnaire_answers
+         FROM vendor_reviews
+         WHERE (workspace_id, id) = ($1, $2)",
+    )
+    .bind(&fx.workspace)
+    .bind(review_id)
+    .fetch_one(&fx.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        recorded_answers,
+        json!({ "VRQ-GOV-01": "security@legacy.example" })
+    );
+
+    let remaining_drafts: i64 = sqlx::query_scalar(
+        "SELECT count(*)
+         FROM vendor_review_questionnaire_drafts
+         WHERE (workspace_id, vendor_id, member_id) = ($1, $2, 'priya')",
+    )
+    .bind(&fx.workspace)
+    .bind(vendor_id_num)
+    .fetch_one(&fx.pool)
+    .await
+    .unwrap();
+    assert_eq!(remaining_drafts, 0);
+
+    // Request bodies carrying out-of-scope answers (PUT /review-questions/draft) remain rejected.
+    let (status, rejected_put) = put_draft(
+        &fx.app,
+        &draft_path,
+        &fx.operator,
+        json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "answers": {
+                "VRQ-GOV-01": "security@legacy.example",
+                "VRQ-PRI-03": "yes",
+            },
+            "excludedRuleIds": [],
+            "questionnaire": null,
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{rejected_put}");
+    assert_eq!(rejected_put["error"], "invalid_request");
 }
