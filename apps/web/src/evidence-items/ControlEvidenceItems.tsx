@@ -1,7 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { DropdownMenu, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -14,11 +13,8 @@ import { useControlSectionLevel, useControlSubsectionLevel } from "../controls/o
 import type { EvidenceInterval } from "../controls/transport";
 import { invalidateControlData } from "../controls/useControlRegister";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
-import { SELF_REPORTED } from "../evidence/CheckSourceFacts";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
 import { listControlPolicies, type PolicyControlLink } from "../policies/linksTransport";
-import { policyRecordHref } from "../policies/policyRoute";
-import PolicyStatus from "../policies/PolicyStatus";
 import { policyLinkKeys, useLinkQuery } from "../policies/queries";
 import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -27,21 +23,17 @@ import { useActionToast } from "../ui/feedback";
 import {
   Actions,
   InlineFacts,
-  InlineRow,
   ListRow,
   PageFailure,
   Region,
   Rows,
-  TightStack,
 } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { EvidenceItemStateText } from "../ui/status/EvidenceItemStateText";
 import { StatusMark } from "../ui/status/StatusMark";
-import { lacksViewCapability } from "../workspace-session/capabilities";
 import { EvidenceItemFormDrawer, NotApplicableDialog } from "./EvidenceItemForm";
 import { ItemCheckLinkDrawer } from "./ItemCheckLinkDrawer";
 import { ItemHistoryDrawer } from "./ItemHistoryDrawer";
@@ -148,32 +140,62 @@ function isNamedPolicyDocumentItem(item: EvidenceItem): boolean {
     && POLICY_ITEM_PATTERN.test(`${item.name} ${item.libraryItemId ?? ""}`);
 }
 
-function ItemRow({ item, controlInterval, busy, canChange, linkedPolicies, canOpenPolicies, onTask }: {
+/** "1 check", "3 checks". */
+function countText(count: number, one: string, many: string) {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+/**
+ * What already stands behind an item, as facts for its meta line: why it is not applicable, or how many checks
+ * cover it, its newest document, and the policy in force. The receipts themselves live under "Linked checks",
+ * "Pinned documents" and the item's history.
+ */
+function proofFacts(item: EvidenceItem, linkedPolicies: readonly PolicyControlLink[]) {
+  if (item.status === "not_applicable") {
+    return [
+      item.notApplicableReason
+        ? <Text as="span" type="inherit" color="inherit" dir="auto">Reason: {item.notApplicableReason}</Text>
+        : false,
+      <Person person={item.revisedBy} inline />,
+      <DateText value={item.revisedAt} />,
+    ];
+  }
+  return [
+    item.checkCount > 0 && countText(item.checkCount, "check", "checks"),
+    item.latestDocument && (
+      <Text as="span" type="inherit" color="inherit" dir="auto">
+        {item.latestDocument.title}, version {item.latestDocument.version}
+      </Text>
+    ),
+    item.latestDocument?.uploadedThrough && <>Uploaded<ThroughApiToken name={item.latestDocument.uploadedThrough} /></>,
+    linkedPolicies.length === 1 && (
+      <Text as="span" type="inherit" color="inherit" dir="auto">{linkedPolicies[0]!.policy.title} in force</Text>
+    ),
+    linkedPolicies.length > 1 && `${linkedPolicies.length} policies in force`,
+  ];
+}
+
+function ItemRow({ item, controlInterval, busy, canChange, linkedPolicies, onTask }: {
   item: EvidenceItem;
   controlInterval?: EvidenceInterval | null;
   busy: boolean;
   canChange: boolean;
   linkedPolicies: readonly PolicyControlLink[];
-  canOpenPolicies: boolean;
   onTask: (task: Task) => void;
 }) {
   const applicable = item.status === "active";
   const captionId = `evidence-item-${item.id}`;
   const isAutomated = item.type === "automated";
-  const hasProof = Boolean(item.latestCheck || item.latestDocument || linkedPolicies.length > 0);
-  const metaParts = [
+  const baseFacts = [
     ITEM_TYPE_LABELS[item.type],
-    cadenceText(item, controlInterval),
-    item.providingRole,
-    ...(item.need === "required" ? [ITEM_NEED_LABELS.required] : []),
+    ...(applicable ? [
+      cadenceText(item, controlInterval),
+      item.providingRole,
+      item.need === "required" && ITEM_NEED_LABELS.required,
+    ] : []),
   ];
-  const metaText = metaParts.join(", ");
-
-  const hasBody = item.status === "not_applicable"
-    || (!hasProof && Boolean(item.description || item.requiredWhen))
-    || Boolean(item.latestCheck)
-    || Boolean(item.latestDocument)
-    || linkedPolicies.length > 0;
+  const metaParts = [...baseFacts, ...proofFacts(item, linkedPolicies)];
+  const metaText = baseFacts.filter(Boolean).join(", ");
 
   const primaryTask: Task = canChange && applicable
     ? { kind: isAutomated ? "link_check" : "link", item }
@@ -216,72 +238,6 @@ function ItemRow({ item, controlInterval, busy, canChange, linkedPolicies, canOp
           isDisabled={busy}
           items={menuItems}
         />
-      ) : undefined}
-      body={hasBody ? (
-        <TightStack>
-          {item.status === "not_applicable" ? (
-            <InlineRow>
-              <Text type="supporting" dir="auto">Reason: {item.notApplicableReason}</Text>
-              <Person person={item.revisedBy} inline />
-              <Text type="supporting" color="secondary">
-                <DateText value={item.revisedAt} />
-              </Text>
-            </InlineRow>
-          ) : !hasProof ? (
-            <InlineFacts
-              items={[
-                item.description ? <Text as="span" type="inherit" color="inherit" dir="auto">{item.description}</Text> : false,
-                item.requiredWhen ? <Text as="span" type="inherit" color="inherit" dir="auto">Required when {item.requiredWhen}</Text> : false,
-              ]}
-            />
-          ) : null}
-          {item.latestCheck && (
-            <InlineRow>
-              <Text type="supporting" dir="auto">{item.latestCheck.checkTitle}</Text>
-              <CheckResultBadge result={item.latestCheck.result} size="supporting" />
-              <InlineFacts
-                items={[
-                  <>Checked <DateText value={item.latestCheck.checkedAt} withTime /></>,
-                  item.latestCheck.selfReported && SELF_REPORTED,
-                  (item.failedCheckCount ?? 0) > 0 && item.latestCheck.result !== "failed"
-                    && `${item.failedCheckCount} failed`,
-                  item.checkCount > 1 && `${item.checkCount - 1} earlier`,
-                ]}
-              />
-            </InlineRow>
-          )}
-          {item.latestDocument && (
-            <InlineFacts
-              items={[
-                <Text as="span" type="inherit" color="inherit" dir="auto">{item.latestDocument.title}, version {item.latestDocument.version}</Text>,
-                item.latestDocument.uploadedThrough && (
-                  <>Uploaded<ThroughApiToken name={item.latestDocument.uploadedThrough} /></>
-                ),
-                item.documentCount > 1 && `${item.documentCount - 1} earlier`,
-              ]}
-            />
-          )}
-          {linkedPolicies.length > 0 && (
-            <TightStack>
-              {linkedPolicies.map((link) => (
-                <InlineRow key={link.id}>
-                  {canOpenPolicies ? (
-                    <Link href={policyRecordHref(link.policy.policyId)} color="inherit">
-                      {link.policy.title}
-                    </Link>
-                  ) : (
-                    <Text type="supporting" dir="auto">{link.policy.title}</Text>
-                  )}
-                  <PolicyStatus
-                    state={link.policy.inForceRevision !== null && link.policy.state !== "in_force" ? "in_force" : link.policy.state}
-                    revision={link.policy.inForceRevision ?? undefined}
-                    size="supporting"
-                  />
-                </InlineRow>
-              ))}
-            </TightStack>
-          )}
-        </TightStack>
       ) : undefined}
     />
   );
@@ -344,7 +300,6 @@ export default function ControlEvidenceItems({
     () => (policyLinks.data ?? []).filter((link) => link.current && link.policy.inForceRevision !== null),
     [policyLinks.data],
   );
-  const canOpenPolicies = !lacksViewCapability(access, "policies");
   const primaryPolicyItemId = useMemo(() => {
     const named = items.filter(isNamedPolicyDocumentItem);
     const chosen = named.find((item) => item.need === "required")
@@ -514,7 +469,6 @@ export default function ControlEvidenceItems({
               busy={busy}
               canChange={canChange}
               linkedPolicies={item.id === primaryPolicyItemId ? inForcePolicies : []}
-              canOpenPolicies={canOpenPolicies}
               onTask={open}
             />
           ))}
