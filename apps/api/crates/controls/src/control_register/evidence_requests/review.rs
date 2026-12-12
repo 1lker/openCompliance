@@ -17,7 +17,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     control_register::{
-        ControlActivity, current_control_definitions,
+        ControlActivity, current_control_definitions_including_retired,
         evidence_schedule::periods::PersonRef,
         record_activity,
         revisions::{require_control, require_own_control},
@@ -356,7 +356,7 @@ async fn another_reviewer(
          )",
         workspace = roles::WORKSPACE_REVIEWERS.member_sql("other"),
         own = roles::OWN_CONTROL_REVIEWERS.member_sql("other"),
-        current = current_control_definitions(),
+        current = current_control_definitions_including_retired(),
     ))
     .bind(&member.workspace_id)
     .bind(&member.member_id)

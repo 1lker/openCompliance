@@ -13,6 +13,7 @@ use utoipa::ToSchema;
 
 use super::{
     ControlQuery, PAGE_SIZE,
+    retirement::{require_active_control, require_not_retired},
     revisions::{current_revision, require_control},
 };
 use crate::{
@@ -209,6 +210,7 @@ pub async fn attach(
     let (status, reference) = if let Some(reference) = existing {
         (StatusCode::OK, reference)
     } else {
+        require_not_retired(&mut tx, &member, id).await?;
         if current_revision(&mut tx, &member, id).await? != input.expected_revision {
             return Err(conflict(ErrorCode::RevisionChanged));
         }
@@ -237,4 +239,49 @@ pub async fn attach(
             reference,
         }),
     ))
+}
+
+#[utoipa::path(
+    delete, path = "/api/controls/{id}/framework-references/{reference_id}",
+    operation_id = "removeControlFrameworkReference",
+    params(
+        ("id" = String, Path, description = "Control ID"),
+        ("reference_id" = String, Path, description = "External framework reference ID")
+    ),
+    responses(
+        (status = 200, description = "External framework reference removed from the control", body = FrameworkReferenceResponse),
+        (status = 400, description = "Invalid control or reference ID", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin or role refused", body = ApiError),
+        (status = 404, description = "Control or external reference unavailable in this scope", body = ApiError),
+        (status = 409, description = "Control is retired", body = ApiError),
+        (status = 500, description = "The reference could not be removed", body = ApiError)
+    )
+)]
+pub async fn remove(
+    State(state): State<AppState>,
+    Path((id, reference_id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Result<Json<FrameworkReferenceResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let id = positive_id(&id)?;
+    let reference_id = positive_id(&reference_id)?;
+    require_active_control(&mut tx, &member, id).await?;
+    let reference = sqlx::query_as::<_, FrameworkReference>(&format!(
+        "DELETE FROM control_framework_references
+         WHERE workspace_id = $1 AND control_id = $2 AND id = $3
+         RETURNING {FIELDS}"
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(reference_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(FrameworkReferenceResponse {
+        access: member,
+        reference,
+    }))
 }

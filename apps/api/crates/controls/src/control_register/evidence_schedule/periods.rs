@@ -27,6 +27,7 @@ use crate::{
         evidence_requests::{REQUEST_AWAITING_SUBMISSION, roles::active_in},
         manual_evidence::EvidenceDates,
         record_activity,
+        retirement::require_not_retired,
         revisions::require_control,
     },
     errors::{self, conflict, forbidden, invalid, not_found},
@@ -379,6 +380,7 @@ pub async fn request(
             }),
         ));
     }
+    require_not_retired(&mut tx, &member, id).await?;
     let requested = request_period_inner(
         &mut tx,
         PeriodRequestInput {
@@ -506,6 +508,7 @@ pub(super) enum PeriodRequestOutcome {
 struct PeriodPlan {
     revision: i32,
     periodic: bool,
+    evidence_interval: Option<String>,
     period_start: Option<NaiveDate>,
     period_end: Option<NaiveDate>,
     future: bool,
@@ -513,9 +516,66 @@ struct PeriodPlan {
     overlaps: bool,
     assignee: String,
     reassigned_from: Option<String>,
-    prompt: String,
     due_on: Option<NaiveDate>,
     revised_by_member_id: String,
+}
+
+const SHORT_MONTHS: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+fn month_abbr(month: u32) -> &'static str {
+    SHORT_MONTHS
+        .get(month.saturating_sub(1) as usize)
+        .copied()
+        .unwrap_or("Jan")
+}
+
+/// Formats a concise, plain-English prompt for an auto-generated recurring period evidence
+/// request (for example `"Evidence for Q4 2026 (1 Oct – 31 Dec 2026)"`), rather than copying the
+/// control's full objective paragraph.
+pub(crate) fn format_period_prompt(
+    interval: Option<&str>,
+    start: NaiveDate,
+    end: NaiveDate,
+) -> String {
+    let range = if start.year() == end.year() {
+        format!(
+            "{} {} – {} {} {}",
+            start.day(),
+            month_abbr(start.month()),
+            end.day(),
+            month_abbr(end.month()),
+            end.year()
+        )
+    } else {
+        format!(
+            "{} {} {} – {} {} {}",
+            start.day(),
+            month_abbr(start.month()),
+            start.year(),
+            end.day(),
+            month_abbr(end.month()),
+            end.year()
+        )
+    };
+    match interval {
+        Some("monthly") => format!(
+            "Evidence for {} {} ({range})",
+            month_abbr(start.month()),
+            start.year()
+        ),
+        Some("quarterly") => {
+            let quarter = (start.month() - 1) / 3 + 1;
+            format!("Evidence for Q{quarter} {} ({range})", start.year())
+        }
+        Some("half_yearly") => {
+            let half = if start.month() <= 6 { 1 } else { 2 };
+            format!("Evidence for H{half} {} ({range})", start.year())
+        }
+        Some("yearly") => format!("Evidence for {} ({range})", start.year()),
+        _ => format!("Evidence for {range}"),
+    }
 }
 
 enum PeriodRequestError {
@@ -565,6 +625,7 @@ async fn request_period_inner(
             FROM control
          )
          SELECT schedule.revision,schedule.periodic,
+                schedule.definition->>'evidenceInterval' AS evidence_interval,
                 lower(schedule.range) AS period_start,upper(schedule.range)-1 AS period_end,
                 COALESCE(lower(schedule.range)>{TODAY_UTC},FALSE) AS future,
                 COALESCE({answer}='not_required',FALSE) AS not_required,
@@ -573,7 +634,6 @@ async fn request_period_inner(
                           AND daterange(existing.period_start,existing.period_end,'[]') && schedule.range) AS overlaps,
                 CASE WHEN named_active THEN schedule.named ELSE schedule.owner END AS assignee,
                 CASE WHEN schedule.named IS NOT NULL AND NOT named_active THEN schedule.named END AS reassigned_from,
-                COALESCE(schedule.definition->>'objective','') AS prompt,
                 GREATEST(GREATEST(lower(schedule.range),{TODAY_UTC})
                              +COALESCE((schedule.definition->>'evidenceGraceDays')::integer,0),
                          {TODAY_UTC}+1) AS due_on,
@@ -620,6 +680,7 @@ async fn request_period_inner(
     let requested_by = input.requested_by.unwrap_or(&plan.revised_by_member_id);
     let scheduled_id = format!("schedule-{period_start}");
     let request_id = input.request_id.unwrap_or(&scheduled_id);
+    let prompt = format_period_prompt(plan.evidence_interval.as_deref(), period_start, period_end);
     let created = sqlx::query_scalar::<_, i64>(
         "WITH request AS (
             INSERT INTO control_evidence_requests
@@ -637,7 +698,7 @@ async fn request_period_inner(
     .bind(input.control)
     .bind(plan.revision)
     .bind(&plan.assignee)
-    .bind(&plan.prompt)
+    .bind(&prompt)
     .bind(due_on)
     .bind(requested_by)
     .bind(request_id)
@@ -702,4 +763,37 @@ pub(crate) struct RequestPeriod {
     /// The named assignee who was no longer an active operator, so the control owner was asked.
     #[schema(required = true)]
     reassigned_from_member_id: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn day(value: &str) -> NaiveDate {
+        value.parse().unwrap()
+    }
+
+    #[test]
+    fn period_prompt_uses_concise_period_label_for_each_interval() {
+        assert_eq!(
+            format_period_prompt(Some("quarterly"), day("2026-10-01"), day("2026-12-31")),
+            "Evidence for Q4 2026 (1 Oct – 31 Dec 2026)"
+        );
+        assert_eq!(
+            format_period_prompt(Some("monthly"), day("2026-12-01"), day("2026-12-31")),
+            "Evidence for Dec 2026 (1 Dec – 31 Dec 2026)"
+        );
+        assert_eq!(
+            format_period_prompt(Some("half_yearly"), day("2026-07-01"), day("2026-12-31")),
+            "Evidence for H2 2026 (1 Jul – 31 Dec 2026)"
+        );
+        assert_eq!(
+            format_period_prompt(Some("yearly"), day("2026-01-01"), day("2026-12-31")),
+            "Evidence for 2026 (1 Jan – 31 Dec 2026)"
+        );
+        assert_eq!(
+            format_period_prompt(None, day("2026-10-01"), day("2026-12-31")),
+            "Evidence for 1 Oct – 31 Dec 2026"
+        );
+    }
 }

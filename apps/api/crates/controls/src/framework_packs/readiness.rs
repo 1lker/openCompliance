@@ -761,7 +761,8 @@ async fn finish_batch(
              {revision}
              {freshness}
              WHERE c.workspace_id = $1 AND c.id = ANY($2)
-               AND ($4::timestamptz IS NULL OR c.created_at < $4)",
+               AND ($4::timestamptz IS NULL OR c.created_at < $4)
+               AND (c.retired_at IS NULL OR ($4::timestamptz IS NOT NULL AND c.retired_at >= $4))",
             revision = control_revision_then("$4::timestamptz"),
             owner = person_json(
                 "c.workspace_id",
@@ -823,6 +824,7 @@ async fn finish_batch(
              {revision}
              WHERE entry.workspace_id = $1 AND entry.library_entry_id = ANY($2)
                AND ($3::timestamptz IS NULL OR (adoption.recorded_at < $3 AND c.created_at < $3))
+               AND (c.retired_at IS NULL OR ($3::timestamptz IS NOT NULL AND c.retired_at >= $3))
              ORDER BY c.id",
             revision = control_revision_then("$3::timestamptz"),
         ))

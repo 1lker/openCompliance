@@ -14,6 +14,7 @@ use utoipa::ToSchema;
 use super::{
     ControlQuery, PAGE_SIZE,
     program_scope::{ScopeEntry, lock_active_entry},
+    retirement::{require_active_control, require_not_retired},
     revisions::{current_revision, require_control},
 };
 use crate::{
@@ -178,6 +179,7 @@ pub async fn attach(
     let (status, link) = if let Some(link) = existing {
         (StatusCode::OK, link)
     } else {
+        require_not_retired(&mut tx, &member, id).await?;
         if current_revision(&mut tx, &member, id).await? != input.expected_revision {
             return Err(conflict(ErrorCode::RevisionChanged));
         }
@@ -205,4 +207,51 @@ pub async fn attach(
             link,
         }),
     ))
+}
+
+#[utoipa::path(
+    delete, path = "/api/controls/{id}/scope-links/{link_id}",
+    operation_id = "removeControlScopeLink",
+    params(
+        ("id" = String, Path, description = "Control ID"),
+        ("link_id" = String, Path, description = "Scope link ID")
+    ),
+    responses(
+        (status = 200, description = "Scope assignment removed from the control", body = ScopeAssignmentResponse),
+        (status = 400, description = "Invalid control or scope link ID", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin or role refused", body = ApiError),
+        (status = 404, description = "Control or scope assignment unavailable in this scope", body = ApiError),
+        (status = 409, description = "Control is retired", body = ApiError),
+        (status = 500, description = "The scope assignment could not be removed", body = ApiError)
+    )
+)]
+pub async fn remove(
+    State(state): State<AppState>,
+    Path((id, link_id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Result<Json<ScopeAssignmentResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let id = positive_id(&id)?;
+    let link_id = positive_id(&link_id)?;
+    require_active_control(&mut tx, &member, id).await?;
+    let link = sqlx::query_as::<_, ScopeAssignment>(&format!(
+        "WITH removed AS (
+            DELETE FROM control_scope_links
+            WHERE workspace_id = $1 AND control_id = $2 AND id = $3
+            RETURNING *
+         ) SELECT {FIELDS} FROM removed link {JOIN}"
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(link_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(ScopeAssignmentResponse {
+        access: member,
+        link,
+    }))
 }

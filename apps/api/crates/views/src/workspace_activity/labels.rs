@@ -132,6 +132,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("handoff_signing_key_rotated", "Handoff signing key rotated"),
     ("control_created", "Control created"),
     ("control_revised", "Control revised"),
+    ("control_retired", "Control retired"),
     ("control_evidence_attached", "Evidence linked to control"),
     (
         "control_manual_evidence_recorded",
@@ -795,7 +796,7 @@ mod tests {
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration = include_str!("../../../../migrations/0210_program_risk_closure.sql");
+        let migration = include_str!("../../../../migrations/0222_control_retirement.sql");
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");

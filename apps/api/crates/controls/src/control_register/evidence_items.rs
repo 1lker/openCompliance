@@ -19,6 +19,7 @@ use utoipa::ToSchema;
 use super::{
     PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, document_pins, evidence_links,
     evidence_schedule::EvidenceInterval,
+    retirement::require_not_retired,
     revisions::{current_revision, require_control, require_own_control},
 };
 use crate::{
@@ -183,6 +184,26 @@ pub fn item_state(
     today: NaiveDate,
     due_soon_days: Option<u16>,
 ) -> (EvidenceItemState, Option<NaiveDate>) {
+    item_state_with_fallback(
+        definition,
+        None,
+        status,
+        latest_evidence_on,
+        today,
+        due_soon_days,
+    )
+}
+
+/// Like [`item_state`], but falls back to `control_interval` when a periodic item has no interval
+/// of its own set yet.
+pub(crate) fn item_state_with_fallback(
+    definition: &EvidenceItemDefinition,
+    control_interval: Option<EvidenceInterval>,
+    status: EvidenceItemStatus,
+    latest_evidence_on: Option<NaiveDate>,
+    today: NaiveDate,
+    due_soon_days: Option<u16>,
+) -> (EvidenceItemState, Option<NaiveDate>) {
     if status == EvidenceItemStatus::NotApplicable {
         return (EvidenceItemState::NotApplicable, None);
     }
@@ -191,6 +212,7 @@ pub fn item_state(
     };
     let interval = definition
         .interval
+        .or(control_interval)
         .filter(|_| definition.cadence == EvidenceItemCadence::Periodic);
     let Some(due_on) =
         interval.and_then(|interval| latest.checked_add_months(Months::new(interval.months())))
@@ -209,6 +231,16 @@ pub fn item_state(
         EvidenceItemState::Current
     };
     (state, Some(due_on))
+}
+
+fn parse_interval(value: &str) -> Option<EvidenceInterval> {
+    match value {
+        "monthly" => Some(EvidenceInterval::Monthly),
+        "quarterly" => Some(EvidenceInterval::Quarterly),
+        "half_yearly" => Some(EvidenceInterval::HalfYearly),
+        "yearly" => Some(EvidenceInterval::Yearly),
+        _ => None,
+    }
 }
 
 /// The newest document linked to an item.
@@ -292,6 +324,7 @@ struct ItemRow {
     latest_check: Option<DbJson<LinkedEvidenceCheck>>,
     check_count: i64,
     latest_evidence_on: Option<NaiveDate>,
+    control_interval: Option<String>,
     today: NaiveDate,
 }
 
@@ -301,8 +334,10 @@ impl ItemRow {
         let DbJson(status) = self.status;
         let latest_document = self.latest_document.map(|DbJson(document)| document);
         let latest_check = self.latest_check.map(|DbJson(check)| check);
-        let (state, due_on) = item_state(
+        let fallback_interval = self.control_interval.as_deref().and_then(parse_interval);
+        let (state, due_on) = item_state_with_fallback(
             &definition,
+            fallback_interval,
             status,
             self.latest_evidence_on,
             self.today,
@@ -461,9 +496,21 @@ fn item_query(filter: &str) -> String {
                 newest.document AS latest_document, linked.count AS document_count,
                 newest_check.linked_check AS latest_check, linked_checks.count AS check_count,
                 {latest_evidence_on} AS latest_evidence_on,
+                control_interval.value AS control_interval,
                 {TODAY_UTC} AS today
          FROM control_evidence_items i
          {current_rev}
+         LEFT JOIN LATERAL (
+             SELECT CASE
+                        WHEN ctrl_rev.definition IS NOT NULL THEN ctrl_rev.definition->>'evidenceInterval'
+                        ELSE ctrl.evidence_interval::text
+                    END AS value
+             FROM program_controls ctrl
+             LEFT JOIN program_control_revisions ctrl_rev
+               ON (ctrl_rev.workspace_id, ctrl_rev.control_id, ctrl_rev.revision)
+                = (ctrl.workspace_id, ctrl.id, current_rev.revision)
+             WHERE (ctrl.workspace_id, ctrl.id) = (i.workspace_id, i.control_id)
+         ) control_interval ON TRUE
          CROSS JOIN LATERAL (
              SELECT r.revision, r.definition, r.status, r.not_applicable_reason,
                     r.revised_by_member_id, r.revised_at
@@ -774,28 +821,31 @@ pub async fn add(
     require_control(&mut tx, &member, id, true).await?;
     require_own_control(&mut tx, &member, id).await?;
     let request_id = &input.binding.request_id;
-    let (status, item) =
-        match insert_item(&mut tx, &member, id, None, &definition, request_id).await? {
-            Some(item) => (StatusCode::CREATED, item),
-            None => {
-                let recorded = sqlx::query_as::<_, (i64, i64, DbJson<EvidenceItemDefinition>)>(
-                    "SELECT i.id, i.control_id, r.definition FROM control_evidence_items i
-                 JOIN control_evidence_item_revisions r
-                   ON (r.workspace_id, r.item_id, r.revision) = (i.workspace_id, i.id, 1)
-                 WHERE i.workspace_id = $1 AND i.created_by_member_id = $2 AND i.request_id = $3",
-                )
-                .bind(&member.workspace_id)
-                .bind(&member.member_id)
-                .bind(request_id)
-                .fetch_one(&mut *tx)
-                .await
-                .map_err(errors::database_unavailable)?;
-                if recorded.1 != id || recorded.2.0 != definition {
-                    return Err(conflict(ErrorCode::RequestIdReused));
-                }
-                (StatusCode::OK, recorded.0)
-            }
+    let existing_for_request = sqlx::query_as::<_, (i64, i64, DbJson<EvidenceItemDefinition>)>(
+        "SELECT i.id, i.control_id, r.definition FROM control_evidence_items i
+         JOIN control_evidence_item_revisions r
+           ON (r.workspace_id, r.item_id, r.revision) = (i.workspace_id, i.id, 1)
+         WHERE i.workspace_id = $1 AND i.created_by_member_id = $2 AND i.request_id = $3",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(request_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let (status, item) = if let Some(recorded) = existing_for_request {
+        if recorded.1 != id || recorded.2.0 != definition {
+            return Err(conflict(ErrorCode::RequestIdReused));
+        }
+        (StatusCode::OK, recorded.0)
+    } else {
+        require_not_retired(&mut tx, &member, id).await?;
+        let Some(item) = insert_item(&mut tx, &member, id, None, &definition, request_id).await?
+        else {
+            return Err(conflict(ErrorCode::RequestIdReused));
         };
+        (StatusCode::CREATED, item)
+    };
     let item = read_item(&mut tx, &member, id, item, due_soon_days(window)).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
@@ -951,6 +1001,7 @@ pub async fn revise(
             }),
         ));
     }
+    require_not_retired(&mut tx, &member, path.id).await?;
     if status == EvidenceItemStatus::Retired {
         return Err(conflict(ErrorCode::EvidenceItemRetired));
     }

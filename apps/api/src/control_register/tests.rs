@@ -100,6 +100,7 @@ fn as_older_snapshot(control: &Value) -> Value {
     let mut snapshot = control.clone();
     snapshot["reviewState"] = Value::Null;
     snapshot["freshness"] = Value::Null;
+    snapshot["health"] = Value::Null;
     snapshot
 }
 
@@ -1217,6 +1218,7 @@ mod control_reviews;
 mod evidence_register;
 mod evidence_schedule;
 mod evidence_type;
+mod health_and_retirement;
 mod iso27001_isms;
 mod people_in_links;
 mod policy_links;

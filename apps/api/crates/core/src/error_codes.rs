@@ -114,6 +114,7 @@ define_error_codes! {
     ConnectorUnavailable => "connector_unavailable",
     ControlAlreadyLinked => "control_already_linked",
     ControlExcluded => "control_excluded",
+    ControlRetired => "control_retired",
     ControlUnchanged => "control_unchanged",
     CorrectiveActionRequired => "corrective_action_required",
     CredentialRefused => "credential_refused",
