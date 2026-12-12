@@ -1,7 +1,7 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -10,12 +10,12 @@ import { Pagination } from "@astryxdesign/core/Pagination";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { documentSearch } from "../evidence-documents/route";
 import { classificationLabels, type Classification } from "../evidence-documents/transport";
 import { hrefForViewSearch } from "../routes/paths";
-import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
@@ -43,7 +43,6 @@ import { WrittenText } from "../ui/WrittenText";
 import { reachesSection } from "../workspace-session/capabilities";
 import {
   canApproveChangeIndependently,
-  canApproveChanges,
   canCloseChange,
   canCreateChange,
   canEditChange,
@@ -101,15 +100,10 @@ function renderTimeFact(record: ChangeRecord) {
         {record.actualAt && (
           <Text>Actual: <DateText value={record.actualAt} withTime /></Text>
         )}
-        {record.emergencyApprovalDueAt ? (
+        {record.emergencyApprovalDueAt && (
           <DueText
             date={record.emergencyApprovalDueAt}
             state={record.emergencyApprovalStatus === "overdue" ? "overdue" : "due_soon"}
-          />
-        ) : (
-          <EmergencyApprovalStatusText
-            status={record.emergencyApprovalStatus}
-            dueAt={null}
           />
         )}
       </ItemLines>
@@ -121,7 +115,7 @@ function renderTimeFact(record: ChangeRecord) {
   if (record.plannedAt) {
     return <Text color="secondary">Planned: <DateText value={record.plannedAt} withTime /></Text>;
   }
-  return <Text color="secondary">No time recorded</Text>;
+  return null;
 }
 
 function renderApprovalDetail(
@@ -305,7 +299,7 @@ function EvidenceDocumentsTable({
     return (
       <Link
         href={hrefForViewSearch(documentSearch(doc.documentId))}
-        hasUnderline
+        color="inherit"
         onClick={(event) => {
           if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
           event.preventDefault();
@@ -402,7 +396,6 @@ export default function ChangeRecordPage({
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean; settled?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const narrow = useIsNarrow();
   const host = usePageHostContext();
   const toast = useActionToast();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -491,7 +484,7 @@ export default function ChangeRecordPage({
           headingLevel={2}
           title="Change record not found"
           description="It may not exist, or it may not be shared with you."
-          actions={<Link href={registerHref} hasUnderline>Back to changes</Link>}
+          actions={<Link href={registerHref} color="inherit">Back to changes</Link>}
         />
       </Page>
     );
@@ -529,11 +522,8 @@ export default function ChangeRecordPage({
   const primary = resolveChangePrimaryAction(access, record, soloEmergencyClose);
   const canEdit = canEditChange(access, record);
   const canImplement = canImplementChange(access, record);
-  const canApprove = canApproveChanges(access);
   const canReturn = canReturnToDraft(access, record);
   const blockedSelfApproval = isBlockedSelfApproval(access, record);
-  const awaitingOtherApprover = isAwaitingOtherApprover(access, record);
-  const showingAwaitingNotice = awaitingOtherApprover && !error;
   const opensDocuments = access.role === "operator"
     && access.workspaceId !== "demo"
     && reachesSection(access, "evidenceDocuments");
@@ -545,7 +535,7 @@ export default function ChangeRecordPage({
   if (canSubmitChange(access, record) && primary?.kind !== "submit") {
     menuItems.push({ label: "Submit for approval", onClick: () => setActiveAction("submit") });
   }
-  if (canReturn && !showingAwaitingNotice) {
+  if (canReturn) {
     menuItems.push({ label: "Return to draft", onClick: () => setActiveAction("return_to_draft") });
   }
   if (canApproveChangeIndependently(access, record) && primary?.kind !== "approve") {
@@ -576,6 +566,7 @@ export default function ChangeRecordPage({
     });
   }
 
+  const timeFact = renderTimeFact(record);
   const checklist = effectiveChecklist(record, hasInScopeSystems);
   const completedChecklist = checklist.filter(Boolean).length;
   const evidenceCount = detail.evidenceDocuments.length;
@@ -667,44 +658,6 @@ export default function ChangeRecordPage({
     />
   ) : undefined;
 
-  const awaitingNotice = showingAwaitingNotice ? (
-    <Banner
-      status="info"
-      role="status"
-      title={record.state === "awaiting_approval"
-        ? (soloEmergencyClose
-          ? "No other operator available to approve"
-          : canApprove
-            ? "Waiting for another operator to approve"
-            : "Waiting for an operator to approve")
-        : (soloEmergencyClose
-          ? "No other operator available for follow-up approval"
-          : canApprove
-            ? "Waiting for another operator to approve"
-            : "Waiting for an operator to approve")}
-      description={record.state === "awaiting_approval"
-        ? (soloEmergencyClose
-          ? "You requested this change and no other operator with approval rights is in this workspace. Add another operator to approve it, return it to draft to edit, or record implementation from More actions (marked as implemented without approval)."
-          : canApprove
-            ? "You requested this change, so another operator must approve it. Return it to draft if you need to edit details."
-            : "An operator with approval rights must approve this change. Return it to draft if you need to edit details.")
-        : (soloEmergencyClose
-          ? "You requested this emergency change and no other operator with approval rights is in this workspace. Close it without approval, or add another operator to record follow-up approval first."
-          : canApprove
-            ? "You requested this emergency change, so another operator must record follow-up approval."
-            : "An operator with approval rights must record follow-up approval for this emergency change.")}
-      endContent={canReturn ? (
-        <Button
-          label="Return to draft"
-          variant="secondary"
-          onClick={() => setActiveAction("return_to_draft")}
-        />
-      ) : undefined}
-    />
-  ) : undefined;
-
-  const pageNotice = refreshNotice ?? awaitingNotice;
-
   return (
     <Page
       type="record"
@@ -722,7 +675,7 @@ export default function ChangeRecordPage({
           items={menuItems}
         />
       ) : undefined}
-      notice={pageNotice}
+      notice={refreshNotice}
       tabs={(
         <TabList role="tablist" value={tab} onChange={handleTabChange} aria-label="Change record sections">
           <Tab value="overview" label="Overview" panelId="change-tab-overview" />
@@ -749,18 +702,19 @@ export default function ChangeRecordPage({
               implementedWithoutApproval={record.implementedWithoutApproval}
             />
           </MetadataListItem>
-          <MetadataListItem label="Type">
-            <Text>
-              {CHANGE_TYPE_LABELS[record.changeType]}
-              {record.changeType === "emergency" ? " · permanent" : ""}
-            </Text>
-          </MetadataListItem>
+          {record.changeType === "emergency" && (
+            <MetadataListItem label="Type">
+              <Text>Emergency · permanent</Text>
+            </MetadataListItem>
+          )}
           <MetadataListItem label="Requester">
             <Person person={record.requester} emptyLabel="Unknown member" />
           </MetadataListItem>
-          <MetadataListItem label="Time">
-            {renderTimeFact(record)}
-          </MetadataListItem>
+          {timeFact && (
+            <MetadataListItem label="Time">
+              {timeFact}
+            </MetadataListItem>
+          )}
           <MetadataListItem label="Source">
             <Text>
               {CHANGE_SOURCE_LABELS[record.source]}
@@ -784,21 +738,21 @@ export default function ChangeRecordPage({
                 <MetadataListItem label="Category">
                   <Text>{CHANGE_CATEGORY_LABELS[record.category]}</Text>
                 </MetadataListItem>
-                <MetadataListItem label="Target system">
-                  <Text color={record.systemName ? "primary" : "secondary"}>
-                    {record.systemName ?? "Not recorded"}
-                  </Text>
-                </MetadataListItem>
-                <MetadataListItem label="Planned time">
-                  {record.plannedAt
-                    ? <Text><DateText value={record.plannedAt} withTime /></Text>
-                    : <Text color="secondary">Not recorded</Text>}
-                </MetadataListItem>
-                <MetadataListItem label="Linked ticket">
-                  {record.linkedTicketRef
-                    ? <MachineText>{record.linkedTicketRef}</MachineText>
-                    : <Text color="secondary">Not recorded</Text>}
-                </MetadataListItem>
+                {record.systemName && (
+                  <MetadataListItem label="Target system">
+                    <Text>{record.systemName}</Text>
+                  </MetadataListItem>
+                )}
+                {record.plannedAt && (
+                  <MetadataListItem label="Planned time">
+                    <Text><DateText value={record.plannedAt} withTime /></Text>
+                  </MetadataListItem>
+                )}
+                {record.linkedTicketRef && (
+                  <MetadataListItem label="Linked ticket">
+                    <MachineText>{record.linkedTicketRef}</MachineText>
+                  </MetadataListItem>
+                )}
                 {record.importedAt && (
                   <MetadataListItem label="Imported">
                     <Text>
@@ -857,18 +811,18 @@ export default function ChangeRecordPage({
             <Rows aria-label="Approval and rollback checklist">
               {CHANGE_CHECKLIST_STEPS.map((stepText, index) => {
                 const checked = Boolean(checklist[index]);
-                const status = (
-                  <StatusMark
-                    form={checked ? "on" : "plain"}
-                    label={checked ? "Completed" : "Not completed"}
-                  />
-                );
                 return (
                   <ListItem
                     key={index}
-                    label={<Text>{stepText}</Text>}
-                    description={narrow ? status : undefined}
-                    endContent={narrow ? undefined : status}
+                    startContent={checked
+                      ? <Icon icon="check" size="sm" color="success" />
+                      : <Icon icon="oc:notRun" size="sm" color="secondary" />}
+                    label={(
+                      <>
+                        <Text>{stepText}</Text>
+                        <VisuallyHidden>{checked ? "Completed" : "Not completed"}</VisuallyHidden>
+                      </>
+                    )}
                   />
                 );
               })}
@@ -891,17 +845,21 @@ export default function ChangeRecordPage({
                   <MetadataListItem label="Approval">
                     {renderImplementationApproval(record)}
                   </MetadataListItem>
-                  <MetadataListItem label="Implemented by">
-                    <Person person={record.implementedBy} emptyLabel="Unknown member" />
-                  </MetadataListItem>
-                  <MetadataListItem label="Actual time">
-                    {record.actualAt
-                      ? <Text><DateText value={record.actualAt} withTime /></Text>
-                      : <Text color="secondary">Not recorded</Text>}
-                  </MetadataListItem>
-                  <MetadataListItem label="Recorded at">
-                    <Text><DateText value={record.implementedAt} withTime /></Text>
-                  </MetadataListItem>
+                  {record.implementedBy?.id !== record.requester?.id && (
+                    <MetadataListItem label="Implemented by">
+                      <Person person={record.implementedBy} emptyLabel="Unknown member" />
+                    </MetadataListItem>
+                  )}
+                  {record.actualAt && (
+                    <MetadataListItem label="Actual time">
+                      <Text><DateText value={record.actualAt} withTime /></Text>
+                    </MetadataListItem>
+                  )}
+                  {record.implementedAt !== record.actualAt && (
+                    <MetadataListItem label="Recorded at">
+                      <Text><DateText value={record.implementedAt} withTime /></Text>
+                    </MetadataListItem>
+                  )}
                 </Facts>
                 <Facts placement="stack">
                   <MetadataListItem label="Notes">
@@ -912,39 +870,24 @@ export default function ChangeRecordPage({
                 </Facts>
               </ContentStack>
             ) : (
-              <EmptyState
-                isCompact
-                headingLevel={3}
-                title="Not implemented yet"
-                description={canImplement
-                  ? "Record who carried out the change, when it ran, its outcome and any supporting evidence."
-                  : "Implementation details appear here once an operator records them."}
-                actions={canImplement && primary?.kind !== "implement" ? (
-                  <Button label="Record implementation" variant="secondary" onClick={() => setActiveAction("implement")} />
-                ) : undefined}
-              />
+              <Text color="secondary">
+                {canImplement
+                  ? "Not implemented yet. Record who carried out the change, when it ran, its outcome and any supporting evidence."
+                  : "Not implemented yet."}
+              </Text>
             )}
           </Region>
 
-          {(record.implementedAt !== null || evidenceCount > 0) && (
+          {evidenceCount > 0 && (
             <Region
               title="Linked evidence"
               meta={`${evidenceCount} ${evidenceCount === 1 ? "document" : "documents"}`}
             >
-              {evidenceCount > 0 ? (
-                <EvidenceDocumentsTable
-                  documents={detail.evidenceDocuments}
-                  opensDocuments={opensDocuments}
-                  onOpenDocument={setOpenDocumentId}
-                />
-              ) : (
-                <EmptyState
-                  isCompact
-                  headingLevel={3}
-                  title="No evidence linked"
-                  description="No evidence documents were attached when implementation was recorded."
-                />
-              )}
+              <EvidenceDocumentsTable
+                documents={detail.evidenceDocuments}
+                opensDocuments={opensDocuments}
+                onOpenDocument={setOpenDocumentId}
+              />
             </Region>
           )}
         </TabPanel>

@@ -1171,15 +1171,16 @@ test("shows a top self-approval notice with Return to draft, unlocks editing, an
   await drawer.getByRole("button", { name: "Save & submit", exact: true }).click();
   await expect(drawer).toBeHidden();
 
-  // Requester viewing their own awaiting-approval change sees a top notice with Return to draft above the facts strip.
+  // Requester viewing their own awaiting-approval change finds Return to draft in More actions, and no Approve or Edit.
   await page.goto("/changes/200");
-  const topNotice = page.getByRole("status").filter({ has: page.getByRole("button", { name: "Return to draft", exact: true }) });
-  await expect(topNotice).toBeVisible();
+  const waitingLine = page.getByText(/^(Waiting for another approver|No other approver in this workspace)$/);
+  await expect(waitingLine).toBeVisible();
   await expect(page.getByRole("button", { name: "Approve change", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Edit details", exact: true })).toHaveCount(0);
 
-  // Return to draft via the top notice action.
-  await topNotice.getByRole("button", { name: "Return to draft", exact: true }).click();
+  // Return to draft via the More actions menu.
+  await page.getByRole("button", { name: /^More actions for/ }).click();
+  await page.getByRole("menuitem", { name: "Return to draft", exact: true }).click();
   const returnDialog = page.getByRole("dialog", { name: "Return change to draft?" });
   await expect(returnDialog).toBeVisible();
   await returnDialog.getByRole("textbox", { name: /^Reason/ }).fill("Adding rollback verification step.");
@@ -1192,8 +1193,8 @@ test("shows a top self-approval notice with Return to draft, unlocks editing, an
     && entry.body.note === "Adding rollback verification step.",
   )).toBe(true);
 
-  // Record returns to draft, notice disappears, and Edit details + Submit for approval are available again.
-  await expect(topNotice).toHaveCount(0);
+  // Record returns to draft, the waiting line disappears, and Edit details + Submit for approval are available again.
+  await expect(waitingLine).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Edit details", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Submit for approval", exact: true })).toBeVisible();
 
@@ -1413,7 +1414,7 @@ test("sole operator can close an implemented unapproved emergency change while a
   await expect(page.getByRole("heading", { level: 1, name: emergencyRecord.title })).toBeVisible();
   await expect(page.getByRole("button", { name: "Close without approval", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Close change", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("status").filter({ hasText: /Waiting for another operator to approve/i })).toBeVisible();
+  await expect(page.getByText("Waiting for another approver", { exact: true })).toBeVisible();
 
   // 2. When Priya is the sole approver in the workspace, she can close the implemented emergency change without approval.
   await page.unrouteAll();
@@ -1424,7 +1425,7 @@ test("sole operator can close an implemented unapproved emergency change while a
   });
   await page.goto("/changes/110");
   await expect(page.getByRole("heading", { level: 1, name: emergencyRecord.title })).toBeVisible();
-  await expect(page.getByRole("status").filter({ hasText: /No other operator available for follow-up approval/i })).toBeVisible();
+  await expect(page.getByText("No other approver in this workspace", { exact: true })).toBeVisible();
 
   const closeButton = page.getByRole("button", { name: "Close without approval", exact: true });
   await expect(closeButton).toBeVisible();
