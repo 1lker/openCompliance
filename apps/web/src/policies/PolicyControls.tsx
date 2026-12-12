@@ -190,15 +190,17 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
                   href={canOpenControls ? controlHref(link.controlId) : undefined}
                   onActivate={canOpenControls && !narrow ? () => setPeekControlId(link.controlId) : undefined}
                   isCurrent={peekControlId === link.controlId}
-                  meta={(
-                    <InlineFacts
-                      items={[
-                        <Fragment key="linked">Linked <DateText value={link.linkedAt} /> by <bdi>{personInSentence(link.linkedBy)}</bdi></Fragment>,
-                        `at revision ${link.policyRevision}`,
-                      ]}
-                    />
+                  body={(
+                    <>
+                      <InlineFacts
+                        items={[
+                          <Fragment key="linked">Linked <DateText value={link.linkedAt} /> by <bdi>{personInSentence(link.linkedBy)}</bdi></Fragment>,
+                          `at revision ${link.policyRevision}`,
+                        ]}
+                      />
+                      <RequirementCodes requirements={link.requirements} />
+                    </>
                   )}
-                  body={<RequirementCodes requirements={link.requirements} />}
                   menu={canManage ? menu(link) : undefined}
                 />
               ))}
@@ -207,12 +209,12 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
         )}
         {ended.length > 0 && (
           <Region title="Earlier links" headingId="policy-controls-ended-heading" level={3}>
-            <Rows aria-label="Ended links">
+            <Rows aria-labelledby="policy-controls-ended-heading">
               {ended.map((link) => (
                 <ListRow
                   key={link.id}
                   title={link.controlTitle}
-                  meta={(
+                  body={(
                     <InlineFacts
                       items={[
                         <Fragment key="linked">Linked <DateText value={link.linkedAt} /></Fragment>,

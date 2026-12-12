@@ -169,16 +169,15 @@ export default function PolicyHistory({
           <InlineFacts
             items={[
               version.change ? (version.change.class === "material" ? "Material change" : "Minor change") : "Initial revision",
-              effectiveFrom ? <Fragment key="effective">Effective <DateText value={effectiveFrom} /></Fragment> : false,
-              version.supersededOn
-                ? <Fragment key="superseded">Superseded <DateText value={version.supersededOn} /></Fragment>
-                : version.state === "in_force" ? "Current" : false,
+              !version.supersededOn && version.state === "in_force" ? "Current" : false,
             ]}
           />
         )}
         body={(
           <InlineFacts
             items={[
+              effectiveFrom ? <Fragment key="effective">Effective <DateText value={effectiveFrom} /></Fragment> : false,
+              version.supersededOn ? <Fragment key="superseded">Superseded <DateText value={version.supersededOn} /></Fragment> : false,
               approval ? <Fragment key="approval">Approved by <bdi>{personInSentence(approval.reviewedBy)}</bdi></Fragment> : false,
               approval ? <DateText key="approved-on" value={approval.reviewedAt} /> : false,
               approval?.singleOperator ? "Single-operator approval" : false,
