@@ -68,7 +68,7 @@ import {
   hasActiveDsrFilters,
   parseDsrRoute,
 } from "./route";
-import { DsrDeadlineText, DsrQueueStateText } from "./DsrStatus";
+import { DsrDeadlineText, DsrQueueStateText, DsrVerificationText } from "./DsrStatus";
 import type {
   DataSubjectRequestDetail,
   DataSubjectRequestDetailResponse,
@@ -322,7 +322,7 @@ export function DataSubjectRequestsPage({
       <InlineFact>{processingRoleLabel(row.processingRole)}</InlineFact>
       <InlineFact>{intakeChannelLabel(row.intakeChannel)}</InlineFact>
       <InlineFact>Received <DateText value={row.receivedOn} /></InlineFact>
-      <InlineFact>{verificationStatusLabel(row.identityVerificationStatus)}</InlineFact>
+      <InlineFact>Verification <DsrVerificationText status={row.identityVerificationStatus} /></InlineFact>
     </InlineFacts>
   );
 
