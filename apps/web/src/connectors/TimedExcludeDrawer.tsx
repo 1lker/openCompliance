@@ -38,7 +38,7 @@ export function TimedExcludeDrawer({
   editing,
   initialReason = "",
   initialExpiresOn = "",
-  size = "wide",
+  size = "default",
   subtitle = DEFAULT_SUBTITLE,
   busy,
   error,

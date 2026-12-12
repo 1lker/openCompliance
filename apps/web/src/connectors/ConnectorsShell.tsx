@@ -244,10 +244,12 @@ export default function ConnectorsShell({
     if (view === "connectors") {
       return [{ label: "Evidence" }, { label: "Connectors" }];
     }
+    // Connector coverage and the Prowler scan list sit beside All connectors in the inner navigation, so the
+    // trail would only repeat their own title: no navigable ancestor, no trail.
     if (view === "connector-coverage") {
       return [
         { label: "Evidence" },
-        { label: "Connectors", href: connectorsParentHref },
+        { label: "Connectors" },
         { label: "Connector coverage" },
       ];
     }
@@ -261,7 +263,7 @@ export default function ConnectorsShell({
       }
       return [
         { label: "Evidence" },
-        { label: "Connectors", href: connectorsParentHref },
+        { label: "Connectors" },
         { label: "Prowler scans" },
       ];
     }

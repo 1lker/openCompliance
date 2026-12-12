@@ -25,9 +25,9 @@ import {
   InlineFacts,
   InlineRow,
   ItemLines,
+  ListRow,
   Region,
   Rows,
-  RowWithAction,
   TightStack,
 } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -469,7 +469,7 @@ export function DsrDetailWorkflowSection({
         </Rows>
 
         <TightStack>
-          <Heading level={3}>Article 19 recipient notice and safeguards</Heading>
+          <Heading level={3} weight="semibold">Article 19 recipient notice and safeguards</Heading>
           <Facts placement="page">
             <MetadataListItem label="Article 19 notice">
               <DsrArt19Text status={request.art19NoticeStatus} />
@@ -492,7 +492,7 @@ export function DsrDetailWorkflowSection({
         </TightStack>
 
         <TightStack>
-          <Heading level={3}>Affected systems</Heading>
+          <Heading level={3} weight="semibold">Affected systems</Heading>
           {request.acceptedAt && (
             <InlineFacts>
               <InlineFact>Accepted <DateText value={request.acceptedAt} /></InlineFact>
@@ -560,74 +560,63 @@ export function DsrDetailWorkflowSection({
                 );
 
                 return (
-                  <ListItem
+                  <ListRow
                     key={system.scopeEntryId}
-                    label={(
-                      <RowWithAction
-                        summary={(
-                          <TightStack>
-                            <InlineRow>
-                              <Text>{system.name}</Text>
-                              <RemediationStatusText
-                                status={task.status}
-                                closedByDecision={task.status === "verified" && Boolean(task.closureNote)}
-                              />
-                            </InlineRow>
-                            <InlineFacts>
-                              <InlineFact>{scopeKindLabel(system.kind)}</InlineFact>
-                              <InlineFact>
-                                <Person
-                                  person={taskOpen && task.unowned ? null : task.owner}
-                                  operator={taskActive && task.unowned && isInternalMember ? false : undefined}
-                                  inline
-                                  size="supporting"
-                                />
-                              </InlineFact>
-                              {task.dueOn && (
-                                <InlineFact>
-                                  <DueText
-                                    date={task.dueOn}
-                                    state={task.status === "verified" ? "none" : task.overdue ? "overdue" : "none"}
-                                    prefix={task.status === "verified" || !task.overdue ? "Due" : undefined}
-                                  />
-                                </InlineFact>
-                              )}
-                              {system.completedOn && (
-                                <InlineFact>Completed <DateText value={system.completedOn} /></InlineFact>
-                              )}
-                            </InlineFacts>
-                            {system.note && <WrittenText>{system.note}</WrittenText>}
-                            {task.closureNote && !closureNoteMatches && <WrittenText>{task.closureNote}</WrittenText>}
-                          </TightStack>
-                        )}
-                        action={canOpenTask ? (
-                          <>
-                            <Button
-                              label={task.status === "fixed" ? "Review fix" : "Open task"}
-                              variant="secondary"
-                              onClick={() => onOpenTask(task.id)}
-                            />
-                            {canManageOpenTask && (
-                              <MoreMenu
-                                label={`More actions for ${system.name} task`}
-                                alignment="end"
-                                items={[
-                                  {
-                                    id: "reassign",
-                                    label: "Change assignee",
-                                    onClick: () => onReassignSystemTask(system),
-                                  },
-                                  {
-                                    id: "close",
-                                    label: "Close task with note",
-                                    onClick: () => onCloseSystemTask(system),
-                                  },
-                                ]}
-                              />
-                            )}
-                          </>
-                        ) : undefined}
+                    title={system.name}
+                    status={(
+                      <RemediationStatusText
+                        status={task.status}
+                        closedByDecision={task.status === "verified" && Boolean(task.closureNote)}
                       />
+                    )}
+                    onActivate={canOpenTask ? () => onOpenTask(task.id) : undefined}
+                    activateHint={canOpenTask ? (task.status === "fixed" ? "Review fix" : "Open task") : undefined}
+                    menu={canOpenTask && canManageOpenTask ? (
+                      <MoreMenu
+                        label={`More actions for ${system.name} task`}
+                        alignment="end"
+                        items={[
+                          {
+                            id: "reassign",
+                            label: "Change assignee",
+                            onClick: () => onReassignSystemTask(system),
+                          },
+                          {
+                            id: "close",
+                            label: "Close task with note",
+                            onClick: () => onCloseSystemTask(system),
+                          },
+                        ]}
+                      />
+                    ) : undefined}
+                    body={(
+                      <TightStack>
+                        <InlineFacts>
+                          <InlineFact>{scopeKindLabel(system.kind)}</InlineFact>
+                          <InlineFact>
+                            <Person
+                              person={taskOpen && task.unowned ? null : task.owner}
+                              operator={taskActive && task.unowned && isInternalMember ? false : undefined}
+                              inline
+                              size="supporting"
+                            />
+                          </InlineFact>
+                          {task.dueOn && (
+                            <InlineFact>
+                              <DueText
+                                date={task.dueOn}
+                                state={task.status === "verified" ? "none" : task.overdue ? "overdue" : "none"}
+                                prefix={task.status === "verified" || !task.overdue ? "Due" : undefined}
+                              />
+                            </InlineFact>
+                          )}
+                          {system.completedOn && (
+                            <InlineFact>Completed <DateText value={system.completedOn} /></InlineFact>
+                          )}
+                        </InlineFacts>
+                        {system.note && <WrittenText>{system.note}</WrittenText>}
+                        {task.closureNote && !closureNoteMatches && <WrittenText>{task.closureNote}</WrittenText>}
+                      </TightStack>
                     )}
                   />
                 );

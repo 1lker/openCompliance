@@ -8,6 +8,7 @@ import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table"
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
@@ -16,7 +17,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
-  Actions, ContentStack, InlineFact, InlineFacts, InlineRow, MachineText, Region, RegisterTable, TightStack,
+  ContentStack, InlineFact, InlineFacts, InlineRow, MachineText, Region, RegisterTable, RowHoverActions, TableRowButton, TightStack,
 } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -378,9 +379,13 @@ function SupportDateOverridesValue({ names }: { names: readonly string[] }) {
   );
 }
 
-/** Where the value comes from, on one supporting line: for an operator's value, who set it and when. */
+/** What a section says once when any of its settings is unset. */
+const NO_DEFAULT_NOTE = "Settings marked Not set yet have no default: a published source states no value for them.";
+
+/** Where the value comes from, on one supporting line: for an operator's value, who set it and when. An unset value says nothing here; the section explains it once. */
 function Origin({ setting }: { setting: TestSetting }) {
   const { current, setBy, setAt } = setting;
+  if (current.state === "unset") return null;
   const origin = originText(current);
   if ((current.state !== "operator" && current.state !== "none") || !setBy) {
     return <Text type="supporting" color="secondary">{origin}</Text>;
@@ -395,8 +400,8 @@ function Origin({ setting }: { setting: TestSetting }) {
 
 /**
  * The Settings section of a test's page: each parameter the test judges with, its value and where
- * the value comes from. A member holding `test_settings` changes one through the row's menu; every
- * other member reads them.
+ * the value comes from. A member holding `test_settings` changes one by opening its row, and returns it
+ * to the default or clears it from the row's menu; every other member reads them.
  */
 export function TestSettingsSection({ access, ruleId, settings, onChanged, onAccessChange }: {
   access: WorkspaceAccess;
@@ -509,18 +514,17 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
     }
   }
 
+  function openChange(setting: TestSetting) {
+    toast.clearFailures();
+    setError("");
+    setFieldError("");
+    clearParameterError(setting.key);
+    setEditing(setting);
+  }
+
+  /** What the row's menu holds beyond the row itself, which opens the change dialog. */
   function items(setting: TestSetting): DropdownMenuOption[] {
-    const options: DropdownMenuOption[] = [{
-      label: `Change ${labelInPhrase(setting.label)}`,
-      isDisabled: busy,
-      onClick: () => {
-        toast.clearFailures();
-        setError("");
-        setFieldError("");
-        clearParameterError(setting.key);
-        setEditing(setting);
-      },
-    }];
+    const options: DropdownMenuOption[] = [];
     if (setting.kind === "names" && setting.current.state !== "none") {
       options.push({
         label: "Confirm none",
@@ -560,22 +564,42 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
       </TightStack>
     );
   };
-  const about = (setting: TestSetting) => (
+  const about = (setting: TestSetting) => changes ? (
+    <TableRowButton
+      label={`Change ${labelInPhrase(setting.label)}`}
+      isDisabled={busy}
+      onClick={() => openChange(setting)}
+    >
+      <Text as="span" display="block">{setting.label}</Text>
+      <Text as="span" display="block" color="secondary">{setting.description}</Text>
+    </TableRowButton>
+  ) : (
     <TightStack>
       <Text>{setting.label}</Text>
       <Text color="secondary">{setting.description}</Text>
     </TightStack>
   );
-  const menu = (setting: TestSetting) => (
-    <MoreMenu label={`More actions for ${labelInPhrase(setting.label)}`} alignment="end" items={items(setting)} />
-  );
+  const menu = (setting: TestSetting) => {
+    const options = items(setting);
+    if (options.length === 0) return null;
+    return (
+      <RowHoverActions>
+        <MoreMenu label={`More actions for ${labelInPhrase(setting.label)}`} alignment="end" items={options} />
+      </RowHoverActions>
+    );
+  };
   const actionsColumn: TableColumn<TestSetting> = {
     key: "actions",
-    header: "Actions",
+    header: <VisuallyHidden>Actions</VisuallyHidden>,
     width: pixel(96),
     align: "end",
-    renderCell: (setting) => <Actions align="end">{menu(setting)}</Actions>,
+    renderCell: menu,
   };
+  const sectionNote = [
+    changes ? null : "Only an administrator or a compliance manager changes them.",
+    settings.some((setting) => setting.current.state === "unset") ? NO_DEFAULT_NOTE : null,
+  ].filter((note) => note !== null).join(" ");
+  const hasMenus = changes && settings.some((setting) => items(setting).length > 0);
   // On a narrow screen the Actions column keeps the menu pinned at the top-right while Setting stacks label and value.
   const narrowColumns: TableColumn<TestSetting>[] = [
     {
@@ -589,19 +613,16 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
         </ContentStack>
       ),
     },
-    ...(changes ? [actionsColumn] : []),
+    ...(hasMenus ? [actionsColumn] : []),
   ];
   const columns: TableColumn<TestSetting>[] = [
     { key: "label", header: "Setting", renderCell: about },
     { key: "value", header: "Value", renderCell: valueCell },
-    ...(changes ? [actionsColumn] : []),
+    ...(hasMenus ? [actionsColumn] : []),
   ];
 
   return (
-    <Region level={2} headingId="test-settings-heading" title="Settings"
-      description={changes
-        ? "The values this test judges with. A change applies from the next run, and Activity log records it."
-        : "The values this test judges with. Only an administrator or a compliance manager changes them."}>
+    <Region level={2} headingId="test-settings-heading" title="Settings" description={sectionNote || undefined}>
       <RegisterTable
         kind="records"
         data={settings}

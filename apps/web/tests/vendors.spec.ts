@@ -5,6 +5,7 @@ import { discardDialog } from "./support/discard";
 import { apiDocument, documentVersion } from "./support/documents";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
+import { pickDocument } from "./support/documentSlot";
 
 type Vendor = components["schemas"]["Vendor"];
 type VendorDetail = components["schemas"]["VendorDetail"];
@@ -327,7 +328,7 @@ test("a high-tier review states what it must examine and cannot be saved until a
   await drawer.getByLabel("Certificate expires").fill("2027-12-31");
   // A typed certificate without its document is a note; it does not meet the tier.
   await expect(submit).toBeDisabled();
-  await drawer.getByRole("button", { name: "Choose certificate document" }).click();
+  await pickDocument(page, drawer, "certificate document", "Choose document");
   const picker = page.getByRole("dialog", { name: "Choose certificate document" });
   await picker.getByRole("combobox", { name: "Document" }).click();
   await page.getByRole("option", { name: ledgerDocument.title }).click();
@@ -512,10 +513,13 @@ test("vendor reviews and the review form's document field name the API token for
     }));
     await page.goto("/?view=vendors&vendor=9");
     const reviewItem = page.getByRole("list", { name: "Reviews" }).getByRole("listitem").first();
-    await expect(reviewItem.getByText(/Report: SOC 2 Type II report/)).toContainText(tokenName);
-    await expect(reviewItem.getByText(/Certificate: ISO\/IEC 27001/)).toContainText(tokenName);
-    const questionnaire = reviewItem.getByText(/Questionnaire: Security questionnaire/);
-    await expect(questionnaire).toBeVisible();
+    const examined = (label: string) => reviewItem.getByRole("term").filter({ hasText: label }).locator("+ dd");
+    await expect(examined("Report")).toContainText("SOC 2 Type II report");
+    await expect(examined("Report")).toContainText(tokenName);
+    await expect(examined("Certificate")).toContainText("ISO/IEC 27001");
+    await expect(examined("Certificate")).toContainText(tokenName);
+    const questionnaire = examined("Questionnaire");
+    await expect(questionnaire).toContainText("Security questionnaire");
     await expect(questionnaire).not.toContainText(/API token/);
   }
 
@@ -554,7 +558,7 @@ test("vendor reviews and the review form's document field name the API token for
   await page.goto("/?view=vendors&vendor=9");
   await page.getByRole("button", { name: "Record review", exact: true }).first().click();
   const drawer = page.getByRole("dialog", { name: "Record review" });
-  await drawer.getByRole("button", { name: "Choose report received" }).click();
+  await pickDocument(page, drawer, "report received", "Choose document");
   const picker = page.getByRole("dialog", { name: "Choose report" });
   await picker.getByRole("combobox", { name: "Document" }).click();
   await page.getByRole("option", { name: "SOC 2 Type II report" }).click();
@@ -565,7 +569,7 @@ test("vendor reviews and the review form's document field name the API token for
   const reportField = drawer.getByRole("group", { name: "Report received" });
   await expect(reportField).toContainText(tokenName);
   // Picking a member-uploaded version clears the token attribution.
-  await drawer.getByRole("button", { name: "Change report received" }).click();
+  await pickDocument(page, drawer, "report received", "Choose document");
   const picker2 = page.getByRole("dialog", { name: "Choose report" });
   await picker2.getByRole("combobox", { name: "Document" }).click();
   await page.getByRole("option", { name: "SOC 2 Type II report" }).click();
