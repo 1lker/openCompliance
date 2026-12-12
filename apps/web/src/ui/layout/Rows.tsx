@@ -53,6 +53,7 @@ export function Rows({
     <RowsKindContext.Provider value={kind}>
       <SizeProvider value={kind === "log" ? "sm" : null}>
         <List
+          className="oc-rows"
           density={densityByKind[kind]}
           hasDividers
           edge="flush"

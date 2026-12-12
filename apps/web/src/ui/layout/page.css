@@ -247,6 +247,12 @@
  * reaches `--spacing-3` past the text on both sides, so the text stays on the content line. Log rows
  * keep their dividers and no fill reach.
  */
+/* The list lets the row fill reach past its edges. */
+ul.oc-rows:has(> .oc-list-row-item),
+ol.oc-rows:has(> .oc-list-row-item) {
+  overflow-x: visible;
+}
+
 .oc-list-row-item {
   list-style: none;
   padding-block: var(--spacing-3);
