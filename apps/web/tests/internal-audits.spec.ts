@@ -1836,7 +1836,8 @@ test("governance drawers use FormDrawer with accurate clean and dirty close guar
 
   // 3. Seeded nonconformity drawer opens clean, and changing audited controls marks revise-audit dirty.
   await page.goto("/internal-audits?audit=11&tab=findings");
-  await page.getByRole("button", { name: "Raise corrective action" }).click();
+  await page.getByRole("button", { name: /^More actions for / }).click();
+  await page.getByRole("menuitem", { name: "Raise corrective action", exact: true }).click();
   const seededNcDrawer = page.getByRole("dialog", { name: "New corrective action" });
   await seededNcDrawer.getByRole("button", { name: "Cancel" }).click();
   await expect(seededNcDrawer).toHaveCount(0);
@@ -2262,10 +2263,11 @@ test("raising and updating a nonconformity linked to an internal audit invalidat
 
   // Raise a linked nonconformity directly from the mounted audit record; detail payload has NO flat internalAuditId.
   await page.goto("/internal-audits?audit=11&tab=findings");
-  await expect(page.getByRole("button", { name: "Raise corrective action" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^More actions for / })).toBeVisible();
   expect(auditDetailReads).toBe(1);
 
-  await page.getByRole("button", { name: "Raise corrective action" }).click();
+  await page.getByRole("button", { name: /^More actions for / }).click();
+  await page.getByRole("menuitem", { name: "Raise corrective action", exact: true }).click();
   const createDrawer = page.getByRole("dialog", { name: "New corrective action" });
   await createDrawer.getByRole("combobox", { name: /^Owner/ }).click();
   await page.getByRole("option", { name: /^Lena Fischer/ }).click();
@@ -2274,7 +2276,7 @@ test("raising and updating a nonconformity linked to an internal audit invalidat
   await expect(createDrawer).toHaveCount(0);
   expect(currentNc).not.toBeNull();
   expect("internalAuditId" in currentNc!).toBe(false);
-  const viewActionLink = page.getByRole("link", { name: "View corrective action" });
+  const viewActionLink = page.getByRole("link", { name: "Corrective action NC-45" });
   await expect(viewActionLink).toHaveAttribute("href", "/audits/internal?nonconformity=45");
   expect(auditDetailReads).toBe(2);
 

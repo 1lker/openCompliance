@@ -256,7 +256,7 @@ test("report history page 2 keeps header status, anchors retest checks to page 1
 
   await page.goto(`/external-findings?finding=${findingPaged.id}`);
 
-  const headerFacts = page.locator("#finding-detail dl").first();
+  const headerFacts = page.locator("#finding-detail header").first();
   await expect(headerFacts).toContainText("Resolved");
 
   // When additional report pages exist, neither the Reports tab nor Report history meta presents the 1-row slice as total.

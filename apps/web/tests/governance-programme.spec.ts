@@ -406,7 +406,7 @@ test("draft management review leads with Edit draft, supports single-topic edits
     "More actions for Q2 ISMS management review",
   ]);
 
-  await page.getByRole("button", { name: "Edit Third-party and supplier security status" }).click();
+  await page.getByRole("button", { name: /^Edit \d+\. Third-party and supplier security status$/ }).click();
   const topicDrawer = page.getByRole("dialog", { name: "Edit review topic" });
   await topicDrawer.getByRole("combobox", { name: "Topic status" }).click();
   await page.getByRole("option", { name: "Addressed" }).click();
@@ -915,7 +915,7 @@ test("EditReviewInputDrawer and AddReviewDecisionDrawer handle 409 management_re
 
   // 1. EditReviewInputDrawer surfaces the completed-review message and refreshes the record.
   await page.goto("/internal-audits?review=21");
-  await page.getByRole("button", { name: "Edit Third-party and supplier security status" }).click();
+  await page.getByRole("button", { name: /^Edit \d+\. Third-party and supplier security status$/ }).click();
   const topicDrawer = page.getByRole("dialog", { name: "Edit review topic" });
   const readsBeforeTopicSubmit = detailReads;
   await topicDrawer.getByRole("combobox", { name: "Topic status" }).click();

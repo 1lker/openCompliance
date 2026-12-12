@@ -29,6 +29,7 @@ import {
   Rows,
   TightStack,
 } from "../ui/layout";
+import { PageHeaderMenu } from "../ui/PageHeader";
 import { Person } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { Region } from "../ui/Region";
@@ -490,7 +491,7 @@ export default function ManagementReviewRecord({
       />
       <Tab
         value="decisions"
-        label="Decisions"
+        label="Decisions & actions"
         endContent={<Text type="supporting">{review.decisions.length + detail.actions.length}</Text>}
       />
       <Tab value="history" label="History" endContent={<Text type="supporting">{detail.revisionCount}</Text>} />
@@ -513,6 +514,16 @@ export default function ManagementReviewRecord({
         </MetadataListItem>
       )}
     </Facts>
+  );
+
+  const headerMenu = (
+    <PageHeaderMenu
+      label={`More actions for ${review.title}`}
+      items={[
+        { label: "Add decision", onClick: () => onAddDecision(detail) },
+        { label: "Add action", onClick: () => onAddAction(detail) },
+      ]}
+    />
   );
 
   return (
@@ -538,16 +549,19 @@ export default function ManagementReviewRecord({
         )
       ) : undefined}
       secondaryActions={canMutate && isDraft ? (
-        readyToComplete ? (
-          <Button label="Edit draft" variant="secondary" onClick={() => onEdit(detail)} />
-        ) : (
-          <Button
-            label="Mark complete"
-            variant="secondary"
-            isLoading={completing}
-            onClick={() => void handleComplete(detail)}
-          />
-        )
+        <>
+          {readyToComplete ? (
+            <Button label="Edit draft" variant="secondary" onClick={() => onEdit(detail)} />
+          ) : (
+            <Button
+              label="Mark complete"
+              variant="secondary"
+              isLoading={completing}
+              onClick={() => void handleComplete(detail)}
+            />
+          )}
+          {headerMenu}
+        </>
       ) : undefined}
       tabs={tabs}
       notice={noticeItems.length > 0 ? <ContentStack>{noticeItems}</ContentStack> : undefined}

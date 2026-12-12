@@ -4,14 +4,13 @@ import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import type { WorkspaceAccess } from "../../api";
 import { formatBytes } from "../../evidence-documents/transport";
-import { useIsCompact } from "../../ui/breakpoints";
 import { DateText } from "../../ui/DateText";
-import { ContentStack, FilterBar, InlineFact, InlineFacts, ItemLines, RegisterTable, TightStack } from "../../ui/layout";
+import { ContentStack, FilterBar, InlineFact, InlineFacts, ItemLines, RegisterTable, RowHoverActions } from "../../ui/layout";
 import { NotSetUp } from "../../ui/NotSetUp";
-import { Person } from "../../ui/Person";
+import { personName } from "../../ui/personName";
 import { Region } from "../../ui/Region";
 import { LifecycleText } from "../../ui/status/LifecycleText";
 import type { TrustCenterDocument, TrustCenterDocumentFilter } from "../types";
@@ -40,7 +39,6 @@ function DocumentIdentity({
       lead={(
         <Link
           href={href}
-          hasUnderline
           aria-current={isCurrent ? "true" : undefined}
           onClick={(event) => {
             if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -54,9 +52,17 @@ function DocumentIdentity({
       supporting={(
         <InlineFacts>
           <InlineFact><bdi>{document.fileName}</bdi></InlineFact>
-          {!stacked && <InlineFact>Version {document.documentVersion}</InlineFact>}
+          <InlineFact>Version {document.documentVersion}</InlineFact>
           <InlineFact>{formatBytes(document.sizeBytes)}</InlineFact>
-          {stacked && <InlineFact><DateText value={document.publishedAt} /></InlineFact>}
+          <InlineFact>
+            Published <DateText value={document.publishedAt} /> by {personName(document.publishedBy)}
+          </InlineFact>
+          {document.updatedAt && (
+            <InlineFact>
+              Updated <DateText value={document.updatedAt} />
+              {document.updatedBy ? ` by ${personName(document.updatedBy)}` : ""}
+            </InlineFact>
+          )}
         </InlineFacts>
       )}
       body={stacked ? (
@@ -99,8 +105,6 @@ export default function PublishedDocumentsSection({
   onRequestNewerVersion: (document: TrustCenterDocument) => void;
   onRequestWithdraw: (document: TrustCenterDocument) => void;
 }) {
-  const isCompact = useIsCompact();
-
   const filtered = filter === "all"
     ? [...documents]
     : documents.filter((item) => item.status === filter);
@@ -135,36 +139,6 @@ export default function PublishedDocumentsSection({
     ),
   };
 
-  const publishedByColumn: TableColumn<TrustCenterDocument> = {
-    key: "publishedBy",
-    header: "Published by",
-    width: proportional(1),
-    renderCell: (item) => item.updatedBy ? (
-      <TightStack>
-        <Person person={item.publishedBy} inline />
-        <Person person={item.updatedBy} markers="Updated" size="supporting" inline />
-      </TightStack>
-    ) : (
-      <Person person={item.publishedBy} inline />
-    ),
-  };
-
-  const publishedAtColumn: TableColumn<TrustCenterDocument> = {
-    key: "publishedAt",
-    header: "Published",
-    width: pixel(220),
-    renderCell: (item) => item.updatedAt ? (
-      <TightStack>
-        <Text><DateText value={item.publishedAt} withTime /></Text>
-        <Text type="supporting" color="secondary">
-          Updated <DateText value={item.updatedAt} withTime />
-        </Text>
-      </TightStack>
-    ) : (
-      <Text><DateText value={item.publishedAt} withTime /></Text>
-    ),
-  };
-
   const statusColumn: TableColumn<TrustCenterDocument> = {
     key: "status",
     header: "Status",
@@ -176,30 +150,31 @@ export default function PublishedDocumentsSection({
 
   const actionsColumn: TableColumn<TrustCenterDocument> = {
     key: "actions",
-    header: "Actions",
-    width: pixel(96),
+    header: <VisuallyHidden>Actions</VisuallyHidden>,
+    width: pixel(56),
+    align: "end",
     renderCell: (item) => (
-      <MoreMenu
-        data-trust-center-doc-actions={item.id}
-        alignment="end"
-        label={`Actions for ${item.publicTitle}`}
-        items={[
-          { label: "View details", onClick: () => onOpenPeek(item.id) },
-          ...(item.status === "published"
-            ? [
-              { label: "Edit details", onClick: () => onRequestEdit(item) },
-              { label: "Publish newer version", onClick: () => onRequestNewerVersion(item) },
-              { label: "Withdraw document", variant: "destructive" as const, onClick: () => onRequestWithdraw(item) },
-            ]
-            : []),
-        ]}
-      />
+      <RowHoverActions>
+        <MoreMenu
+          data-trust-center-doc-actions={item.id}
+          alignment="end"
+          label={`Actions for ${item.publicTitle}`}
+          items={[
+            { label: "View details", onClick: () => onOpenPeek(item.id) },
+            ...(item.status === "published"
+              ? [
+                { label: "Edit details", onClick: () => onRequestEdit(item) },
+                { label: "Publish newer version", onClick: () => onRequestNewerVersion(item) },
+                { label: "Withdraw document", variant: "destructive" as const, onClick: () => onRequestWithdraw(item) },
+              ]
+              : []),
+          ]}
+        />
+      </RowHoverActions>
     ),
   };
 
-  const columns: TableColumn<TrustCenterDocument>[] = isCompact
-    ? [desktopIdentityColumn, publishedAtColumn, statusColumn, actionsColumn]
-    : [desktopIdentityColumn, publishedByColumn, publishedAtColumn, statusColumn, actionsColumn];
+  const columns: TableColumn<TrustCenterDocument>[] = [desktopIdentityColumn, statusColumn, actionsColumn];
 
   const narrowColumns: TableColumn<TrustCenterDocument>[] = [narrowIdentityColumn, actionsColumn];
 
@@ -224,7 +199,6 @@ export default function PublishedDocumentsSection({
               isCompact
               headingLevel={3}
               title="No documents published yet"
-              description="Choose an evidence document with Publish document."
             />
           ) : null
         ) : (

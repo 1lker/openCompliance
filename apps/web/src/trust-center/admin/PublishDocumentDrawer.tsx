@@ -446,7 +446,7 @@ export default function PublishDocumentDrawer({
                 title="No evidence documents yet"
                 description="Upload a document in Evidence, then publish it to the Trust Center."
                 actions={(
-                  <Link href={workspaceHref("evidence", { section: "documents" })} hasUnderline>
+                  <Link href={workspaceHref("evidence", { section: "documents" })}>
                     Open Evidence documents
                   </Link>
                 )}
