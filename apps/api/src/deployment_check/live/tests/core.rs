@@ -684,6 +684,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        sophos_central: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };

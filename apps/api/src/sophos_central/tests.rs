@@ -23,7 +23,7 @@ use super::{
     run_scheduled, schedule,
     test_support::{
         ACCESS_TOKEN, CLIENT_ID, CLIENT_SECRET, ENDPOINTS_FIRST_PAGE, FakeSophos, Page, TENANT_ID,
-        endpoint, endpoints_page, secret_file, whoami_body,
+        configured_settings, endpoint, endpoints_page, secret_file, whoami_body,
     },
 };
 use crate::{
@@ -32,7 +32,7 @@ use crate::{
     control_register::starter_controls::library,
     rippling::{
         self,
-        test_support::{ANA, ENCRYPTED, FakeRippling, Page as RipplingPage, device, listing},
+        test_support::{ANA, FakeRippling, Page as RipplingPage, device, listing},
     },
     test_catalog::{
         replay_judges, replayable_rules,
@@ -259,14 +259,7 @@ async fn sophos_central_role_boundaries_and_cross_workspace_isolation() {
     let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
     let other_operator = sign_in(&pool, &deployment, &other_workspace, "sam", Role::Operator).await;
     let reviewer = sign_in(&pool, &deployment, &workspace, "auditor", Role::Reviewer).await;
-    let contributor = sign_in(
-        &pool,
-        &deployment,
-        &workspace,
-        "contributor",
-        Role::Contributor,
-    )
-    .await;
+    let tester = sign_in(&pool, &deployment, &workspace, "tester", Role::Tester).await;
 
     // 1. Unauthenticated requests get 401 on all three Sophos Central routes.
     for (method, path, body) in [
@@ -306,7 +299,7 @@ async fn sophos_central_role_boundaries_and_cross_workspace_isolation() {
     }
 
     // 2. Non-operator roles get 403 on all three routes.
-    for (member_id, cookie) in [("auditor", &reviewer), ("contributor", &contributor)] {
+    for (member_id, cookie) in [("auditor", &reviewer), ("tester", &tester)] {
         let (status, body) = get(&deployment, "/api/connectors/sophos-central", cookie).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
 
@@ -392,7 +385,7 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
     let shipped = library::shipped().unwrap_or_else(|_| panic!("shipped starter library"));
     assert!(
         shipped
-            .control("malware-protection")
+            .entry("malware-protection")
             .unwrap()
             .connector_tests
             .iter()
@@ -404,9 +397,9 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
         "/devices/?limit=100",
         vec![RipplingPage::ok(listing(
             vec![
-                device("dev-mac", "MACOS", ENCRYPTED, Some(1), ANA),
-                device("dev-win", "WINDOWS", ENCRYPTED, Some(1), ANA),
-                device("dev-ios", "IOS", ENCRYPTED, Some(1), ANA),
+                device("dev-mac", "MACOS", Some(true), Some(1), ANA),
+                device("dev-win", "WINDOWS", Some(true), Some(1), ANA),
+                device("dev-ios", "IOS", Some(true), Some(1), ANA),
             ],
             None,
         ))],
@@ -415,7 +408,7 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
     let deployment = app(&pool, None)
         .layer(Extension(rippling::Config::fixture(
             &workspace,
-            fake_rippling.origin(),
+            fake_rippling.origin.clone(),
             rippling_token,
         )))
         .layer(Extension(Config::fixture(
@@ -512,13 +505,9 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
 
     let pass_check_id = pass_conn["latestRun"]["checkId"].as_str().unwrap();
     let (bytes, digest) = export_check(&deployment, &operator, &workspace, pass_check_id).await;
-    let verified = portable::verify_judged(
-        bytes.as_slice(),
-        &digest,
-        replayable_rules(),
-        &replay_judges().collect::<Vec<_>>(),
-    )
-    .unwrap();
+    let judges = replay_judges();
+    let verified =
+        portable::verify_judged(bytes.as_slice(), &digest, replayable_rules(), &judges).unwrap();
     assert_eq!(verified.outcome, crate::connector_contract::Outcome::Passed);
 
     // Tamper fails signature/digest verification.
@@ -527,13 +516,7 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
         tampered[pos..pos + 6].copy_from_slice(b"failed");
     }
     assert!(
-        portable::verify_judged(
-            tampered.as_slice(),
-            &digest,
-            replayable_rules(),
-            &replay_judges().collect::<Vec<_>>(),
-        )
-        .is_err()
+        portable::verify_judged(tampered.as_slice(), &digest, replayable_rules(), &judges).is_err()
     );
 
     // Offline DB receipt replay matches Passed.
@@ -544,7 +527,12 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(stored_receipt.replay().outcome, Outcome::Passed);
+    assert_eq!(
+        stored_receipt
+            .replay(&configured_settings(7, 0, vec![]))
+            .outcome,
+        Outcome::Passed
+    );
 
     // Secret must never appear in API payload or receipt.
     let haystacks = vec![
@@ -588,7 +576,7 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
             missing_bytes.as_slice(),
             &missing_digest,
             replayable_rules(),
-            &replay_judges().collect::<Vec<_>>(),
+            &judges,
         )
         .unwrap()
         .outcome,
