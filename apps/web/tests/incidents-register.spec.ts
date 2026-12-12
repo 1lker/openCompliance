@@ -541,7 +541,7 @@ test("renders full incident record tabs, persists tab in URL, hides breach tab f
   await page.getByRole("tab", { name: "Details", exact: true }).click();
   await expect(page).toHaveURL(/tab=details/);
   await expect(page.getByRole("link", { name: "Customer exports storage" })).toHaveAttribute("href", "/settings/program-scope?entry=sys-1");
-  await expect(page.getByRole("link", { name: "Restrict public storage access" })).toHaveAttribute("href", "/controls?control=ctl-12");
+  await expect(page.getByRole("link", { name: "Restrict public storage access" })).toHaveAttribute("href", "/controls/ctl-12");
   await expect(page.getByRole("link", { name: "Misconfigured cloud bucket" })).toHaveAttribute("href", "/risk-register?risk=risk-4");
 
   // Switch to Activity tab -> loads activity table.

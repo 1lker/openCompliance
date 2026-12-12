@@ -2383,7 +2383,7 @@ test("AC 4 & AC 5: Clauses 4-10 links, Clause 6.2 ISMS Objectives creation and T
   await expect(traceDrawer).toBeVisible();
   await expect(traceDrawer.getByRole("link", { name: controlChangeMgmt.title })).toHaveAttribute(
     "href",
-    "/controls?control=101&revision=2",
+    "/controls/101?revision=2",
   );
   await expect(traceDrawer.getByRole("link", { name: /A\.8\.32 \(ISO 27001:2022\)/ })).toHaveAttribute(
     "href",
@@ -2703,7 +2703,7 @@ test("AC 6 & C5.1-C5.4: Unified gaps filtering and ISO 27001 framework journey (
   await expect(page.getByText("Evidence not defined").first()).toBeVisible();
   await expect(page.getByRole("link", { name: controlUnconfigured.title }).first()).toHaveAttribute(
     "href",
-    "/controls?control=102",
+    "/controls/102",
   );
 
   // C5.3: Clicking "Controls with current evidence" (missing=controls) renders "Evidence not defined" in Readiness.tsx
@@ -2714,7 +2714,7 @@ test("AC 6 & C5.1-C5.4: Unified gaps filtering and ISO 27001 framework journey (
   await expect(unconfiguredRow).toContainText("Evidence not defined");
   await expect(unconfiguredRow.getByRole("link", { name: controlUnconfigured.title })).toHaveAttribute(
     "href",
-    "/controls?control=102",
+    "/controls/102",
   );
 });
 

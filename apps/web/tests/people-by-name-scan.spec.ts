@@ -172,7 +172,7 @@ test.describe("a workspace outside the example", () => {
     await page.getByRole("link", { name: control.title }).first().click();
     const peek = page.getByRole("dialog", { name: control.title, exact: true });
     await peek.getByRole("button", { name: "Edit control", exact: true }).click();
-    const form = page.getByRole("dialog", { name: "Edit control definition" });
+    const form = page.getByRole("dialog", { name: "Edit control" });
     await expect(chosenPerson(form, "Evidence assignee")).toHaveText(lena.displayName);
     await expect(chosenPerson(form, "Control owner")).toHaveText(priya.displayName);
     expect(await idLines(page)).toEqual([]);

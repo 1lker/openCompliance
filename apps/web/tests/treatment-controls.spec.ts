@@ -104,7 +104,7 @@ test("links each treatment control by title without an ID chip and unlinks via M
   const section = await openTreatmentControls(page);
   const linked = section.getByRole("list", { name: "Linked treatment controls" });
   const controlLink = linked.getByRole("link", { name: historical.title, exact: true });
-  await expect(controlLink).toHaveAttribute("href", "/controls?control=12&revision=1");
+  await expect(controlLink).toHaveAttribute("href", "/controls/12?revision=1");
   // Raw control IDs do not appear in the treatment control row.
   await expect(linked).not.toContainText("Control 12");
 
@@ -189,12 +189,9 @@ test("previews matching titles, pins an exact older revision and accepts the can
   await expect(preview).toContainText(current.objective);
   await expect(preview).toContainText(current.scope);
   await expect(preview).not.toContainText(duplicate.scope);
-  expect(revisionCursors).toHaveLength(0);
-  await form.getByRole("button", { name: "View older control revisions" }).click();
-  await form.getByRole("button", { name: "Load older control revisions" }).click();
-  await form.getByRole("combobox", { name: "Control revision", exact: true }).click();
+  await form.getByRole("combobox", { name: "Revision", exact: true }).click();
   await page.getByRole("option", { name: "Revision 1", exact: true }).click();
-  await expect(preview.getByText(historical.title, { exact: true })).toBeVisible();
+  await expect(preview).toContainText(historical.title);
   await expect(preview.getByText(historical.scope, { exact: true })).toHaveJSProperty("textContent", historical.scope);
   await expect(preview).toContainText(historical.objective);
   expect(writes).toHaveLength(0);
@@ -204,7 +201,7 @@ test("previews matching titles, pins an exact older revision and accepts the can
   await save.click();
   await expect(notifications(page).getByText("Treatment control already linked.")).toBeVisible();
   const row = linked.getByRole("listitem").filter({ hasText: "Linked at risk revision 2" });
-  await expect(row.getByRole("link", { name: historical.title, exact: true })).toHaveAttribute("href", "/controls?control=12&revision=1");
+  await expect(row.getByRole("link", { name: historical.title, exact: true })).toHaveAttribute("href", "/controls/12?revision=1");
   await expect(row).toContainText("Control revision 1");
   await expect(row).toContainText("Linked by Dana Okafor");
   await expect(row).not.toContainText("Unknown member");
@@ -315,9 +312,8 @@ test("discards a held control revision response when the operator selects anothe
 
   const section = await openTreatmentControls(page);
   const form = await addControl(page, section);
-  await chooseControl(page, form, current);
   const request = page.waitForRequest(controlHistoryPath);
-  await form.getByRole("button", { name: "View older control revisions" }).click();
+  await chooseControl(page, form, current);
   await request;
   const preview = form.getByRole("region", { name: "Control preview" });
   try {
@@ -329,7 +325,7 @@ test("discards a held control revision response when the operator selects anothe
   }
   await expect(form).toBeVisible();
   await expect(preview).not.toContainText(current.scope);
-  await expect(form.getByRole("combobox", { name: "Control revision", exact: true })).toHaveCount(0);
+  await expect(form.getByRole("combobox", { name: "Revision", exact: true })).toHaveCount(0);
 });
 
 test("finds a control past the newest controls by typing and links that control", async ({ page }) => {

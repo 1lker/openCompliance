@@ -161,12 +161,17 @@ test("keeps search, applicability, owner, review and sort filters in the URL acr
   expect(requests.at(-1)?.get("sort")).toBe("title_asc");
 
   await page.getByRole("combobox", { name: "Sort" }).click();
-  await page.getByRole("option", { name: "Next review (earliest first)", exact: true }).click();
-  await expect(page).toHaveURL(/[?&]sort=next_review_asc(?:&|$)/);
-  expect(requests.at(-1)?.get("sort")).toBe("next_review_asc");
+  await page.getByRole("option", { name: "Newest first", exact: true }).click();
+  await expect(page).toHaveURL(/[?&]sort=newest(?:&|$)/);
+  expect(requests.at(-1)?.get("sort")).toBeNull();
 
   await page.reload();
-  await expect(page).toHaveURL(/[?&]sort=next_review_asc(?:&|$)/);
+  await expect(page).toHaveURL(/[?&]sort=newest(?:&|$)/);
+  expect(requests.at(-1)?.get("sort")).toBeNull();
+
+  await page.getByRole("combobox", { name: "Sort" }).click();
+  await page.getByRole("option", { name: "Next review (soonest first)", exact: true }).click();
+  await expect(page).not.toHaveURL(/[?&]sort=/);
   expect(requests.at(-1)?.get("sort")).toBe("next_review_asc");
 });
 
@@ -270,9 +275,10 @@ test("opens a control peek from the title link, steps with replace, keeps it acr
   const peek = page.getByRole("dialog", { name: baseControl.title });
   await expect(peek).toBeVisible();
   await expect(peek).toContainText("Priya Shah");
-  await expect(peek).toContainText("Applicable");
+  await expect(peek).toContainText("No check");
   await expect(peek).toContainText("Overdue");
   await expect(peek).toContainText("Current");
+  await expect(peek).toContainText("1 revision");
   await expect(peek).toContainText(baseControl.objective);
 
   // Every record tab is linked from the peek with the register filter context preserved.

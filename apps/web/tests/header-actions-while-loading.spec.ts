@@ -204,7 +204,7 @@ test("New control clicked while Controls is loading opens, keeps input, and stay
 
   screenGate.release();
   await controlsGate.hit;
-  const drawer = page.getByRole("dialog", { name: "New control definition", exact: true });
+  const drawer = page.getByRole("dialog", { name: "New control", exact: true });
   await expect(drawer).toBeVisible();
   await drawer.getByLabel("Title").fill("Quarterly access review");
 
@@ -213,7 +213,7 @@ test("New control clicked while Controls is loading opens, keeps input, and stay
   await expect(drawer).toBeVisible();
   await expect(drawer.getByLabel("Title")).toHaveValue("Quarterly access review");
 
-  await discardOpenDrawer(page, "New control definition");
+  await discardOpenDrawer(page, "New control");
   await expect(page.getByRole("link", { name: existingControl.title })).toBeVisible();
   await expect(header.getByRole("button", { name: "New control", exact: true })).toBeFocused();
 });
@@ -267,7 +267,7 @@ test("closed drawers on Frameworks, Controls and Policies add no busy or status 
   await expectClean();
 
   await pageHeader(page).getByRole("button", { name: "New control", exact: true }).click();
-  const controlDrawer = page.getByRole("dialog", { name: "New control definition", exact: true });
+  const controlDrawer = page.getByRole("dialog", { name: "New control", exact: true });
   await expect(controlDrawer).toBeVisible();
   await controlDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(controlDrawer).toBeHidden();

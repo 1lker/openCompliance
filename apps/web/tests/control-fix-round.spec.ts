@@ -342,13 +342,13 @@ test("keeps a just-saved revision visible during relist, adopts exact server ord
 
     await table.getByRole("link", { name: "Gamma key rotation" }).click();
     await page.getByRole("dialog", { name: "Gamma key rotation" }).getByRole("button", { name: "Edit control", exact: true }).click();
-    const editForm = page.getByRole("dialog", { name: "Edit control definition" });
+    const editForm = page.getByRole("dialog", { name: "Edit control" });
     await editForm.getByLabel("Title").fill("Alpha key rotation");
 
     holdRelist = true;
     heldRelist = new Promise<void>((resolve) => { releaseRelist = resolve; });
     relistStarted = new Promise<void>((resolve) => { markRelistStarted = resolve; });
-    await editForm.getByRole("button", { name: "Save revision", exact: true }).click();
+    await editForm.getByRole("button", { name: "Save changes", exact: true }).click();
     await relistStarted;
     await expect(editForm).toHaveCount(0);
 
@@ -368,7 +368,7 @@ test("keeps a just-saved revision visible during relist, adopts exact server ord
     await expect(table.getByRole("link")).toHaveCount(30);
 
     await page.getByRole("button", { name: "New control", exact: true }).click();
-    const createForm = page.getByRole("dialog", { name: "New control definition" });
+    const createForm = page.getByRole("dialog", { name: "New control" });
     await createForm.getByLabel("Title").fill("Zebra fallback control");
     await createForm.getByLabel("Objective").fill("Verify fallback recovery drills.");
     await createForm.getByLabel("Scope").fill("Production backup clusters");
@@ -395,7 +395,7 @@ test("keeps a just-saved revision visible during relist, adopts exact server ord
     await page.keyboard.press("Escape");
 
     await page.getByRole("button", { name: "New control", exact: true }).click();
-    const ownerForm = page.getByRole("dialog", { name: "New control definition" });
+    const ownerForm = page.getByRole("dialog", { name: "New control" });
     await ownerForm.getByLabel("Title").fill("Database encryption rotation");
     await ownerForm.getByLabel("Objective").fill("Rotate encryption keys annually.");
     await ownerForm.getByLabel("Scope").fill("Primary databases");

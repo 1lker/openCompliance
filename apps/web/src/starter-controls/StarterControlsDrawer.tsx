@@ -512,7 +512,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
         <Banner
           status="info"
           collapsible={false}
-          title={`${mappingUpdates.length === 1 ? "1 existing control" : `${mappingUpdates.length} existing controls`} can be mapped to ${updateFrameworks.join(" and ")}`}
+          title={`${mappingUpdates.length === 1 ? "1 control already in this workspace" : `${mappingUpdates.length} controls already in this workspace`} can be mapped to ${updateFrameworks.join(" and ")}.`}
           description="Each control gets a new revision with the added mappings. Its text stays as it is."
           endContent={(
             <Button label="Review mappings" variant="secondary" isDisabled={busy}
@@ -633,11 +633,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
           : step === "owner" ? { label: selectedIds.length === 0 ? "Create controls" : `Create ${controlCount(selectedIds.length)}`, run: () => create.mutate() }
             : { label: "Open controls", run: openControls };
   const backTo: StarterStep | undefined = step === "controls" ? "frameworks" : step === "owner" ? "controls" : undefined;
-  const drawerTitle = mode === "import"
-    ? "Import controls"
-    : reviewingMappings
-      ? "Review mappings"
-      : "Add starter controls";
+  const drawerTitle = mode === "import" ? "Import controls" : "Add starter controls";
   const subtitle = mode === "import"
     ? "Upload a CSV or JSON list of controls and assign an owner."
     : reviewingMappings

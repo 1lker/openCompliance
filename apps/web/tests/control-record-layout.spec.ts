@@ -302,8 +302,8 @@ test("edit drawer names the next revision, uses formatted DateField, and shows A
 
   await page.goto("/controls/12");
   await page.getByRole("button", { name: "Edit control", exact: true }).click();
-  const form = page.getByRole("dialog", { name: "Edit control definition", exact: true });
-  await expect(form).toContainText("Saves revision 3");
+  const form = page.getByRole("dialog", { name: "Edit control", exact: true });
+  await expect(form).toContainText(control.title);
   // DateField formats ISO dates with the shared product date format instead of raw ISO.
   await expect(form.getByLabel("Next review date")).toHaveValue("1 Mar 2027");
   // IAN-325: Applicable control hides Applicability rationale.
@@ -312,7 +312,7 @@ test("edit drawer names the next revision, uses formatted DateField, and shows A
   // Switching to Excluded reveals Applicability rationale and still requires it to save.
   await form.getByRole("radio", { name: "Excluded", exact: true }).check();
   await expect(form.getByLabel("Applicability rationale")).toBeVisible();
-  await form.getByRole("button", { name: "Save revision", exact: true }).click();
+  await form.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(fieldError(form, "Enter a rationale for excluding this control.")).toBeVisible();
   expect(writes).toHaveLength(0);
 
@@ -321,7 +321,7 @@ test("edit drawer names the next revision, uses formatted DateField, and shows A
   await form.getByRole("radio", { name: "Applicable", exact: true }).check();
   await expect(form.getByLabel("Applicability rationale")).toHaveCount(0);
   await form.getByLabel("Next review date").fill("2027-06-15");
-  await form.getByRole("button", { name: "Save revision", exact: true }).click();
+  await form.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(notifications(page).getByText("Control revision saved.")).toBeVisible();
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({
@@ -343,12 +343,12 @@ test("edit drawer shows Applicability rationale immediately for an excluded cont
 
   await page.goto("/controls/14");
   await page.getByRole("button", { name: "Edit control", exact: true }).click();
-  const form = page.getByRole("dialog", { name: "Edit control definition", exact: true });
+  const form = page.getByRole("dialog", { name: "Edit control", exact: true });
   const rationale = form.getByLabel("Applicability rationale");
   await expect(rationale).toBeVisible();
   await expect(rationale).toHaveValue(excludedControl.applicabilityRationale!);
   await rationale.fill("");
-  await form.getByRole("button", { name: "Save revision", exact: true }).click();
+  await form.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(fieldError(form, "Enter a rationale for excluding this control.")).toBeVisible();
   expect(writes).toHaveLength(0);
 });

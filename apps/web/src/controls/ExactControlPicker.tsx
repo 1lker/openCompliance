@@ -51,7 +51,9 @@ export default function ExactControlPicker({ access, disabled, onAccessError, ac
         <ContentStack as="section" id={previewId} aria-label="Control preview">
           {viewingOlder && (
             <Text type="supporting" color="secondary">
-              Earlier revision (Revision {selected.revision} of {current?.revision})
+              {selected.title !== current?.title
+                ? `${selected.title} · Revision ${selected.revision} of ${current?.revision}`
+                : `Earlier revision (Revision ${selected.revision} of ${current?.revision})`}
             </Text>
           )}
           <Facts placement="stack">

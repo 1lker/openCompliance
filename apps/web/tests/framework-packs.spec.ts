@@ -811,7 +811,7 @@ test("mapped control owners, connector coverage, register coverage cells, and cu
   // Custom framework lists Tests of mapped controls without an Automated tests section.
   await page.goto("/frameworks?pack=custom%2Fnorthwind-vendor-security%2F2026&requirement=NV-1");
   const listed = page.getByRole("region", { name: "Tests of mapped controls" }).getByRole("listitem").filter({ hasText: codeScanning.title });
-  await expect(listed.getByRole("link", { name: control.title })).toHaveAttribute("href", `/controls?control=${control.id}&revision=1`);
+  await expect(listed.getByRole("link", { name: control.title })).toHaveAttribute("href", `/controls/${control.id}?revision=1`);
   await expect(page.getByRole("region", { name: "Automated tests" })).toHaveCount(0);
   expect([...new Set(customReads)]).toEqual(["NV-1"]);
 
@@ -961,8 +961,8 @@ test("a requirement lists the tests of its mapped controls apart from its automa
   await mapFromDetail(page, inventory);
   const listed = ofControls.getByRole("listitem").filter({ hasText: codeScanning.title });
   await expect(listed.getByRole("link", { name: "GitHub" })).toHaveAttribute("href", "/connectors/coverage?connector=github");
-  await expect(listed.getByRole("link", { name: control.title })).toHaveAttribute("href", `/controls?control=${control.id}&revision=1`);
-  await expect(listed.getByRole("link", { name: inventory.title })).toHaveAttribute("href", `/controls?control=${inventory.id}&revision=1`);
+  await expect(listed.getByRole("link", { name: control.title })).toHaveAttribute("href", `/controls/${control.id}?revision=1`);
+  await expect(listed.getByRole("link", { name: inventory.title })).toHaveAttribute("href", `/controls/${inventory.id}?revision=1`);
   await expect(automated.getByText(codeScanning.title, { exact: false })).toHaveCount(0);
   expect([...new Set(reads)]).toEqual(["A.5.15"]);
 

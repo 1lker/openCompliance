@@ -1,0 +1,202 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { Control, ControlFramework } from "../src/controls/transport";
+import { person } from "./support/people";
+
+const operator: WorkspaceAccess = {
+  workspaceId: "northwind",
+  memberId: "priya-shah",
+  role: "operator",
+  presets: ["compliance_manager"],
+  capabilities: [
+    { capability: "program_management", reach: "workspace" },
+    { capability: "contribution", reach: "workspace" },
+  ],
+};
+
+const priya = person("priya-shah", "Priya Shah");
+const soc2: ControlFramework = { id: "101", name: "SOC 2" };
+const iso27001: ControlFramework = { id: "202", name: "ISO/IEC 27001:2022" };
+
+const overdueControl: Control = {
+  id: "16",
+  title: "Access review for privileged accounts",
+  objective: "Review privileged workspace and cloud access every quarter.",
+  scope: "Production identity providers",
+  ownerMemberId: priya.id,
+  ownerActive: true,
+  owner: priya,
+  applicability: "applicable",
+  applicabilityRationale: null,
+  nextReviewOn: "2026-11-15",
+  reviewDueOn: "2026-11-15",
+  reviewState: "overdue",
+  freshness: { state: "stale", date: "2026-08-01" },
+  latestCheck: {
+    checkId: "chk-mfa-1",
+    checkTitle: "MFA enforced for administrators",
+    result: "failed",
+    checkedAt: "2026-12-01T10:00:00Z",
+  },
+  frameworks: [soc2, iso27001],
+  sectionCounts: {
+    evidenceItems: 3,
+    openEvidenceRequests: 1,
+    frameworkRequirements: 4,
+    policies: 1,
+    scopeEntries: 2,
+    reviews: 2,
+    activityEvents: 6,
+  },
+  evidenceCadence: "periodic_manual",
+  evidenceInterval: "quarterly",
+  createdByMemberId: priya.id,
+  createdAt: "2026-01-10T09:00:00Z",
+  revision: 2,
+  revisedByMemberId: priya.id,
+  revisedBy: priya,
+  revisedAt: "2026-11-01T09:00:00Z",
+};
+
+function makeFillerControl(index: number, frameworks: ControlFramework[]): Control {
+  return {
+    id: String(100 + index),
+    title: `Scheduled control ${index}`,
+    objective: "Keep operational evidence current.",
+    scope: "Production systems",
+    ownerMemberId: priya.id,
+    ownerActive: true,
+    owner: priya,
+    applicability: "applicable",
+    applicabilityRationale: null,
+    nextReviewOn: "2027-06-01",
+    reviewDueOn: "2027-06-01",
+    reviewState: "upcoming",
+    freshness: { state: "current", date: "2026-12-01" },
+    latestCheck: null,
+    frameworks,
+    sectionCounts: {
+      evidenceItems: 1,
+      openEvidenceRequests: 0,
+      frameworkRequirements: frameworks.length,
+      policies: 0,
+      scopeEntries: 0,
+      reviews: 0,
+      activityEvents: 1,
+    },
+    evidenceCadence: "event_driven",
+    createdByMemberId: priya.id,
+    createdAt: "2026-02-01T09:00:00Z",
+    revision: 1,
+    revisedByMemberId: priya.id,
+    revisedBy: priya,
+    revisedAt: "2026-02-01T09:00:00Z",
+  };
+}
+
+const pageOneAll = [
+  overdueControl,
+  ...Array.from({ length: 29 }, (_, idx) => makeFillerControl(idx + 1, idx % 2 === 0 ? [soc2] : [iso27001])),
+];
+const pageOneIso = [
+  overdueControl,
+  ...Array.from({ length: 29 }, (_, idx) => makeFillerControl(idx + 1, [iso27001])),
+];
+
+async function mockControlRecordEndpoints(page: Page, control: Control) {
+  await page.route(`**/api/controls/${control.id}/revisions*`, (route) =>
+    route.fulfill({ json: { access: operator, revisions: [control], nextBefore: null } }));
+  await page.route(`**/api/controls/${control.id}/evidence-items*`, (route) =>
+    route.fulfill({ json: { access: operator, items: [], nextAfter: null } }));
+  await page.route(`**/api/controls/${control.id}/evidence-items/library-changes*`, (route) =>
+    route.fulfill({ json: { access: operator, version: 1, changes: [] } }));
+  await page.route(`**/api/controls/${control.id}/evidence-links*`, (route) =>
+    route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
+  await page.route(`**/api/controls/${control.id}/evidence-requests*`, (route) =>
+    route.fulfill({ json: { access: operator, requests: [], nextBefore: null } }));
+  await page.route(`**/api/controls/${control.id}/manual-evidence*`, (route) =>
+    route.fulfill({ json: { access: operator, evidence: [], nextBefore: null } }));
+  await page.route(`**/api/controls/${control.id}/document-pins*`, (route) =>
+    route.fulfill({ json: { access: operator, pins: [], nextBefore: null } }));
+  await page.route(`**/api/controls/${control.id}/prowler-evidence*`, (route) =>
+    route.fulfill({ json: { access: operator, evidence: [], configuredAccountId: null, nextBefore: null } }));
+  await page.route(`**/api/controls/${control.id}/prowler-findings*`, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        controlId: control.id,
+        catalogRuleIds: [],
+        summary: {
+          passingCount: 0,
+          failingCount: 0,
+          exceptedCount: 0,
+          insufficientEvidenceCount: 0,
+          notAssessedCount: 0,
+          hasPassingEvidence: false,
+        },
+        scopeAssessments: [],
+        findings: [],
+        nextAfter: null,
+      },
+    }));
+}
+
+test("filters the controls register by framework, shows the total, and opens an overdue control from page 1", async ({ page }) => {
+  const requests: URLSearchParams[] = [];
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/controls(?:\?|$)/, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    requests.push(params);
+    const framework = params.get("framework");
+    const isIso = framework === iso27001.id;
+    const controls = isIso ? pageOneIso : pageOneAll;
+    const totalCount = isIso ? 38 : 82;
+    return route.fulfill({
+      json: {
+        access: operator,
+        controls,
+        nextBefore: null,
+        hasMore: true,
+        totalCount,
+        owners: [priya],
+        frameworks: [iso27001, soc2],
+      },
+    });
+  });
+  await mockControlRecordEndpoints(page, overdueControl);
+
+  await page.goto("/controls");
+  const table = page.getByRole("table", { name: "Control definitions" });
+  await expect(table).toBeVisible();
+
+  // Default order sends next_review_asc and reports the full range and server total.
+  await expect(page.getByText("1–30 of 82 controls", { exact: true })).toBeVisible();
+  expect(requests.at(-1)?.get("sort")).toBe("next_review_asc");
+
+  // Filter by ISO/IEC 27001:2022 and see the filtered total with the overdue control first on page 1.
+  const frameworkFilter = page.getByRole("combobox", { name: "Framework" });
+  await expect(frameworkFilter).toBeVisible();
+  await frameworkFilter.click();
+  await page.getByRole("option", { name: iso27001.name, exact: true }).click();
+
+  await expect(page).toHaveURL(/[?&]framework=202(?:&|$)/);
+  await expect(page.getByText("1–30 of 38 controls", { exact: true })).toBeVisible();
+  expect(requests.at(-1)?.get("framework")).toBe(iso27001.id);
+
+  const firstBodyRow = table.getByRole("row").nth(1);
+  await expect(firstBodyRow.getByRole("link", { name: overdueControl.title })).toBeVisible();
+  await expect(firstBodyRow).toContainText("Overdue");
+  await expect(firstBodyRow).toContainText("Failed");
+
+  // Open the overdue control from page 1 into its peek, then navigate to its canonical record page.
+  await firstBodyRow.getByRole("link", { name: overdueControl.title }).click();
+  const peek = page.getByRole("dialog", { name: overdueControl.title });
+  await expect(peek).toBeVisible();
+  await expect(peek).toContainText("1 open request · 3 items");
+  await expect(peek).toContainText("4 requirements · 1 policy · 2 scope entries");
+
+  await peek.getByRole("link", { name: "Open full record", exact: true }).click();
+  await expect(page).toHaveURL("/controls/16?from=framework%3D202");
+  await expect(page.getByRole("heading", { level: 1, name: overdueControl.title })).toBeVisible();
+});

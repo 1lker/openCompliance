@@ -177,14 +177,14 @@ const kinds: Kind[] = [
     field: firstTextbox,
   },
   {
-    name: "New control definition",
+    name: "New control",
     setup: async (page) => {
       await mockSession(page);
       await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({ json: { access: operator, controls: [], nextBefore: null } }));
       await page.goto("/?view=controls");
     },
     opener: (page) => page.getByRole("button", { name: "New control", exact: true }),
-    drawer: "New control definition",
+    drawer: "New control",
     field: firstTextbox,
   },
   {

@@ -894,7 +894,7 @@ test("a control owner reads the test catalogue for their automated control", asy
   await peek.getByRole("link", { name: "Details", exact: true }).click();
   await expect(page.getByRole("link", { name: changeApproval.title, exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Edit control", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Edit control definition" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Edit control" })).toBeVisible();
   await expect(page.getByRole("heading", { name: /access unavailable/ })).toHaveCount(0);
   expect(new Set(reads)).toEqual(new Set(["GET"]));
 });

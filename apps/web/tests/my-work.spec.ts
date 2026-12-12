@@ -263,13 +263,13 @@ test("shows the member's own work in groups, most urgent first, with a link to w
 
   const reviewRow = page.getByRole("region", { name: "Due soon" }).getByRole("row").filter({ hasText: "Access review" });
   await expect(reviewRow.getByRole("link", { name: "Review control" }))
-    .toHaveAttribute("href", "/controls?control=702&revision=3");
+    .toHaveAttribute("href", "/controls/702?revision=3");
   await expect(reviewRow.getByText("Due 6 Dec 2026")).toBeVisible();
   await expect(reviewRow.locator('time[datetime="2026-12-06"]')).toHaveText("6 Dec 2026");
 
   const upcoming = page.getByRole("region", { name: "Upcoming" });
   await expect(rowLink(page, upcoming.getByRole("row").filter({ hasText: "Quarterly independent" }), /Quarterly independent/, "Review control"))
-    .toHaveAttribute("href", "/controls?control=703&revision=1");
+    .toHaveAttribute("href", "/controls/703?revision=1");
   await expect(upcoming.getByText("Due 17 Dec 2026")).toBeVisible();
 
   const undated = page.getByRole("region", { name: "No due date" });
