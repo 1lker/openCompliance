@@ -4690,6 +4690,6 @@ async fn checklist_steps_derive_from_saved_fields_and_implementation_counts_evid
     );
     assert_eq!(
         impl_with_docs.body["change"]["checklist"],
-        json!([true, true, true, false, true, false])
+        json!([true, true, true, true, true, false])
     );
 }

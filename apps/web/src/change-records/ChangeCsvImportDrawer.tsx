@@ -160,7 +160,12 @@ function ChangeCsvImportDrawerContent({
   }, [focusTick]);
 
   const serverError = useServerError(errorText, problem);
-  const isDirty = sourceName !== "" || csvText !== "" || file !== null || preview !== null;
+  const hasInvalidRows = Boolean(preview && preview.summary.invalidCount > 0);
+  const allDuplicates = Boolean(
+    preview && preview.summary.invalidCount === 0 && preview.summary.newCount === 0 && preview.summary.duplicateCount > 0,
+  );
+  const hasNoNewRows = Boolean(preview && preview.summary.newCount === 0);
+  const isDirty = !allDuplicates && (sourceName !== "" || csvText !== "" || file !== null || preview !== null);
 
   const previewRows: PreviewTableRow[] = useMemo(
     () => (preview?.rows ?? []).map((row) => ({ ...row, id: String(row.rowNumber) })),
@@ -409,11 +414,6 @@ function ChangeCsvImportDrawerContent({
     }
   }
 
-  const hasInvalidRows = Boolean(preview && preview.summary.invalidCount > 0);
-  const allDuplicates = Boolean(
-    preview && preview.summary.invalidCount === 0 && preview.summary.newCount === 0 && preview.summary.duplicateCount > 0,
-  );
-  const hasNoNewRows = Boolean(preview && preview.summary.newCount === 0);
   const importDisabledReason = hasInvalidRows
     ? "Fix invalid rows before importing."
     : allDuplicates
