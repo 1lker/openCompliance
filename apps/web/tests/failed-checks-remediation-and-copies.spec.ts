@@ -1091,7 +1091,7 @@ test("Home Fixes in progress requests status=open, links nonconformity and contr
   await expect(fixes.getByRole("link", { name: new RegExp(`${ncTask.title}.*Open nonconformity`) }))
     .toHaveAttribute("href", "/audits/internal?nonconformity=44");
   await expect(fixes.getByRole("link", { name: new RegExp(`${crTask.title}.*Open control`) }))
-    .toHaveAttribute("href", "/controls?control=15&revision=2");
+    .toHaveAttribute("href", "/controls/15?revision=2");
 
   // Opening the nonconformity task in RemediationTaskDrawer from My work shows the effectiveness-review
   // closure hint (never the false check-run hint) and an Open nonconformity footer link.
