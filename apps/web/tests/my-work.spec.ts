@@ -470,9 +470,14 @@ test("keeps what is selected in the other groups when one group changes page", a
       scope: "everyone",
     },
   }));
-  await page.route(/\/api\/my-work\/overdue/, (route) => route.fulfill({
-    json: { access: operator, asOf: "2026-12-03T09:20:00Z", scope: "everyone", group: { total: 35, records: 35, items: requests(130, 5), nextCursor: null } },
-  }));
+  let releasePage!: () => void;
+  const pageGate = new Promise<void>((resolve) => { releasePage = resolve; });
+  await page.route(/\/api\/my-work\/overdue/, async (route) => {
+    await pageGate;
+    await route.fulfill({
+      json: { access: operator, asOf: "2026-12-03T09:20:00Z", scope: "everyone", group: { total: 35, records: 35, items: requests(130, 5), nextCursor: null } },
+    });
+  });
 
   await page.goto("/my-work?scope=everyone");
   const overdue = page.getByRole("region", { name: "Overdue" });
@@ -483,10 +488,19 @@ test("keeps what is selected in the other groups when one group changes page", a
   await expect(toolbar).toContainText("2 selected");
 
   await overdue.getByRole("navigation", { name: "Overdue pages" }).getByRole("button", { name: "Go to next page" }).click();
+  // While the next page is on its way the rows on screen are about to change, so no bulk action opens on them.
+  await expect(toolbar.getByRole("button", { name: "Assign owner", exact: true })).toBeDisabled();
+  releasePage();
   await expect(overdue.getByText("Showing 31–35 of 35")).toBeVisible();
   // The row that left the screen is no longer selected; the other group keeps its choice.
   await expect(toolbar).toContainText("1 selected");
   await expect(dueSoon.getByRole("checkbox", { name: "Access review for operators" })).toBeChecked();
+
+  // The action then acts on that one item and says so.
+  await toolbar.getByRole("button", { name: "Assign owner", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Assign owner" });
+  await expect(dialog.getByText("Access review for operators")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Assign 1 item", exact: true })).toBeVisible();
 });
 
 test("starts the item column at the same place in every group, whether or not a group has anything to select", async ({ page }) => {

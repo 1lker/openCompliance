@@ -568,6 +568,8 @@ export default function MyWork({
     () => visibleViews.flatMap(({ key, view }) => queueRows(view.group.items, key)),
     [visibleViews],
   );
+  // The rows still on screen are about to be replaced, so a bulk action waits for the page to arrive.
+  const isPaging = visibleViews.some(({ view }) => view.status === "loading");
 
   // Prune selection when visible rows change (for example after paging or refreshing).
   useEffect(() => {
@@ -819,29 +821,30 @@ export default function MyWork({
         startContent={narrow ? (
           assignableChosen.length > 0 && movableChosen.length > 0 ? (
             <>
-              <Button label="Assign owner" variant="secondary" onClick={() => openBulk("assign")} />
+              <Button label="Assign owner" variant="secondary" isDisabled={isPaging} onClick={() => openBulk("assign")} />
               <MoreMenu
                 label="More actions for the selected items"
+                isDisabled={isPaging}
                 items={[{ label: "Move due date", onClick: () => openBulk("due") }]}
               />
             </>
           ) : assignableChosen.length > 0 ? (
-            <Button label="Assign owner" variant="secondary" onClick={() => openBulk("assign")} />
+            <Button label="Assign owner" variant="secondary" isDisabled={isPaging} onClick={() => openBulk("assign")} />
           ) : movableChosen.length > 0 ? (
-            <Button label="Move due date" variant="secondary" onClick={() => openBulk("due")} />
+            <Button label="Move due date" variant="secondary" isDisabled={isPaging} onClick={() => openBulk("due")} />
           ) : undefined
         ) : (
           <>
             <Button
               label="Assign owner"
               variant="secondary"
-              isDisabled={assignableChosen.length === 0}
+              isDisabled={isPaging || assignableChosen.length === 0}
               onClick={() => openBulk("assign")}
             />
             <Button
               label="Move due date"
               variant="secondary"
-              isDisabled={movableChosen.length === 0}
+              isDisabled={isPaging || movableChosen.length === 0}
               onClick={() => openBulk("due")}
             />
           </>
