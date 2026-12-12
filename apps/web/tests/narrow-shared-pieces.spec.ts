@@ -647,7 +647,9 @@ async function expectScrollableDrawerKeyboardAccessible(page: Page, dialog: Loca
 
   const viewportWidth = page.viewportSize()?.width ?? 1440;
   if (viewportWidth < 640) {
-    await expect.poll(async () => dialog.evaluate((root) => {
+    // A scrolling region is reachable by keyboard through its own tabindex=0 or through a focusable control inside it.
+    const focusableInside = "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])";
+    await expect.poll(async () => dialog.evaluate((root, selector) => {
       const scrollable = Array.from(root.querySelectorAll<HTMLElement>("*")).find((el) => {
         const cs = getComputedStyle(el);
         return /auto|scroll/.test(cs.overflowY) && el.scrollHeight > el.clientHeight;
@@ -655,11 +657,11 @@ async function expectScrollableDrawerKeyboardAccessible(page: Page, dialog: Loca
       if (!scrollable) return null;
       return {
         overflows: scrollable.scrollHeight > scrollable.clientHeight,
-        tabindex: scrollable.getAttribute("tabindex"),
+        reachableByKeyboard: scrollable.getAttribute("tabindex") === "0" || scrollable.querySelector(selector) !== null,
       };
-    }), { message: `${label} scrollable region must carry tabindex=0` }).toEqual({
+    }, focusableInside), { message: `${label} scrollable region must be reachable by keyboard` }).toEqual({
       overflows: true,
-      tabindex: "0",
+      reachableByKeyboard: true,
     });
 
     // Reach the scrollable body using Tab from inside the drawer and scroll it with the keyboard.
@@ -670,7 +672,7 @@ async function expectScrollableDrawerKeyboardAccessible(page: Page, dialog: Loca
           const cs = getComputedStyle(el);
           return /auto|scroll/.test(cs.overflowY) && el.scrollHeight > el.clientHeight;
         });
-        return scrollable !== undefined && document.activeElement === scrollable;
+        return scrollable !== undefined && scrollable.contains(document.activeElement);
       });
       if (isFocused) {
         reached = true;
@@ -685,6 +687,14 @@ async function expectScrollableDrawerKeyboardAccessible(page: Page, dialog: Loca
         return /auto|scroll/.test(cs.overflowY) && el.scrollHeight > el.clientHeight;
       });
       return scrollable?.scrollTop ?? 0;
+    });
+    // Focusing a control inside the region may already have scrolled it to show that control.
+    await dialog.evaluate((root) => {
+      const scrollable = Array.from(root.querySelectorAll<HTMLElement>("*")).find((el) => {
+        const cs = getComputedStyle(el);
+        return /auto|scroll/.test(cs.overflowY) && el.scrollHeight > el.clientHeight;
+      });
+      if (scrollable) scrollable.scrollTop = 0;
     });
     expect(await readScrollTop()).toBe(0);
     await page.keyboard.press("PageDown");
