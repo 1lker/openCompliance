@@ -5,6 +5,7 @@ use axum::{
 };
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
@@ -94,15 +95,78 @@ struct Schedule {
 }
 
 impl Schedule {
-    fn matches(self, saved: &PolicyRevision) -> bool {
-        saved.publication.as_ref().is_some_and(|publication| {
-            self.effective_from
-                .is_none_or(|day| publication.effective_from == day)
+    fn matches_dates(self, saved: Option<(NaiveDate, Option<NaiveDate>)>) -> bool {
+        saved.is_some_and(|(effective_from, next_review_on)| {
+            self.effective_from.is_none_or(|day| effective_from == day)
                 && self
                     .next_review_on
-                    .is_none_or(|day| publication.next_review_on == Some(day))
+                    .is_none_or(|day| next_review_on == Some(day))
         })
     }
+}
+
+fn reschedule_digest(policy_id: i64, revision: i32, schedule: Schedule) -> Result<[u8; 32], AppError> {
+    let bytes = serde_json::to_vec(&serde_json::json!({
+        "policyId": policy_id,
+        "revision": revision,
+        "effectiveFrom": schedule.effective_from,
+        "nextReviewOn": schedule.next_review_on,
+    }))
+    .map_err(|_| invalid())?;
+    let mut hasher = Sha256::new();
+    hasher.update(b"reschedule_policy_publication");
+    hasher.update([0]);
+    hasher.update(bytes);
+    Ok(hasher.finalize().into())
+}
+
+async fn original_publication_dates(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    policy_id: i64,
+    revision: i32,
+) -> Result<Option<(NaiveDate, Option<NaiveDate>)>, AppError> {
+    let first_reschedule: Option<(NaiveDate, Option<NaiveDate>)> = sqlx::query_as(
+        "SELECT previous_effective_from, previous_next_review_on
+         FROM program_policy_publication_reschedules
+         WHERE workspace_id = $1 AND policy_id = $2 AND revision = $3
+         ORDER BY id ASC LIMIT 1",
+    )
+    .bind(workspace_id)
+    .bind(policy_id)
+    .bind(revision)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if first_reschedule.is_some() {
+        return Ok(first_reschedule);
+    }
+    sqlx::query_as(
+        "SELECT effective_from, next_review_on
+         FROM program_policy_publications
+         WHERE workspace_id = $1 AND policy_id = $2 AND revision = $3",
+    )
+    .bind(workspace_id)
+    .bind(policy_id)
+    .bind(revision)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
+async fn add_review_interval(
+    connection: &mut PgConnection,
+    base_day: NaiveDate,
+    months: i32,
+) -> Result<NaiveDate, AppError> {
+    let computed: NaiveDate =
+        sqlx::query_scalar("SELECT ($1::date + make_interval(months => $2))::date")
+            .bind(base_day)
+            .bind(months)
+            .fetch_one(&mut *connection)
+            .await
+            .map_err(|_| invalid())?;
+    validate_calendar_date(computed)
 }
 
 #[utoipa::path(
@@ -253,7 +317,9 @@ pub async fn review(
             || saved_reason != reason
             || saved_single != input.single_operator
             || schedule.effective_from.is_some()
-                && !schedule.matches(&revision(&mut tx, &member, id, number).await?)
+                && !schedule.matches_dates(
+                    original_publication_dates(&mut tx, &member.workspace_id, id, number).await?,
+                )
         {
             return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
@@ -266,7 +332,23 @@ pub async fn review(
         }
         if input.decision == PolicyReviewDecision::Approved {
             refuse_placeholders(&current.title, &current.content)?;
-            let own = current.created_by_member_id == member.member_id;
+            let edited_by_reviewer: bool = sqlx::query_scalar(
+                "SELECT EXISTS (
+                     SELECT 1 FROM program_policy_draft_edits
+                     WHERE workspace_id = $1
+                       AND policy_id = $2
+                       AND revision = $3
+                       AND edited_by_member_id = $4
+                 )",
+            )
+            .bind(&member.workspace_id)
+            .bind(id)
+            .bind(number)
+            .bind(&member.member_id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+            let own = current.created_by_member_id == member.member_id || edited_by_reviewer;
             if own && !input.single_operator {
                 return Err(errors::forbidden(ErrorCode::IndependentApproverRequired));
             }
@@ -359,11 +441,30 @@ pub async fn publish(
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
+    let saved_reschedule: Option<(i32, Vec<u8>)> = sqlx::query_as(
+        "SELECT revision, request_digest FROM program_policy_publication_reschedules
+         WHERE workspace_id=$1 AND policy_id=$2 AND rescheduled_by_member_id=$3 AND request_id=$4",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(&member.member_id)
+    .bind(&input.request_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     let status = if let Some(saved_number) = saved {
         if saved_number != number
             || (schedule.effective_from.is_some() || schedule.next_review_on.is_some())
-                && !schedule.matches(&revision(&mut tx, &member, id, number).await?)
+                && !schedule.matches_dates(
+                    original_publication_dates(&mut tx, &member.workspace_id, id, number).await?,
+                )
         {
+            return Err(errors::conflict(ErrorCode::RequestIdReused));
+        }
+        StatusCode::OK
+    } else if let Some((saved_number, saved_digest)) = saved_reschedule {
+        let digest = reschedule_digest(id, number, schedule)?;
+        if saved_number != number || saved_digest.as_slice() != digest.as_slice() {
             return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
         StatusCode::OK
@@ -377,22 +478,14 @@ pub async fn publish(
         {
             return Err(errors::conflict(ErrorCode::RevisionNotApproved));
         }
-        if let Some(existing) = &current.publication {
+        if current.publication.is_some() {
             // Only future-scheduled revisions (still in `approved` state, not yet in force)
             // may have their effective date changed.
             if current.state != PolicyLifecycleState::Approved {
                 return Err(errors::conflict(ErrorCode::RevisionAlreadyPublished));
             }
-            reschedule_publication(
-                &mut tx,
-                &member,
-                id,
-                number,
-                &input.request_id,
-                schedule,
-                existing.next_review_on,
-            )
-            .await?;
+            reschedule_publication(&mut tx, &member, id, number, &input.request_id, schedule)
+                .await?;
             StatusCode::OK
         } else {
             put_in_force(&mut tx, &member, id, number, &input.request_id, schedule).await?;
@@ -419,13 +512,23 @@ async fn put_in_force(
     request_id: &str,
     schedule: Schedule,
 ) -> Result<(), AppError> {
-    let (not_past, after_latest, review_after): (bool, bool, bool) = sqlx::query_as(
-        "SELECT effective.day>=clock.today,
+    let (effective_day, not_past, after_latest, review_after, review_interval_months): (
+        NaiveDate,
+        bool,
+        bool,
+        bool,
+        Option<i32>,
+    ) = sqlx::query_as(
+        "SELECT effective.day,
+                effective.day>=clock.today,
                 effective.day>=COALESCE((SELECT max(effective_from) FROM program_policy_publications
                                          WHERE workspace_id=$1 AND policy_id=$2),'-infinity'::date),
-                $4::date IS NULL OR $4::date>effective.day
-         FROM (SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date AS today) clock
-         CROSS JOIN LATERAL (SELECT COALESCE($3::date,clock.today) AS day) effective",
+                $4::date IS NULL OR $4::date>effective.day,
+                policy.review_interval_months
+         FROM program_policies policy
+         CROSS JOIN (SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date AS today) clock
+         CROSS JOIN LATERAL (SELECT COALESCE($3::date,clock.today) AS day) effective
+         WHERE policy.workspace_id=$1 AND policy.id=$2",
     )
     .bind(&member.workspace_id)
     .bind(id)
@@ -442,23 +545,32 @@ async fn put_in_force(
             ErrorCode::EffectiveDateBeforeScheduledRevision,
         ));
     }
+    let (next_review_on, explicit_next_review) = match schedule.next_review_on {
+        Some(day) => (Some(day), true),
+        None => match review_interval_months {
+            Some(months) => (
+                Some(add_review_interval(connection, effective_day, months).await?),
+                false,
+            ),
+            None => (None, false),
+        },
+    };
     sqlx::query(
         "INSERT INTO program_policy_publications
-             (workspace_id,policy_id,revision,published_by_member_id,request_id,effective_from,next_review_on,supersedes_revision)
-         SELECT $1,$2,$3,$4,$5,effective.day,
-                COALESCE($7::date,(effective.day+make_interval(months=>policy.review_interval_months))::date),
-                (SELECT max(revision) FROM program_policy_publications WHERE workspace_id=$1 AND policy_id=$2)
-         FROM program_policies policy
-         CROSS JOIN (SELECT COALESCE($6::date,(statement_timestamp() AT TIME ZONE 'UTC')::date) AS day) effective
-         WHERE policy.workspace_id=$1 AND policy.id=$2",
+             (workspace_id,policy_id,revision,published_by_member_id,request_id,effective_from,next_review_on,explicit_next_review,supersedes_revision)
+         VALUES (
+             $1,$2,$3,$4,$5,$6,$7,$8,
+             (SELECT max(revision) FROM program_policy_publications WHERE workspace_id=$1 AND policy_id=$2)
+         )",
     )
     .bind(&member.workspace_id)
     .bind(id)
     .bind(number)
     .bind(&member.member_id)
     .bind(request_id)
-    .bind(schedule.effective_from)
-    .bind(schedule.next_review_on)
+    .bind(effective_day)
+    .bind(next_review_on)
+    .bind(explicit_next_review)
     .execute(&mut *connection)
     .await
     .map_err(errors::database_input)?;
@@ -467,7 +579,8 @@ async fn put_in_force(
 }
 
 /// Moves the scheduled effective date of an approved future revision that is not yet in force.
-/// The caller holds the policy row lock.
+/// Keeps the original publisher, published_at, and request_id on program_policy_publications,
+/// and appends a durable reschedule row. The caller holds the policy row lock.
 async fn reschedule_publication(
     connection: &mut PgConnection,
     member: &Member,
@@ -475,15 +588,41 @@ async fn reschedule_publication(
     number: i32,
     request_id: &str,
     schedule: Schedule,
-    existing_next_review: Option<NaiveDate>,
 ) -> Result<(), AppError> {
-    let (not_past, after_latest, review_after): (bool, bool, bool) = sqlx::query_as(
-        "SELECT effective.day>=clock.today,
+    let (
+        effective_day,
+        not_past,
+        after_latest,
+        review_after,
+        review_interval_months,
+        previous_effective_from,
+        previous_next_review_on,
+        previous_explicit_next_review,
+    ): (
+        NaiveDate,
+        bool,
+        bool,
+        bool,
+        Option<i32>,
+        NaiveDate,
+        Option<NaiveDate>,
+        bool,
+    ) = sqlx::query_as(
+        "SELECT effective.day,
+                effective.day>=clock.today,
                 effective.day>=COALESCE((SELECT max(effective_from) FROM program_policy_publications
                                          WHERE workspace_id=$1 AND policy_id=$2 AND revision<>$3),'-infinity'::date),
-                $5::date IS NULL OR $5::date>effective.day
-         FROM (SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date AS today) clock
-         CROSS JOIN LATERAL (SELECT COALESCE($4::date,clock.today) AS day) effective",
+                $5::date IS NULL OR $5::date>effective.day,
+                policy.review_interval_months,
+                publication.effective_from,
+                publication.next_review_on,
+                publication.explicit_next_review
+         FROM program_policies policy
+         JOIN program_policy_publications publication
+           ON (publication.workspace_id,publication.policy_id,publication.revision)=($1,$2,$3)
+         CROSS JOIN (SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date AS today) clock
+         CROSS JOIN LATERAL (SELECT COALESCE($4::date,clock.today) AS day) effective
+         WHERE policy.workspace_id=$1 AND policy.id=$2",
     )
     .bind(&member.workspace_id)
     .bind(id)
@@ -501,33 +640,59 @@ async fn reschedule_publication(
             ErrorCode::EffectiveDateBeforeScheduledRevision,
         ));
     }
+    let (next_review_on, explicit_next_review) = match schedule.next_review_on {
+        Some(day) => (Some(day), true),
+        None if previous_explicit_next_review
+            && previous_next_review_on.is_some_and(|day| day > effective_day) =>
+        {
+            (previous_next_review_on, true)
+        }
+        None => match review_interval_months {
+            Some(months) => (
+                Some(add_review_interval(connection, effective_day, months).await?),
+                false,
+            ),
+            None => (None, false),
+        },
+    };
+    let digest = reschedule_digest(id, number, schedule)?;
     sqlx::query(
-        "UPDATE program_policy_publications publication
-         SET published_at = statement_timestamp(),
-             published_by_member_id = $4,
-             request_id = $5,
-             effective_from = effective.day,
-             next_review_on = COALESCE(
-                 $7::date,
-                 (effective.day + make_interval(months => policy.review_interval_months))::date,
-                 CASE WHEN $8::date IS NOT NULL AND $8::date > effective.day THEN $8::date ELSE NULL END
-             )
-         FROM program_policies policy
-         CROSS JOIN (SELECT COALESCE($6::date, (statement_timestamp() AT TIME ZONE 'UTC')::date) AS day) effective
-         WHERE publication.workspace_id = $1
-           AND publication.policy_id = $2
-           AND publication.revision = $3
-           AND policy.workspace_id = $1
-           AND policy.id = $2",
+        "INSERT INTO program_policy_publication_reschedules (
+             workspace_id, policy_id, revision,
+             previous_effective_from, effective_from,
+             previous_next_review_on, next_review_on,
+             rescheduled_by_member_id, request_id, request_digest
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
     )
     .bind(&member.workspace_id)
     .bind(id)
     .bind(number)
+    .bind(previous_effective_from)
+    .bind(effective_day)
+    .bind(previous_next_review_on)
+    .bind(next_review_on)
     .bind(&member.member_id)
     .bind(request_id)
-    .bind(schedule.effective_from)
-    .bind(schedule.next_review_on)
-    .bind(existing_next_review)
+    .bind(digest.as_slice())
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_input)?;
+    sqlx::query(
+        "UPDATE program_policy_publications
+         SET effective_from = $4,
+             next_review_on = $5,
+             explicit_next_review = $6
+         WHERE workspace_id = $1
+           AND policy_id = $2
+           AND revision = $3",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(number)
+    .bind(effective_day)
+    .bind(next_review_on)
+    .bind(explicit_next_review)
     .execute(&mut *connection)
     .await
     .map_err(errors::database_input)?;

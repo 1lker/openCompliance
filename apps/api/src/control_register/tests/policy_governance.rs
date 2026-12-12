@@ -1697,3 +1697,1252 @@ async fn unpublished_drafts_edit_in_place_without_change_class_and_diff_ignores_
     assert_eq!(status, StatusCode::OK, "{empty_filter}");
     assert_eq!(empty_filter["policies"], json!([]));
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn in_place_draft_edits_preserve_author_enforce_independence_and_keep_append_only_rows() {
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let alice = sign_in(&pool, &app, &workspace, "alice", Role::Operator).await;
+    let bob = sign_in(&pool, &app, &workspace, "bob", Role::Operator).await;
+    let carol = sign_in(&pool, &app, &workspace, "carol", Role::Operator).await;
+
+    let (status, created) = call(
+        &app,
+        POLICIES,
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "edit-586-1-create",
+            "title": "Change control policy",
+            "content": "Initial draft by Alice."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let id = created["revision"]["policyId"].as_str().unwrap().to_owned();
+    let id_num = id.parse::<i64>().unwrap();
+    let policy_path = format!("{POLICIES}/{id}");
+    let revisions_path = format!("{policy_path}/revisions");
+
+    // Bob edits Alice's draft in place (edit 1): Alice stays createdByMemberId, Bob is recorded as editor.
+    let edit_1 = json!({
+        "workspaceId": workspace,
+        "memberId": "bob",
+        "requestId": "bob-edit-1",
+        "expectedRevision": 1,
+        "title": "Change control policy",
+        "content": "Edited V1 by Bob.",
+        "inPlace": true
+    });
+    let (status, edited_1) = call(&app, &revisions_path, Some(&bob), Some(edit_1.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{edited_1}");
+    assert_eq!(edited_1["revision"]["createdByMemberId"], "alice");
+    assert_eq!(edited_1["revision"]["editedByMemberIds"], json!(["bob"]));
+    assert_eq!(edited_1["revision"]["content"], "Edited V1 by Bob.");
+
+    // Exact replay of edit 1 is idempotent.
+    let (status, replay_1) = call(&app, &revisions_path, Some(&bob), Some(edit_1.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{replay_1}");
+    assert_eq!(replay_1["revision"]["content"], "Edited V1 by Bob.");
+
+    // Bob makes a second in-place edit (edit 2): both append-only rows are kept.
+    let edit_2 = json!({
+        "workspaceId": workspace,
+        "memberId": "bob",
+        "requestId": "bob-edit-2",
+        "expectedRevision": 1,
+        "title": "Change control policy",
+        "content": "Edited V2 by Bob.",
+        "inPlace": true
+    });
+    let (status, edited_2) = call(&app, &revisions_path, Some(&bob), Some(edit_2.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{edited_2}");
+    assert_eq!(edited_2["revision"]["createdByMemberId"], "alice");
+    assert_eq!(edited_2["revision"]["content"], "Edited V2 by Bob.");
+
+    let edit_rows: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM program_policy_draft_edits
+         WHERE workspace_id = $1 AND policy_id = $2 AND revision = 1",
+    )
+    .bind(&workspace)
+    .bind(id_num)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(edit_rows, 2);
+
+    // Delayed replay of edit 1 returns 200 without clobbering V2; reusing edit 1 with a different body returns 409.
+    let (status, delayed_replay_1) = call(&app, &revisions_path, Some(&bob), Some(edit_1)).await;
+    assert_eq!(status, StatusCode::OK, "{delayed_replay_1}");
+    assert_eq!(delayed_replay_1["revision"]["content"], "Edited V2 by Bob.");
+
+    let (status, reused_1) = call(
+        &app,
+        &revisions_path,
+        Some(&bob),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "bob",
+            "requestId": "bob-edit-1",
+            "expectedRevision": 1,
+            "title": "Change control policy",
+            "content": "Different body on old request ID.",
+            "inPlace": true
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, reused_1),
+        (StatusCode::CONFLICT, json!({"error": "request_id_reused"}))
+    );
+
+    // Alice (original author) is still refused as self-approval even after Bob edited her draft.
+    let today = utc_day(&pool, 0).await;
+    let (status, alice_self) = call(
+        &app,
+        &format!("{revisions_path}/1/review"),
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "alice-approve-1",
+            "decision": "approved",
+            "reason": "Looks good.",
+            "singleOperator": false,
+            "effectiveFrom": today
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, alice_self),
+        (
+            StatusCode::FORBIDDEN,
+            json!({"error": "independent_approver_required"})
+        )
+    );
+
+    // Bob (in-place editor) is also refused independent approval.
+    let (status, bob_self) = call(
+        &app,
+        &format!("{revisions_path}/1/review"),
+        Some(&bob),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "bob",
+            "requestId": "bob-approve-1",
+            "decision": "approved",
+            "reason": "Looks good.",
+            "singleOperator": false,
+            "effectiveFrom": today
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, bob_self),
+        (
+            StatusCode::FORBIDDEN,
+            json!({"error": "independent_approver_required"})
+        )
+    );
+
+    // Carol (neither author nor editor) cannot pass singleOperator: true, and succeeds with singleOperator: false.
+    let (status, _) = call(
+        &app,
+        &format!("{revisions_path}/1/review"),
+        Some(&carol),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "carol",
+            "requestId": "carol-misused",
+            "decision": "approved",
+            "reason": "Looks good.",
+            "singleOperator": true,
+            "effectiveFrom": today
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, carol_ok) = call(
+        &app,
+        &format!("{revisions_path}/1/review"),
+        Some(&carol),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "carol",
+            "requestId": "carol-approve-1",
+            "decision": "approved",
+            "reason": "Independent approval.",
+            "singleOperator": false,
+            "effectiveFrom": today
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{carol_ok}");
+    assert_eq!(carol_ok["revision"]["review"]["singleOperator"], false);
+
+    // Alice creates rev 2, Bob edits rev 2 in place, Alice's creation retry still replays 200 and Bob can approve with singleOperator: true.
+    let rev2_create = json!({
+        "workspaceId": workspace,
+        "memberId": "alice",
+        "requestId": "rev2-create",
+        "expectedRevision": 1,
+        "title": "Change control policy",
+        "content": "Rev 2 initial by Alice.",
+        "changeClass": "material"
+    });
+    let (status, rev2) = call(&app, &revisions_path, Some(&alice), Some(rev2_create.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{rev2}");
+    let (status, rev2_edited) = call(
+        &app,
+        &revisions_path,
+        Some(&bob),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "bob",
+            "requestId": "rev2-bob-edit",
+            "expectedRevision": 2,
+            "title": "Change control policy",
+            "content": "Rev 2 edited in place by Bob.",
+            "inPlace": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{rev2_edited}");
+    assert_eq!(rev2_edited["revision"]["createdByMemberId"], "alice");
+
+    let (status, rev2_replay) = call(&app, &revisions_path, Some(&alice), Some(rev2_create)).await;
+    assert_eq!(status, StatusCode::OK, "{rev2_replay}");
+    assert_eq!(rev2_replay["revision"]["revision"], 2);
+
+    let (status, rev2_conflict) = call(
+        &app,
+        &revisions_path,
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "rev2-create",
+            "expectedRevision": 1,
+            "title": "Change control policy",
+            "content": "Mismatched body.",
+            "changeClass": "material"
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, rev2_conflict),
+        (StatusCode::CONFLICT, json!({"error": "request_id_reused"}))
+    );
+
+    let (status, bob_single) = call(
+        &app,
+        &format!("{revisions_path}/2/review"),
+        Some(&bob),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "bob",
+            "requestId": "bob-single-op-2",
+            "decision": "approved",
+            "reason": "Single-operator approval after editing.",
+            "singleOperator": true,
+            "effectiveFrom": today
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{bob_single}");
+    assert_eq!(bob_single["revision"]["review"]["singleOperator"], true);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn review_date_explicit_always_wins_and_interval_computes_only_without_one() {
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let alice = sign_in(&pool, &app, &workspace, "alice", Role::Operator).await;
+    let bob = sign_in(&pool, &app, &workspace, "bob", Role::Operator).await;
+
+    // Create a control so we can verify for_controls_on uses the exact same formula.
+    let (status, control) = call(
+        &app,
+        CONTROLS,
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "ctrl-586-2",
+            "title": "Policy governance control",
+            "objective": "Policies follow review schedules.",
+            "scope": "Production",
+            "ownerMemberId": "alice",
+            "applicability": "applicable",
+            "nextReviewOn": utc_day(&pool, 365).await
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{control}");
+    let control_id = control["control"]["id"].as_str().unwrap().to_owned();
+    let control_id_num = control_id.parse::<i64>().unwrap();
+    let today = utc_day(&pool, 0).await;
+    let day_90 = utc_day(&pool, 90).await;
+    let day_200 = utc_day(&pool, 200).await;
+    let today_date = chrono::NaiveDate::parse_from_str(&today, "%Y-%m-%d").unwrap();
+
+    // Case 1: Explicit next review date with an interval set -> explicit date always wins.
+    let (status, pol_a) = call(
+        &app,
+        POLICIES,
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "pol-a-586-2",
+            "title": "Explicit review date policy",
+            "content": "Reviewed on an explicit date."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{pol_a}");
+    let pol_a_id = pol_a["revision"]["policyId"].as_str().unwrap().to_owned();
+    let (status, _) = call(
+        &app,
+        &format!("{POLICIES}/{pol_a_id}/governance"),
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "reviewIntervalMonths": 12
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = call(
+        &app,
+        &format!("{POLICIES}/{pol_a_id}/controls"),
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "link-a-586-2",
+            "controlIds": [control_id]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, _) = call(
+        &app,
+        &format!("{POLICIES}/{pol_a_id}/revisions/1/review"),
+        Some(&bob),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "bob",
+            "requestId": "approve-a-586-2",
+            "decision": "approved",
+            "reason": "Approved with explicit review date.",
+            "effectiveFrom": today,
+            "nextReviewOn": day_90
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (_, detail_a) = call(&app, &format!("{POLICIES}/{pol_a_id}"), Some(&alice), None).await;
+    assert_eq!(detail_a["policy"]["nextReviewOn"], day_90);
+    assert_eq!(
+        detail_a["currentRevision"]["publication"]["nextReviewOn"],
+        day_90
+    );
+
+    // Changing interval to 6 months still honours the explicit publication date.
+    let (status, gov_a6) = call(
+        &app,
+        &format!("{POLICIES}/{pol_a_id}/governance"),
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "reviewIntervalMonths": 6
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{gov_a6}");
+    assert_eq!(gov_a6["policy"]["nextReviewOn"], day_90);
+
+    // Case 2: No explicit date -> policy interval computes from effective date and tracks interval updates.
+    let (status, pol_b) = call(
+        &app,
+        POLICIES,
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "pol-b-586-2",
+            "title": "Interval computed policy",
+            "content": "Uses interval when no explicit date is given."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{pol_b}");
+    let pol_b_id = pol_b["revision"]["policyId"].as_str().unwrap().to_owned();
+    let (status, _) = call(
+        &app,
+        &format!("{POLICIES}/{pol_b_id}/governance"),
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "reviewIntervalMonths": 6
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = call(
+        &app,
+        &format!("{POLICIES}/{pol_b_id}/controls"),
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "link-b-586-2",
+            "controlIds": [control_id]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, _) = call(
+        &app,
+        &format!("{POLICIES}/{pol_b_id}/revisions/1/review"),
+        Some(&bob),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "bob",
+            "requestId": "approve-b-586-2",
+            "decision": "approved",
+            "reason": "Approved with interval-driven date.",
+            "effectiveFrom": today
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let expected_six: String = sqlx::query_scalar(
+        "SELECT ((statement_timestamp() AT TIME ZONE 'UTC')::date + make_interval(months => 6))::date::text",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let (_, detail_b6) = call(&app, &format!("{POLICIES}/{pol_b_id}"), Some(&alice), None).await;
+    assert_eq!(detail_b6["policy"]["nextReviewOn"], expected_six);
+    assert_eq!(
+        detail_b6["currentRevision"]["publication"]["nextReviewOn"],
+        expected_six
+    );
+
+    // Changing interval to 12 updates both view, revision, and for_controls_on to today + 12 months.
+    let expected_twelve: String = sqlx::query_scalar(
+        "SELECT ((statement_timestamp() AT TIME ZONE 'UTC')::date + make_interval(months => 12))::date::text",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let (status, gov_b12) = call(
+        &app,
+        &format!("{POLICIES}/{pol_b_id}/governance"),
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "reviewIntervalMonths": 12
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{gov_b12}");
+    assert_eq!(gov_b12["policy"]["nextReviewOn"], expected_twelve);
+    let (_, detail_b12) = call(&app, &format!("{POLICIES}/{pol_b_id}"), Some(&alice), None).await;
+    assert_eq!(
+        detail_b12["currentRevision"]["publication"]["nextReviewOn"],
+        expected_twelve
+    );
+
+    let mut conn = pool.acquire().await.unwrap();
+    let standings_before_periodic =
+        open_compliance_controls::control_register::policies::links::for_controls_on_for_test(
+            &mut conn,
+            &workspace,
+            "alice",
+            &[control_id_num],
+            today_date,
+            chrono::Utc::now() + chrono::Duration::days(1),
+        )
+        .await
+        .unwrap();
+    let linked_before = &standings_before_periodic[&control_id_num];
+    let find_next = |rows: &[(String, Option<chrono::NaiveDate>, bool)], pid: &str| {
+        rows.iter()
+            .find(|(id, _, _)| id == pid)
+            .and_then(|(_, d, _)| d.map(|day| day.to_string()))
+    };
+    assert_eq!(find_next(linked_before, &pol_a_id).as_deref(), Some(day_90.as_str()));
+    assert_eq!(
+        find_next(linked_before, &pol_b_id).as_deref(),
+        Some(expected_twelve.as_str())
+    );
+
+    // Case 3: Periodic review with an explicit date -> explicit date wins even with interval set.
+    let (status, periodic_explicit) = call(
+        &app,
+        &format!("{POLICIES}/{pol_b_id}/periodic-reviews"),
+        Some(&bob),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "bob",
+            "requestId": "periodic-explicit-586-2",
+            "expectedRevision": 1,
+            "nextReviewOn": day_200,
+            "note": "Reviewed with explicit follow-up date."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{periodic_explicit}");
+    assert_eq!(periodic_explicit["policy"]["nextReviewOn"], day_200);
+
+    // Changing interval to 3 months still preserves the periodic review's explicit date everywhere.
+    let (status, gov_b3) = call(
+        &app,
+        &format!("{POLICIES}/{pol_b_id}/governance"),
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "reviewIntervalMonths": 3
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{gov_b3}");
+    assert_eq!(gov_b3["policy"]["nextReviewOn"], day_200);
+    let (_, detail_b3) = call(&app, &format!("{POLICIES}/{pol_b_id}"), Some(&alice), None).await;
+    assert_eq!(
+        detail_b3["currentRevision"]["publication"]["nextReviewOn"],
+        day_200
+    );
+
+    let standings_after_periodic =
+        open_compliance_controls::control_register::policies::links::for_controls_on_for_test(
+            &mut conn,
+            &workspace,
+            "alice",
+            &[control_id_num],
+            today_date,
+            chrono::Utc::now() + chrono::Duration::days(1),
+        )
+        .await
+        .unwrap();
+    let linked_after = &standings_after_periodic[&control_id_num];
+    assert_eq!(
+        find_next(linked_after, &pol_b_id).as_deref(),
+        Some(day_200.as_str())
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn migration_0218_preserves_existing_explicit_review_dates() {
+    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    ScratchDatabase::run(&url, "oc_policy_0218", |pool| async move {
+        let full = &open_compliance_migrations::MIGRATOR;
+        let mut earlier = sqlx::migrate::Migrator::DEFAULT;
+        earlier.migrations = Cow::Owned(
+            full.migrations
+                .iter()
+                .filter(|migration| migration.version < 218)
+                .cloned()
+                .collect(),
+        );
+        earlier.run(&pool).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO workspaces (id) VALUES ('ws-0218');
+             INSERT INTO program_policies (workspace_id, created_by_member_id, request_id, owner_member_id, review_interval_months)
+                 VALUES ('ws-0218', 'alice', 'pol-pub', 'alice', 12),
+                        ('ws-0218', 'alice', 'pol-per', 'alice', 12);
+             INSERT INTO program_policy_revisions (workspace_id, policy_id, revision, title, content, created_by_member_id)
+                 SELECT 'ws-0218', id, 1, 'Policy ' || request_id, 'Body', 'alice'
+                 FROM program_policies WHERE workspace_id = 'ws-0218';
+             INSERT INTO program_policy_reviews (workspace_id, policy_id, revision, decision, reason, reviewed_by_member_id, request_id)
+                 SELECT 'ws-0218', id, 1, 'approved', 'Approved', 'bob', 'rev-' || request_id
+                 FROM program_policies WHERE workspace_id = 'ws-0218';
+             INSERT INTO program_policy_publications (workspace_id, policy_id, revision, published_by_member_id, request_id, effective_from, next_review_on)
+                 SELECT 'ws-0218', id, 1, 'bob', 'pub-' || request_id,
+                        (statement_timestamp() AT TIME ZONE 'UTC')::date - 10,
+                        CASE WHEN request_id = 'pol-pub' THEN DATE '2027-03-01' ELSE DATE '2027-02-01' END
+                 FROM program_policies WHERE workspace_id = 'ws-0218';
+             INSERT INTO program_policy_periodic_reviews (workspace_id, policy_id, revision, next_review_on, note, reviewed_by_member_id, request_id)
+                 SELECT 'ws-0218', id, 1, DATE '2027-05-01', 'Reviewed', 'bob', 'per-1'
+                 FROM program_policies WHERE workspace_id = 'ws-0218' AND request_id = 'pol-per';",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        full.run(&pool).await.unwrap();
+        let rows: Vec<(String, String)> = sqlx::query_as(
+            "SELECT p.request_id, s.next_review_on::text
+             FROM program_policy_review_schedule s
+             JOIN program_policies p ON (p.workspace_id, p.id) = (s.workspace_id, s.policy_id)
+             WHERE s.workspace_id = 'ws-0218'
+             ORDER BY p.request_id",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            rows,
+            vec![
+                ("pol-per".to_owned(), "2027-05-01".to_owned()),
+                ("pol-pub".to_owned(), "2027-03-01".to_owned()),
+            ]
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn reschedule_keeps_original_publisher_and_request_records_append_only_rows_and_validates_year()
+{
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let author = sign_in(&pool, &app, &workspace, "author", Role::Operator).await;
+    let approver = sign_in(&pool, &app, &workspace, "approver", Role::Operator).await;
+    let rescheduler = sign_in(&pool, &app, &workspace, "rescheduler", Role::Operator).await;
+
+    let (status, created) = call(
+        &app,
+        POLICIES,
+        Some(&author),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "author",
+            "requestId": "resched-create",
+            "title": "Incident response policy",
+            "content": "Respond to security incidents promptly."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let id = created["revision"]["policyId"].as_str().unwrap().to_owned();
+    let id_num = id.parse::<i64>().unwrap();
+    let policy_path = format!("{POLICIES}/{id}");
+    let day_30 = utc_day(&pool, 30).await;
+    let day_20 = utc_day(&pool, 20).await;
+    let day_15 = utc_day(&pool, 15).await;
+    let day_10 = utc_day(&pool, 10).await;
+
+    let review_body = json!({
+        "workspaceId": workspace,
+        "memberId": "approver",
+        "requestId": "approve-sched-586-5",
+        "decision": "approved",
+        "reason": "Scheduled for +30d.",
+        "effectiveFrom": day_30
+    });
+    let (status, approved) = call(
+        &app,
+        &format!("{policy_path}/revisions/1/review"),
+        Some(&approver),
+        Some(review_body.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{approved}");
+
+    // Reschedule 1 (+20d) by a different operator, then Reschedule 2 (+10d).
+    let resched_1 = json!({
+        "workspaceId": workspace,
+        "memberId": "rescheduler",
+        "requestId": "resched-1",
+        "effectiveFrom": day_20
+    });
+    let (status, moved_1) = call(
+        &app,
+        &format!("{policy_path}/revisions/1/publish"),
+        Some(&rescheduler),
+        Some(resched_1.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{moved_1}");
+    assert_eq!(moved_1["revision"]["publication"]["effectiveFrom"], day_20);
+    assert_eq!(
+        moved_1["revision"]["publication"]["publishedByMemberId"],
+        "approver"
+    );
+
+    let resched_2 = json!({
+        "workspaceId": workspace,
+        "memberId": "rescheduler",
+        "requestId": "resched-2",
+        "effectiveFrom": day_10
+    });
+    let (status, moved_2) = call(
+        &app,
+        &format!("{policy_path}/revisions/1/publish"),
+        Some(&rescheduler),
+        Some(resched_2),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{moved_2}");
+    assert_eq!(moved_2["revision"]["publication"]["effectiveFrom"], day_10);
+    assert_eq!(
+        moved_2["revision"]["publication"]["publishedByMemberId"],
+        "approver"
+    );
+
+    // Original publisher and request_id stay intact; both reschedule rows are persisted.
+    let (pub_by, pub_req): (String, String) = sqlx::query_as(
+        "SELECT published_by_member_id, request_id
+         FROM program_policy_publications
+         WHERE workspace_id = $1 AND policy_id = $2 AND revision = 1",
+    )
+    .bind(&workspace)
+    .bind(id_num)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(pub_by, "approver");
+    assert_eq!(pub_req, "approve-sched-586-5");
+
+    let reschedule_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM program_policy_publication_reschedules
+         WHERE workspace_id = $1 AND policy_id = $2 AND revision = 1",
+    )
+    .bind(&workspace)
+    .bind(id_num)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(reschedule_count, 2);
+
+    // Delayed retry of resched-1 returns 200 without reverting effectiveFrom back to +20d.
+    let (status, replay_resched_1) = call(
+        &app,
+        &format!("{policy_path}/revisions/1/publish"),
+        Some(&rescheduler),
+        Some(resched_1),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{replay_resched_1}");
+    assert_eq!(
+        replay_resched_1["revision"]["publication"]["effectiveFrom"],
+        day_10
+    );
+
+    // Reusing resched-1 with a different date returns 409 request_id_reused.
+    let (status, reused_resched_1) = call(
+        &app,
+        &format!("{policy_path}/revisions/1/publish"),
+        Some(&rescheduler),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "rescheduler",
+            "requestId": "resched-1",
+            "effectiveFrom": day_15
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, reused_resched_1),
+        (StatusCode::CONFLICT, json!({"error": "request_id_reused"}))
+    );
+
+    // Delayed retry of the original review+schedule request still replays 200.
+    let (status, replay_review) = call(
+        &app,
+        &format!("{policy_path}/revisions/1/review"),
+        Some(&approver),
+        Some(review_body),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{replay_review}");
+    assert_eq!(
+        replay_review["revision"]["publication"]["effectiveFrom"],
+        day_10
+    );
+
+    // Reusing the original review requestId with a different effectiveFrom conflicts.
+    let (status, conflict_review) = call(
+        &app,
+        &format!("{policy_path}/revisions/1/review"),
+        Some(&approver),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "approver",
+            "requestId": "approve-sched-586-5",
+            "decision": "approved",
+            "reason": "Scheduled for +30d.",
+            "effectiveFrom": day_15
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, conflict_review),
+        (StatusCode::CONFLICT, json!({"error": "request_id_reused"}))
+    );
+
+    // Computed next_review_on past year 9999 returns 400 invalid_request on both reschedule and initial publish.
+    let (status, _) = call(
+        &app,
+        &format!("{policy_path}/governance"),
+        Some(&author),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "author",
+            "reviewIntervalMonths": 1200
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, overflow_resched) = call(
+        &app,
+        &format!("{policy_path}/revisions/1/publish"),
+        Some(&rescheduler),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "rescheduler",
+            "requestId": "resched-overflow",
+            "effectiveFrom": "9950-01-01"
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, overflow_resched),
+        (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"}))
+    );
+
+    let (status, pol2) = call(
+        &app,
+        POLICIES,
+        Some(&author),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "author",
+            "requestId": "overflow-create",
+            "title": "Far future policy",
+            "content": "Tests year bounds."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let pol2_id = pol2["revision"]["policyId"].as_str().unwrap();
+    let (status, _) = call(
+        &app,
+        &format!("{POLICIES}/{pol2_id}/governance"),
+        Some(&author),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "author",
+            "reviewIntervalMonths": 1200
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, overflow_pub) = call(
+        &app,
+        &format!("{POLICIES}/{pol2_id}/revisions/1/review"),
+        Some(&approver),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "approver",
+            "requestId": "approve-overflow",
+            "decision": "approved",
+            "reason": "Too far ahead.",
+            "effectiveFrom": "9950-01-01"
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, overflow_pub),
+        (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"}))
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn post_publication_revision_requires_change_class() {
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let author = sign_in(&pool, &app, &workspace, "author", Role::Operator).await;
+    let approver = sign_in(&pool, &app, &workspace, "approver", Role::Operator).await;
+
+    let (status, created) = call(
+        &app,
+        POLICIES,
+        Some(&author),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "author",
+            "requestId": "post-pub-create",
+            "title": "Published policy",
+            "content": "Initial published text."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let id = created["revision"]["policyId"].as_str().unwrap().to_owned();
+    let today = utc_day(&pool, 0).await;
+    let (status, _) = call(
+        &app,
+        &format!("{POLICIES}/{id}/revisions/1/review"),
+        Some(&approver),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "approver",
+            "requestId": "post-pub-approve",
+            "decision": "approved",
+            "reason": "Approved.",
+            "effectiveFrom": today
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // Omitting changeClass after a revision has been published is refused with 400.
+    let (status, missing_class) = call(
+        &app,
+        &format!("{POLICIES}/{id}/revisions"),
+        Some(&author),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "author",
+            "requestId": "post-pub-no-class",
+            "expectedRevision": 1,
+            "title": "Published policy",
+            "content": "Updated text without changeClass."
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, missing_class),
+        (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"}))
+    );
+
+    // Supplying changeClass: "material" succeeds.
+    let (status, rev2) = call(
+        &app,
+        &format!("{POLICIES}/{id}/revisions"),
+        Some(&author),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "author",
+            "requestId": "post-pub-material",
+            "expectedRevision": 1,
+            "title": "Published policy",
+            "content": "Updated text with material class.",
+            "changeClass": "material"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{rev2}");
+    assert_eq!(rev2["revision"]["revision"], 2);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn policy_list_filters_state_in_force_and_draft_review_buckets_csv_validation_owners_and_paging()
+{
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let alice = sign_in(&pool, &app, &workspace, "alice", Role::Operator).await;
+    let bob = sign_in(&pool, &app, &workspace, "bob", Role::Operator).await;
+    let today = utc_day(&pool, 0).await;
+    let next_year = utc_day(&pool, 365).await;
+
+    // 1. Policy owned by bob: in_force rev 1 with overdue review date AND a newer draft rev 2.
+    let (status, dual_created) = call(
+        &app,
+        POLICIES,
+        Some(&bob),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "bob",
+            "requestId": "filter-dual",
+            "title": "Dual state overdue policy",
+            "content": "Rev 1 in force."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{dual_created}");
+    let dual_id = dual_created["revision"]["policyId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (status, _) = call(
+        &app,
+        &format!("{POLICIES}/{dual_id}/revisions/1/review"),
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "filter-dual-approve",
+            "decision": "approved",
+            "reason": "In force.",
+            "effectiveFrom": today,
+            "nextReviewOn": next_year
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    sqlx::query(
+        "UPDATE program_policy_publications
+         SET effective_from = (statement_timestamp() AT TIME ZONE 'UTC')::date - 400,
+             next_review_on = (statement_timestamp() AT TIME ZONE 'UTC')::date - 5
+         WHERE workspace_id = $1 AND policy_id = $2",
+    )
+    .bind(&workspace)
+    .bind(dual_id.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, _) = call(
+        &app,
+        &format!("{POLICIES}/{dual_id}/revisions"),
+        Some(&bob),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "bob",
+            "requestId": "filter-dual-rev2",
+            "expectedRevision": 1,
+            "title": "Dual state overdue policy",
+            "content": "Rev 2 draft.",
+            "changeClass": "material"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // 2. Policy owned by alice: in_force with scheduled future review date.
+    let (status, sched_created) = call(
+        &app,
+        POLICIES,
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "filter-sched",
+            "title": "Scheduled review policy",
+            "content": "In force with future review date."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let sched_id = sched_created["revision"]["policyId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (status, _) = call(
+        &app,
+        &format!("{POLICIES}/{sched_id}/revisions/1/review"),
+        Some(&bob),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "bob",
+            "requestId": "filter-sched-approve",
+            "decision": "approved",
+            "reason": "Scheduled.",
+            "effectiveFrom": today,
+            "nextReviewOn": next_year
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // 3. Create 32 draft policies owned by alice (no review date) so bob's older policy falls onto page 2.
+    let mut alice_draft_ids = Vec::new();
+    for i in 0..32 {
+        let (status, draft) = call(
+            &app,
+            POLICIES,
+            Some(&alice),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "alice",
+                "requestId": format!("filter-draft-{i}"),
+                "title": format!("Draft standard {i:02}"),
+                "content": "Draft body."
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{draft}");
+        alice_draft_ids.push(draft["revision"]["policyId"].as_str().unwrap().to_owned());
+    }
+
+    let ids_of = |body: &Value| -> Vec<String> {
+        body["policies"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+
+    // Question 1: dual policy (rev 1 in_force + rev 2 draft) appears under BOTH ?state=in_force and ?state=draft.
+    let (status, in_force_page) = call(
+        &app,
+        &format!("{POLICIES}?state=in_force"),
+        Some(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{in_force_page}");
+    let in_force_ids = ids_of(&in_force_page);
+    assert!(in_force_ids.contains(&dual_id), "{in_force_page}");
+    assert!(in_force_ids.contains(&sched_id), "{in_force_page}");
+    assert_eq!(in_force_ids.len(), 2);
+
+    let (status, draft_bob_page) = call(
+        &app,
+        &format!("{POLICIES}?state=draft&owner=bob"),
+        Some(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{draft_bob_page}");
+    assert_eq!(ids_of(&draft_bob_page), vec![dual_id.clone()]);
+
+    let (status, both_bob_page) = call(
+        &app,
+        &format!("{POLICIES}?state=in_force,draft&owner=bob"),
+        Some(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{both_bob_page}");
+    assert_eq!(ids_of(&both_bob_page), vec![dual_id.clone()]);
+
+    let (status, in_review_page) = call(
+        &app,
+        &format!("{POLICIES}?state=in_review"),
+        Some(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ids_of(&in_review_page), Vec::<String>::new());
+
+    // Review bucket filters: overdue, scheduled, none, and multi-value CSV.
+    let (status, overdue_page) = call(
+        &app,
+        &format!("{POLICIES}?review=overdue"),
+        Some(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ids_of(&overdue_page), vec![dual_id.clone()]);
+
+    let (status, scheduled_page) = call(
+        &app,
+        &format!("{POLICIES}?review=scheduled"),
+        Some(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ids_of(&scheduled_page), vec![sched_id.clone()]);
+
+    let (status, multi_review_page) = call(
+        &app,
+        &format!("{POLICIES}?review=overdue,scheduled"),
+        Some(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let multi_review_ids = ids_of(&multi_review_page);
+    assert_eq!(multi_review_ids.len(), 2);
+    assert!(multi_review_ids.contains(&dual_id));
+    assert!(multi_review_ids.contains(&sched_id));
+
+    // Owners list on PolicyPage includes page-2 owner bob on page 1 AND on an empty search result.
+    let (status, page_1) = call(&app, POLICIES, Some(&alice), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let owner_ids_p1: Vec<&str> = page_1["owners"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| o["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(owner_ids_p1, vec!["alice", "bob"]);
+
+    let (status, empty_search) = call(
+        &app,
+        &format!("{POLICIES}?q=nonexistent-search-term"),
+        Some(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(empty_search["policies"], json!([]));
+    let owner_ids_empty: Vec<&str> = empty_search["owners"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| o["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(owner_ids_empty, vec!["alice", "bob"]);
+
+    // Cursor pagination with filters (?state=draft&owner=alice&review=none).
+    let (status, p1) = call(
+        &app,
+        &format!("{POLICIES}?state=draft&owner=alice&review=none"),
+        Some(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{p1}");
+    let p1_ids = ids_of(&p1);
+    assert_eq!(p1_ids.len(), 30);
+    let cursor = p1["nextBefore"].as_str().expect("page 1 has cursor");
+
+    let (status, p2) = call(
+        &app,
+        &format!("{POLICIES}?state=draft&owner=alice&review=none&before={cursor}"),
+        Some(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{p2}");
+    let p2_ids = ids_of(&p2);
+    assert_eq!(p2_ids.len(), 2);
+    assert_eq!(p2["nextBefore"], Value::Null);
+    let mut combined: Vec<String> = p1_ids.into_iter().chain(p2_ids).collect();
+    combined.sort();
+    combined.dedup();
+    alice_draft_ids.sort();
+    assert_eq!(combined, alice_draft_ids);
+
+    // Malformed CSV queries are refused with 400.
+    let too_many_owners = (1..=31)
+        .map(|n| format!("m{n:02}"))
+        .collect::<Vec<_>>()
+        .join(",");
+    for bad_query in [
+        "state=bogus",
+        "state=draft,",
+        "state=,draft",
+        "review=soon",
+        "review=overdue,,none",
+        "owner=BAD%20ID!",
+        &format!("owner={too_many_owners}"),
+    ] {
+        let (status, bad) = call(&app, &format!("{POLICIES}?{bad_query}"), Some(&alice), None).await;
+        assert_eq!(
+            (status, bad),
+            (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"})),
+            "query {bad_query}"
+        );
+    }
+}

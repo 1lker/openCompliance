@@ -284,40 +284,53 @@ pub async fn update(
         None => current_owner.clone(),
     };
     if let Some(months) = input.review_interval_months {
-        let base_day: NaiveDate = sqlx::query_scalar(
-            "SELECT COALESCE(
-                 (SELECT (periodic.reviewed_at AT TIME ZONE 'UTC')::date
-                  FROM program_policy_periodic_reviews periodic
-                  JOIN program_policy_revision_lifecycle lifecycle
-                    ON (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
-                     = (periodic.workspace_id, periodic.policy_id, periodic.revision)
-                  WHERE periodic.workspace_id = $1 AND periodic.policy_id = $2
-                    AND lifecycle.state = 'in_force'
-                  ORDER BY periodic.id DESC LIMIT 1),
-                 (SELECT publication.effective_from
-                  FROM program_policy_publications publication
-                  JOIN program_policy_revision_lifecycle lifecycle
-                    ON (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
-                     = (publication.workspace_id, publication.policy_id, publication.revision)
-                  WHERE publication.workspace_id = $1 AND publication.policy_id = $2
-                    AND lifecycle.state = 'in_force'
-                  LIMIT 1),
-                 (statement_timestamp() AT TIME ZONE 'UTC')::date
-             )",
+        let base_days: Vec<NaiveDate> = sqlx::query_scalar(
+            "SELECT base_day FROM (
+                 SELECT COALESCE(
+                     (SELECT (periodic.reviewed_at AT TIME ZONE 'UTC')::date
+                      FROM program_policy_periodic_reviews periodic
+                      JOIN program_policy_revision_lifecycle lifecycle
+                        ON (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
+                         = (periodic.workspace_id, periodic.policy_id, periodic.revision)
+                      WHERE periodic.workspace_id = $1 AND periodic.policy_id = $2
+                        AND lifecycle.state = 'in_force'
+                      ORDER BY periodic.id DESC LIMIT 1),
+                     (SELECT publication.effective_from
+                      FROM program_policy_publications publication
+                      JOIN program_policy_revision_lifecycle lifecycle
+                        ON (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
+                         = (publication.workspace_id, publication.policy_id, publication.revision)
+                      WHERE publication.workspace_id = $1 AND publication.policy_id = $2
+                        AND lifecycle.state = 'in_force'
+                      LIMIT 1),
+                     (statement_timestamp() AT TIME ZONE 'UTC')::date
+                 ) AS base_day
+                 UNION
+                 SELECT publication.effective_from AS base_day
+                 FROM program_policy_publications publication
+                 JOIN program_policy_revision_lifecycle lifecycle
+                   ON (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
+                    = (publication.workspace_id, publication.policy_id, publication.revision)
+                 WHERE publication.workspace_id = $1 AND publication.policy_id = $2
+                   AND lifecycle.state = 'approved'
+                   AND NOT publication.explicit_next_review
+             ) days",
         )
         .bind(&member.workspace_id)
         .bind(id)
-        .fetch_one(&mut *tx)
+        .fetch_all(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
-        let projected: NaiveDate =
-            sqlx::query_scalar("SELECT ($1::date + make_interval(months => $2))::date")
-                .bind(base_day)
-                .bind(months)
-                .fetch_one(&mut *tx)
-                .await
-                .map_err(|_| invalid())?;
-        validate_calendar_date(projected)?;
+        for base_day in base_days {
+            let projected: NaiveDate =
+                sqlx::query_scalar("SELECT ($1::date + make_interval(months => $2))::date")
+                    .bind(base_day)
+                    .bind(months)
+                    .fetch_one(&mut *tx)
+                    .await
+                    .map_err(|_| invalid())?;
+            validate_calendar_date(projected)?;
+        }
     }
     sqlx::query(
         "UPDATE program_policies SET owner_member_id=$3,review_interval_months=$4 WHERE workspace_id=$1 AND id=$2",
