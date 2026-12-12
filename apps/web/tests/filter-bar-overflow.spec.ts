@@ -173,6 +173,7 @@ test("FilterBar overflows excess desktop filters into a single-row Filters popov
         nextBefore: null,
         hasMore: false,
         owners: [priya, omar],
+        frameworks: [{ id: "101", name: "SOC 2" }],
       },
     });
   });
@@ -189,13 +190,13 @@ test("FilterBar overflows excess desktop filters into a single-row Filters popov
   await expect(overflowButton).toBeVisible();
   await expect(overflowButton).not.toHaveAttribute("data-active", "true");
   await expect(page.getByRole("combobox", { name: "Evidence type", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("combobox", { name: "Evidence state", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Applicability", exact: true })).toHaveCount(0);
 
   // 3. Opening "Filters" reveals the overflowed controls in the popover.
   await overflowButton.click();
   const evidenceTypeCombo = page.getByRole("combobox", { name: "Evidence type", exact: true });
   await expect(evidenceTypeCombo).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Evidence state", exact: true })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Applicability", exact: true })).toBeVisible();
 
   // 4. Choosing an overflowed filter filters the list, updates the count, and increments the badge.
   await evidenceTypeCombo.click();

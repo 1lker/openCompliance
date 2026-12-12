@@ -232,7 +232,7 @@ test("asks for the interval, grace window and assignee only for recurring eviden
   await mockWorkspace(page);
   await page.goto("/?view=controls");
   await page.getByRole("button", { name: "New control" }).click();
-  const form = page.getByRole("dialog", { name: "New control definition" });
+  const form = page.getByRole("dialog", { name: "New control" });
   await expect(form.getByRole("combobox", { name: "Collection interval" })).toHaveCount(0);
   await form.getByRole("combobox", { name: "Evidence type" }).click();
   await page.getByRole("option", { name: /^Recurring evidence/ }).click();

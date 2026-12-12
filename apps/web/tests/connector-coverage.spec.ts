@@ -87,7 +87,7 @@ test("a connector opens its tests, controls and requirements in a side panel the
   await expect(counted.locator("time")).toHaveAttribute("datetime", "2026-12-03T09:05:00Z");
   for (const code of ["CC5.2", "CC8.1", "A.8.32"]) await expect(panel.getByText(code, { exact: true }).first()).toBeVisible();
   await expect(panel.getByRole("link", { name: "Independent approval of production changes" }))
-    .toHaveAttribute("href", "/controls?control=15");
+    .toHaveAttribute("href", "/controls/15");
   const manual = panel.getByRole("region", { name: "Stays manual without this connector" });
   await expect(manual.getByText("CC5.2", { exact: true })).toBeVisible();
   await expect(panel.getByRole("link", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace");
