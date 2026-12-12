@@ -34,7 +34,7 @@ import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { clearToasts, useActionToast } from "../ui/feedback";
 import { isOpenEnded } from "../ui/format";
-import { ContentStack, Facts, InlineFacts, InlineRow, Page, PageFailure, Rows, TightStack, TruncatedMachineValue } from "../ui/layout";
+import { ContentStack, EmptyState as EmptyLine, Facts, InlineFacts, InlineRow, ListRow, Page, PageFailure, Rows, TightStack, TruncatedMachineValue } from "../ui/layout";
 import { InnerNavLayout, type InnerNavGroup } from "../ui/layout/InnerNavLayout";
 import { useReportInnerSidebar } from "../ui/layout/RailInnerSidebarContext";
 import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostContext";
@@ -1134,23 +1134,22 @@ export function EngagementDetailSheet({
 
   const facts = (
     <Facts placement="page">
-      <MetadataListItem label="Audit type">
-        {isAuditTypeStated(engagement.assuranceType)
-          ? <Text>{assuranceLabel(engagement.assuranceType)}</Text>
-          : operator && !locked
-            ? (
-              <Link
-                hasUnderline
-                onClick={() => {
-                  clearActiveDrawers();
-                  setSettingType(true);
-                }}
-              >
-                Set audit type
-              </Link>
-            )
-            : <Text color="secondary">Not set</Text>}
-      </MetadataListItem>
+      {isAuditTypeStated(engagement.assuranceType) ? (
+        <MetadataListItem label="Audit type">
+          <Text>{assuranceLabel(engagement.assuranceType)}</Text>
+        </MetadataListItem>
+      ) : operator && !locked ? (
+        <MetadataListItem label="Audit type">
+          <Button
+            label="Set audit type"
+            variant="ghost"
+            onClick={() => {
+              clearActiveDrawers();
+              setSettingType(true);
+            }}
+          />
+        </MetadataListItem>
+      ) : null}
       {engagement.asOfOn ? (
         <MetadataListItem label="As of (UTC)">
           <DateText value={engagement.asOfOn} />
@@ -1943,12 +1942,11 @@ export function EngagementDetailSheet({
                 <MetadataListItem label="Audit team">
                   <InlineFacts tone="body" items={teamSummaryItems} />
                 </MetadataListItem>
-                <MetadataListItem label="Included records">
-                  <InlineFacts
-                    tone="body"
-                    items={includedRecordParts.length > 0 ? includedRecordParts : ["None selected yet"]}
-                  />
-                </MetadataListItem>
+                {includedRecordParts.length > 0 && (
+                  <MetadataListItem label="Included records">
+                    <InlineFacts tone="body" items={includedRecordParts} />
+                  </MetadataListItem>
+                )}
                 {restrictedClasses.length > 0 && (
                   <MetadataListItem label="Export restrictions">
                     <Text>
@@ -1967,31 +1965,15 @@ export function EngagementDetailSheet({
                         ? "In progress"
                         : null;
                     return (
-                      <ListItem
+                      <ListRow
                         key={blocker.id}
-                        label={blocker.section ? (
-                          <InlineRow>
-                            <StatusMark form={blocker.form} label={statusBadgeLabel ?? blocker.label} />
-                            <Link
-                              href={engagementHref({ engagementId: engagement.id, section: blocker.section })}
-                              onClick={(event) => {
-                                if (!isPlainLinkClick(event)) return;
-                                event.preventDefault();
-                                selectSection(blocker.section!);
-                              }}
-                            >
-                              {blocker.label}
-                            </Link>
-                          </InlineRow>
-                        ) : statusBadgeLabel ? (
-                          <InlineRow>
-                            <StatusMark form={blocker.form} label={statusBadgeLabel} />
-                            <Text>{blocker.label}</Text>
-                          </InlineRow>
-                        ) : (
-                          <StatusMark form={blocker.form} label={blocker.label} />
-                        )}
-                        description={blocker.detail}
+                        title={statusBadgeLabel ? blocker.label : <StatusMark form={blocker.form} label={blocker.label} />}
+                        status={statusBadgeLabel ? <StatusMark form={blocker.form} label={statusBadgeLabel} /> : undefined}
+                        meta={blocker.detail}
+                        href={blocker.section
+                          ? engagementHref({ engagementId: engagement.id, section: blocker.section })
+                          : undefined}
+                        onActivate={blocker.section ? () => selectSection(blocker.section!) : undefined}
                       />
                     );
                   })}
@@ -2406,21 +2388,21 @@ export function EngagementDetailSheet({
               {!hasPinnedPoliciesOrScope
                 && (!hasContinuitySection || (continuityStatus !== null && !continuityStatus.hasContent))
                 && (!hasGitHubWindowSection || continuityStatus?.githubConnected === false) && (
-                <EmptyState
-                  headingLevel={2}
-                  title="No policies or scope pinned"
-                  description="Policies, acknowledgement rosters, program scope, and continuity records included in this engagement appear here."
-                  actions={canAddEvidence ? (
+                <EmptyLine
+                  variant="first-use"
+                  action={canAddEvidence ? (
                     <Button
                       label="Add evidence"
-                      variant="secondary"
+                      variant="ghost"
                       onClick={() => {
                         clearActiveDrawers();
                         setAddingEvidence(true);
                       }}
                     />
                   ) : undefined}
-                />
+                >
+                  No policies or scope pinned.
+                </EmptyLine>
               )}
             </>
           )}

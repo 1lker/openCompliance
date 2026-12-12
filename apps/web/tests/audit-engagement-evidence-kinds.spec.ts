@@ -851,22 +851,22 @@ test("Selected evidence count excludes policies and rosters across peek and reco
     json: { access: operator, signingConfigured: false, signingFingerprint: null, exports: [], nextAfter: null },
   }));
 
-  // 1. Policy-only peek excludes policies and rosters from Selected evidence.
+  // 1. Policy-only peek excludes policies and rosters from the evidence count.
   await page.goto("/?view=engagements&peek=eng-policy-only");
   const policyPeek = page.getByRole("dialog", { name: policyOnlyEngagement.title });
-  const policySections = policyPeek.getByRole("list", { name: "Engagement sections" });
-  await expect(policySections.getByRole("listitem").filter({ has: page.getByRole("link", { name: "Selected evidence", exact: true }) })).toContainText("0");
-  await expect(policySections.getByRole("listitem").filter({ has: page.getByRole("link", { name: "Policies", exact: true }) })).toContainText("1");
-  await expect(policySections.getByRole("listitem").filter({ has: page.getByRole("link", { name: "Policy rosters", exact: true }) })).toContainText("1");
+  await expect(policyPeek).toContainText("0 evidence items");
+  await expect(policyPeek).toContainText("1 policy");
+  await expect(policyPeek).toContainText("1 policy roster");
 
-  // 2. Mixed peek counts only evidence items (1 control + 1 document = 2, excluding policy) and opens Selected evidence directly.
+  // 2. Mixed peek counts only evidence items (1 control + 1 document = 2, excluding policy) and opens the record.
   await page.goto("/?view=engagements&peek=eng-mixed");
   const mixedPeek = page.getByRole("dialog", { name: mixedEngagement.title });
-  const mixedSections = mixedPeek.getByRole("list", { name: "Engagement sections" });
-  await expect(mixedSections.getByRole("listitem").filter({ has: page.getByRole("link", { name: "Selected evidence", exact: true }) })).toContainText("2");
-  await expect(mixedSections.getByRole("listitem").filter({ has: page.getByRole("link", { name: "Policies", exact: true }) })).toContainText("1");
-  await mixedSections.getByRole("link", { name: "Selected evidence", exact: true }).click();
+  await expect(mixedPeek).toContainText("2 evidence items");
+  await expect(mixedPeek).toContainText("1 policy");
+  await mixedPeek.getByRole("link", { name: "Open full record", exact: true }).click();
   await expect(page).toHaveURL(/engagement=eng-mixed/);
+  await page.getByRole("navigation", { name: "Audit engagement sections", exact: true })
+    .getByRole("link", { name: /^Selected evidence/ }).click();
   await expect(page).toHaveURL(/section=evidence/);
   const mixedDetail = page.locator("#engagement-detail");
   await expect(mixedDetail.getByRole("heading", { name: "Selected evidence (2)", exact: true })).toBeVisible();

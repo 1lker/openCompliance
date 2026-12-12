@@ -180,7 +180,7 @@ test("a Create engagement press before the engagements screen has loaded opens t
   // Leaving the screen and coming back does not open it again.
   await page.getByRole("link", { name: "Evidence", exact: true }).click();
   await page.getByRole("link", { name: "Audits", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "No audit engagements yet" })).toBeVisible();
+  await expect(page.getByText("No audit engagements yet.")).toBeVisible();
   await expect(drawer).toHaveCount(0);
 });
 

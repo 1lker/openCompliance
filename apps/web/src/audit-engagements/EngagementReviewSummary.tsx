@@ -1,6 +1,4 @@
-import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Text } from "@astryxdesign/core/Text";
-import { Facts, InlineFacts, TightStack } from "../ui/layout";
+import { InlineFacts, TightStack } from "../ui/layout";
 import { Region } from "../ui/Region";
 import type { ReviewEvidenceKind, ReviewKindSummary, ReviewSummary } from "./types";
 
@@ -40,20 +38,15 @@ export function EngagementReviewSummary({ summary }: { summary: ReviewSummary })
   return (
     <Region title="Review summary" headingId="engagement-review-summary-heading" level={2}>
       <TightStack>
-        <Facts placement="page">
-          <MetadataListItem label="Accepted">
-            <Text hasTabularNumbers>{summary.accepted}</Text>
-          </MetadataListItem>
-          <MetadataListItem label="Waiting for review">
-            <Text hasTabularNumbers>{summary.waitingForReview}</Text>
-          </MetadataListItem>
-          <MetadataListItem label="Flagged">
-            <Text hasTabularNumbers>{summary.flagged}</Text>
-          </MetadataListItem>
-          <MetadataListItem label="Not provided">
-            <Text hasTabularNumbers>{summary.notProvided}</Text>
-          </MetadataListItem>
-        </Facts>
+        <InlineFacts
+          tone="body"
+          items={[
+            `Accepted ${summary.accepted}`,
+            `Waiting for review ${summary.waitingForReview}`,
+            `Flagged ${summary.flagged}`,
+            `Not provided ${summary.notProvided}`,
+          ]}
+        />
         {byKind.length > 0 && (
           <InlineFacts items={byKind.map(formatKindSummary)} />
         )}

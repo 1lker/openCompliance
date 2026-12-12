@@ -297,7 +297,6 @@ export default function PinnedGovernanceRecords({
       title={`Internal audits, management reviews and corrective actions (${total})`}
       headingId="pinned-governance-heading"
       level={headingLevel}
-      description="Governance records pinned at the revision selected for this engagement."
     >
       <ContentStack>
         {internalAudits.length > 0 && (

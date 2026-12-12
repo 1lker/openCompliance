@@ -594,7 +594,7 @@ test(
 
       const engagementNav = opPage.getByRole("navigation", { name: "Audit engagement sections", exact: true });
       await engagementNav.getByRole("link", { name: "Policies & scope", exact: true }).click();
-      await expect(opPage.getByRole("heading", { name: "No policies or scope pinned" })).toBeVisible();
+      await expect(opPage.getByText("No policies or scope pinned.")).toBeVisible();
 
       // Withdraw access requires a reason before submit is enabled.
       await engagementNav.getByRole("link", { name: /^Selected evidence/ }).click();
@@ -614,7 +614,7 @@ test(
       await expect(engagementsTable.getByRole("row", { name: /FY2025 ISO 27001/ })).toHaveCount(0);
       await opPage.getByRole("combobox", { name: "Status" }).click();
       await opPage.getByRole("option", { name: "Completed", exact: true }).click();
-      await expect(opPage.getByRole("heading", { name: "No matching engagements" })).toBeVisible();
+      await expect(opPage.getByText("No engagements match.")).toBeVisible();
       await opPage.getByRole("button", { name: "Clear filters", exact: true }).first().click();
       await expect(engagementsTable.getByRole("row", { name: /H1 2026 SOC 2 Type II/ })).toBeVisible();
 

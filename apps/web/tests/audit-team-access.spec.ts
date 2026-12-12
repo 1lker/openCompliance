@@ -14,7 +14,7 @@ test("operator creates an engagement in a drawer with an access window and a lea
 
   const list = page.getByRole("table", { name: "Engagements" });
   await expect(list.getByText("2 reviewers")).toBeVisible();
-  await expect(list.getByText("1 reviewer · 1 removed")).toBeVisible();
+  await expect(list.getByText("1 removed")).toBeVisible();
 
   const create = page.getByRole("button", { name: "New engagement" });
   await create.click();
