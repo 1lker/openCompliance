@@ -35,7 +35,7 @@ import {
 } from "./policyHandoff";
 import PolicyPeek from "./PolicyPeek";
 import PolicyRegister, { type PolicyOwnerOption } from "./PolicyRegister";
-import { parsePoliciesRoute, policyListSearch, policyRecordSearch, type PolicyRecordTab } from "./policyRoute";
+import { parsePoliciesRoute, policyListSearch, policyRecordSearch } from "./policyRoute";
 import { policyLinkKeys, useLinkQuery } from "./queries";
 import RequiredPolicies, { type CreatedFromRow, type RequiredPoliciesState } from "./RequiredPolicies";
 import TemplateDrawer from "./TemplateDrawer";
@@ -349,7 +349,7 @@ export default function PolicyLibrary({
     setPeekId(null);
     setTemplateStart({ id });
   };
-  const selectPolicy = (policy: Policy, tab?: PolicyRecordTab) => {
+  const selectPolicy = (policy: Policy) => {
     if (!vm.canChoose) return;
     setPeekId(null);
     const publication = policy.latestPublishedRevision !== null && policy.lastPublishedAt !== null
@@ -361,7 +361,7 @@ export default function PolicyLibrary({
       publication,
     });
     rememberOpenedPolicy(sessionKey, policy.id, activeQuery);
-    onNavigateSearch(policyRecordSearch(policy.id, { tab }), { replace: false, settled: true });
+    onNavigateSearch(policyRecordSearch(policy.id), { replace: false, settled: true });
   };
 
   const peekIndex = peekId ? policies.findIndex((policy) => policy.id === peekId) : -1;

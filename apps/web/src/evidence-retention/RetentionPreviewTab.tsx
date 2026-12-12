@@ -213,7 +213,6 @@ export function RetentionPreviewTab({
           <Region
             title="Eligible for deletion"
             meta={preview.eligibleCount.toLocaleString()}
-            description="Removes stored files and personal details while keeping a verifiable deletion receipt."
           >
             {preview.eligible.length === 0 ? (
               <EmptyState
@@ -239,7 +238,6 @@ export function RetentionPreviewTab({
           <Region
             title="Held records"
             meta={preview.heldCount.toLocaleString()}
-            description="Skipped during deletion while held by a control pin, open audit engagement, open remediation task, Trust Center publication, active member, or legal hold."
           >
             {preview.held.length === 0 ? (
               <EmptyState
