@@ -127,6 +127,7 @@ export function MyWorkFilterBar({
   canManageTeam,
   scope,
   scopeHref,
+  onScopeChange,
   kindOptions,
   selectedKinds,
   onKindsChange,
@@ -144,6 +145,8 @@ export function MyWorkFilterBar({
   scope: WorkScope;
   /** The address of the queue in another scope, with the filters kept. */
   scopeHref: (scope: WorkScope) => string;
+  /** Switches the scope in place on a plain click on a tab, keeping the page and the focused tab mounted. */
+  onScopeChange: (scope: WorkScope) => void;
   kindOptions: readonly { value: WorkKind; label: string }[];
   selectedKinds: readonly WorkKind[];
   onKindsChange: (next: WorkKind[]) => void;
@@ -232,6 +235,7 @@ export function MyWorkFilterBar({
       label="Queue scope"
       tabs={SCOPE_TABS.map((tab) => ({ ...tab, href: scopeHref(tab.id) }))}
       currentId={scope}
+      onSelect={(id) => onScopeChange(id as WorkScope)}
       end={filterBar}
     />
   );

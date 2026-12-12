@@ -730,13 +730,20 @@ export default function MyWork({
     scope: WorkScope;
     kinds: readonly WorkKind[];
     urgencies: readonly WorkGroupKey[];
-  }) {
+  }, history: "replace" | "push" = "replace") {
     const nextSearch = buildMyWorkViewSearch({
       scope: canManageTeam ? next.scope : "mine",
       kinds: next.kinds,
       urgencies: next.urgencies,
     });
-    navigateSearch(nextSearch, { replace: true, settled: true });
+    navigateSearch(nextSearch, { replace: history === "replace", settled: true });
+  }
+
+  /** A tab switches the scope as a new history entry, so Back returns to the scope before. */
+  function changeScope(next: WorkScope) {
+    if (!canManageTeam || next === activeScope) return;
+    clearInteractionState();
+    commitSearch({ scope: next, kinds: selectedKinds, urgencies: selectedUrgencies }, "push");
   }
 
   /** The queue in another scope as a link, with the kind and urgency filters kept. */
@@ -916,6 +923,7 @@ export default function MyWork({
           canManageTeam={canManageTeam}
           scope={activeScope}
           scopeHref={scopeHref}
+          onScopeChange={changeScope}
           kindOptions={kindOptions}
           selectedKinds={selectedKinds}
           onKindsChange={changeKinds}
