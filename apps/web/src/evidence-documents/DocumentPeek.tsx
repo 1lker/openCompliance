@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -537,8 +538,8 @@ export function DocumentPeek({
           />
         )}
         {detail.kind === "missing" && (
-          <PageFailure
-            kind="denied"
+          <EmptyState
+            isCompact
             headingLevel={3}
             title="Document not found"
             description="This document may have been removed or is no longer available."

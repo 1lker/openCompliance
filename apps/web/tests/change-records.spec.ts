@@ -1171,3 +1171,36 @@ test("linked document peek opened inside a change record preserves the change br
   await expect(docPeek).toBeHidden();
   await expect(page).toHaveTitle(expectedTitle);
 });
+
+test("a linked document that no longer exists opens as not found, not as a denied warning", async ({ page }) => {
+  const changeWithEvidence: ChangeRecord = {
+    ...unapprovedNormalChange,
+    id: "311",
+    title: "Renew edge CDN wildcard TLS certificate",
+    implementedBy: null,
+    evidenceDocumentCount: 1,
+  };
+
+  await mockSession(page, operator);
+  await mockChangeRoutes(page, operator, {
+    details: {
+      "311": {
+        change: changeWithEvidence,
+        evidenceDocuments: [linkedEvidence],
+        history: changeHistory,
+      },
+    },
+  });
+  await page.route(/\/api\/documents\/501(?:\?|$)/, (route) => route.fulfill({
+    status: 404,
+    json: { error: "not_found" },
+  }));
+
+  await page.goto("/changes/311?tab=implementation");
+  await page.getByRole("link", { name: linkedEvidence.title }).click();
+
+  const docPeek = page.getByRole("dialog", { name: "Document" });
+  await expect(docPeek.getByRole("heading", { level: 3, name: "Document not found" })).toBeVisible();
+  await expect(docPeek.getByRole("alert")).toHaveCount(0);
+  await expect(docPeek.getByRole("button", { name: "Retry" })).toHaveCount(0);
+});
