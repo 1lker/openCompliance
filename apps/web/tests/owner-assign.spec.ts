@@ -228,6 +228,54 @@ test("@narrow a privacy request's owner is assigned by clicking it, and the choi
   await expect(table.getByRole("combobox", { name: "Owner: Omar Haddad" })).toBeVisible();
 });
 
+test("at 1024 px a stacked privacy request keeps focus on its owner after a new owner is chosen", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await routeSession(page, privacyOperator);
+  // One long unbroken word in the summary does not fit the wide Request column, so the register stacks.
+  let row = { ...dsrRow(), summary: "Export the archive named customer_workspace_billing_history_export_archive." };
+  await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) =>
+    route.fulfill({ json: dsrPage(privacyOperator, row, true) }),
+  );
+  await page.route("**/api/data-subject-requests/101/owner", (route) => {
+    const body = route.request().postDataJSON() as { ownerMemberId: string };
+    row = { ...row, ownerMemberId: body.ownerMemberId, owner: body.ownerMemberId === omar.id ? omar : priya };
+    return route.fulfill({ json: dsrDetail(privacyOperator, row) });
+  });
+
+  await page.goto("/data-subject-requests");
+  const table = page.getByRole("table", { name: "Data subject requests" });
+  const layout = () => table.evaluate((element) => ({
+    columns: [...(element.querySelector(":scope > tbody > tr")?.children ?? [])]
+      .filter((cell) => cell.getClientRects().length > 0).length,
+    // The register stacks below 640 px on its own; above it, only when the wide columns do not fit.
+    stackedAboveBreakpoint: element.getBoundingClientRect().width >= 640,
+  }));
+  await expect.poll(layout).toEqual({ columns: 1, stackedAboveBreakpoint: true });
+
+  const owner = table.getByRole("combobox", { name: "Owner: Priya Shah" });
+  await owner.focus();
+  await page.keyboard.press("Enter");
+  const picker = page.getByRole("dialog", { name: "Owner" });
+  await expect(picker).toBeVisible();
+  await page.keyboard.type("Omar");
+  await expect(page.getByRole("option", { name: /Omar Haddad/ })).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(picker).toBeHidden();
+  await expect(notifications(page).getByText("Owner updated.")).toBeVisible();
+
+  const reassigned = table.getByRole("combobox", { name: "Owner: Omar Haddad" });
+  await expect(reassigned).toBeVisible();
+  await expect(reassigned).toBeFocused();
+  // The keyboard carries on from the owner: the next Enter opens the same row's picker again.
+  await page.keyboard.press("Enter");
+  await expect(picker).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(picker).toBeHidden();
+  await expect(reassigned).toBeFocused();
+  await expect.poll(layout).toEqual({ columns: 1, stackedAboveBreakpoint: true });
+});
+
 function vulnerabilityDetail(access: WorkspaceAccess, item: Vulnerability) {
   return {
     access,
