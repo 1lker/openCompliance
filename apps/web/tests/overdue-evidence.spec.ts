@@ -188,6 +188,42 @@ test("paginates using the exact composite cursor and shows inactive assignees on
   await expect(overdue.getByRole("radio", { name: "All overdue", exact: true })).toBeFocused();
 });
 
+test("the overdue requests region keeps its title on one line and both scope labels whole beside a Load more button", { tag: "@narrow" }, async ({ page }) => {
+  const viewportWidth = page.viewportSize()?.width ?? 1440;
+  await mockWorkspace(page);
+  await page.route(readiness, (route) => route.fulfill({ json: pageBody("mine", [old, second], 4, second) }));
+
+  await page.goto("/");
+  const overdue = panel(page);
+  const title = overdue.getByRole("heading", { level: 2, name: "Overdue evidence requests", exact: true });
+  const scope = overdue.getByRole("radiogroup", { name: "Overdue requests to show", exact: true });
+  const loadMore = overdue.getByRole("button", { name: "Load more overdue requests", exact: true });
+  await expect(scope).toBeVisible();
+  await expect(loadMore).toBeVisible();
+
+  const lineHeight = await title.evaluate((node) => parseFloat(getComputedStyle(node).lineHeight));
+  const titleBox = (await title.boundingBox())!;
+  expect(titleBox.height, "the title stays on one line").toBeLessThanOrEqual(lineHeight + 1);
+
+  const cut = await scope.evaluate((group, labels) => labels.map((label) => {
+    const node = Array.from(group.querySelectorAll("span")).find((span) => span.children.length === 0 && span.textContent?.trim() === label);
+    return node ? node.scrollWidth - node.clientWidth : null;
+  }), ["Assigned to me", "All overdue"]);
+  expect(cut, "both scope labels are drawn whole").toEqual([0, 0]);
+
+  const regionBox = (await overdue.boundingBox())!;
+  for (const [name, control] of [["scope control", scope], ["Load more", loadMore]] as const) {
+    const box = (await control.boundingBox())!;
+    expect(box.x, `${name} starts inside the region`).toBeGreaterThanOrEqual(regionBox.x - 1);
+    expect(box.x + box.width, `${name} ends inside the region`).toBeLessThanOrEqual(regionBox.x + regionBox.width + 1);
+  }
+  if (viewportWidth < 640) {
+    const scopeBox = (await scope.boundingBox())!;
+    expect(scopeBox.y, "the scope control sits on its own line under the title").toBeGreaterThanOrEqual(titleBox.y + titleBox.height - 1);
+    expect(scopeBox.x, "the scope control starts at the region's start edge").toBeLessThanOrEqual(regionBox.x + 1);
+  }
+});
+
 test("refreshes the full first page after the UTC day changes during paging", async ({ page }) => {
   await mockWorkspace(page);
   let day = asOf;

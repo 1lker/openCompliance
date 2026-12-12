@@ -680,6 +680,27 @@ test("a vendor fact with no value is left out of the details facts", { tag: "@na
   await expect(panel.getByRole("term").filter({ hasText: /^Country$/ })).toHaveCount(0);
 });
 
+test("vendor details facts read as label beside value at 360 and as label over value from 640", { tag: "@narrow" }, async ({ page }) => {
+  const viewportWidth = page.viewportSize()?.width ?? 1440;
+  await routeVendorDetail(page, operator, () => makeDetail(operator, activeVendor, [], [activeVendor]));
+
+  await page.goto(`/?view=vendors&vendor=${activeVendor.id}&tab=details`);
+  await expect(page.getByRole("heading", { level: 1, name: activeVendor.name })).toBeVisible();
+
+  const panel = page.getByRole("tabpanel");
+  const term = panel.getByRole("term").filter({ hasText: /^Data shared$/ });
+  const value = factValue(panel, "Data shared");
+  await expect(value).toBeVisible();
+  const termBox = (await term.boundingBox())!;
+  const valueBox = (await value.boundingBox())!;
+  if (viewportWidth < 640) {
+    expect(valueBox.y, "the value shares its label's row").toBeLessThan(termBox.y + termBox.height);
+    expect(valueBox.x, "the value comes after its label").toBeGreaterThanOrEqual(termBox.x + termBox.width);
+  } else {
+    expect(valueBox.y, "the value sits under its label").toBeGreaterThanOrEqual(termBox.y + termBox.height - 1);
+  }
+});
+
 test("failed earlier vendor revisions page retries in place without re-reading vendor detail and restores paging until exhausted", async ({ page }) => {
   const rev4: Vendor = {
     ...activeVendor,
