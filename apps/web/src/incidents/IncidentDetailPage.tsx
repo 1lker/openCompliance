@@ -1208,17 +1208,17 @@ export default function IncidentDetailPage({
         },
         { label: "Severity", value: <IncidentSeverityText severity={incident.severity} settings={settings} /> },
         { label: "Detected", value: <DateText value={incident.detectedAt} withTime /> },
-        hasBreach
-          ? {
+        ...(hasBreach
+          ? [{
             label: "72-hour deadline",
             value: <BreachClockText breach={incident.breachAssessment ?? incident.breach} />,
-          }
-          : {
-            label: "Affected systems",
-            value: incident.affectedSystems.length === 0
-              ? <Text color="secondary">Not set</Text>
-              : <Text>{incident.affectedSystems.length === 1 ? "1 system" : `${incident.affectedSystems.length} systems`}</Text>,
-          },
+          }]
+          : incident.affectedSystems.length > 0
+            ? [{
+              label: "Affected systems",
+              value: <Text>{incident.affectedSystems.length === 1 ? "1 system" : `${incident.affectedSystems.length} systems`}</Text>,
+            }]
+            : []),
       ]}
     />
   );

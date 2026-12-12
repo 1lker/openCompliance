@@ -437,6 +437,22 @@ test("separates exercises from real incident totals and persists mode and filter
   await expect(page.getByRole("link", { name: securityIncident.title })).toBeVisible();
 });
 
+test("names the breaches past the 72-hour deadline in the count line only while the list is unfiltered", async ({ page }) => {
+  await mockSession(page, () => operator);
+  await page.route(/\/api\/incidents(?:\?|$)/, (route) => {
+    const filtered = new URL(route.request().url()).searchParams.has("severity");
+    return route.fulfill({ json: pagePayload(operator, filtered ? [securityIncident] : [breachIncident, securityIncident]) });
+  });
+
+  await page.goto("/incidents");
+  await expect(page.getByText("2 of 2")).toBeVisible();
+  await expect(page.getByText("1 past the 72-hour deadline")).toBeVisible();
+
+  await page.goto("/incidents?severity=high");
+  await expect(page.getByText("1 of 1")).toBeVisible();
+  await expect(page.getByText("past the 72-hour deadline")).toHaveCount(0);
+});
+
 test("pages server-side by cursor and keeps loaded rows under the error banner on Retry", async ({ page }) => {
   await mockSession(page, () => operator);
   let failSecondPage = true;

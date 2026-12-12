@@ -32,7 +32,7 @@ import {
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { FORMER_OPERATOR_LABEL, Person, personName } from "../ui/Person";
+import { Person, personName, personStatus } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { MANAGE_INCIDENTS_REQUIRES, meets } from "../workspace-session/capabilities";
@@ -310,7 +310,7 @@ export default function IncidentsRegister({
         <InlineFacts>
           <InlineFact><MachineText as="span" type="supporting">{incident.reference}</MachineText></InlineFact>
           <InlineFact>{INCIDENT_KIND_LABELS[incident.kind]}</InlineFact>
-          <InlineFact><IncidentSeverityText severity={incident.severity} settings={page?.settings} /></InlineFact>
+          <InlineFact><IncidentSeverityText severity={incident.severity} settings={page?.settings} type="supporting" /></InlineFact>
           {incident.isExercise && <InlineFact>Exercise</InlineFact>}
         </InlineFacts>
       </ItemLines>
@@ -325,6 +325,7 @@ export default function IncidentsRegister({
     width: proportional(1, { minWidth: 0 }),
     renderCell: (incident) => {
       const detailHref = incidentDetailHref(incident.id, { from: returnQuery });
+      const ownerStatus = personStatus(incident.owner, incident.ownerActive ? undefined : false);
       return (
         <ItemLines>
           <InlineRow justify="between" vAlign="start" wrap="nowrap" fill="start">
@@ -339,10 +340,10 @@ export default function IncidentsRegister({
           </InlineRow>
           <InlineFacts>
             <InlineFact><MachineText as="span" type="supporting">{incident.reference}</MachineText></InlineFact>
-            <InlineFact><IncidentSeverityText severity={incident.severity} settings={page?.settings} /></InlineFact>
+            <InlineFact><IncidentSeverityText severity={incident.severity} settings={page?.settings} type="supporting" /></InlineFact>
             {incident.isExercise && <InlineFact>Exercise</InlineFact>}
             <InlineFact>{personName(incident.owner)}</InlineFact>
-            {!incident.ownerActive && <InlineFact>{FORMER_OPERATOR_LABEL}</InlineFact>}
+            {ownerStatus && <InlineFact>{ownerStatus}</InlineFact>}
           </InlineFacts>
           <InlineRow>
             <IncidentStateText state={incident.state} />

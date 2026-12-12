@@ -51,7 +51,7 @@ export interface IncidentPeekProps {
 /**
  * Heavy-record side peek over the incidents register (DESIGN.md 1.2, 1.3 & Pattern 1).
  * Uses `PeekPanel` (src/ui/overlay) with Previous/Next (`K`/`J`), `MoreMenu`, <= 5 vertical
- * facts, tab links with counts, and `Open full record` + primary action in the footer.
+ * facts, and `Open full record` + primary action in the footer.
  */
 export default function IncidentPeek({
   isOpen,
@@ -129,9 +129,6 @@ export default function IncidentPeek({
   ) : undefined;
 
   const breach = detail?.breachAssessment ?? record?.breach ?? null;
-  const detailLinksCount = detail
-    ? detail.affectedSystems.length + detail.linkedControls.length + detail.linkedRisks.length + detail.linkedDocuments.length + detail.followUpItems.length
-    : (record ? record.affectedSystemsCount + record.openFollowUpCount : 0);
 
   return (
     <PeekPanel
@@ -212,10 +209,6 @@ export default function IncidentPeek({
                   {record.timelineCount} {record.timelineCount === 1 ? "entry" : "entries"}
                 </Text>,
               },
-              ...(detailLinksCount > 0 ? [{
-                label: "Linked items",
-                value: <Text hasTabularNumbers>{detailLinksCount}</Text>,
-              }] : []),
             ]}
           />
         )}
