@@ -4,7 +4,7 @@ import { ControlScopeError } from "../controls/transport";
 import { sameMemberScope } from "../shared/access";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
-import { selectionKey, selectionMatches } from "./helpers";
+import { isReviewerInspectableSelection, selectionKey, selectionMatches } from "./helpers";
 import {
   getAuditEngagement,
   readAuditCheckRevision,
@@ -196,8 +196,11 @@ export function useEngagementDetail({
     if (requestedItem) {
       return detail.selections.find((entry) => selectionMatches(entry, requestedItem));
     }
+    if (access.role === "reviewer") {
+      return detail.selections.find(isReviewerInspectableSelection) ?? detail.selections[0];
+    }
     return detail.selections[0];
-  }, [detail, requestedItem]);
+  }, [access.role, detail, requestedItem]);
 
   const isInvalidItem = Boolean(
     detail && (requestedItem === "invalid" || (requestedItem !== undefined && activeSelection === undefined)),

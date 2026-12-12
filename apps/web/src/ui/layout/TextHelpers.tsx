@@ -6,6 +6,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { Fragment, type InputHTMLAttributes, type MouseEvent, type ReactNode, type Ref } from "react";
 import { useIsAutoHeightViewport, useIsNarrow } from "../breakpoints";
 import { truncateMiddle } from "../truncate";
+import { keepWholeUnitsInNode, useInWideRegister } from "../wholeUnits";
 import "../ui.css";
 
 /** Inline environment variable / setting name that stays together or breaks cleanly at `_` without overflowing. */
@@ -149,9 +150,10 @@ export function TightStack({
   "aria-label"?: string;
   children?: ReactNode;
 }) {
+  const inWideRegister = useInWideRegister();
   return (
     <VStack as={as} id={id} gap={1} aria-label={ariaLabel}>
-      {children}
+      {inWideRegister ? keepWholeUnitsInNode(children) : children}
     </VStack>
   );
 }

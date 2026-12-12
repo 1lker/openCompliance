@@ -21,12 +21,21 @@ import { isDsrClosed } from "./format";
 import type { DataSubjectRequestDetail, DsrClockPause } from "./types";
 
 function pauseSummaryText(request: DataSubjectRequestDetail): string {
+  const totalPauses = request.pauses.length;
   if (request.clockPaused) {
-    return request.totalPausedDays > 0
-      ? `Paused now · ${request.totalPausedDays} prior ${request.totalPausedDays === 1 ? "day" : "days"}`
-      : "Paused now";
+    const completedPauses = request.pauses.filter((pause) => pause.resumedOn !== null).length;
+    if (request.totalPausedDays > 0) {
+      return `Paused now · ${request.totalPausedDays} prior ${request.totalPausedDays === 1 ? "day" : "days"}`;
+    }
+    if (completedPauses > 0) {
+      return `Paused now · ${completedPauses} prior ${completedPauses === 1 ? "pause" : "pauses"} (0 days)`;
+    }
+    return "Paused now";
   }
-  if (request.totalPausedDays === 0) return "None";
+  if (totalPauses === 0) return "None";
+  if (request.totalPausedDays === 0) {
+    return totalPauses === 1 ? "1 pause (0 days)" : `${totalPauses} pauses (0 days)`;
+  }
   return request.totalPausedDays === 1 ? "1 day paused" : `${request.totalPausedDays} days paused`;
 }
 
@@ -162,7 +171,7 @@ export function DsrDetailDeadlineSection({
         {request.extensionApplied && (
           <TightStack>
             <Heading level={3}>Extension record</Heading>
-            <Facts placement="peek">
+            <Facts placement="page">
               <MetadataListItem label="Additional period">
                 {request.extensionMonths === 1 ? "1 calendar month" : `${request.extensionMonths} calendar months`}
               </MetadataListItem>
