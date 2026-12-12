@@ -8,6 +8,7 @@ import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table"
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
@@ -571,7 +572,7 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
   );
   const actionsColumn: TableColumn<TestSetting> = {
     key: "actions",
-    header: "Actions",
+    header: <VisuallyHidden>Actions</VisuallyHidden>,
     width: pixel(96),
     align: "end",
     renderCell: (setting) => <Actions align="end">{menu(setting)}</Actions>,
@@ -599,9 +600,7 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
 
   return (
     <Region level={2} headingId="test-settings-heading" title="Settings"
-      description={changes
-        ? "The values this test judges with. A change applies from the next run, and Activity log records it."
-        : "The values this test judges with. Only an administrator or a compliance manager changes them."}>
+      description={changes ? undefined : "Only an administrator or a compliance manager changes them."}>
       <RegisterTable
         kind="records"
         data={settings}
