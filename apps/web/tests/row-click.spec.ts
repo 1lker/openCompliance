@@ -169,7 +169,7 @@ test("RegisterTable whole-row click opens peek, respects text selection and popu
   }
 });
 
-test("ListRow has valid HTML, zero dead padding on interactive rows, intact dot separator, and ignores portaled menus", async ({ page }) => {
+test("ListRow has valid HTML, zero dead padding on interactive rows, and ignores portaled menus", async ({ page }) => {
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/example/roster", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/api/nonconformities*", (route) =>

@@ -10,7 +10,7 @@ import { formatDate } from "../src/ui/format";
 import { NO_AUTOMATED_TEST } from "../src/connector-coverage/counting";
 import { mockConnectorCoverage } from "./support/connectorCoverage";
 import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
-import { revealFilterCombobox } from "./support/filterBar";
+import { closeOverflowFilters, openOverflowFilters, revealFilterCombobox } from "./support/filterBar";
 import { mockReadiness, TODAY_READING, type FrameworkReadiness } from "./support/readiness";
 import { notifications } from "./support/toast";
 
@@ -2122,11 +2122,12 @@ async function expectFacetPickers(page: Page, expected: readonly FacetLabel[]) {
   for (const label of expected) {
     await expect(await revealFilterCombobox(page, new RegExp(`^${escapePattern(label)}`), region), label).toBeVisible();
   }
+  await openOverflowFilters(region);
   for (const label of ALL_FACET_LABELS) {
     if (expected.includes(label)) continue;
     await expect(page.getByRole("combobox", { name: new RegExp(`^${escapePattern(label)}`) }), label).toHaveCount(0);
   }
-  await page.keyboard.press("Escape");
+  await closeOverflowFilters(region);
 }
 
 function usPackFixture(

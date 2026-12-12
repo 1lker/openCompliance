@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
-async function openOverflowFilters(scope: Page | Locator) {
+export async function openOverflowFilters(scope: Page | Locator) {
   const trigger = scope.getByRole("search").getByRole("button", { name: /^Filters(?:\s+\(\d+\))?$/ }).first();
   if (await trigger.isVisible().catch(() => false)) {
     const expanded = await trigger.getAttribute("aria-expanded");
@@ -28,6 +28,8 @@ export async function revealFilterCombobox(page: Page, name: string | RegExp, sc
   const direct = typeof name === "string"
     ? scope.getByRole("combobox", { name, exact: true })
     : scope.getByRole("combobox", { name });
+  const trigger = scope.getByRole("search").getByRole("button", { name: /^Filters(?:\s+\(\d+\))?$/ }).first();
+  await expect(direct.or(trigger).first()).toBeVisible();
   if (await direct.isVisible().catch(() => false)) return direct;
   await openOverflowFilters(scope);
   const revealed = typeof name === "string"
@@ -45,6 +47,8 @@ export async function revealFilterButton(page: Page, name: string | RegExp, scop
   const direct = typeof name === "string"
     ? scope.getByRole("button", { name, exact: true })
     : scope.getByRole("button", { name });
+  const trigger = scope.getByRole("search").getByRole("button", { name: /^Filters(?:\s+\(\d+\))?$/ }).first();
+  await expect(direct.or(trigger).first()).toBeVisible();
   if (await direct.isVisible().catch(() => false)) return direct;
   await openOverflowFilters(scope);
   const revealed = typeof name === "string"
@@ -62,6 +66,8 @@ export async function revealFilterField(page: Page, label: string | RegExp, scop
   const direct = typeof label === "string"
     ? scope.getByLabel(label, { exact: true })
     : scope.getByLabel(label);
+  const trigger = scope.getByRole("search").getByRole("button", { name: /^Filters(?:\s+\(\d+\))?$/ }).first();
+  await expect(direct.or(trigger).first()).toBeVisible();
   if (await direct.isVisible().catch(() => false)) return direct;
   await openOverflowFilters(scope);
   const revealed = typeof label === "string"

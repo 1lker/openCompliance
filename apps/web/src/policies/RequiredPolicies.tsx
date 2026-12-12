@@ -245,8 +245,6 @@ export default function RequiredPolicies({ state, actionLabel, hasPolicies, canA
   /** False while the library is empty: then its one empty state stands for the page, and nothing required adds another. */
   hasPolicies: boolean;
   canAct: boolean;
-  /** ID of the explanation describing why row actions are disabled (kept in props for caller parity). */
-  disabledDescribedBy?: string;
   /**
    * The control a row's flow just created. Its row keeps the identity of the row the flow was opened from, so the row
    * stays on the page, the opener stays the same button, and the drawer's focus return lands on its menu trigger.
