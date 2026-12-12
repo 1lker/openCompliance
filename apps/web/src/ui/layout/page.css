@@ -281,7 +281,7 @@
 }
 
 .oc-list-row-item[data-current="true"],
-.oc-list-row-item[data-current="true"]:is(:hover, :focus-within) {
+.oc-list-row-item[data-interactive="true"][data-current="true"]:is(:hover, :focus-within:has(:focus-visible)) {
   background-color: var(--color-overlay-pressed);
 }
 
@@ -328,8 +328,9 @@
 }
 
 /*
- * On a narrow screen the title may take a second line instead of being cut, and a long title puts
- * the status and the row's action on the line under it.
+ * On a narrow screen the title may take a second line instead of being cut, the "⋯" stays at the end
+ * of the title line, and the status sits on its own line under the title. A text-button action
+ * drops under the status, where it is always visible.
  */
 @media (width < 40rem) {
   .oc-list-row-head {
@@ -338,12 +339,22 @@
   }
 
   .oc-list-row-title {
+    flex: 1 1 0;
     white-space: normal;
     overflow-wrap: break-word;
   }
 
+  .oc-list-row-status {
+    order: 1;
+    flex-basis: 100%;
+  }
+
   .oc-list-row-menu {
     margin-inline-start: auto;
+  }
+
+  .oc-list-row-head:has(.oc-list-row-menu button:not([aria-haspopup])) > .oc-list-row-menu {
+    order: 2;
   }
 }
 
