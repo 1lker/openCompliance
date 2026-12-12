@@ -3,7 +3,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -25,7 +24,7 @@ import {
   SettingsGroup,
   TightStack,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
+import { NotSetUp, SET_BY_SERVER_NOTE } from "../ui/NotSetUp";
 import { Person } from "../ui/Person";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { StatusMark } from "../ui/status/StatusMark";
@@ -225,6 +224,7 @@ function Reminders({ settings }: { settings: NotificationSettings }) {
     <SettingsGroup
       title="Reminders"
       headingId="notifications-reminders"
+      description={SET_BY_SERVER_NOTE}
     >
       <Facts
         placement="stack"
@@ -413,6 +413,7 @@ export function NotificationsAction({ controller }: { controller: NotificationsC
   const loaded = state.kind === "ready" ? state.loaded : state.last;
   return (
     <>
+      <Button label="Refresh" variant="secondary" isLoading={state.kind === "loading"} onClick={refresh} />
       {loaded?.settings && (
         <Button
           label="Send test"
@@ -422,11 +423,6 @@ export function NotificationsAction({ controller }: { controller: NotificationsC
           onClick={send}
         />
       )}
-      <MoreMenu
-        label="Notification actions"
-        alignment="end"
-        items={[{ label: "Refresh", isDisabled: state.kind === "loading", onClick: refresh }]}
-      />
     </>
   );
 }
@@ -454,6 +450,7 @@ function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAc
     <SettingsGroup
       title="Channels"
       headingId="notifications-channels"
+      description={SET_BY_SERVER_NOTE}
     >
       <Rows kind="settings" aria-label="Notification channels">
         {configured.map((channel) => (

@@ -3,13 +3,6 @@ import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { expectNotSetUp } from "./support/notSetUp";
 
-/** The header's Refresh sits in the page's actions menu. */
-async function refresh(page: Page) {
-  await page.getByRole("button", { name: "Notification actions", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Refresh", exact: true }).click();
-}
-
-
 type Notifications = components["schemas"]["Notifications"];
 type Delivery = components["schemas"]["Delivery"];
 type ChannelHealth = components["schemas"]["ChannelHealth"];
@@ -91,6 +84,10 @@ test("shows an operator the channels, reminder settings and every delivery by pe
   await expect(page.getByText("Within 3 days")).toBeVisible();
   await expect(page.getByText(/first retry after 5 minutes/)).toBeVisible();
   await expect(page.getByText(/300 s/)).toHaveCount(0);
+  // Channels and reminders have no edit control: the muted line under each heading says the server sets them.
+  for (const name of ["Channels", "Reminders"]) {
+    await expect(page.getByRole("region", { name, exact: true }).getByText("Set by your server administrator.", { exact: true })).toBeVisible();
+  }
 
   const table = page.getByRole("table", { name: "Delivery log" });
   await expect(table).toBeVisible();
@@ -118,7 +115,7 @@ test("shows an operator the channels, reminder settings and every delivery by pe
     [3600, "1 hour"],
   ] as const) {
     currentRetrySeconds = seconds;
-    await refresh(page);
+    await page.getByRole("button", { name: "Refresh" }).click();
     await expect(page.getByText(new RegExp(`first retry after ${expected}`))).toBeVisible();
   }
 });
@@ -149,7 +146,7 @@ test("explains that nothing is sent until the server has a channel, and offers n
   await page.route(notificationsPath, (route) => route.fulfill({ json: log({ settings: null, channels: notSetUp, deliveries: [] }) }));
   await page.goto("/?view=notifications");
 
-  await expect(page.getByRole("button", { name: "Notification actions", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Refresh" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Send test" })).toHaveCount(0);
   await expectNotSetUp(page.getByRole("group", { name: "Email and webhook notifications" }), { isOperator: true, inSetupCheck: false });
   await expect(page.locator('[data-status-form="plain"]')).toHaveCount(1);

@@ -360,9 +360,9 @@ export default function ApiTokensView({ access, createRequest, onCreateReady, on
     ? visibleCount > 0
       ? `${visibleCount} matching ${visibleCount === 1 ? "API token" : "API tokens"}${isPaged ? " on this page" : ""}`
       : undefined
-    : vm.page > 1 || register.nextAfter
+    : `${vm.page > 1 || register.nextAfter
       ? `Showing ${count === 1 ? "1 API token" : `${count} API tokens`}`
-      : count === 1 ? "1 API token" : `${count} API tokens`;
+      : count === 1 ? "1 API token" : `${count} API tokens`}, newest first`;
   const notice = vm.status === "error" ? (
     <PageFailure
       kind="refresh"
@@ -432,6 +432,7 @@ export default function ApiTokensView({ access, createRequest, onCreateReady, on
         <EmptyState
           title="No API tokens yet"
           headingLevel={2}
+          description="Create one to let a script or internal tool use this workspace."
         />
       ) : (
         <ContentStack as="section" aria-label="Workspace API tokens">

@@ -3,7 +3,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
@@ -209,9 +208,10 @@ function NarrowActivityRow({
 
 /**
  * DESIGN.md pattern 17 (Activity log): newest-first server-paged register of workspace events
- * grouped by UTC day, with Time (full timestamp on hover), Actor, Action (opens event peek),
- * and Record (links to records or shows when removed) columns at 768 px and 1440 px, stacked rows
- * below 640 px, URL-synced filters (reads hidden by default), and filtered CSV/JSON export.
+ * grouped by UTC day, with Activity (the action, which opens the event peek, over who did it and
+ * when, with the full timestamp on hover) and Record (links to records or shows when removed)
+ * columns at 768 px and 1440 px, stacked rows below 640 px, URL-synced filters (reads hidden by
+ * default), and filtered CSV/JSON export.
  */
 export default function WorkspaceActivity({
   access,
@@ -620,27 +620,19 @@ export default function WorkspaceActivity({
       ? "No matching events to export."
       : undefined;
 
-  const requestExport = () => {
-    if (debounceTimerRef.current !== null) {
-      cancelPendingSearch();
-      commitSearch(searchDraft);
-    }
-    setExportOpen(true);
-  };
-
-  const exportAction = narrow ? (
-    <MoreMenu
-      label="More actions"
-      alignment="end"
-      items={[{ label: "Export", isDisabled: Boolean(exportDisabledReason), onClick: requestExport }]}
-    />
-  ) : (
+  const exportButton = (
     <Button
       label="Export"
       variant="secondary"
       isDisabled={Boolean(exportDisabledReason)}
       tooltip={exportDisabledReason}
-      onClick={requestExport}
+      onClick={() => {
+        if (debounceTimerRef.current !== null) {
+          cancelPendingSearch();
+          commitSearch(searchDraft);
+        }
+        setExportOpen(true);
+      }}
     />
   );
 
@@ -810,7 +802,7 @@ export default function WorkspaceActivity({
   return (
     <Page
       type="register"
-      secondaryActions={exportAction}
+      secondaryActions={exportButton}
       toolbar={toolbar}
       notice={notice}
       overlays={overlays}
