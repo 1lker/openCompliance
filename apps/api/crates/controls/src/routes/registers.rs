@@ -73,6 +73,11 @@ pub(super) fn routes() -> ApiRoutes {
             ),
         )
         .route(
+            "/vulnerabilities/{id}/owner",
+            route_guard::post(Members(MANAGE_PROGRAM), vulnerabilities::change_owner)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
             "/vulnerabilities/{id}/fix",
             route_guard::post(Members(MANAGE_PROGRAM), vulnerabilities::closure::fix)
                 .layer(DefaultBodyLimit::max(vulnerabilities::BODY_LIMIT)),

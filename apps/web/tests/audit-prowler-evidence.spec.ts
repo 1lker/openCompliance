@@ -594,7 +594,7 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
 
   await submit.click();
   await expect(page.getByRole("heading", { name: engagement.title, exact: true })).toBeVisible();
-  await page.getByRole("region", { name: "Overview", exact: true }).getByRole("link", { name: "Selected evidence", exact: true }).click();
+  await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: /^Selected evidence/ }).click();
   await expect(page.getByRole("heading", { name: "Selected evidence (2)" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Pinned Prowler scanner results (2)" })).toBeVisible();
 
