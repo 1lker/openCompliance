@@ -91,10 +91,7 @@ const operatorViews: ViewCase[] = [
   },
   { name: "Setup check", path: viewPaths["setup-check"], title: "Workspace" },
   { name: "Migrations", path: viewPaths.migrations, title: "Import", primary: "New import" },
-  {
-    name: "Trust Center", path: viewPaths["trust-center"], primary: "Publish document",
-    actions: ["Publish document", "More Trust Center actions"],
-  },
+  { name: "Trust Center", path: viewPaths["trust-center"], primary: "Publish document" },
   { name: "Activity", path: viewPaths.activity, title: "Activity log" },
   { name: "Tests", path: viewPaths.tests },
   // DESIGN.md 4.6: the checks section has no primary and no action until a check is open; `Upload document` is the
@@ -332,7 +329,7 @@ const operatorViews: ViewCase[] = [
     name: "Changes",
     path: viewPaths.changes,
     primary: "New change",
-    actions: ["Import CSV", "New change", "More change register actions"],
+    actions: ["New change", "Import CSV", "More change register actions"],
   },
   { name: "Data subject requests", path: viewPaths["data-subject-requests"], title: "Privacy", primary: "Log request" },
   { name: "Notifications", path: viewPaths.notifications, actions: ["Refresh", "Send test"] },
@@ -362,11 +359,12 @@ function actionLabels(header: Locator) {
 }
 
 async function openNavigation(page: Page) {
-  if ((page.viewportSize()?.width ?? 0) >= NAV_RAIL_MIN_WIDTH) {
-    return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  }
-  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-  return page.getByRole("dialog", { name: "Navigation", exact: true });
+  const nav = (page.viewportSize()?.width ?? 0) >= NAV_RAIL_MIN_WIDTH
+    ? page.getByRole("navigation", { name: "Workspace navigation", exact: true })
+    : (await page.getByRole("button", { name: "Open navigation", exact: true }).click(),
+      page.getByRole("dialog", { name: "Navigation", exact: true }));
+  await expect(nav.getByRole("group").getByRole("link").first()).toBeVisible();
+  return nav;
 }
 
 const PENDING_STATUS = /^(?:Loading (?!the starter set)|Running the setup check)/;

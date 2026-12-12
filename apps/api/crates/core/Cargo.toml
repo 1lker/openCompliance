@@ -28,6 +28,7 @@ tower-http.workspace = true
 tracing.workspace = true
 url.workspace = true
 utoipa.workspace = true
+zeroize.workspace = true
 
 [dev-dependencies]
 open-compliance-migrations.workspace = true

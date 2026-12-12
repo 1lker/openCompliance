@@ -31,6 +31,7 @@ type SharedProps = {
   label: string;
   isDisabled?: boolean;
   isRequired?: boolean;
+  isOptional?: boolean;
   /** Why a control cannot be chosen, such as one already linked; the option shows the reason and stays unchosen. */
   unavailableReason?: (controlId: string) => string | undefined;
   /** A 401, 403, 404 or a reply from another scope: the caller hands the view to its own refusal. */
@@ -38,7 +39,7 @@ type SharedProps = {
 };
 
 export type ControlPickerProps = SharedProps & (
-  | { isMultiple?: false; value: Control | null; onChange: (control: Control | null) => void }
+  | { isMultiple?: false; value: NamedControl | null; onChange: (control: Control | null) => void }
   | { isMultiple: true; value: readonly NamedControl[]; onChange: (controls: NamedControl[]) => void }
 );
 
@@ -53,7 +54,7 @@ const toItem = ({ id, title }: NamedControl): ControlItem => ({ id, label: title
  * or scope.
  */
 export function ControlPicker(props: ControlPickerProps) {
-  const { access, label, isDisabled = false, isRequired = false } = props;
+  const { access, label, isDisabled = false, isRequired = false, isOptional = false } = props;
   const [failed, setFailed] = useState(false);
   // The last read with no search found no control, and no search since found one: the register is empty.
   const [nobody, setNobody] = useState(false);
@@ -139,6 +140,7 @@ export function ControlPicker(props: ControlPickerProps) {
     maxMenuItems: EVERY_RESULT,
     debounceMs: SEARCH_DEBOUNCE_MS,
     isRequired,
+    isOptional,
     isDisabled,
     width: "100%",
     startIcon: "search",

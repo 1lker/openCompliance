@@ -43,6 +43,7 @@ export type ChangeHistoryAction =
   | "implemented"
   | "implemented_without_approval"
   | "closed"
+  | "closed_without_approval"
   | "imported"
   | "api_recorded";
 
@@ -245,6 +246,13 @@ export interface ChangeActionDialogProps {
   onClose: () => void;
   onSaved: (record: ChangeRecord, message: string) => void;
   onAccessChange: (error?: ApiError) => void;
+}
+
+export interface CloseChangeDialogProps extends ChangeActionDialogProps {
+  /** True when confirmed that no other active approver exists in the workspace for this requester. */
+  allowSoloEmergencyClose?: boolean;
+  /** Called if closing receives `emergency_approval_required` so cached approver presence is rechecked. */
+  onApproverChange?: () => void;
 }
 
 export interface EmergencyWindowSettingDialogProps {

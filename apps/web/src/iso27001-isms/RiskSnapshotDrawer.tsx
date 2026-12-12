@@ -5,6 +5,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import type { RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
+import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { riskReviewDateLabel } from "../risk-register/acceptance";
 import { formatRatingPair } from "../risk-register/riskStatus";
 import { isNotFoundError } from "../shared/apiError";
@@ -223,15 +224,25 @@ export default function RiskSnapshotDrawer({
                       )}
                       {risk.acceptance && (() => {
                         const reviewLabel = riskReviewDateLabel(risk.acceptance.state);
+                        const singleOperator = (risk.acceptance.state === "approved" || risk.acceptance.state === "review_due")
+                          && risk.acceptance.decision?.singleOperator === true;
+                        const statusMark = (
+                          <LifecycleText
+                            kind="risk_acceptance"
+                            state={risk.acceptance.state}
+                            detail={reviewLabel
+                              ? <>{reviewLabel.toLowerCase()} <DateText value={risk.acceptance.reviewOn} /></>
+                              : undefined}
+                          />
+                        );
                         return (
                           <MetadataListItem label="Risk acceptance">
-                            <LifecycleText
-                              kind="risk_acceptance"
-                              state={risk.acceptance.state}
-                              detail={reviewLabel
-                                ? <>{reviewLabel.toLowerCase()} <DateText value={risk.acceptance.reviewOn} /></>
-                                : undefined}
-                            />
+                            {singleOperator ? (
+                              <TightStack>
+                                {statusMark}
+                                <Text type="supporting" color="secondary">{NO_INDEPENDENT_APPROVER}</Text>
+                              </TightStack>
+                            ) : statusMark}
                           </MetadataListItem>
                         );
                       })()}

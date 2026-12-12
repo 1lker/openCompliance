@@ -102,15 +102,18 @@ export default function RiskAcceptanceSection({ access, risk, host, disabled }: 
   disabled: boolean;
 }) {
   const vm = useRiskAcceptance(access, risk, host);
-  const canManage = reachesSection(access, "manageRisks");
+  const isClosed = Boolean(risk.closure);
+  const canManage = reachesSection(access, "manageRisks") && !isClosed;
   const { acceptance } = risk;
   if (risk.treatment?.strategy !== "accept") {
     return (
       <Region title="Acceptance">
         <EmptyState isCompact headingLevel={3} title="Acceptance applies to accepted risks"
-          description={canManage
-            ? "Reassess this risk with an Accept treatment strategy to record acceptance."
-            : "This risk is not currently using an Accept treatment strategy."} />
+          description={isClosed
+            ? "This risk is closed and does not use an Accept treatment strategy."
+            : canManage
+              ? "Reassess this risk with an Accept treatment strategy to record acceptance."
+              : "This risk is not currently using an Accept treatment strategy."} />
       </Region>
     );
   }

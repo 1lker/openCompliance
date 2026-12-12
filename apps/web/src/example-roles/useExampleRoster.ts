@@ -95,7 +95,12 @@ export function useExampleRoster(load: boolean): ExampleRoleSwitch {
 }
 
 /** Who the signed-in member is, as far as the example roster knows. */
-export type ExampleIdentity = { isExampleWorkspace: boolean; displayName: string | null };
+export type ExampleIdentity = {
+  isExampleWorkspace: boolean;
+  displayName: string | null;
+  /** True once the roster check has finished or is not applicable for this role. */
+  settled: boolean;
+};
 
 /**
  * The example workspace and the signed-in member's display name, once the roster confirms
@@ -103,12 +108,20 @@ export type ExampleIdentity = { isExampleWorkspace: boolean; displayName: string
  * screen reads only its own assignment routes, so it reads the roster only in a tab that
  * entered the participant role through the example switch.
  */
-export function useExampleIdentity(access: WorkspaceAccess): ExampleIdentity {
-  const { workspaceId, memberId, role } = access;
-  const { state } = useExampleRoster(role !== "participant" || enteredThroughExampleSwitch(workspaceId));
-  if (state.kind !== "ready" || state.roster.workspaceId !== workspaceId) {
-    return { isExampleWorkspace: false, displayName: null };
+export function useExampleIdentity(access: WorkspaceAccess | undefined): ExampleIdentity {
+  const shouldLoad = Boolean(
+    access && (access.role !== "participant" || enteredThroughExampleSwitch(access.workspaceId)),
+  );
+  const { state } = useExampleRoster(shouldLoad);
+  if (!access || !shouldLoad) {
+    return { isExampleWorkspace: false, displayName: null, settled: true };
   }
-  const member = state.roster.members.find((candidate) => candidate.memberId === memberId);
-  return { isExampleWorkspace: true, displayName: member?.displayName ?? null };
+  if (state.kind === "loading") {
+    return { isExampleWorkspace: false, displayName: null, settled: false };
+  }
+  if (state.kind !== "ready" || state.roster.workspaceId !== access.workspaceId) {
+    return { isExampleWorkspace: false, displayName: null, settled: true };
+  }
+  const member = state.roster.members.find((candidate) => candidate.memberId === access.memberId);
+  return { isExampleWorkspace: true, displayName: member?.displayName ?? null, settled: true };
 }

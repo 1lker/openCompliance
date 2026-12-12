@@ -71,13 +71,6 @@ export const REMEDIATION_DEFAULT_DAYS: Record<Severity, number> = {
   low: 180,
 };
 
-export const SUGGESTED_ATTENDEE_ROLES: readonly string[] = [
-  "Executive sponsor or senior leadership",
-  "Security or compliance program lead",
-  "Engineering or infrastructure lead",
-  "Privacy or legal lead",
-];
-
 /** Canonical 8 ISO/IEC 27001:2022 clause 9.3.2 governance review inputs (written in Open Compliance's own words). */
 export const MANAGEMENT_REVIEW_INPUTS: readonly {
   key: ManagementReviewInputKey;
@@ -147,35 +140,16 @@ export const DECISION_CATEGORY_LABELS: Record<ManagementReviewDecisionCategory, 
   general: "General leadership decision",
 };
 
-export const MANDATORY_REVIEW_OUTPUTS: readonly {
-  category: ManagementReviewDecisionCategory | "signoff";
-  title: string;
-  description: string;
-}[] = [
-  {
-    category: "continual_improvement",
-    title: "Continual improvement opportunities",
-    description: "Formal decisions on continual improvement opportunities.",
-  },
-  {
-    category: "isms_changes",
-    title: "Program, scope, policy or SoA changes",
-    description: "Approved changes to compliance scope, policies, risk appetite, or Statement of Applicability.",
-  },
-  {
-    category: "resource_allocation",
-    title: "Resource allocations with owners and due dates",
-    description: "Approved budget, staffing, or tooling allocations tracked with named owners and target dates.",
-  },
-  {
-    category: "signoff",
-    title: "Date, attendee roll and completion sign-off",
-    description: "Meeting date, named attendees, and recorded completion preserved as immutable audit evidence.",
-  },
-];
+export const CADENCE_HELPER_NOTE = "Intervals stay unset until your team sets them.";
 
-export const CADENCE_HELPER_NOTE =
-  "Intervals stay unset until your team sets them. Starter-library guidance suggests yearly internal audits and management reviews, and quarterly corrective action reviews.";
+export function isReadyForEffectivenessReview(
+  memberId: string,
+  nc: { status: NonconformityStatus; ownerMemberId: string; correctiveAction: string | null },
+): boolean {
+  return nc.status === "action_completed"
+    && nc.ownerMemberId !== memberId
+    && Boolean(nc.correctiveAction?.trim());
+}
 
 export function defaultDueDateForSeverity(discoveredOn: string, severity: Severity): string {
   const days = REMEDIATION_DEFAULT_DAYS[severity];

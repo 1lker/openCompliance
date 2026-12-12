@@ -9,6 +9,7 @@ import {
   loadTrustCenter,
   publishTrustCenterDocument,
   TrustCenterScopeError,
+  updateTrustCenterDocument,
   updateTrustCenterSettings,
   withdrawTrustCenterDocument,
 } from "../transport";
@@ -17,6 +18,7 @@ import type {
   TrustCenterDocument,
   TrustCenterOverview,
   TrustCenterSettings,
+  UpdatePublishedDocumentInput,
   UpdateSettingsInput,
 } from "../types";
 
@@ -80,6 +82,30 @@ function withdrawFailureMessage(error: unknown): TrustCenterFailure {
   return { message: "Could not withdraw the document. Try again." };
 }
 
+function updateDocumentFailureMessage(error: unknown): TrustCenterFailure {
+  if (error instanceof ApiError) {
+    if (error.code === "disclosure_confirmation_required") {
+      return { message: "Confirm public disclosure of this non-public evidence document before publishing the new version." };
+    }
+    if (error.code === "document_already_published") {
+      return { message: "This document version is already published on the Trust Center." };
+    }
+    if (error.code === "evidence_tombstoned") {
+      return { message: "The chosen document version was removed under retention and cannot be published." };
+    }
+    if (error.code === "conflict") {
+      return { message: "This publication was withdrawn and can no longer be edited.", changed: true };
+    }
+    if (error.status === 404) {
+      return { message: "This publication or document version could not be found.", changed: true };
+    }
+    if (error.code === "invalid_request") {
+      return { message: "Check the title, summary, and version, then try again." };
+    }
+  }
+  return { message: "Could not update the published document. Try again." };
+}
+
 function settingsFailureMessage(error: unknown): TrustCenterFailure {
   if (error instanceof ApiError && error.code === "invalid_request") {
     return { message: "The Trust Center settings could not be validated. Review your entries and try again." };
@@ -138,6 +164,24 @@ export function useTrustCenter(access: WorkspaceAccess) {
     },
   });
 
+  const updateDocumentMutation = useMutation({
+    mutationFn: (input: UpdatePublishedDocumentInput) => {
+      const controller = new AbortController();
+      return updateTrustCenterDocument(access, input, controller.signal);
+    },
+    onSuccess: (document) => {
+      let slug: string | undefined;
+      queryClient.setQueryData<TrustCenterOverview>(overviewKey, (current) => {
+        slug = current?.settings.slug;
+        return current ? withDocuments(current, mergeDocument(current.documents, document)) : current;
+      });
+      void queryClient.invalidateQueries({ queryKey: overviewKey, exact: true });
+      if (slug) {
+        void queryClient.invalidateQueries({ queryKey: publicTrustCenterKeys.bySlug(slug), exact: true });
+      }
+    },
+  });
+
   const withdrawMutation = useMutation({
     mutationFn: (id: string) => {
       const controller = new AbortController();
@@ -177,6 +221,20 @@ export function useTrustCenter(access: WorkspaceAccess) {
     }
   }, [publishMutation, rejectScope]);
 
+  const updateDocument = useCallback(
+    async (input: UpdatePublishedDocumentInput): Promise<TrustCenterDocument | TrustCenterFailure> => {
+      try {
+        return await updateDocumentMutation.mutateAsync(input);
+      } catch (error) {
+        if (rejectScope(error)) return { message: "" };
+        const failure = updateDocumentFailureMessage(error);
+        if (failure.changed) void queryClient.invalidateQueries({ queryKey: overviewKey, exact: true });
+        return failure;
+      }
+    },
+    [overviewKey, queryClient, rejectScope, updateDocumentMutation],
+  );
+
   const withdraw = useCallback(async (id: string): Promise<TrustCenterDocument | TrustCenterFailure> => {
     try {
       return await withdrawMutation.mutateAsync(id);
@@ -213,12 +271,14 @@ export function useTrustCenter(access: WorkspaceAccess) {
     status,
     isRefreshing: query.isFetching && Boolean(overview),
     isPublishing: publishMutation.isPending,
+    isUpdatingDocument: updateDocumentMutation.isPending,
     isWithdrawing: withdrawMutation.isPending,
     isUpdatingSettings: settingsMutation.isPending,
     retry: () => {
       if (!unavailable) void query.refetch();
     },
     publish,
+    updateDocument,
     withdraw,
     updateSettings,
   };

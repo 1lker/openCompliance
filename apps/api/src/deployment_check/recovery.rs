@@ -37,6 +37,9 @@ fn purpose_tag(purpose: Purpose) -> &'static str {
         Purpose::AzureDevopsCredential => "azure_devops_credential",
         Purpose::BitbucketToken => "bitbucket_token",
         Purpose::GitlabToken => "gitlab_token",
+        Purpose::NotificationSmtpPassword => "notification_smtp_password",
+        Purpose::NotificationDestinationUrl => "notification_destination_url",
+        Purpose::NotificationWebhookSecret => "notification_webhook_secret",
     }
 }
 
@@ -53,6 +56,9 @@ fn parse_purpose_tag(tag: &str) -> Option<Purpose> {
         Purpose::AzureDevopsCredential,
         Purpose::BitbucketToken,
         Purpose::GitlabToken,
+        Purpose::NotificationSmtpPassword,
+        Purpose::NotificationDestinationUrl,
+        Purpose::NotificationWebhookSecret,
     ];
     ALL.iter()
         .copied()
@@ -194,7 +200,26 @@ async fn read_snapshot() -> (Database, Option<RecoverySnapshot>) {
                     convert_to(workspace_id, 'UTF8') || E'\\\\x00'::bytea || convert_to(base_url, 'UTF8'),
                     sealed_token
                FROM gitlab_connections
-              WHERE sealed_token IS NOT NULL",
+              WHERE sealed_token IS NOT NULL
+             UNION ALL
+             SELECT 'notification_smtp_password',
+                    convert_to(workspace_id, 'UTF8') || E'\\\\x00'::bytea || convert_to('smtp', 'UTF8'),
+                    sealed_password
+               FROM workspace_smtp_config
+              WHERE sealed_password IS NOT NULL
+             UNION ALL
+             SELECT 'notification_destination_url',
+                    convert_to(workspace_id, 'UTF8') || E'\\\\x00'::bytea || convert_to('dest', 'UTF8')
+                        || E'\\\\x00'::bytea || convert_to(id::text, 'UTF8'),
+                    sealed_url
+               FROM notification_destinations
+             UNION ALL
+             SELECT 'notification_webhook_secret',
+                    convert_to(workspace_id, 'UTF8') || E'\\\\x00'::bytea || convert_to('whsec', 'UTF8')
+                        || E'\\\\x00'::bytea || convert_to(id::text, 'UTF8'),
+                    sealed_signing_secret
+               FROM notification_destinations
+              WHERE sealed_signing_secret IS NOT NULL",
         )
         .fetch_all(&mut *tx)
         .await?;
@@ -260,5 +285,33 @@ fn verify_encryption_secret(records: &[SealedRecord]) -> RecoveryEncryptionSecre
                 RecoveryEncryptionSecret::Unverified
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn purpose_tags_roundtrip_for_notification_purposes_and_reject_unknown_tags() {
+        for (purpose, expected_tag) in [
+            (
+                Purpose::NotificationSmtpPassword,
+                "notification_smtp_password",
+            ),
+            (
+                Purpose::NotificationDestinationUrl,
+                "notification_destination_url",
+            ),
+            (
+                Purpose::NotificationWebhookSecret,
+                "notification_webhook_secret",
+            ),
+        ] {
+            assert_eq!(purpose_tag(purpose), expected_tag);
+            assert_eq!(parse_purpose_tag(expected_tag), Some(purpose));
+        }
+        assert_eq!(parse_purpose_tag("notification_unsubscribe_key"), None);
+        assert_eq!(parse_purpose_tag("unknown_tag"), None);
     }
 }

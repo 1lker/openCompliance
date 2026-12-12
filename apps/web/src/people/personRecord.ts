@@ -67,7 +67,21 @@ export function memberInSentence(member: NamedMember): string {
   return hasDisplayName(member) ? memberLabel(member) : `${memberLabel(member)} (${member.memberId})`;
 }
 
-/** Secondary text of a member option in a picker: the ID of a member with no display name, then `note`. */
+/** Secondary contact email to show beside a member's name: omitted when absent or already shown as their display name. */
+export function distinctContactEmail(
+  displayName: string | null | undefined,
+  contactEmail: string | null | undefined,
+): string | undefined {
+  const email = contactEmail?.trim();
+  if (!email) return undefined;
+  const name = displayName?.trim();
+  if (name && name.toLowerCase() === email.toLowerCase()) return undefined;
+  return email;
+}
+
+/** Secondary text of a member option in a picker: the ID of a member with no display name, then `note` when distinct from the name. */
 export function memberOptionDescription(member: NamedMember, note?: string | null): string | undefined {
-  return [hasDisplayName(member) ? null : member.memberId, note].filter(Boolean).join(" · ") || undefined;
+  return [hasDisplayName(member) ? null : member.memberId, distinctContactEmail(member.displayName, note)]
+    .filter(Boolean)
+    .join(" · ") || undefined;
 }

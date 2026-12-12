@@ -9,7 +9,7 @@ import type { WorkspaceAccess } from "../../api";
 import { formatBytes } from "../../evidence-documents/transport";
 import { useIsCompact } from "../../ui/breakpoints";
 import { DateText } from "../../ui/DateText";
-import { ContentStack, FilterBar, InlineFact, InlineFacts, ItemLines, RegisterTable } from "../../ui/layout";
+import { ContentStack, FilterBar, InlineFact, InlineFacts, ItemLines, RegisterTable, TightStack } from "../../ui/layout";
 import { NotSetUp } from "../../ui/NotSetUp";
 import { Person } from "../../ui/Person";
 import { Region } from "../../ui/Region";
@@ -81,6 +81,8 @@ export default function PublishedDocumentsSection({
   onRecentlySavedEnd,
   onFilterChange,
   onOpenPeek,
+  onRequestEdit,
+  onRequestNewerVersion,
   onRequestWithdraw,
 }: {
   access: WorkspaceAccess;
@@ -93,6 +95,8 @@ export default function PublishedDocumentsSection({
   onRecentlySavedEnd?: () => void;
   onFilterChange: (next: TrustCenterDocumentFilter) => void;
   onOpenPeek: (id: string) => void;
+  onRequestEdit: (document: TrustCenterDocument) => void;
+  onRequestNewerVersion: (document: TrustCenterDocument) => void;
   onRequestWithdraw: (document: TrustCenterDocument) => void;
 }) {
   const isCompact = useIsCompact();
@@ -135,14 +139,30 @@ export default function PublishedDocumentsSection({
     key: "publishedBy",
     header: "Published by",
     width: proportional(1),
-    renderCell: (item) => <Person person={item.publishedBy} inline />,
+    renderCell: (item) => item.updatedBy ? (
+      <TightStack>
+        <Person person={item.publishedBy} inline />
+        <Person person={item.updatedBy} markers="Updated" size="supporting" inline />
+      </TightStack>
+    ) : (
+      <Person person={item.publishedBy} inline />
+    ),
   };
 
   const publishedAtColumn: TableColumn<TrustCenterDocument> = {
     key: "publishedAt",
     header: "Published",
-    width: pixel(160),
-    renderCell: (item) => <Text><DateText value={item.publishedAt} withTime /></Text>,
+    width: pixel(220),
+    renderCell: (item) => item.updatedAt ? (
+      <TightStack>
+        <Text><DateText value={item.publishedAt} withTime /></Text>
+        <Text type="supporting" color="secondary">
+          Updated <DateText value={item.updatedAt} withTime />
+        </Text>
+      </TightStack>
+    ) : (
+      <Text><DateText value={item.publishedAt} withTime /></Text>
+    ),
   };
 
   const statusColumn: TableColumn<TrustCenterDocument> = {
@@ -166,7 +186,11 @@ export default function PublishedDocumentsSection({
         items={[
           { label: "View details", onClick: () => onOpenPeek(item.id) },
           ...(item.status === "published"
-            ? [{ label: "Withdraw document", variant: "destructive" as const, onClick: () => onRequestWithdraw(item) }]
+            ? [
+              { label: "Edit details", onClick: () => onRequestEdit(item) },
+              { label: "Publish newer version", onClick: () => onRequestNewerVersion(item) },
+              { label: "Withdraw document", variant: "destructive" as const, onClick: () => onRequestWithdraw(item) },
+            ]
             : []),
         ]}
       />
@@ -184,10 +208,7 @@ export default function PublishedDocumentsSection({
     : (filter === "all" && withdrawnCount > 0 ? `${documents.length} total` : undefined);
 
   return (
-    <Region
-      title="Published documents"
-      description="Evidence documents shared on the public Trust Center."
-    >
+    <Region title="Published documents">
       <ContentStack>
         {!documentStorageAvailable && (
           <NotSetUp
@@ -203,7 +224,7 @@ export default function PublishedDocumentsSection({
               isCompact
               headingLevel={3}
               title="No documents published yet"
-              description="Use Publish document to choose an evidence document to share on the public Trust Center."
+              description="Choose an evidence document with Publish document."
             />
           ) : null
         ) : (

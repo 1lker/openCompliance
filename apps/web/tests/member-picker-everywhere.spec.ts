@@ -16,6 +16,7 @@ const INPUTS = ["Selector", "ComplexSelector", "MultiSelector", "Typeahead", "To
 const OWNER_FILTERS = [
   'src/evidence-register/EvidenceRegister.tsx: <MultiSelector label="Owner">',
   'src/controls/ControlRegister.tsx: <Selector label="Owner">',
+  'src/risk-register/RiskRegister.tsx: <Selector label="Owner">',
   'src/vendors/VendorList.tsx: <MultiSelector label="Owner">',
   'src/policies/PolicyRegister.tsx: <MultiSelector label="Owner">',
 ];

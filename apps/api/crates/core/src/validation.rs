@@ -2,7 +2,7 @@
 
 use crate::{
     errors::{AppError, ErrorCode, invalid, invalid_code},
-    limits::ID_MAX,
+    limits::{EMAIL_MAX, ID_MAX},
 };
 
 /// Validates a workspace ID, member ID, or request ID: 1 to [`ID_MAX`] ASCII lowercase letters,
@@ -71,6 +71,19 @@ pub fn single_line_text(value: &str, maximum: usize) -> Option<String> {
         .then(|| value.to_owned())
 }
 
+/// Trims a contact email address and accepts one `local@domain` value up to [`EMAIL_MAX`] Unicode
+/// scalar values with no whitespace or control characters.
+pub fn valid_email(value: &str) -> Option<String> {
+    let value = value.trim();
+    let (local, domain) = value.split_once('@')?;
+    (!local.is_empty()
+        && !domain.is_empty()
+        && !domain.contains('@')
+        && value.chars().count() <= EMAIL_MAX
+        && value.chars().all(|c| !c.is_whitespace() && !c.is_control()))
+    .then(|| value.to_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use axum::http::StatusCode;
@@ -130,5 +143,17 @@ mod tests {
         assert_eq!(single_line_text("  Priya  ", 10).as_deref(), Some("Priya"));
         assert_eq!(single_line_text("Priya\nShah", 20), None);
         assert_eq!(single_line_text("   ", 10), None);
+
+        assert_eq!(
+            valid_email("  priya@example.invalid  ").as_deref(),
+            Some("priya@example.invalid")
+        );
+        assert_eq!(valid_email("not-an-email"), None);
+        assert_eq!(valid_email("a@b@example.invalid"), None);
+        assert_eq!(valid_email("bad\nemail@example.invalid"), None);
+        assert_eq!(valid_email("bad email@example.invalid"), None);
+        let max_local = "a".repeat(EMAIL_MAX - "@b.test".len());
+        assert!(valid_email(&format!("{max_local}@b.test")).is_some());
+        assert_eq!(valid_email(&format!("{max_local}a@b.test")), None);
     }
 }

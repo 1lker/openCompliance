@@ -301,11 +301,19 @@ test("a member with no display name reads Name not set, with the ID as plain tex
   const writes: Array<{ path: string; body: unknown }> = [];
   const nameless: Row = { ...tester, memberId: "svc-9f3a2c71", displayName: null, role: "reviewer" };
   const other: Row = { ...tester, memberId: "svc-4b8e1d05", displayName: null, role: "participant" };
-  await mockDirectory(page, [owner, nameless, other], writes);
+  const emailOnly: Row = {
+    ...tester, memberId: "email-only", displayName: "email-only@example.invalid",
+    contactEmail: "EMAIL-ONLY@example.invalid", role: "operator",
+  };
+  await mockDirectory(page, [owner, nameless, other, emailOnly], writes);
   await page.goto("/?view=members");
   const table = page.getByRole("table", { name: "Workspace members" });
   const row = table.getByRole("row").filter({ hasText: nameless.memberId });
   await expect(row.getByText("Name not set", { exact: true })).toBeVisible();
+  // Email-fallback members show the address once instead of repeating it on the supporting line.
+  const emailRow = table.getByRole("row").filter({ hasText: "email-only@example.invalid" });
+  await expect(emailRow).toBeVisible();
+  expect((await emailRow.innerText()).match(/email-only@example\.invalid/gi)).toHaveLength(1);
   // Two members with no name are told apart by their IDs, plain text and not a chip with a copy control.
   await expect(table.getByText(other.memberId, { exact: true })).toBeVisible();
   await expect(row.getByText(nameless.memberId, { exact: true })).toBeVisible();

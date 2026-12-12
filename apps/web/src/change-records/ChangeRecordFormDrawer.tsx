@@ -1,9 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
-import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -17,9 +15,6 @@ import {
   CHANGE_ACTION_NOT_FOUND_MESSAGES,
   CHANGE_CATEGORIES,
   CHANGE_CATEGORY_LABELS,
-  CHANGE_CHECKLIST_STEPS,
-  CHANGE_DRAFT_CHECKLIST_COUNT,
-  CHANGE_DRAFT_CHECKLIST_STEPS,
   CHANGE_SYSTEM_KIND_LABELS,
   CHANGE_TEXT_MAX,
   CHANGE_TICKET_MAX,
@@ -67,7 +62,6 @@ interface FormValues {
   testingNote: string;
   rollbackPlan: string;
   linkedTicketRef: string;
-  checklist: boolean[];
 }
 
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -77,8 +71,6 @@ const CATEGORY_OPTIONS = CHANGE_CATEGORIES.map((value) => ({
   value,
   label: CHANGE_CATEGORY_LABELS[value],
 }));
-
-const DRAFT_CHECKLIST_INDICES = CHANGE_DRAFT_CHECKLIST_STEPS.map((_, index) => String(index));
 
 function isValidIsoCalendarDate(value: string): boolean {
   const match = ISO_DATE_PATTERN.exec(value);
@@ -110,7 +102,6 @@ function combineUtcTimestamp(date: string, time: string): string | null {
 
 function initialValues(record: ChangeRecord | null | undefined): FormValues {
   const planned = splitUtcTimestamp(record?.plannedAt);
-  const checklist = CHANGE_DRAFT_CHECKLIST_STEPS.map((_, index) => Boolean(record?.checklist[index]));
   return {
     title: record?.title ?? "",
     description: record?.description ?? "",
@@ -123,7 +114,6 @@ function initialValues(record: ChangeRecord | null | undefined): FormValues {
     testingNote: record?.testingNote ?? "",
     rollbackPlan: record?.rollbackPlan ?? "",
     linkedTicketRef: record?.linkedTicketRef ?? "",
-    checklist,
   };
 }
 
@@ -138,9 +128,7 @@ function valuesEqual(left: FormValues, right: FormValues): boolean {
     && left.riskImpactNote === right.riskImpactNote
     && left.testingNote === right.testingNote
     && left.rollbackPlan === right.rollbackPlan
-    && left.linkedTicketRef === right.linkedTicketRef
-    && left.checklist.length === right.checklist.length
-    && left.checklist.every((checked, index) => checked === right.checklist[index]);
+    && left.linkedTicketRef === right.linkedTicketRef;
 }
 
 function focusFirstInvalid(form: HTMLFormElement | null) {
@@ -353,9 +341,6 @@ export function ChangeRecordFormDrawer({
     controllerRef.current = controller;
 
     const plannedAt = combineUtcTimestamp(values.plannedDate, values.plannedTime);
-    const fullChecklist = CHANGE_CHECKLIST_STEPS.map((_, index) =>
-      index < CHANGE_DRAFT_CHECKLIST_COUNT ? Boolean(values.checklist[index]) : false,
-    );
     const sharedPayload = {
       title: values.title.trim(),
       description: values.description.trim(),
@@ -367,7 +352,6 @@ export function ChangeRecordFormDrawer({
       testingNote: values.testingNote.trim() || null,
       rollbackPlan: values.rollbackPlan.trim() || null,
       linkedTicketRef: values.linkedTicketRef.trim() || null,
-      checklist: fullChecklist,
     };
 
     try {
@@ -420,8 +404,6 @@ export function ChangeRecordFormDrawer({
     }
   }
 
-  const selectedChecklistValues = DRAFT_CHECKLIST_INDICES.filter((_, index) => values.checklist[index]);
-
   const systemDescription = systemsQuery.isPending
     ? "Loading systems from Program scope."
     : systemsQuery.isError
@@ -435,10 +417,8 @@ export function ChangeRecordFormDrawer({
       isOpen={isOpen}
       title={isEditing ? "Edit change record" : "New change record"}
       subtitle={isEditing
-        ? (isEmergencyLocked
-          ? "Emergency changes remain marked emergency permanently."
-          : "Update this draft change before submitting it for approval.")
-        : "Record a change outside a code host with its impact note, testing note and rollback plan."}
+        ? "Update this draft change before submitting it for approval."
+        : "Record the change details, impact, testing and rollback plan."}
       size="wide"
       onClose={onClose}
       onSubmit={() => void runSave(false)}
@@ -644,27 +624,6 @@ export function ChangeRecordFormDrawer({
         onBlur={() => validateOnBlur("linkedTicketRef")}
         status={fieldStatus(problem, "linkedTicketRef")}
       />
-
-      <CheckboxList
-        label="Approval and rollback checklist"
-        isOptional
-        value={selectedChecklistValues}
-        hasDividers
-        isDisabled={busy}
-        onChange={(checkedIndices) => {
-          const selected = new Set(checkedIndices);
-          updateField("checklist", DRAFT_CHECKLIST_INDICES.map((index) => selected.has(index)));
-        }}
-      >
-        {CHANGE_DRAFT_CHECKLIST_STEPS.map((step, index) => (
-          <CheckboxListItem
-            key={step}
-            value={String(index)}
-            align="first-line"
-            label={<Text as="span" dir="auto">{step}</Text>}
-          />
-        ))}
-      </CheckboxList>
     </FormDrawer>
   );
 }

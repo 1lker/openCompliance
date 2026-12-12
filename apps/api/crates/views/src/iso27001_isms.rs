@@ -175,7 +175,7 @@ pub async fn read(
              WHERE (workspace_id, risk_id) = (risk.workspace_id, risk.id)
              ORDER BY revision DESC LIMIT 1
          ) snapshot ON TRUE
-         WHERE risk.workspace_id = $1
+         WHERE risk.workspace_id = $1 AND risk.closed_at IS NULL
          ORDER BY risk.id ASC"
     ))
     .bind(&member.workspace_id)
@@ -195,12 +195,16 @@ pub async fn read(
                     item.status,
                     (item.status <> 'completed' AND item.due_on < {today}) AS overdue
              FROM program_risk_treatment_items item
+             JOIN program_risks risk
+               ON (risk.workspace_id, risk.id) = (item.workspace_id, item.risk_id)
              JOIN LATERAL (
                  SELECT s.title FROM program_risk_snapshots s
                  WHERE (s.workspace_id, s.risk_id) = (item.workspace_id, item.risk_id)
                  ORDER BY s.revision DESC LIMIT 1
              ) snapshot ON TRUE
              WHERE item.workspace_id = $1
+               AND item.cancelled_at IS NULL
+               AND risk.closed_at IS NULL
              ORDER BY item.due_on ASC, item.id ASC"
         ),
         today = TODAY_UTC

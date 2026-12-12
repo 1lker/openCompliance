@@ -1387,8 +1387,7 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
   await page.getByRole("button", { name: "Add treatment item", exact: true }).click();
   const addItemDrawer = page.getByRole("dialog", { name: "Add treatment item" });
   await addItemDrawer.getByLabel("Title").fill("Enable branch protection checks");
-  await addItemDrawer.getByRole("combobox", { name: /^Owner/ }).click();
-  await page.getByRole("option", { name: /^Priya Shah/ }).click();
+  await expect(addItemDrawer.getByRole("button", { name: /^Owner\b/ })).toContainText("Priya Shah");
   await addItemDrawer.getByLabel("Due date (UTC)").fill("2027-01-15");
   await addItemDrawer.getByRole("button", { name: "Add treatment item", exact: true }).click();
   await expect(addItemDrawer).toHaveCount(0);
@@ -1400,9 +1399,10 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
     dueOn: "2027-01-15",
     status: "open",
   });
-  await expect(page.getByText("Enable branch protection checks")).toBeVisible();
+  await expect(page.getByText("Enable branch protection checks", { exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "Edit Enable branch protection checks", exact: true }).click();
+  await page.getByRole("button", { name: "More actions for Enable branch protection checks", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   const editItemDrawer = page.getByRole("dialog", { name: "Edit treatment item" });
   await editItemDrawer.getByRole("combobox", { name: /^Status/ }).click();
   await page.getByRole("option", { name: "Completed", exact: true }).click();
@@ -1779,7 +1779,36 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
     const isRev = activeAccess.role === "reviewer";
     const snapshot = id === "12"
       ? sampleRiskSnapshot("12", "Q3 2026 Baseline Freeze", digestSnap3, isRev)
-      : sampleRiskSnapshot("10", "Q4 2026 ISO Risk Freeze", digestSnap1, isRev);
+      : (() => {
+        const base = sampleRiskSnapshot("10", "Q4 2026 ISO Risk Freeze", digestSnap1, isRev);
+        const actorRef = isRev ? priyaReviewerRef : priya;
+        return {
+          ...base,
+          risks: base.risks.map((entry, idx) => (idx === 0 ? {
+            ...entry,
+            acceptance: {
+              id: "77",
+              riskRevision: 1,
+              reasonCode: "RESIDUAL_RISK_WITHIN_APPETITE" as const,
+              reason: "Temporarily accepted during cutover.",
+              reviewOn: "2027-06-30",
+              proposedAt: "2026-12-08T09:00:00Z",
+              proposedByMemberId: operator.memberId,
+              proposedBy: actorRef,
+              state: "approved" as const,
+              decision: {
+                decision: "approved" as const,
+                reason: "Solo operator sign-off during initial rollout.",
+                decidedAt: "2026-12-08T09:05:00Z",
+                decidedByMemberId: operator.memberId,
+                decidedBy: actorRef,
+                singleOperator: true,
+              },
+              withdrawal: null,
+            },
+          } : entry)),
+        };
+      })();
     return route.fulfill({ json: { access: activeAccess, snapshot } });
   });
 
@@ -1886,6 +1915,7 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
   await expect(snapInspector).toContainText("Content fingerprint");
   await expect(snapInspector).not.toContainText("Content digest");
   await expect(snapInspector).toContainText("Original frozen mitigation plan enforcing peer review.");
+  await expect(snapInspector).toContainText("No independent approver");
   await page.keyboard.press("Escape");
   await expect(snapInspector).toHaveCount(0);
 

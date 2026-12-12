@@ -19,8 +19,8 @@ export type GovernanceRoute = {
   engagementId: string | null;
   peek: PeekTarget | null;
   tab: string | null;
-  status: string;
-  source: string;
+  status: string[];
+  source: string[];
   q: string;
   page: number;
   before: string | null;
@@ -58,6 +58,21 @@ function parsePeek(raw: string | null): PeekTarget | null {
   return null;
 }
 
+function parseMultiParam(params: URLSearchParams, key: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of params.getAll(key)) {
+    for (const part of raw.split(",")) {
+      const trimmed = part.trim();
+      if (trimmed && !seen.has(trimmed)) {
+        seen.add(trimmed);
+        out.push(trimmed);
+      }
+    }
+  }
+  return out;
+}
+
 export function parseGovernanceRoute(search: string): GovernanceRoute {
   const params = new URLSearchParams(search);
   const auditId = params.get("audit");
@@ -80,8 +95,8 @@ export function parseGovernanceRoute(search: string): GovernanceRoute {
     engagementId: rawEngagementId || null,
     peek: parsePeek(params.get("peek")),
     tab: params.get("tab"),
-    status: params.get("status") ?? "",
-    source: params.get("source") ?? "",
+    status: parseMultiParam(params, "status"),
+    source: parseMultiParam(params, "source"),
     q: params.get("q") ?? "",
     page: parsePositiveInt(params.get("page")) ?? 1,
     before: params.get("before"),
@@ -113,8 +128,10 @@ export function buildGovernanceSearch(route: GovernanceRoute): string {
     return `?${params}`;
   }
   if (route.section !== "audits") params.set("section", route.section);
-  if (route.status) params.set("status", route.status);
-  if (route.source && route.section === "corrective-actions") params.set("source", route.source);
+  for (const status of route.status) params.append("status", status);
+  if (route.section === "corrective-actions") {
+    for (const source of route.source) params.append("source", source);
+  }
   if (route.q) params.set("q", route.q);
   if (route.page > 1) params.set("page", String(route.page));
   if (route.peek) params.set("peek", `${route.peek.kind}:${route.peek.id}`);
@@ -132,8 +149,8 @@ export function governanceHref(route: Partial<GovernanceRoute>): string {
     engagementId: null,
     peek: null,
     tab: null,
-    status: "",
-    source: "",
+    status: [],
+    source: [],
     q: "",
     page: 1,
     before: null,

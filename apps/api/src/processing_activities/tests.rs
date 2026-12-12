@@ -2643,3 +2643,172 @@ async fn dpia_approval_enforces_capability_matrix_across_routes_approvers_and_so
     assert_eq!(ind_rec["record"]["singleOperator"], false);
     assert_eq!(ind_rec["record"]["approverMemberId"], "cm2");
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn dpia_status_only_clears_when_latest_decision_is_approved() {
+    let f = fixture(None).await;
+    let _omar = sign_in(&f.pool, &f.app, &f.workspace, "omar", Role::Operator).await;
+
+    let (st, created) = call(
+        &f.app,
+        ACTIVITIES,
+        Some(&f.operator),
+        Some(f.activity_body("dpia-dec-act", "Biometric access control", "controller")),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    let act_id = created["activity"]["id"].as_str().unwrap().to_owned();
+
+    let (st, screened) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/screenings"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "dpia-dec-scr-1",
+            "answers": {
+                "sensitiveOrSpecialCategoryData": true,
+                "largeScaleProcessing": true
+            },
+            "outcome": "required",
+            "reason": "Biometric templates processed across all facilities."
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{screened}");
+    assert_eq!(screened["activity"]["dpiaStatus"], "required");
+
+    let record_decision = |request_id: &str, decision: &str| {
+        json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": request_id,
+            "description": "Facility biometric badge entry system.",
+            "necessityAndProportionality": "Restricted to high-security server rooms.",
+            "riskIds": [],
+            "measures": "On-device templates and hardware-backed keys.",
+            "decision": decision,
+            "approverMemberId": "omar"
+        })
+    };
+
+    // 1. consult_authority never clears dpiaStatus to completed on detail, register, summary, filter, or export.
+    let (st, v1) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/records"),
+        Some(&f.operator),
+        Some(record_decision("dpia-dec-v1", "consult_authority")),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{v1}");
+    assert_eq!(v1["record"]["version"], 1);
+    assert_eq!(v1["record"]["decision"], "consult_authority");
+    assert_eq!(v1["activity"]["dpiaStatus"], "required");
+
+    let (st, detail) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{detail}");
+    assert_eq!(detail["activity"]["dpiaStatus"], "required");
+
+    let (st, list_req) = call(
+        &f.app,
+        &format!("{ACTIVITIES}?dpiaStatus=required"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{list_req}");
+    assert_eq!(list_req["activities"].as_array().unwrap().len(), 1);
+    assert_eq!(list_req["activities"][0]["dpiaStatus"], "required");
+    assert_eq!(list_req["summary"]["dpiaRequiredPending"], 1);
+    assert_eq!(list_req["summary"]["dpiaCompleted"], 0);
+
+    let (st, list_done) = call(
+        &f.app,
+        &format!("{ACTIVITIES}?dpiaStatus=completed"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{list_done}");
+    assert_eq!(list_done["activities"].as_array().unwrap().len(), 0);
+
+    let (st, _, export_bytes) = raw_request(
+        &f.app,
+        Method::GET,
+        &format!("{ACTIVITIES}/export?role=controller&format=json"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let exported: Value = serde_json::from_slice(&export_bytes).unwrap();
+    assert_eq!(exported["activities"][0]["dpiaStatus"], "required");
+
+    // 2. rejected also leaves dpiaStatus as required.
+    let (st, v2) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/records"),
+        Some(&f.operator),
+        Some(record_decision("dpia-dec-v2", "rejected")),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{v2}");
+    assert_eq!(v2["record"]["version"], 2);
+    assert_eq!(v2["activity"]["dpiaStatus"], "required");
+
+    // 3. approved clears dpiaStatus to completed across activity, summary, and export.
+    let (st, v3) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/records"),
+        Some(&f.operator),
+        Some(record_decision("dpia-dec-v3", "approved")),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{v3}");
+    assert_eq!(v3["record"]["version"], 3);
+    assert_eq!(v3["activity"]["dpiaStatus"], "completed");
+
+    let (st, list_done_v3) = call(
+        &f.app,
+        &format!("{ACTIVITIES}?dpiaStatus=completed"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{list_done_v3}");
+    assert_eq!(list_done_v3["activities"].as_array().unwrap().len(), 1);
+    assert_eq!(list_done_v3["summary"]["dpiaCompleted"], 1);
+    assert_eq!(list_done_v3["summary"]["dpiaRequiredPending"], 0);
+
+    // 4. Updating an approved DPIA to consult_authority restores dpiaStatus to required.
+    let (st, v4) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/records"),
+        Some(&f.operator),
+        Some(record_decision("dpia-dec-v4", "consult_authority")),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{v4}");
+    assert_eq!(v4["record"]["version"], 4);
+    assert_eq!(v4["activity"]["dpiaStatus"], "required");
+
+    // 5. approved_with_measures clears dpiaStatus to completed again.
+    let (st, v5) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/records"),
+        Some(&f.operator),
+        Some(record_decision("dpia-dec-v5", "approved_with_measures")),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{v5}");
+    assert_eq!(v5["record"]["version"], 5);
+    assert_eq!(v5["activity"]["dpiaStatus"], "completed");
+}

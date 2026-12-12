@@ -33,7 +33,7 @@ export const riskAcceptanceReasons = {
     shortLabel: "Partially transferred (insured or capped)",
     summary: "Financial impact is partly transferred; the remaining exposure is accepted.",
     label: "Residual financial impact partially transferred with documented acceptance of remainder",
-    whenValid: "Combined with treatment strategy 'transfer' (cyber insurance or contractual indemnity); explicitly accepts any remaining operational/reputational residual risk not covered by insurance.",
+    whenValid: "Used with an Accept treatment strategy when cyber insurance or a contractual liability cap covers part of the financial loss and the organization formally accepts the remaining operational, reputational, or uncovered exposure.",
   },
 } as const;
 export type RiskAcceptanceReason = keyof typeof riskAcceptanceReasons;

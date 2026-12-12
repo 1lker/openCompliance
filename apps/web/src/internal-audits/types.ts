@@ -105,6 +105,8 @@ export type InternalAudit = {
   revisedBy: PersonRecord | null;
   revisedAt: string;
   findingCount: number;
+  auditedControlIds: string[] | null;
+  scopeEntryIds: string[] | null;
 };
 
 export type InternalAuditPage = {
@@ -258,6 +260,10 @@ export type ManagementReview = {
   revisedByMemberId: string;
   revisedBy: PersonRecord | null;
   revisedAt: string;
+  actionsCount: number | null;
+  openActionsCount: number | null;
+  internalAuditIds: string[] | null;
+  nonconformityIds: string[] | null;
 };
 
 export type ManagementReviewPage = {
@@ -376,6 +382,7 @@ export type Nonconformity = {
   revisedByMemberId: string;
   revisedBy: PersonRecord | null;
   revisedAt: string;
+  effectivenessReviewsCount: number | null;
 };
 
 export type NonconformityPage = {

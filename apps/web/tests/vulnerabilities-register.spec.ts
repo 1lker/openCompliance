@@ -216,7 +216,7 @@ test("persists URL search, facet, and period filters in API requests and clears 
 });
 
 test(
-  "hides filters and zero counts on an empty register, and opens Deadline policy directly",
+  "hides filters and zero counts on an empty register, links scanner connectors, and opens Deadline policy from the header menu",
   async ({ page }) => {
     await mockSession(page, () => operator);
     let phase: "initial_empty" | "clear_filters_pending_then_fail" | "populated_ready" = "initial_empty";
@@ -326,32 +326,23 @@ test(
     await emptyResponse;
     await expect(loadingList).toHaveCount(0);
 
-    const policyButton = page.getByRole("button", { name: "Deadline policy", exact: true });
-    await expect(policyButton).toBeVisible();
+    // Settled empty register hides search, facet selectors, date filter, zero-count summary strip, and does not repeat Deadline policy.
     await expect(page.getByRole("region", { name: "Recorded vulnerabilities" })).toHaveCount(0);
-
-    // Settled empty register hides search, facet selectors, date filter, and zero-count summary strip.
+    await expect(page.getByRole("button", { name: "Deadline policy", exact: true })).toHaveCount(0);
     await expect(page.getByRole("searchbox")).toHaveCount(0);
     await expect(page.getByRole("combobox")).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Filter by found date|More filters/ })).toHaveCount(0);
     await expect(page.getByLabel("Vulnerability summary")).toHaveCount(0);
     await expect(page.getByRole("link", { name: /^Open:/ })).toHaveCount(0);
 
-    // Deadline policy loads lazily on demand and renders actionable form controls directly from the empty state.
-    expect(policyRequests).toBe(0);
-    const policyResponse = page.waitForResponse((res) => /\/api\/vulnerabilities\/policy(?:\?|$)/.test(res.url()));
-    await policyButton.click();
-    await policyResponse;
-    expect(policyRequests).toBe(1);
-    const policyDrawer = page.getByRole("dialog", { name: "Deadline policy" });
-    await expect(policyDrawer).toBeVisible();
-    await expect(policyDrawer.getByRole("textbox", { name: /^Critical severity \(days\)/ })).toHaveValue("30");
-    await expect(policyDrawer.getByRole("textbox", { name: /^High severity \(days\)/ })).toHaveValue("30");
-    await expect(policyDrawer.getByRole("button", { name: "Save policy", exact: true })).toBeEnabled();
-    await page.keyboard.press("Escape");
-    await expect(policyDrawer).toHaveCount(0);
+    // Empty state links directly to scanner connectors and Add vulnerability.
+    const emptyMain = page.getByRole("main");
+    await expect(page.getByRole("button", { name: "Add vulnerability", exact: true })).toHaveCount(2);
+    await expect(emptyMain.getByRole("link", { name: "Snyk", exact: true })).toHaveAttribute("href", "/snyk");
+    await expect(emptyMain.getByRole("link", { name: "CrowdStrike Falcon", exact: true })).toHaveAttribute("href", "/crowdstrike-falcon");
+    await expect(emptyMain.getByRole("link", { name: "Defender for Endpoint", exact: true })).toHaveAttribute("href", "/microsoft-defender-endpoint");
 
-    // Header actions keep desktop DOM order, and the overflow menu opens Deadline policy by keyboard.
+    // Header actions keep desktop DOM order, and the overflow menu lazily loads and opens Deadline policy by keyboard.
     const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
     await expect.poll(() =>
       header.locator("button, a[href]").evaluateAll((controls) => controls
@@ -359,13 +350,20 @@ test(
         .map((control) => control.textContent?.trim() || (control.getAttribute("aria-label") ?? ""))),
     ).toEqual(["Import CSV", "Add vulnerability", "More vulnerability register actions"]);
 
+    expect(policyRequests).toBe(0);
+    const policyResponse = page.waitForResponse((res) => /\/api\/vulnerabilities\/policy(?:\?|$)/.test(res.url()));
     const moreActions = header.getByRole("button", { name: "More vulnerability register actions", exact: true });
     await moreActions.focus();
     await page.keyboard.press("Enter");
     const policyMenuItem = page.getByRole("menuitem", { name: "Deadline policy", exact: true });
     await expect(policyMenuItem).toBeVisible();
     await policyMenuItem.press("Enter");
+    await policyResponse;
+    expect(policyRequests).toBe(1);
+    const policyDrawer = page.getByRole("dialog", { name: "Deadline policy" });
     await expect(policyDrawer).toBeVisible();
+    await expect(policyDrawer.getByRole("textbox", { name: /^Critical severity \(days\)/ })).toHaveValue("30");
+    await expect(policyDrawer.getByRole("textbox", { name: /^High severity \(days\)/ })).toHaveValue("30");
     await expect(policyDrawer.getByRole("button", { name: "Save policy", exact: true })).toBeEnabled();
     await page.keyboard.press("Escape");
     await expect(policyDrawer).toHaveCount(0);
@@ -678,7 +676,7 @@ test("enforces role boundaries: participant and tester are blocked without API c
   await expect(page.getByRole("heading", { name: openPastDueFinding.title, level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Mark fixed" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Edit details" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Manage engagements" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Share with audit engagement" })).toHaveCount(0);
 
   // Empty register for a reviewer hides filters, summary counts, Deadline policy, and header overflow without fetching policy.
   reviewerEmpty = true;

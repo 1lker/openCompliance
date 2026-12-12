@@ -9,6 +9,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { connectorCoverageKeys } from "../connector-coverage/queries";
 import { workspaceHref } from "../routes/paths";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -196,6 +197,7 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
       queryClient.setQueryData<PackSummary[]>(packKeys.list(access), (current) =>
         current?.map((candidate) => (packKey(candidate) === packKey(updated) ? updated : candidate)));
       void queryClient.invalidateQueries({ queryKey: starterKeys.library(access), exact: true });
+      void queryClient.invalidateQueries({ queryKey: connectorCoverageKeys.view(access), exact: true });
     },
     onError: (failure) => {
       if (!isScopeFailure(failure)) return;
