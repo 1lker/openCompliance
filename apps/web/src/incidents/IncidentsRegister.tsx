@@ -312,7 +312,6 @@ export default function IncidentsRegister({
           <InlineFact>{INCIDENT_KIND_LABELS[incident.kind]}</InlineFact>
           <InlineFact><IncidentSeverityText severity={incident.severity} settings={page?.settings} /></InlineFact>
           {incident.isExercise && <InlineFact>Exercise</InlineFact>}
-          {isBreachKind(incident.kind) && <InlineFact><BreachClockText breach={incident.breach} /></InlineFact>}
         </InlineFacts>
       </ItemLines>
     );
@@ -358,7 +357,7 @@ export default function IncidentsRegister({
     {
       key: "title",
       header: isExercises ? "Exercise" : "Incident",
-      width: proportional(3, { minWidth: 0 }),
+      width: proportional(2.6, { minWidth: 0 }),
       renderCell: titleCell,
     },
     {
@@ -370,8 +369,12 @@ export default function IncidentsRegister({
     {
       key: "state",
       header: "Status",
-      width: proportional(1.15, { minWidth: 0 }),
-      renderCell: (incident) => <IncidentStateText state={incident.state} />,
+      width: proportional(1.9, { minWidth: 0 }),
+      renderCell: (incident) => (
+        isBreachKind(incident.kind)
+          ? <ItemLines lead={<IncidentStateText state={incident.state} />} supporting={<BreachClockText breach={incident.breach} />} />
+          : <IncidentStateText state={incident.state} />
+      ),
     },
     {
       key: "actions",

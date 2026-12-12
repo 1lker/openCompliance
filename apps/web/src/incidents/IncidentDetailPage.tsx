@@ -249,44 +249,42 @@ function TimelineTab({
   }
 
   return (
-    <Region title="Timeline">
-      <ContentStack>
-        {cursors.length > 0 && pagedQuery.isError && (
-          <PageFailure
-            kind="load"
-            title="Could not load older timeline entries."
-            onRetry={pagedQuery.retry}
-          />
-        )}
-        {cursors.length > 0 && pagedQuery.isLoading ? (
-          <RegionSkeleton label="Loading timeline entries" rows={2} />
-        ) : entries.length === 0 ? (
-          <EmptyState
-            isCompact
-            headingLevel={3}
-            title="No timeline entries yet"
-            description="Record detection, containment, assessment, and recovery milestones as they occur."
-            actions={canManage && incident.state !== "closed"
-              ? <Button label="Add timeline entry" variant="secondary" onClick={onAddEntry} />
-              : undefined}
-          />
-        ) : (
-          <Rows aria-label="Incident timeline">
-            {entries.map((entry) => <TimelineEntryRow key={entry.id} entry={entry} />)}
-          </Rows>
-        )}
-        {(pageNumber > 1 || nextBefore !== null) && (
-          <Pagination
-            variant="none"
-            label="Timeline pages"
-            page={pageNumber}
-            hasMore={nextBefore !== null}
-            isDisabled={pagedQuery.isFetching}
-            onChange={goToPage}
-          />
-        )}
-      </ContentStack>
-    </Region>
+    <ContentStack>
+      {cursors.length > 0 && pagedQuery.isError && (
+        <PageFailure
+          kind="load"
+          title="Could not load older timeline entries."
+          onRetry={pagedQuery.retry}
+        />
+      )}
+      {cursors.length > 0 && pagedQuery.isLoading ? (
+        <RegionSkeleton label="Loading timeline entries" rows={2} />
+      ) : entries.length === 0 ? (
+        <EmptyState
+          isCompact
+          headingLevel={2}
+          title="No timeline entries yet"
+          description="Record detection, containment, assessment, and recovery milestones as they occur."
+          actions={canManage && incident.state !== "closed"
+            ? <Button label="Add timeline entry" variant="secondary" onClick={onAddEntry} />
+            : undefined}
+        />
+      ) : (
+        <Rows aria-label="Incident timeline">
+          {entries.map((entry) => <TimelineEntryRow key={entry.id} entry={entry} />)}
+        </Rows>
+      )}
+      {(pageNumber > 1 || nextBefore !== null) && (
+        <Pagination
+          variant="none"
+          label="Timeline pages"
+          page={pageNumber}
+          hasMore={nextBefore !== null}
+          isDisabled={pagedQuery.isFetching}
+          onChange={goToPage}
+        />
+      )}
+    </ContentStack>
   );
 }
 
@@ -898,62 +896,60 @@ function ActivityTab({
   ];
 
   return (
-    <Region title="Activity" meta="Newest first">
-      <ContentStack>
-        {query.isError && (
-          page ? (
-            <PageFailure
-              kind="refresh"
-              announcement="alert"
-              title="Activity could not be refreshed."
-              description={query.loadedAt ? undefined : "Showing the last loaded events."}
-              loadedAt={query.loadedAt || undefined}
-              onRetry={query.retry}
-            />
-          ) : (
-            <PageFailure
-              kind="load"
-              title="Activity could not be loaded."
-              onRetry={query.retry}
-            />
-          )
-        )}
-        {!page && query.isLoading ? (
-          <RegionSkeleton label="Loading activity" rows={2} />
-        ) : events.length === 0 ? (
-          <EmptyState
-            isCompact
-            headingLevel={3}
-            title="No activity recorded yet"
-            description="Changes and audit reads for this incident appear here."
+    <ContentStack>
+      {query.isError && (
+        page ? (
+          <PageFailure
+            kind="refresh"
+            announcement="alert"
+            title="Activity could not be refreshed."
+            description={query.loadedAt ? undefined : "Showing the last loaded events."}
+            loadedAt={query.loadedAt || undefined}
+            onRetry={query.retry}
           />
         ) : (
-          <RegisterTable
-            kind="log"
-            aria-label="Incident activity"
-            aria-busy={query.isFetching}
-            data={events}
-            idKey="id"
-            columns={desktopColumns}
-            narrowColumns={narrowColumns}
-            verticalAlign="middle"
-            pagination={(pageNumber > 1 || page?.nextBefore !== null) ? (
-              <Pagination
-                variant="none"
-                label="Activity pages"
-                page={pageNumber}
-                hasMore={page?.nextBefore !== null}
-                isDisabled={query.isFetching}
-                onChange={(target) => {
-                  if (target > pageNumber && page?.nextBefore) setCursors([...cursors, page.nextBefore]);
-                  else if (target < pageNumber) setCursors(cursors.slice(0, Math.max(target - 1, 0)));
-                }}
-              />
-            ) : undefined}
+          <PageFailure
+            kind="load"
+            title="Activity could not be loaded."
+            onRetry={query.retry}
           />
-        )}
-      </ContentStack>
-    </Region>
+        )
+      )}
+      {!page && query.isLoading ? (
+        <RegionSkeleton label="Loading activity" rows={2} />
+      ) : events.length === 0 ? (
+        <EmptyState
+          isCompact
+          headingLevel={2}
+          title="No activity recorded yet"
+          description="Changes and audit reads for this incident appear here."
+        />
+      ) : (
+        <RegisterTable
+          kind="log"
+          aria-label="Incident activity"
+          aria-busy={query.isFetching}
+          data={events}
+          idKey="id"
+          columns={desktopColumns}
+          narrowColumns={narrowColumns}
+          verticalAlign="middle"
+          pagination={(pageNumber > 1 || page?.nextBefore !== null) ? (
+            <Pagination
+              variant="none"
+              label="Activity pages"
+              page={pageNumber}
+              hasMore={page?.nextBefore !== null}
+              isDisabled={query.isFetching}
+              onChange={(target) => {
+                if (target > pageNumber && page?.nextBefore) setCursors([...cursors, page.nextBefore]);
+                else if (target < pageNumber) setCursors(cursors.slice(0, Math.max(target - 1, 0)));
+              }}
+            />
+          ) : undefined}
+        />
+      )}
+    </ContentStack>
   );
 }
 
