@@ -1405,11 +1405,12 @@ test("screening, recording and approving a DPIA clears the screening warning and
     dpiaStatus: "unscreened",
   });
   let latestScreening: DpiaScreening | null = null;
-  let latestDpia: DpiaRecord | null = null;
+  let dpiaHistory: DpiaRecord[] = [];
+  const latestDpia = () => dpiaHistory[0] ?? null;
 
   await page.route("**/api/processing-activities/86", (route) =>
     route.fulfill({
-      json: { access: operator, activity: current, latestScreening, latestDpia },
+      json: { access: operator, activity: current, latestScreening, latestDpia: latestDpia() },
     }),
   );
   await page.route("**/api/processing-activities/86/dpia/screenings*", (route) => {
@@ -1443,30 +1444,34 @@ test("screening, recording and approving a DPIA clears the screening warning and
   await page.route("**/api/processing-activities/86/dpia/records*", (route) => {
     if (route.request().method() === "POST") {
       const body = route.request().postDataJSON() as Record<string, unknown>;
-      latestDpia = {
-        id: "dpia-86",
+      const decision = body.decision as DpiaRecord["decision"];
+      const nextVersion = dpiaHistory.length + 1;
+      const recorded: DpiaRecord = {
+        id: `dpia-86-v${nextVersion}`,
         activityId: "86",
-        version: 1,
+        version: nextVersion,
         screeningId: latestScreening!.id,
         description: String(body.description),
         necessityAndProportionality: String(body.necessityAndProportionality),
         risks: [{ id: sampleRisk.id, title: sampleRisk.title }],
         measures: String(body.measures),
         dpoAdvice: (body.dpoAdvice ?? null) as string | null,
-        decision: body.decision as DpiaRecord["decision"],
+        decision,
         approverMemberId: String(body.approverMemberId),
         approver: priya,
         singleOperator: Boolean(body.singleOperator),
-        decidedAt: "2026-12-12T04:10:00Z",
+        decidedAt: `2026-12-12T04:${String(10 + nextVersion).padStart(2, "0")}:00Z`,
         recordedByMemberId: "priya",
         recordedBy: priya,
-        recordedAt: "2026-12-12T04:10:00Z",
+        recordedAt: `2026-12-12T04:${String(10 + nextVersion).padStart(2, "0")}:00Z`,
       };
-      current = { ...current, dpiaStatus: "completed" };
-      return route.fulfill({ status: 201, json: { access: operator, activity: current, record: latestDpia } });
+      dpiaHistory = [recorded, ...dpiaHistory];
+      const approved = decision === "approved" || decision === "approved_with_measures";
+      current = { ...current, dpiaStatus: approved ? "completed" : "required" };
+      return route.fulfill({ status: 201, json: { access: operator, activity: current, record: recorded } });
     }
     return route.fulfill({
-      json: { access: operator, records: latestDpia ? [latestDpia] : [], nextBefore: null },
+      json: { access: operator, records: dpiaHistory, nextBefore: null },
     });
   });
 
@@ -1494,12 +1499,13 @@ test("screening, recording and approving a DPIA clears the screening warning and
   await screenDrawer.getByRole("button", { name: "Save DPIA screening", exact: true }).click();
   await expect(screenDrawer).toBeHidden();
 
+  const main = page.getByRole("main");
   const screeningRegion = page.getByRole("region", { name: "DPIA screening" });
   const dpiaRegion = page.getByRole("region", { name: "Data protection impact assessment" });
   await expect(screeningRegion.locator('[data-status-form="attention"]').filter({ hasText: "DPIA required" })).toBeVisible();
   await expect(dpiaRegion.getByRole("button", { name: "Record DPIA", exact: true })).toBeVisible();
 
-  // Record and approve DPIA with a linked risk.
+  // Version 1 decided consult_authority never clears the DPIA required warning on the screening outcome or top Facts strip.
   await dpiaRegion.getByRole("button", { name: "Record DPIA", exact: true }).click();
   const dpiaDrawer = page.getByRole("dialog", { name: "Record DPIA" });
   await expect(dpiaDrawer).toBeVisible();
@@ -1513,21 +1519,65 @@ test("screening, recording and approving a DPIA clears the screening warning and
   await page.getByRole("option", { name: new RegExp(sampleRisk.title) }).click();
   await page.keyboard.press("Escape");
   await dpiaDrawer.getByRole("textbox", { name: /^Measures to address risks/ }).fill("SSO with MFA and field encryption.");
-  await dpiaDrawer.getByRole("radio", { name: /Approved with measures/ }).check();
+  await dpiaDrawer.getByRole("radio", { name: /Consult supervisory authority/ }).check();
   await dpiaDrawer.getByRole("checkbox", { name: /Approve without an independent approver/i }).check();
   await dpiaDrawer.getByRole("button", { name: "Save DPIA record", exact: true }).click();
   await expect(dpiaDrawer).toBeHidden();
 
-  // Completed and approved DPIA clears the amber attention warning on DPIA screening -> Outcome.
-  await expect(page.locator('[data-status-form="done"]').filter({ hasText: "DPIA completed" })).toBeVisible();
+  await expect(main.locator('[data-status-form="done"]').filter({ hasText: "DPIA completed" })).toHaveCount(0);
+  await expect(main.locator('[data-status-form="attention"]').filter({ hasText: "DPIA required" })).toHaveCount(2);
+  await expect(screeningRegion.locator('[data-status-form="attention"]').filter({ hasText: "DPIA required" })).toBeVisible();
+  await expect(dpiaRegion.locator('[data-status-form="attention"]').filter({ hasText: "Consult supervisory authority" })).toBeVisible();
+
+  // Version 2 updated to approved_with_measures clears the amber warning on DPIA screening -> Outcome and marks Facts completed.
+  await dpiaRegion.getByRole("button", { name: "Update DPIA", exact: true }).click();
+  const updateDrawer = page.getByRole("dialog", { name: "Update DPIA" });
+  await expect(updateDrawer).toBeVisible();
+  await waitForFiniteAnimations(page);
+  await updateDrawer.getByRole("radio", { name: /Approved with measures/ }).check();
+  await updateDrawer.getByRole("checkbox", { name: /Approve without an independent approver/i }).check();
+  await updateDrawer.getByRole("button", { name: "Save DPIA record", exact: true }).click();
+  await expect(updateDrawer).toBeHidden();
+
+  await expect(main.locator('[data-status-form="done"]').filter({ hasText: "DPIA completed" })).toBeVisible();
   await expect(screeningRegion.locator('[data-status-form="attention"]')).toHaveCount(0);
   await expect(screeningRegion.locator('[data-status-form="plain"]').filter({ hasText: "DPIA required" })).toBeVisible();
 
-  // Clicking the linked risk opens its peek in place over the DPIA tab instead of navigating to bare /risk-register.
+  // Version 3 updated from approved to rejected brings the DPIA required warning back on both screening and Facts strip.
+  await dpiaRegion.getByRole("button", { name: "Update DPIA", exact: true }).click();
+  await expect(updateDrawer).toBeVisible();
+  await waitForFiniteAnimations(page);
+  await updateDrawer.getByRole("radio", { name: /Rejected/ }).check();
+  await updateDrawer.getByRole("checkbox", { name: /Approve without an independent approver/i }).check();
+  await updateDrawer.getByRole("button", { name: "Save DPIA record", exact: true }).click();
+  await expect(updateDrawer).toBeHidden();
+
+  await expect(main.locator('[data-status-form="done"]').filter({ hasText: "DPIA completed" })).toHaveCount(0);
+  await expect(main.locator('[data-status-form="attention"]').filter({ hasText: "DPIA required" })).toHaveCount(2);
+  await expect(screeningRegion.locator('[data-status-form="attention"]').filter({ hasText: "DPIA required" })).toBeVisible();
+
+  // Version 4 approved clears the warning again.
+  await dpiaRegion.getByRole("button", { name: "Update DPIA", exact: true }).click();
+  await expect(updateDrawer).toBeVisible();
+  await waitForFiniteAnimations(page);
+  await updateDrawer.getByRole("radio", { name: /^Approved\b/ }).first().check();
+  await updateDrawer.getByRole("checkbox", { name: /Approve without an independent approver/i }).check();
+  await updateDrawer.getByRole("button", { name: "Save DPIA record", exact: true }).click();
+  await expect(updateDrawer).toBeHidden();
+
+  await expect(main.locator('[data-status-form="done"]').filter({ hasText: "DPIA completed" })).toBeVisible();
+  await expect(screeningRegion.locator('[data-status-form="attention"]')).toHaveCount(0);
+  await expect(screeningRegion.locator('[data-status-form="plain"]').filter({ hasText: "DPIA required" })).toBeVisible();
+
+  // Clicking the linked risk opens its peek in place over the DPIA tab, marks the link current, and restores focus on Escape.
   const linkedRiskLink = dpiaRegion.getByRole("link", { name: sampleRisk.title, exact: true });
   await expect(linkedRiskLink).toHaveAttribute("href", new RegExp(`/risk-register\\?risk=${sampleRisk.id}`));
+  expect(
+    await linkedRiskLink.evaluate((el) => el.closest("[data-oc-origin]")?.getAttribute("data-oc-origin")),
+  ).toBe(current.name);
   await linkedRiskLink.click();
   await expect(page).toHaveURL(/\/privacy\/processing-activities\/86\?tab=dpia/);
+  await expect(linkedRiskLink).toHaveAttribute("aria-current", "true");
   const riskPeek = page.getByRole("dialog", { name: sampleRisk.title, exact: true });
   await expect(riskPeek).toBeVisible();
   await expect(riskPeek.getByText(sampleRisk.riskStatement)).toBeVisible();
@@ -1537,4 +1587,6 @@ test("screening, recording and approving a DPIA clears the screening warning and
   );
   await page.keyboard.press("Escape");
   await expect(riskPeek).toBeHidden();
+  await expect(linkedRiskLink).not.toHaveAttribute("aria-current", "true");
+  await expect(linkedRiskLink).toBeFocused();
 });
