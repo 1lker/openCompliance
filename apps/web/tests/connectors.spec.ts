@@ -985,10 +985,10 @@ test("every connector in the contract has a row, and the rail links to none of t
   const table = page.getByRole("table", { name: "Connectors" });
   await expect(table.getByRole("row")).toHaveCount(1 + contractProviders.length);
   const links = table.getByRole("row").getByRole("link");
-  // People joins has no standalone connection screen yet, so it renders plain text with no /connectors self-link.
-  await expect(links).toHaveCount(contractProviders.length - 1);
+  // People joins and Sophos Central have no standalone connection screen yet, so they render plain text with no /connectors self-link.
+  await expect(links).toHaveCount(contractProviders.length - 2);
   const connectorPages = new Set(await links.evaluateAll((items) => items.map((item) => item.getAttribute("href"))));
-  expect(connectorPages.size).toBe(contractProviders.length - 1);
+  expect(connectorPages.size).toBe(contractProviders.length - 2);
   expect(connectorPages.has("/connectors")).toBe(false);
 
   const rail = await openNavigation(page);
@@ -1086,7 +1086,7 @@ test("every connector page a row links to needs the capability that Connectors n
   for (const provider of Object.keys(providerDisplay) as (keyof typeof providerDisplay)[]) {
     const { href } = providerDisplay[provider].setup;
     if (href === null) {
-      expect(provider).toBe("people_joins");
+      expect(["people_joins", "sophos_central"]).toContain(provider);
       continue;
     }
     const view = viewForPath(href);
@@ -1122,7 +1122,7 @@ test("an Administrator, who holds only workspace administration, reads every con
   // The Slack row also links to its page from the secret reference cell, so the pages are counted, not the links.
   const links = page.getByRole("table", { name: "Connectors" }).getByRole("row").getByRole("link");
   const hrefs = [...new Set(await links.evaluateAll((items) => items.map((item) => item.getAttribute("href") ?? "")))];
-  expect(hrefs).toHaveLength(contractProviders.length - 1);
+  expect(hrefs).toHaveLength(contractProviders.length - 2);
   expect(hrefs).not.toContain("/connectors");
   await page.route("**/api/connectors/**", (route) => route.fulfill({ status: 500, json: { error: "unavailable" } }));
   for (const href of hrefs) {

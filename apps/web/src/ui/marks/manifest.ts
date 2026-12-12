@@ -663,7 +663,7 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
   },
   sophos_central: {
     decision: "file",
-    tile: "cloud",
+    tile: "directory",
     researchId: "sophos-central",
     researchDecision: "use-official-mark",
     owner: "Sophos Ltd",
