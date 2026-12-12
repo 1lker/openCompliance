@@ -19,8 +19,8 @@ import "./ui.css";
  * - Description: `<Text color="secondary">` at body size (LAYOUT-SPEC §4)
  * - Absorbs `ActionRegion`: uses wrapping flexbox from `40rem` (640 px) up so actions wrap under the
  *   heading when space is tight while keeping the heading's minimum width, and CSS Grid below `40rem`
- *   so `actions` stack at full width while `menu` stays inline on row 1 — without remounting or dropping
- *   focus/open menus.
+ *   so the title and the actions share one row, with the count under the title and a long action label
+ *   cut short by its button, without remounting or dropping focus/open menus.
  */
 export function Region({
   title,
@@ -93,7 +93,7 @@ export function Region({
             <div className="oc-region-tools">
               {actions && (
                 <div className="oc-region-actions">
-                  <Actions align="start" stretchBelow="narrow">
+                  <Actions align="start">
                     {actions}
                   </Actions>
                 </div>

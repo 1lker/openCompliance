@@ -993,23 +993,51 @@ a:has(.oc-break-at-separators) {
   }
 }
 
+/*
+ * At 360 the title and the region's action stay on one row, the count goes under the title, and
+ * an action label longer than the row leaves room for is cut short by the button itself (Astryx Button truncates its
+ * label and shows it whole in a tooltip). Each track is as wide as its content, and a row that is too narrow shares the
+ * room between the two, so a short title keeps its width.
+ */
 @media (width < 40rem) {
-  .oc-region-actions {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    justify-self: stretch;
-    align-self: start;
-    margin-block-start: calc(var(--spacing-2) - var(--spacing-1));
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) {
+    grid-template-columns: minmax(0, max-content) minmax(0, max-content);
+    justify-content: space-between;
   }
 
-  .oc-region-title-row:has(> .oc-region-heading > .oc-region-description) > .oc-region-tools > .oc-region-actions {
-    grid-row: 3;
-    margin-block-start: calc(var(--spacing-4) - var(--spacing-1));
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)):has(> .oc-region-tools > .oc-region-menu:not(:empty)) {
+    grid-template-columns: minmax(0, max-content) minmax(0, max-content) auto;
+  }
+
+  .oc-region-actions {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+  }
+
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-tools > .oc-region-menu {
+    grid-column: 3;
+  }
+
+  .oc-region-actions > .oc-actions {
+    justify-content: flex-end;
+  }
+
+  /* A region with a description keeps its first row as tall as a button, so an action that arrives after the data
+   * does not push the description down. */
+  .oc-region-title-row:has(> .oc-region-heading > .oc-region-description) {
+    grid-template-rows: minmax(var(--spacing-11), auto) auto;
+  }
+
+  .oc-region-title > .oc-region-title-group {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
   }
 }
 
 /*
- * Facts (components/facts-strip.md). Astryx's MetadataList draws every label at the body size in medium weight. The
+ * Facts. Astryx's MetadataList draws every label at the body size in medium weight. The
  * spec's label is the muted supporting step over a 14 px primary value, so a fact ranks by ink and size alone.
  */
 .oc-facts dt {

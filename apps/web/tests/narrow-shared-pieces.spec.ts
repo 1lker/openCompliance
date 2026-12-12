@@ -393,6 +393,26 @@ async function expectActionsResponsive(
   }
 }
 
+/** A region's actions are reachable at every width: inside the viewport, receiving clicks, and never pushed below the title. */
+async function expectRegionActionsReachable(
+  region: Locator,
+  buttons: Locator[],
+  viewportWidth: number,
+  label: string,
+) {
+  const heading = await region.getByRole("heading").first().boundingBox();
+  expect(heading, `${label} heading box`).not.toBeNull();
+  for (const [index, button] of buttons.entries()) {
+    const box = await button.boundingBox();
+    expect(box, `${label} button[${index}] box`).not.toBeNull();
+    expect(box!.x, `${label} button[${index}] starts inside the viewport`).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width, `${label} button[${index}] ends inside the viewport`).toBeLessThanOrEqual(viewportWidth);
+    await button.click({ trial: true });
+  }
+  const first = await buttons[0]!.boundingBox();
+  expect(first!.y, `${label} first action sits in the heading row, not under it`).toBeLessThanOrEqual(heading!.y + heading!.height);
+}
+
 async function expectOverlayFooterOrdered(
   container: Locator,
   desktopButtons: Locator[],
@@ -587,7 +607,7 @@ async function expectScrollableDrawerKeyboardAccessible(page: Page, dialog: Loca
   }
 }
 
-test("region, form drawer, info drawer and dialog actions stack primary-first at full width below 640 px, a three-action peek footer keeps its primary beside a More menu, and all stay natural width from 640 px up", { tag: "@matrix" }, async ({ page }) => {
+test("region actions stay in the heading row and reachable, form drawer, info drawer and dialog actions stack primary-first at full width below 640 px, a three-action peek footer keeps its primary beside a More menu, and all stay natural width from 640 px up", { tag: "@matrix" }, async ({ page }) => {
   const viewportWidth = page.viewportSize()?.width ?? 1440;
   await mockSession(page);
   await mockControlRoutes(page);
@@ -600,7 +620,7 @@ test("region, form drawer, info drawer and dialog actions stack primary-first at
   const addItemButton = evidenceRegion.getByRole("button", { name: "Add item", exact: true });
   await expect(reviewButton).toBeVisible();
   await expect(addItemButton).toBeVisible();
-  await expectActionsResponsive(
+  await expectRegionActionsReachable(
     evidenceRegion,
     [reviewButton, addItemButton],
     viewportWidth,
@@ -610,7 +630,7 @@ test("region, form drawer, info drawer and dialog actions stack primary-first at
   const pinnedRegion = page.getByRole("region", { name: "Pinned documents", exact: true });
   const pinButton = pinnedRegion.getByRole("button", { name: "Pin document", exact: true });
   await expect(pinButton).toBeVisible();
-  await expectActionsResponsive(
+  await expectRegionActionsReachable(
     pinnedRegion,
     [pinButton],
     viewportWidth,

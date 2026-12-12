@@ -523,6 +523,7 @@ Registers, overviews, splits, and settings pages keep quiet title-only headers w
   | --- | --- | --- | --- | --- |
   | Navigation | Rail | Mobile drawer | Mobile drawer | `AppShell mobileNav.breakpoint` (1024 px) |
   | Page header actions | On the title row | On the title row | Stack under the title, full width | `useIsNarrow` (`useMediaQuery`) in `PageHeader` |
+  | Region heading row | Title with its count beside it, the action at the end | Same | Title and action stay on one row, the count goes under the title, a long action label is cut short by its button | `Region` grid below `40rem` in `ui.css` |
   | Register table | Columns where they fit its box, else stacked rows | Columns where they fit its box, else stacked rows | Stacked rows | `RegisterTable` (`narrowColumns`) measures its own box (§4.3) |
   | Content column (every workspace page, R1) | Centred `960` (`640` for short forms) | Fills | Fills | `Layout contentWidth={960}` (`640` for forms) in `Page` |
   | `Facts`, `TileGrid`, `SettingsGroup` | Reflow by themselves | Reflow | Reflow | `MetadataList columns="multi"`, `Grid columns={{ minWidth, max }}` |
@@ -1153,7 +1154,7 @@ Use for email and webhook notifications about due, overdue and failed work, per 
 | --- | --- | --- |
 | Header | `Notifications`, `Save` primary | Same |
 | My notifications | Events by channels table | One event per row, switches stacked under it |
-| Workspace webhooks (operators) | Destination list, `Add destination` | Same, actions full width |
+| Workspace webhooks (operators) | Destination list, `Add destination` | Same, `Add destination` stays on the heading row |
 
 ```text
 1440: Event                     | Email [x] | Webhook [ ]

@@ -278,13 +278,11 @@ test("focused Region actions keep focus and DOM identity across 640 px, with and
   expect(pinHandle).not.toBeNull();
 
   await setViewportAcross640(page, 360);
-  await expect(pinnedRegion.locator(".oc-actions-stretched")).toHaveCount(1);
   await expect(pinButton, "Pin document keeps focus when shrinking below 640 px").toBeFocused();
   expect(await pinButton.evaluate((node, orig) => node === orig, pinHandle!)).toBe(true);
   expect(await page.evaluate((orig) => document.activeElement === orig, pinHandle!)).toBe(true);
 
   await setViewportAcross640(page, 768);
-  await expect(pinnedRegion.locator(".oc-actions-stretched")).toHaveCount(0);
   await expect(pinButton, "Pin document keeps focus when widening past 640 px").toBeFocused();
   expect(await pinButton.evaluate((node, orig) => node === orig, pinHandle!)).toBe(true);
   expect(await page.evaluate((orig) => document.activeElement === orig, pinHandle!)).toBe(true);
@@ -300,13 +298,11 @@ test("focused Region actions keep focus and DOM identity across 640 px, with and
   expect(reviewHandle).not.toBeNull();
 
   await setViewportAcross640(page, 360);
-  await expect(itemsRegion.locator(".oc-actions-stretched")).toHaveCount(1);
   await expect(reviewItemsButton, "Review items keeps focus when shrinking below 640 px").toBeFocused();
   expect(await reviewItemsButton.evaluate((node, orig) => node === orig, reviewHandle!)).toBe(true);
   expect(await page.evaluate((orig) => document.activeElement === orig, reviewHandle!)).toBe(true);
 
   await setViewportAcross640(page, 768);
-  await expect(itemsRegion.locator(".oc-actions-stretched")).toHaveCount(0);
   await expect(reviewItemsButton, "Review items keeps focus when widening past 640 px").toBeFocused();
   expect(await reviewItemsButton.evaluate((node, orig) => node === orig, reviewHandle!)).toBe(true);
   expect(await page.evaluate((orig) => document.activeElement === orig, reviewHandle!)).toBe(true);
@@ -323,13 +319,11 @@ test("focused Region actions keep focus and DOM identity across 640 px, with and
   expect(recordHandle).not.toBeNull();
 
   await setViewportAcross640(page, 360);
-  await expect(reviewsRegion.locator(".oc-actions-stretched")).toHaveCount(1);
   await expect(recordButton, "Record review keeps focus when shrinking below 640 px").toBeFocused();
   expect(await recordButton.evaluate((node, orig) => node === orig, recordHandle!)).toBe(true);
   expect(await page.evaluate((orig) => document.activeElement === orig, recordHandle!)).toBe(true);
 
   await setViewportAcross640(page, 768);
-  await expect(reviewsRegion.locator(".oc-actions-stretched")).toHaveCount(0);
   await expect(recordButton, "Record review keeps focus when widening past 640 px").toBeFocused();
   expect(await recordButton.evaluate((node, orig) => node === orig, recordHandle!)).toBe(true);
   expect(await page.evaluate((orig) => document.activeElement === orig, recordHandle!)).toBe(true);
