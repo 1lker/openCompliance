@@ -798,7 +798,7 @@ test("Home names no GitHub connection to a control owner, who cannot open it", a
   } }));
   const called = await refuseAndRecord(page, [...managementReads, ...githubReads]);
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "No checks recorded yet", exact: true })).toBeVisible();
+  await expect(page.getByText("No checks recorded yet", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Connect GitHub", exact: true })).toHaveCount(0);
   expect(called).toEqual([]);
 });

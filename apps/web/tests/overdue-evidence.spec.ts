@@ -499,13 +499,13 @@ test("shows the shared empty state when nothing is overdue and titles the unavai
 
   await page.goto("/");
   const overdue = panel(page);
-  await expect(overdue.getByRole("heading", { level: 3 })).toBeVisible();
-  await expect(overdue.getByRole("link", { name: "Open Controls", exact: true })).toHaveAttribute("href", "/controls");
+  await expect(overdue.getByText("Nothing overdue is assigned to you", { exact: true })).toBeVisible();
+  await expect(overdue.getByRole("link")).toHaveCount(0);
   await expect(overdue.getByRole("listitem")).toHaveCount(0);
 
   await overdue.getByRole("radio", { name: "All overdue", exact: true }).click();
-  await expect(overdue.getByRole("heading", { level: 3 })).toBeVisible();
-  await expect(overdue.getByRole("link", { name: "Open Controls", exact: true })).toHaveAttribute("href", "/controls");
+  await expect(overdue.getByText("Nothing overdue", { exact: true })).toBeVisible();
+  await expect(overdue.getByRole("link")).toHaveCount(0);
   await expect(overdue.getByRole("listitem")).toHaveCount(0);
 
   unavailable = true;

@@ -305,7 +305,7 @@ test("shows every count with its total, each link named for what it counts", asy
   const soc2Row = frameworks.getByRole("listitem");
   await expect(soc2Row.locator(".oc-mark-name")).toHaveText("SOC 2 Security");
   const link = frameworks.getByRole("link", { name: "SOC 2 Security readiness: 20% ready · 12 of 60 requirements met", exact: true });
-  await expect(link).toHaveText("20% · 12 of 60");
+  await expect(soc2Row).toContainText("Ready 20% · 12 of 60");
   await expect(link).toHaveAttribute("href", "/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017");
   // A percentage appears only as a framework's readiness, and always beside its count.
   await expect(coverage.getByText("%")).toHaveCount(1);
@@ -320,8 +320,8 @@ test("Home, the frameworks list and the framework page show the same readiness f
     json: { access: operator, pack: soc2, readiness: { ...emptyReadiness(), figure: soc2.readiness }, ...TODAY_READING },
   }));
   await page.goto("/");
-  const onHome = page.getByRole("region", { name: "Coverage", exact: true }).getByRole("link", { name: /^SOC 2 Security readiness/ });
-  const [, percent, count] = /^(\d+%) · (\d+ of \d+)$/.exec((await onHome.innerText()).trim()) ?? [];
+  const onHome = page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Active frameworks").getByRole("listitem");
+  const [, percent, count] = /Ready (\d+%) · (\d+ of \d+)$/.exec((await onHome.innerText()).trim()) ?? [];
   expect([percent, count]).toEqual([`${soc2.readiness!.percent}%`, `${soc2.readiness!.met} of ${soc2.readiness!.applicable}`]);
 
   await page.goto("/frameworks");
@@ -709,15 +709,13 @@ test("keeps the answer that no framework is active under a refresh warning when 
   await expect(coverage.getByText("No active framework", { exact: true })).toBeVisible();
 });
 
-test("says nothing is waiting, and names what is watched, when the operator's queue is empty", async ({ page }) => {
+test("says nothing is waiting when the operator's queue is empty", async ({ page }) => {
   await routeWorkspace(page, operator);
   const none = { ...myWork, groups: { overdue: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup } };
   await page.route("**/api/my-work", (route) => route.fulfill({ json: none }));
   await page.goto("/");
   const needs = queue(page);
-  await expect(needs.getByRole("heading", { level: 3, name: "Nothing is waiting for you" })).toBeVisible();
-  // The queue names the kinds of work the API says it asks this member for (`asked`), first to last.
-  await expect(needs.getByText(/^Control reviews, .* and connections that need attention appear here\.$/)).toBeVisible();
+  await expect(needs.getByRole("status").getByText("Nothing is waiting for you", { exact: true })).toBeVisible();
   await expect(needs.getByRole("table")).toHaveCount(0);
   await expect(needs.getByRole("alert")).toHaveCount(0);
   await expect(needs.getByRole("link", { name: "View all", exact: true })).toBeVisible();

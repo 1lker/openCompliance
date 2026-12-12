@@ -472,7 +472,7 @@ test("shows an empty state in Recent activity when no workspace events exist yet
 
   await page.goto("/");
   const activity = page.getByRole("region", { name: "Recent activity", exact: true });
-  await expect(activity.getByRole("heading", { level: 3, name: "No recent activity yet", exact: true })).toBeVisible();
+  await expect(activity.getByText("No recent activity yet", { exact: true })).toBeVisible();
   await expect(activity.getByRole("link", { name: "View all", exact: true })).toHaveAttribute("href", "/settings/activity");
   await expect(activity.getByRole("alert")).toHaveCount(0);
 });
@@ -715,12 +715,12 @@ test("shows a skeleton for the framework counts while the packs are read", async
     await page.goto("/");
     const coverage = page.getByRole("region", { name: "Coverage", exact: true });
     await expect(coverage.getByRole("status", { name: "Loading active frameworks" })).toHaveCount(1);
-    await expect(coverage.getByRole("heading", { name: "No active framework" })).toHaveCount(0);
+    await expect(coverage.getByText("No active framework", { exact: true })).toHaveCount(0);
   } finally {
     release();
   }
   const coverage = page.getByRole("region", { name: "Coverage", exact: true });
-  await expect(coverage.getByRole("heading", { name: "No active framework" })).toBeVisible();
+  await expect(coverage.getByText("No active framework", { exact: true })).toBeVisible();
   await expect(coverage.getByRole("status", { name: "Loading active frameworks" })).toHaveCount(0);
 });
 
@@ -758,7 +758,7 @@ async function frameworkSkeletonRows(context: BrowserContext, access: WorkspaceA
   const rows = await skeleton.locator(":scope > :not([role=status])").count();
   release();
   if (activeFrameworks === 0) {
-    await expect(coverage.getByRole("heading", { name: "No active framework" })).toBeVisible();
+    await expect(coverage.getByText("No active framework", { exact: true })).toBeVisible();
   } else {
     await expect(coverage.getByLabel("Active frameworks").getByRole("listitem")).toHaveCount(activeFrameworks);
   }

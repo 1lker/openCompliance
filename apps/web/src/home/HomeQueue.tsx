@@ -177,7 +177,9 @@ export default function HomeQueue({
         )
       ) : (
         shown === 0 ? (
-          <EmptyState variant="first-use" placement="region">Nothing is waiting for you</EmptyState>
+          <EmptyState variant="first-use" placement="region" hint="Your reviews, requests and checks appear here.">
+            Nothing is waiting for you
+          </EmptyState>
         ) : (
           <WorkTable
             rows={rows}

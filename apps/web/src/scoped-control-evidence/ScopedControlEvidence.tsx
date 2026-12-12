@@ -6,7 +6,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
-import { useCallback, type MouseEvent, type ReactNode } from "react";
+import { useCallback, type ReactNode } from "react";
 import { type ApiError, type WorkspaceAccess } from "../api";
 import { LoadedAt, metaLine, useHomeRead } from "../home/homeReads";
 import { MemberPerson } from "../people/useMemberPeople";
@@ -171,7 +171,7 @@ export default function ScopedControlEvidence({
     refreshReadiness,
     retryReadiness,
     loadMoreControls,
-    recordControlDrillDown,
+    controlRowsRef,
     selectorRef,
     loadOlderScopesRef,
     loadMoreRef,
@@ -193,13 +193,6 @@ export default function ScopedControlEvidence({
     hasResult: scopePage !== undefined && (!readFailed || Boolean(shown)),
     retry: retryRead,
   });
-
-  // A click on a control's link, or anywhere on its row, remembers where Home was before it leaves for the control.
-  const recordRowDrillDown = (event: MouseEvent<HTMLElement>) => {
-    const href = event.target instanceof Element ? event.target.closest("a[href]")?.getAttribute("href") : null;
-    const control = href ? shown?.controls.find((candidate) => scopedControlHref(candidate.id, candidate.revision) === href) : undefined;
-    if (control) recordControlDrillDown(event, control.id);
-  };
 
   // With no program scope recorded there is no evidence to show by scope; Program scope says how to record one.
   if (scopePage && scopePage.items.length === 0) return null;
@@ -336,45 +329,43 @@ export default function ScopedControlEvidence({
               )}
               {readinessStatus === "error" && !shown && <Text color="secondary">Not available</Text>}
               {shown && (
-                <ContentStack>
+                <ContentStack containerRef={controlRowsRef}>
                   <Facts>{readinessFacts}</Facts>
 
                   {shown.controls.length > 0 ? (
-                    <div onClickCapture={recordRowDrillDown}>
-                      <Rows aria-label="Scoped controls">
-                        {shown.controls.map((control) => {
-                          const note = evidenceNote(control);
-                          const outcomes = hasCheckOutcomes(control.currentCheckOutcomes) ? (
-                            <ControlCheckOutcomes outcomes={control.currentCheckOutcomes} />
-                          ) : null;
-                          return (
-                            <ListRow
-                              key={control.id}
-                              title={control.title}
-                              href={scopedControlHref(control.id, control.revision)}
-                              body={(
-                                <InlineFacts
-                                  items={[
-                                    <MemberPerson
-                                      key="owner"
-                                      person={control.owner}
-                                      operator={control.ownerActive}
-                                      secondary={`Owner · Revision ${control.revision}`}
-                                      inline
-                                    />,
-                                    control.freshness && (
-                                      <FreshnessText key="freshness" state={control.freshness.state} date={control.freshness.date} />
-                                    ),
-                                    outcomes,
-                                    note,
-                                  ]}
-                                />
-                              )}
-                            />
-                          );
-                        })}
-                      </Rows>
-                    </div>
+                    <Rows aria-label="Scoped controls">
+                      {shown.controls.map((control) => {
+                        const note = evidenceNote(control);
+                        const outcomes = hasCheckOutcomes(control.currentCheckOutcomes) ? (
+                          <ControlCheckOutcomes outcomes={control.currentCheckOutcomes} />
+                        ) : null;
+                        return (
+                          <ListRow
+                            key={control.id}
+                            title={control.title}
+                            href={scopedControlHref(control.id, control.revision)}
+                            body={(
+                              <InlineFacts
+                                items={[
+                                  <MemberPerson
+                                    key="owner"
+                                    person={control.owner}
+                                    operator={control.ownerActive}
+                                    secondary={`Owner · Revision ${control.revision}`}
+                                    inline
+                                  />,
+                                  control.freshness && (
+                                    <FreshnessText key="freshness" state={control.freshness.state} date={control.freshness.date} />
+                                  ),
+                                  outcomes,
+                                  note,
+                                ]}
+                              />
+                            )}
+                          />
+                        );
+                      })}
+                    </Rows>
                   ) : shown.counts.earlierScopeOnly > 0 ? (
                     <EmptyState variant="first-use" placement="region" action={openControlsAction}>
                       {`${shown.counts.earlierScopeOnly} applicable ${shown.counts.earlierScopeOnly === 1 ? "control has" : "controls have"} scope links only on earlier revisions`}

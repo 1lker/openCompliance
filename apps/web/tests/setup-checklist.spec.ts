@@ -145,7 +145,12 @@ function region(page: Page) {
 }
 
 function stageRow(page: Page, title: string) {
-  return region(page).getByRole("listitem", { name: title, exact: true });
+  return region(page).getByRole("listitem").filter({ has: page.getByText(title, { exact: true }) });
+}
+
+/** The row's link, named "<stage>: <next step>", so the step it opens is what the name ends with. */
+function endsWith(step: string) {
+  return new RegExp(`: ${step.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
 }
 
 /** A tab coming back to the foreground, as the browser announces it: Home reads its parts again. */
@@ -186,7 +191,7 @@ test("a fresh workspace shows every stage at 0 with each stage's action on Home,
     await expect(row.getByText("Not started", { exact: true }), stage).toBeVisible();
     await expect(row.getByText(/\b[1-9]\d* of /), stage).toHaveCount(0);
     await expect(row.getByRole("link"), stage).toHaveCount(1);
-    await expect(row.getByRole("link", { name: action, exact: true }), stage).toHaveAttribute("href", href);
+    await expect(row.getByRole("link", { name: endsWith(action) }), stage).toHaveAttribute("href", href);
   }
   await expect(region(page).getByRole("link", { name: "View readiness" })).toHaveCount(0);
 
@@ -209,14 +214,14 @@ test("activating SOC 2 with its starter controls reads those stages done, and th
   // Frameworks are active, but scope and applicability are still to do: the stage is under way.
   const frameworks = stageRow(page, "Frameworks and scope");
   await expect(frameworks.getByText("In progress", { exact: true })).toBeVisible();
-  await expect(frameworks.getByRole("link", { name: "Record program scope", exact: true })).toHaveAttribute("href", "/settings/program-scope");
+  await expect(frameworks.getByRole("link", { name: endsWith("Record program scope") })).toHaveAttribute("href", "/settings/program-scope");
 
   const policies = stageRow(page, "Policies");
   await expect(policies.getByText("0 of 8 policies in force")).toBeVisible();
-  await expect(policies.getByRole("link", { name: "Publish policies", exact: true })).toHaveAttribute("href", "/policies");
+  await expect(policies.getByRole("link", { name: endsWith("Publish policies") })).toHaveAttribute("href", "/policies");
   const evidence = stageRow(page, "Evidence");
   await expect(evidence.getByText("0 of 34 required evidence documents collected")).toBeVisible();
-  await expect(evidence.getByRole("link", { name: "Collect evidence", exact: true }))
+  await expect(evidence.getByRole("link", { name: endsWith("Collect evidence") }))
     .toHaveAttribute("href", "/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017&missing=documents");
   // The readiness figure is linked, not rebuilt here.
   await expect(region(page).getByRole("link", { name: "View readiness", exact: true })).toHaveAttribute("href", "/frameworks");
@@ -351,7 +356,7 @@ test("a framework with nothing to count yet is not done, and its stages lead to 
   await expect(evidence.getByText("Not started", { exact: true })).toBeVisible();
   await expect(evidence.getByText("Done", { exact: true })).toHaveCount(0);
   // No control exists yet, so the evidence stage starts from the starter controls, never from a list without its pack.
-  await expect(evidence.getByRole("link", { name: "Add starter controls", exact: true })).toHaveAttribute("href", "/controls?starter=frameworks");
+  await expect(evidence.getByRole("link", { name: endsWith("Add starter controls") })).toHaveAttribute("href", "/controls?starter=frameworks");
   await expect(region(page).locator('a[href*="missing="]')).toHaveCount(0);
 
   // With controls in the workspace but none mapped to a custom pack yet, its stages lead to mapping controls on its page.
@@ -369,7 +374,7 @@ test("a framework with nothing to count yet is not done, and its stages lead to 
   for (const stage of ["Policies", "Evidence"]) {
     const row = stageRow(page, stage);
     await expect(row.getByText("Not started", { exact: true }), stage).toBeVisible();
-    await expect(row.getByRole("link", { name: "Map controls", exact: true }), stage).toHaveAttribute("href", INTERNAL_HREF);
+    await expect(row.getByRole("link", { name: endsWith("Map controls") }), stage).toHaveAttribute("href", INTERNAL_HREF);
   }
 
   // Once controls are mapped but no policy is linked and no evidence item exists, each stage names what is missing
@@ -383,14 +388,14 @@ test("a framework with nothing to count yet is not done, and its stages lead to 
   await expect(policiesRow.getByText("Not started", { exact: true })).toBeVisible();
   await expect(policiesRow.getByText(/until controls are mapped/i)).toHaveCount(0);
   await expect(policiesRow.getByText(/no linked policy/i)).toBeVisible();
-  await expect(policiesRow.getByRole("link", { name: "Map controls", exact: true })).toHaveCount(0);
-  await expect(policiesRow.getByRole("link", { name: "Link a policy", exact: true })).toHaveAttribute("href", "/policies");
+  await expect(policiesRow.getByRole("link", { name: endsWith("Map controls") })).toHaveCount(0);
+  await expect(policiesRow.getByRole("link", { name: endsWith("Link a policy") })).toHaveAttribute("href", "/policies");
   const evidenceRow = stageRow(page, "Evidence");
   await expect(evidenceRow.getByText("Not started", { exact: true })).toBeVisible();
   await expect(evidenceRow.getByText(/until controls are mapped/i)).toHaveCount(0);
   await expect(evidenceRow.getByText(/no evidence item/i)).toBeVisible();
-  await expect(evidenceRow.getByRole("link", { name: "Map controls", exact: true })).toHaveCount(0);
-  await expect(evidenceRow.getByRole("link", { name: "Add evidence items", exact: true })).toHaveAttribute("href", "/controls");
+  await expect(evidenceRow.getByRole("link", { name: endsWith("Map controls") })).toHaveCount(0);
+  await expect(evidenceRow.getByRole("link", { name: endsWith("Add evidence items") })).toHaveAttribute("href", "/controls");
   await expect(region(page).locator('a[href*="missing="]')).toHaveCount(0);
 });
 
@@ -419,9 +424,9 @@ test("with several frameworks active, each stage summarizes across frameworks an
     expect(facts).toBeLessThanOrEqual(3);
   }
   // When only one active framework still has open work, the stage opens it directly.
-  await expect(controls.getByRole("link", { name: "Map controls", exact: true })).toHaveAttribute("href", ISO_HREF);
-  await expect(policies.getByRole("link", { name: "Publish policies", exact: true })).toHaveAttribute("href", "/policies");
-  await expect(evidence.getByRole("link", { name: "Collect evidence", exact: true }))
+  await expect(controls.getByRole("link", { name: endsWith("Map controls") })).toHaveAttribute("href", ISO_HREF);
+  await expect(policies.getByRole("link", { name: endsWith("Publish policies") })).toHaveAttribute("href", "/policies");
+  await expect(evidence.getByRole("link", { name: endsWith("Collect evidence") }))
     .toHaveAttribute("href", `${ISO_HREF}&missing=documents`);
 
   // With five active frameworks and several still open, every stage stays within three supporting facts and
@@ -457,11 +462,11 @@ test("with several frameworks active, each stage summarizes across frameworks an
     expect(facts, stage).toBeGreaterThan(0);
     expect(facts, stage).toBeLessThanOrEqual(3);
   }
-  await expect(stageRow(page, "Controls and owners").getByRole("link", { name: "Map controls", exact: true }))
+  await expect(stageRow(page, "Controls and owners").getByRole("link", { name: endsWith("Map controls") }))
     .toHaveAttribute("href", "/frameworks");
-  await expect(stageRow(page, "Policies").getByRole("link", { name: "Publish policies", exact: true }))
+  await expect(stageRow(page, "Policies").getByRole("link", { name: endsWith("Publish policies") }))
     .toHaveAttribute("href", "/policies");
-  await expect(stageRow(page, "Evidence").getByRole("link", { name: "Collect evidence", exact: true }))
+  await expect(stageRow(page, "Evidence").getByRole("link", { name: endsWith("Collect evidence") }))
     .toHaveAttribute("href", "/frameworks");
 
   // Two open editions of the same framework name also summarize without expanding the row.
@@ -479,7 +484,7 @@ test("with several frameworks active, each stage summarizes across frameworks an
   const editionFacts = await row.locator(".oc-fact").count();
   expect(editionFacts).toBeGreaterThan(0);
   expect(editionFacts).toBeLessThanOrEqual(3);
-  await expect(row.getByRole("link", { name: "Map controls", exact: true })).toHaveAttribute("href", "/frameworks");
+  await expect(row.getByRole("link", { name: endsWith("Map controls") })).toHaveAttribute("href", "/frameworks");
 });
 
 /** A workspace with records in every stage but none finished: each stage's action finishes what is there. */
@@ -541,7 +546,7 @@ test("every action the checklist offers opens the page where its work is done", 
   for (const [answer, stage, action, url, title] of destinations) {
     currentAnswer = answer;
     await page.goto("/");
-    await stageRow(page, stage).getByRole("link", { name: action, exact: true }).click();
+    await stageRow(page, stage).getByRole("link", { name: endsWith(action) }).click();
     await expect(page, action).toHaveURL(url);
     const heading = title === null ? page.getByRole("heading", { level: 1 }) : page.getByRole("heading", { level: 1, name: title, exact: true });
     await expect(heading, action).toBeVisible();
@@ -556,7 +561,7 @@ test("a step whose records exist names the work left on them, not the work of ad
   for (const [stage, gone] of [
     ["Vendors", "Add vendors"], ["Audit", "Create an engagement"], ["Systems", "Connect a source"], ["People", "Assign policies"],
   ] as const) {
-    await expect(stageRow(page, stage).getByRole("link", { name: gone, exact: true }), stage).toHaveCount(0);
+    await expect(stageRow(page, stage).getByRole("link", { name: endsWith(gone) }), stage).toHaveCount(0);
   }
 });
 

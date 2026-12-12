@@ -130,6 +130,16 @@ function readinessPayload(
   };
 }
 
+const regionMenuName = "More actions for control evidence by program scope";
+
+/** Refreshes through the region's "..." menu, the one place the refresh lives. */
+async function refreshScopedEvidence(page: Page, section: Locator, how: "click" | "Enter") {
+  await section.getByRole("button", { name: regionMenuName, exact: true }).click();
+  const item = page.getByRole("menuitem", { name: "Refresh scoped evidence", exact: true });
+  if (how === "click") await item.click();
+  else await item.press("Enter");
+}
+
 /** Withdraws every read a test does not name, so only the section under test can fail Home's banner. Register it first. */
 async function withdrawUnnamedReads(page: Page) {
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
@@ -269,8 +279,7 @@ test("picks an exact saved scope including duplicate names and distinguishes evi
   await page.getByRole("option", { name: /Environment/ }).click();
 
   await expect(section).toContainText(`${duplicateScope.name} · Environment`);
-  await expect(section.getByRole("heading", { level: 3 })).toBeVisible();
-  await expect(section).toContainText("2 applicable controls");
+  await expect(section.getByRole("status").filter({ hasText: "2 applicable controls" })).toBeVisible();
   await expect(section.getByRole("link", { name: "Open Controls", exact: true })).toHaveAttribute("href", "/controls");
   expect(scopeReads.filter((cursor) => cursor !== null)).toEqual([primaryScope.id]);
   expect(readinessReads).toEqual([
@@ -662,12 +671,12 @@ test("paginates scoped controls, resets on snapshot changes, and preserves keybo
   try {
     await loadMore.press("Enter");
     await pageThreeRequest;
-    await section.getByRole("link", { name: "Program scope", exact: true }).focus();
+    await section.getByRole("button", { name: regionMenuName, exact: true }).focus();
   } finally {
     heldPageThree.resolve();
   }
   await expect(scopedLinks).toHaveText([controlCurrent.title, controlEarlierOnly.title, controlMissing.title, controlFourth.title]);
-  await expect(section.getByRole("link", { name: "Program scope", exact: true })).toBeFocused();
+  await expect(section.getByRole("button", { name: regionMenuName, exact: true })).toBeFocused();
 
   await section.getByRole("combobox", { name: /^Program scope/ }).click();
   await page.getByRole("option", { name: /Environment/ }).click();
@@ -684,7 +693,7 @@ test("paginates scoped controls, resets on snapshot changes, and preserves keybo
   holdDuplicateRefresh = true;
   const heldRefresh = page.waitForRequest(readinessPath);
   try {
-    await section.getByRole("button", { name: "Refresh scoped evidence", exact: true }).press("Enter");
+    await refreshScopedEvidence(page, section, "Enter");
     await heldRefresh;
     await section.getByRole("combobox", { name: /^Program scope/ }).click();
     await page.getByRole("option", { name: /System/ }).click();
@@ -929,9 +938,10 @@ test("shows a busy skeleton status on first load instead of a spinner and caps t
 
   await expect(section.getByRole("link", { name: controlCurrent.title, exact: true })).toBeVisible();
   await expect(section.locator('[aria-busy="true"]')).toHaveCount(0);
+  // A count of zero is left out: only the freshness and the pinned check outcomes are facts here.
   const terms = section.getByRole("term");
   expect(await terms.count()).toBeLessThanOrEqual(5);
-  await expect(terms).toHaveCount(5);
+  await expect(terms).toHaveText(["Evidence freshness", "Pinned check outcomes"]);
 
   const row = section.getByRole("list", { name: "Scoped controls", exact: true }).getByRole("listitem").first();
   await expect(row).toContainText("Priya Shah");
@@ -988,7 +998,7 @@ test("keeps the last readiness on a failed manual refresh under Home's one banne
   await expect(section.getByRole("link", { name: controlCurrent.title, exact: true })).toBeVisible();
   await expect(section.locator(`time[datetime="${asOf}"]`)).toBeVisible();
 
-  await section.getByRole("button", { name: "Refresh scoped evidence", exact: true }).click();
+  await refreshScopedEvidence(page, section, "click");
   const refreshBanner = pageBanner(page, "status", "The control evidence by program scope could not be refreshed");
   await expect(refreshBanner).toBeVisible();
   await expect(section.getByRole("alert")).toHaveCount(0);

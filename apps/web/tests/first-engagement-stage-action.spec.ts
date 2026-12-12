@@ -12,7 +12,8 @@ test("clickStageAction waits for a stale stage link href to refresh before click
           <body>
             <section aria-label="Setup checklist">
               <ol>
-                <li aria-label="Frameworks and scope">
+                <li>
+                  <span>Frameworks and scope</span>
                   <a id="stage-link" href="/frameworks">Activate a framework</a>
                 </li>
               </ol>

@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { listScopeEntries, type ScopeEntry, type ScopePage } from "../program-scope/transport";
@@ -570,7 +570,7 @@ export function useScopedControlEvidence(
     }
   }, [loadMoreControls, loadReadinessFirstPage, readinessErrorKind, selectedScopeId, shown]);
 
-  const recordControlDrillDown = useCallback((event: MouseEvent, controlId: string) => {
+  const recordControlDrillDown = useCallback((event: Pick<globalThis.MouseEvent, "defaultPrevented" | "button" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey">, controlId: string) => {
     const scopeId = shown?.scopeEntry.id;
     if (!scopeId) return;
     recordScopedDrillDown(event, access, {
@@ -580,6 +580,22 @@ export function useScopedControlEvidence(
       controlId,
     });
   }, [access, shown]);
+
+  // A click on a control's link, or anywhere on its row (which clicks the link), remembers where Home was before it leaves.
+  const controlRowsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const container = controlRowsRef.current;
+    if (!container || !shown) return;
+    const onClick = (event: globalThis.MouseEvent) => {
+      const href = event.target instanceof Element ? event.target.closest("a[href]")?.getAttribute("href") : null;
+      const control = href
+        ? shown.controls.find((candidate) => scopedControlHref(candidate.id, candidate.revision) === href)
+        : undefined;
+      if (control) recordControlDrillDown(event, control.id);
+    };
+    container.addEventListener("click", onClick, true);
+    return () => container.removeEventListener("click", onClick, true);
+  }, [recordControlDrillDown, shown]);
 
   useLayoutEffect(() => {
     const move = pendingScopeFocus.current;
@@ -627,7 +643,7 @@ export function useScopedControlEvidence(
     refreshReadiness,
     retryReadiness,
     loadMoreControls,
-    recordControlDrillDown,
+    controlRowsRef,
     selectorRef,
     loadOlderScopesRef,
     loadMoreRef,
