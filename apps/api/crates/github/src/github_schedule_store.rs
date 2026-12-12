@@ -1,4 +1,4 @@
-use std::num::NonZeroU64;
+use std::{collections::HashSet, num::NonZeroU64};
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -11,6 +11,7 @@ use crate::{
     collection_catch_up::{CoverageLag, Resume, coverage_state},
     connector_contract::{
         Outcome as ContractOutcome, Provider,
+        github::pull_request_number_sql,
         schedule::{INTERVAL_HOURS, LEASE_SECONDS},
         store::{CheckAlertSubject, check_failed_dedupe_key, emit_check_failed_if_eligible},
     },
@@ -34,6 +35,18 @@ pub struct Job {
     pub(crate) from: DateTime<Utc>,
     pub(crate) due_at: DateTime<Utc>,
     pub fence: i64,
+}
+
+impl Job {
+    /// Shared `check_failed` outbox batch key for every PR capture window and settings check
+    /// recorded by this scheduled GitHub run (Decision 8).
+    pub(crate) fn alert_batch_key(&self) -> String {
+        format!(
+            "check_failed:github:schedule:{}:{}",
+            self.installation_id,
+            self.due_at.timestamp_micros()
+        )
+    }
 }
 
 pub(crate) struct Completion {
@@ -326,60 +339,57 @@ struct ScheduledRunCheckRow {
     pull_request: Option<String>,
 }
 
-/// Unifies unprocessed `check_failed` outbox events already emitted during this scheduled run's
-/// window captures onto one per-run `batch_key`, and emits any eligible newly failed or
-/// insufficient-evidence checks linked to the run that were not yet emitted.
+/// Emits `check_failed` outbox events for eligible newly failed or insufficient-evidence checks
+/// linked to this scheduled run that do not already have a `notification_events` row. Checks
+/// emitted during scheduled window capture already carry `job.alert_batch_key()`, and pre-existing
+/// events are never rewritten or re-evaluated.
 async fn emit_scheduled_run_check_alerts(
     transaction: &mut Transaction<'_, Postgres>,
     job: &Job,
     check_ids: &[String],
 ) -> Result<(), sqlx::Error> {
-    let batch_key = format!(
-        "check_failed:github:schedule:{}:{}",
-        job.installation_id,
-        job.due_at.timestamp_micros()
-    );
-    let dedupe_keys: Vec<String> = check_ids
-        .iter()
-        .map(|check_id| check_failed_dedupe_key(check_id))
-        .collect();
-    sqlx::query(
-        "UPDATE notification_events
-         SET batch_key = $2
-         WHERE workspace_id = $1
-           AND event_kind = 'check_failed'
-           AND dedupe_key = ANY($3)
-           AND processed_at IS NULL
-           AND failed_at IS NULL",
-    )
-    .bind(&job.workspace)
-    .bind(&batch_key)
-    .bind(&dedupe_keys)
-    .execute(&mut **transaction)
-    .await?;
+    let mut seen = HashSet::with_capacity(check_ids.len());
+    let mut unique_ids = Vec::with_capacity(check_ids.len());
+    let mut dedupe_keys = Vec::with_capacity(check_ids.len());
+    for check_id in check_ids {
+        if seen.insert(check_id.as_str()) {
+            unique_ids.push(check_id.clone());
+            dedupe_keys.push(check_failed_dedupe_key(check_id));
+        }
+    }
+    if unique_ids.is_empty() {
+        return Ok(());
+    }
 
-    let rows: Vec<ScheduledRunCheckRow> = sqlx::query_as(
+    let batch_key = job.alert_batch_key();
+    let pull_request_sql = pull_request_number_sql("rec");
+    let query = format!(
         "SELECT c.id, c.title, c.repository, c.status::text AS status,
                 rec.provider, rec.rule_id, rec.target_id, rec.target_name,
                 CASE WHEN rec.provider = 'github' AND rec.rule_id = 'github.change-approval'
-                      AND jsonb_typeof(rec.record->'run'->'requestedScope') = 'array'
-                      AND jsonb_array_length(rec.record->'run'->'requestedScope') = 1
-                      AND jsonb_typeof(rec.record->'run'->'requestedScope'->0) = 'string'
-                     THEN substring(rec.record->'run'->'requestedScope'->>0 FROM '#([1-9][0-9]*)$')
+                     THEN {pull_request_sql}
                 END AS pull_request
-         FROM checks c
+         FROM unnest($2::text[], $3::text[]) AS candidate(check_id, dedupe_key)
+         JOIN checks c
+           ON (c.workspace_id, c.id) = ($1, candidate.check_id)
          LEFT JOIN connector_check_records rec
            ON (rec.workspace_id, rec.check_id) = (c.workspace_id, c.id)
-         WHERE c.workspace_id = $1
-           AND c.id = ANY($2)
-           AND c.tombstoned_at IS NULL
+         WHERE c.tombstoned_at IS NULL
            AND c.status IN ('failed', 'insufficient_evidence')
-         ORDER BY c.checked_at, c.id",
-    )
-    .bind(&job.workspace)
-    .bind(check_ids)
-    .fetch_all(&mut **transaction)
-    .await?;
+           AND NOT EXISTS (
+               SELECT 1
+               FROM notification_events existing
+               WHERE existing.workspace_id = $1
+                 AND existing.dedupe_key = candidate.dedupe_key
+           )
+         ORDER BY c.checked_at, c.id"
+    );
+    let rows: Vec<ScheduledRunCheckRow> = sqlx::query_as(&query)
+        .bind(&job.workspace)
+        .bind(&unique_ids)
+        .bind(&dedupe_keys)
+        .fetch_all(&mut **transaction)
+        .await?;
 
     for row in rows {
         let outcome = match row.status.as_str() {

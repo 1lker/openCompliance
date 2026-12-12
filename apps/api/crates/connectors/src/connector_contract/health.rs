@@ -197,6 +197,36 @@ async fn emit_attention_if_transitioned(
     Ok(())
 }
 
+/// Acquires a transaction-scoped advisory lock for `(workspace, provider)` before reading the
+/// latest `connector_health_events` row and inserting a new state transition, serializing
+/// concurrent health writers so one transition emits at most one `connector_attention` event.
+///
+/// Lock order (strictly acyclic across routes and background jobs):
+/// 1. `oidc_session_policy` (`FOR SHARE`, via `access::guard` / `access::require_same_member` /
+///    `oidc_store::require_current_policy`).
+/// 2. `connector-disconnect` advisory lock (`connector_inventory::lock_provider`).
+/// 3. `connector_inventory` row lock (`FOR SHARE` / `FOR UPDATE` / `UPDATE`).
+/// 4. Provider schedule, claim, or run row lock (`FOR UPDATE`).
+/// 5. `connector-health` advisory lock (this lock) — callers must acquire locks 1–4 before
+///    calling [`record`] or [`record_change`] in the same transaction.
+async fn lock_health(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtextextended(
+             jsonb_build_array('connector-health'::text, $1::text, $2::text)::text,
+             0
+         ))",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
 pub async fn record(
     connection: &mut PgConnection,
     workspace: &str,
@@ -204,6 +234,7 @@ pub async fn record(
     change: HealthChange,
 ) -> Result<(), sqlx::Error> {
     let mut write = connection.begin().await?;
+    lock_health(&mut write, workspace, provider).await?;
     let (event_id, previous): (i64, Option<String>) = sqlx::query_as(
         "WITH previous AS (
              SELECT state
@@ -248,6 +279,7 @@ pub async fn record_change(
     change: HealthChange,
 ) -> Result<(), sqlx::Error> {
     let mut write = connection.begin().await?;
+    lock_health(&mut write, workspace, provider).await?;
     let inserted: Option<(i64, Option<String>)> = sqlx::query_as(
         "WITH previous AS (
              SELECT state, reason

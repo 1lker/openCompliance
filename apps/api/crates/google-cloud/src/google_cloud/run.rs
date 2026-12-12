@@ -1,7 +1,7 @@
 //! One run: mint short-lived tokens, find the projects in scope, read each project and
 //! record one check per test and project, then record connection health.
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 
 use super::{
@@ -157,6 +157,7 @@ pub async fn collect_and_record(
                 &read,
                 reason,
                 &e8_settings,
+                started_at,
                 &mut summary,
             )
             .await?;
@@ -169,6 +170,7 @@ pub async fn collect_and_record(
 
 /// Records every test as insufficient evidence for each project of the workspace that has a
 /// Google Cloud record and was not read in this run. Returns how many projects it recorded.
+#[allow(clippy::too_many_arguments)]
 async fn record_unread(
     pool: &PgPool,
     workspace: &str,
@@ -176,6 +178,7 @@ async fn record_unread(
     read: &[String],
     reason: SourceError,
     e8_settings: &EssentialEightSettings,
+    started_at: DateTime<Utc>,
     summary: &mut Summary,
 ) -> Result<usize, RunError> {
     let recorded = sqlx::query_as::<_, (String, String)>(
@@ -189,7 +192,7 @@ async fn record_unread(
     .bind(read)
     .fetch_all(pool)
     .await?;
-    let now = Utc::now();
+    let finished_at = Utc::now();
     for (id, name) in &recorded {
         let project = Project {
             id: id.clone(),
@@ -197,7 +200,8 @@ async fn record_unread(
             number: None,
             ancestors: None,
         };
-        let results = rules::unread_with_settings(&project, reason, e8_settings, now, now);
+        let results =
+            rules::unread_with_settings(&project, reason, e8_settings, started_at, finished_at);
         record(pool, workspace, run, &results, false, summary).await?;
     }
     Ok(recorded.len())
@@ -306,6 +310,7 @@ pub async fn execute(
                         &[],
                         reason,
                         &e8_settings,
+                        Utc::now(),
                         &mut summary,
                     )
                     .await?;
@@ -356,7 +361,7 @@ pub async fn finish(
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
+    use chrono::{DateTime, Utc};
 
     use super::*;
     use crate::connector_contract::{

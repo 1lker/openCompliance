@@ -389,7 +389,7 @@ async fn store(
     source: Option<&'static str>,
 ) -> Result<StoredCapture, StoreError> {
     let prepared = prepare_capture(workspace, repository, number, capture, source)?;
-    store_prepared(transaction, evidence_store, workspace, prepared).await
+    store_prepared(transaction, evidence_store, workspace, prepared, None).await
 }
 
 pub(crate) async fn store_prepared(
@@ -397,6 +397,7 @@ pub(crate) async fn store_prepared(
     evidence_store: Option<&EvidenceStore>,
     workspace: &str,
     prepared: PreparedCapture,
+    alert_batch_key: Option<&str>,
 ) -> Result<StoredCapture, StoreError> {
     let PreparedCapture {
         number,
@@ -511,10 +512,15 @@ pub(crate) async fn store_prepared(
                         | connector_contract::Outcome::InsufficientEvidence
                 )
             {
-                let txid: i64 = sqlx::query_scalar("SELECT txid_current()")
-                    .fetch_one(&mut *write)
-                    .await?;
-                let batch_key = format!("check_failed:github:tx:{txid}");
+                let batch_key = match alert_batch_key {
+                    Some(batch_key) => batch_key.to_owned(),
+                    None => {
+                        let txid: i64 = sqlx::query_scalar("SELECT txid_current()")
+                            .fetch_one(&mut *write)
+                            .await?;
+                        format!("check_failed:github:tx:{txid}")
+                    }
+                };
                 connector_contract::store::emit_check_failed_if_eligible(
                     &mut write,
                     workspace,

@@ -10,7 +10,10 @@ use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use sqlx::{Connection, PgConnection, types::Json};
 
-use super::{CheckResult, Collection, Outcome, Provider, health::provider_display_name};
+use super::{
+    CheckResult, Collection, Outcome, Provider, github::pull_request_number_sql,
+    health::provider_display_name,
+};
 use crate::{
     access::DEMO_WORKSPACE,
     checks::{TASK_OPEN, follows_check},
@@ -56,6 +59,17 @@ pub async fn record(
     workspace: &str,
     result: &CheckResult,
 ) -> Result<String, StoreError> {
+    record_with_batch_key(connection, workspace, result, None).await
+}
+
+/// Like [`record`], attaching an explicit `batch_key` to any emitted `check_failed` notification
+/// event instead of deriving one from `collection.run.started_at`.
+pub async fn record_with_batch_key(
+    connection: &mut PgConnection,
+    workspace: &str,
+    result: &CheckResult,
+    batch_key: Option<&str>,
+) -> Result<String, StoreError> {
     if workspace == DEMO_WORKSPACE {
         return Err(StoreError::DemoWorkspace);
     }
@@ -95,11 +109,13 @@ pub async fn record(
         insert(&mut write, workspace, &check_id, collection, &document).await?;
         // A failed run of a rule and target an approved exception covers is recorded as covered now.
         super::exception_coverage::record_run(&mut write, workspace, &check_id).await?;
-        let batch_key = format!(
-            "check_failed:{}:{}",
-            collection.rule.provider.as_str(),
-            collection.run.started_at.timestamp_micros()
-        );
+        let batch_key = batch_key.map(str::to_owned).unwrap_or_else(|| {
+            format!(
+                "check_failed:{}:{}",
+                collection.rule.provider.as_str(),
+                collection.run.started_at.timestamp_micros()
+            )
+        });
         emit_check_failed_if_eligible(
             &mut write,
             workspace,
@@ -336,7 +352,8 @@ pub async fn emit_check_failed_if_eligible(
             pull_request: Some(pr_number),
             ..
         } => {
-            sqlx::query_as(
+            let pull_request_sql = pull_request_number_sql("other_rec");
+            let query = format!(
                 "WITH current_check AS (
                      SELECT checked_at
                      FROM checks
@@ -355,13 +372,7 @@ pub async fn emit_check_failed_if_eligible(
                            ON (other.workspace_id, other.id) = (other_rec.workspace_id, other_rec.check_id)
                          WHERE other.tombstoned_at IS NULL
                            AND (other.checked_at, other.id) > (cur.checked_at, $2)
-                           AND (
-                               CASE WHEN jsonb_typeof(other_rec.record->'run'->'requestedScope') = 'array'
-                                     AND jsonb_array_length(other_rec.record->'run'->'requestedScope') = 1
-                                     AND jsonb_typeof(other_rec.record->'run'->'requestedScope'->0) = 'string'
-                                    THEN substring(other_rec.record->'run'->'requestedScope'->>0 FROM '#([1-9][0-9]*)$')
-                               END
-                           ) = $6
+                           AND {pull_request_sql} = $6
                      ),
                      (
                          SELECT other.status::text
@@ -375,25 +386,20 @@ pub async fn emit_check_failed_if_eligible(
                            ON (other.workspace_id, other.id) = (other_rec.workspace_id, other_rec.check_id)
                          WHERE other.tombstoned_at IS NULL
                            AND (other.checked_at, other.id) < (cur.checked_at, $2)
-                           AND (
-                               CASE WHEN jsonb_typeof(other_rec.record->'run'->'requestedScope') = 'array'
-                                     AND jsonb_array_length(other_rec.record->'run'->'requestedScope') = 1
-                                     AND jsonb_typeof(other_rec.record->'run'->'requestedScope'->0) = 'string'
-                                    THEN substring(other_rec.record->'run'->'requestedScope'->>0 FROM '#([1-9][0-9]*)$')
-                               END
-                           ) = $6
+                           AND {pull_request_sql} = $6
                          ORDER BY other.checked_at DESC, other.id DESC
                          LIMIT 1
-                     )",
-            )
-            .bind(workspace)
-            .bind(check_id)
-            .bind(provider.as_str())
-            .bind(rule_id)
-            .bind(target_id)
-            .bind(pr_number.to_string())
-            .fetch_one(&mut *connection)
-            .await?
+                     )"
+            );
+            sqlx::query_as(&query)
+                .bind(workspace)
+                .bind(check_id)
+                .bind(provider.as_str())
+                .bind(rule_id)
+                .bind(target_id)
+                .bind(pr_number.to_string())
+                .fetch_one(&mut *connection)
+                .await?
         }
         CheckAlertSubject::CustomRule { rule_id, subject } => {
             sqlx::query_as(
