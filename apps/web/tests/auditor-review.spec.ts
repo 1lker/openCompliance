@@ -535,10 +535,10 @@ test("enforces follow-up role boundaries, renders superseded threads read-only, 
   await inspectPriorBtn.click();
   const snapshotPanel = reviewRegion.getByRole("region", { name: "Historical evidence snapshot", exact: true });
   await expect(snapshotPanel).toBeVisible();
-  await expect(snapshotPanel.getByText(truncateMiddle(captureDigestV1), { exact: true })).toBeVisible();
   await expect(snapshotPanel.getByText(evidenceV1.observations[0]!.detail, { exact: true })).toBeVisible();
   // The snapshot keeps the GitHub account and the review number the check shows under Details.
-  await expect(snapshotPanel.getByText("Details", { exact: true })).toBeVisible();
+  await snapshotPanel.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(snapshotPanel.getByText(truncateMiddle(captureDigestV1), { exact: true })).toBeVisible();
   await expect(snapshotPanel.locator(".oc-identifier", { hasText: "4821907" })).toBeVisible();
   await expect(snapshotPanel.locator(".oc-identifier", { hasText: "9140233" })).toBeVisible();
   await expect(snapshotPanel.getByRole("button", { name: "Copy GitHub account", exact: true })).toBeVisible();

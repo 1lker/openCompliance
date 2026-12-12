@@ -233,6 +233,6 @@ test("ignores a late receipt denial after the operator leaves focused evidence",
   }
   await expect(page).toHaveURL("/evidence");
   await expect(page.getByRole("heading", { name: "Evidence", level: 1, exact: true })).toBeVisible();
-  await expect(focused(page)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: evidence.title, exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: /^Sign in/ })).toHaveCount(0);
 });

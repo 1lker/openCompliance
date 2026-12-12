@@ -107,7 +107,7 @@ async function enterProposal(page: Page) {
   await expect(form).toBeVisible();
   await form.getByRole("combobox", { name: /^Exception owner/ }).click();
   await page.getByRole("option", { name: new RegExp(`^${ownerName}`) }).click();
-  await form.getByRole("radio", { name: exceptionReasons[proposal.reasonCode!].label }).check();
+  await form.getByRole("radio", { name: exceptionReasons[proposal.reasonCode!].shortLabel }).check();
   await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill(` ${proposal.reason} `);
   await form.getByLabel("Expires at (UTC)").fill("2037-12-04T13:15");
   return form;
@@ -1062,7 +1062,7 @@ test("an operator renews an expired exception from the Needs attention link, nam
   await expect(form).toBeVisible();
   await form.getByRole("combobox", { name: /^Exception owner/ }).click();
   await page.getByRole("option", { name: new RegExp(`^${ownerName}`) }).click();
-  await form.getByRole("radio", { name: exceptionReasons.SHARED_CLOUD_PLATFORM_LIMITATION.label }).check();
+  await form.getByRole("radio", { name: exceptionReasons.SHARED_CLOUD_PLATFORM_LIMITATION.shortLabel }).check();
   await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill(proposal.reason);
   await form.getByLabel("Expires at (UTC)").fill("2037-12-04T13:15");
   await form.getByRole("combobox", { name: /^Accepted risk/ }).click();
@@ -1125,7 +1125,7 @@ test("requires a structured reason code alongside the rationale, submits both an
   await expect(reasonGroup.getByRole("radio").first()).toBeFocused();
   expect(writes).toHaveLength(0);
 
-  await form.getByRole("radio", { name: exceptionReasons[chosen].label }).check();
+  await form.getByRole("radio", { name: exceptionReasons[chosen].shortLabel }).check();
   await expect(reasonGroup).not.toHaveAttribute("aria-invalid", "true");
   await submit.click();
 

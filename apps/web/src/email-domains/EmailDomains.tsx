@@ -8,6 +8,7 @@ import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table"
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { ApiError } from "../shared/apiError";
@@ -490,6 +491,7 @@ export default function EmailDomains({ access, onAccessChange }: {
         type="connection"
         mark={EMAIL_MARK}
         status={<Text color="secondary">No domains yet</Text>}
+        secondaryActions={<PageHeaderMenu label="Email domains actions" items={connectionHeaderLinks} />}
         overlays={drawers}
       >
         <Region title="Domains">
@@ -523,19 +525,26 @@ export default function EmailDomains({ access, onAccessChange }: {
     />
   );
 
-  const scheduleMenu = scheduleOn ? (
+  const headerMenu = (
     <PageHeaderMenu
       label="Email domains actions"
       items={[
-        { label: "Edit schedule", isDisabled: vm.busy, onClick: () => openDrawer("schedule") },
-        { label: "Disable schedule", isDisabled: vm.busy, onClick: () => void disableSchedule() },
+        ...(scheduleOn ? [
+          { label: "Edit schedule", isDisabled: vm.busy, onClick: () => openDrawer("schedule") },
+          { label: "Disable schedule", isDisabled: vm.busy, onClick: () => void disableSchedule() },
+          { type: "divider" as const },
+        ] : []),
+        ...connectionHeaderLinks,
       ]}
     />
-  ) : undefined;
+  );
 
   const secondaryHeaderActions = !scheduleOn ? (
-    <Button label="Enable schedule" variant="secondary" isDisabled={vm.busy} onClick={() => openDrawer("schedule")} />
-  ) : scheduleMenu;
+    <>
+      <Button label="Enable schedule" variant="secondary" isDisabled={vm.busy} onClick={() => openDrawer("schedule")} />
+      {headerMenu}
+    </>
+  ) : headerMenu;
 
   const facts = (
     <Facts placement="page">

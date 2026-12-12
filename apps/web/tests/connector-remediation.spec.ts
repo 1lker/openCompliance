@@ -65,8 +65,17 @@ async function workspace(
   await page.route("**/api/workspace/readiness/evidence-requests*", (request) => request.fulfill({ status: 404 }));
   await page.route("**/api/workspace/members?*", (request) => {
     expect(new URL(request.request().url()).searchParams.get("role")).toBe("operator");
-    return request.fulfill({ json: { access, memberIds: [owner.id], members: [{ memberId: owner.id, displayName: owner.displayName }],
-      nextAfter: null } });
+    return request.fulfill({
+      json: {
+        access,
+        memberIds: [owner.id, assigner.id],
+        members: [
+          { memberId: owner.id, displayName: owner.displayName },
+          { memberId: assigner.id, displayName: assigner.displayName },
+        ],
+        nextAfter: null,
+      },
+    });
   });
   await page.route(tasksPath, (request) => {
     if (request.request().method() !== "GET") return request.fallback();

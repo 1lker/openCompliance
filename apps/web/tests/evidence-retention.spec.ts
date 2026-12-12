@@ -1364,8 +1364,10 @@ test("CheckDetail displays retention due date and active holders and creates a c
   await expect(checkRedactionsList).toContainText(truncateMiddle(DIGEST_CHECK_REDACTED));
   await expect(checkRedactionsList).not.toContainText(DIGEST_CHECK_REDACTED);
   await expect(checkRedactionsList).not.toContainText(DIGEST_CHECK_ORIG);
-  await expect(checkRedactionsList.getByRole("button", { name: /Copy/ })).toHaveCount(0);
-  await expect(checkRedactionsList).toContainText("Redacted fields: observations.detail, observations.source");
+  await expect(checkRedactionsList.getByRole("button", { name: "Copy redacted copy fingerprint" })).toHaveCount(1);
+  await expect(checkRedactionsList.getByRole("button", { name: "View redacted copy red-chk-1" })).toBeVisible();
+  await expect(checkRedactionsList.getByRole("button", { name: "Download redacted copy red-chk-1" })).toBeVisible();
+  await expect(checkRedactionsList).toContainText("Hidden: Observation details, Observation sources");
 });
 
 test("operator configures restricted exports, handles 409 redacted_derivative_required on handoff, and withdraws check and report while preserving export history", async ({ page }) => {
@@ -3336,8 +3338,13 @@ test("demo workspace refuses evidence-retention and suppresses retention, hold, 
   const detail = page.locator("#check-detail");
   await expect(detail.getByRole("heading", { name: sampleCheck.title })).toBeVisible();
   await expect(detail.getByText("Retention due")).toHaveCount(0);
-  await expect(detail.getByRole("button", { name: "More check actions" })).toHaveCount(0);
   await expect(detail.getByRole("button", { name: "Place legal hold" })).toHaveCount(0);
+  const demoMore = detail.getByRole("button", { name: "More check actions" });
+  if (await demoMore.count()) {
+    await demoMore.click();
+    await expect(page.getByRole("menuitem", { name: "Place legal hold" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+  }
   await expect(detail.getByRole("region", { name: "Redacted copies" })).toHaveCount(0);
   await expect(detail.getByRole("button", { name: "Create redacted copy" })).toHaveCount(0);
   expect(forbiddenCalls).toEqual([]);

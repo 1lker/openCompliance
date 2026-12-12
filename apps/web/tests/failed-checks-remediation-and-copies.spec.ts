@@ -3,6 +3,7 @@ import type { Check, WorkspaceAccess } from "../src/api";
 import type { MyWork, WorkGroup } from "../src/my-work/transport";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
+import { memberPage } from "./support/personPicker";
 
 const operator: WorkspaceAccess = {
   workspaceId: "northwind",
@@ -21,23 +22,16 @@ async function routeBase(page: Page, checks: Check[]) {
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/workspace/members*", (route) => route.fulfill({
-    json: {
-      access: operator,
-      members: [
-        { memberId: priya.id, displayName: priya.displayName, role: "operator", active: true, presets: [] },
-        { memberId: secondOperator.id, displayName: secondOperator.displayName, role: "operator", active: true, presets: [] },
-      ],
-      nextAfter: null,
-    },
+    json: memberPage(operator, [
+      [priya.id, priya.displayName],
+      [secondOperator.id, secondOperator.displayName],
+    ]),
   }));
   await page.route("**/api/workspace/assignment-members*", (route) => route.fulfill({
-    json: {
-      access: operator,
-      members: [
-        { memberId: priya.id, displayName: priya.displayName, role: "operator" },
-        { memberId: secondOperator.id, displayName: secondOperator.displayName, role: "operator" },
-      ],
-    },
+    json: memberPage(operator, [
+      [priya.id, priya.displayName],
+      [secondOperator.id, secondOperator.displayName],
+    ]),
   }));
   await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks } }));
   await page.route("**/api/evidence-retention/record-status*", (route) => route.fulfill({
@@ -54,11 +48,12 @@ async function routeBase(page: Page, checks: Check[]) {
     const check = checks.find((item) => item.id === checkId) ?? checks[0]!;
     return route.fulfill({
       json: {
-        access: operator,
+        ...operator,
         checkId: check.id,
         evidenceRevisionDigest: DIGEST,
         evidence: check,
         disposition: "pending_review",
+        currentDisposition: null,
         dispositionHistory: [],
         followUps: [],
       },

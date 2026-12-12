@@ -222,7 +222,9 @@ test("a review is named by its reviewer's login, and one recorded before logins 
   await expect(olderDetails).toContainText(`Reviewed commit ${commit}.`);
   await expect(olderDetails).not.toContainText("actor #");
   await expect(olderDetails).not.toContainText("review #3");
-  await expect(olderDetails).not.toContainText("GitHub account");
+  await olderDetails.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(olderDetails.locator("dt", { hasText: "GitHub account" })).toHaveCount(0);
+  await expect(olderDetails.getByRole("button", { name: "Copy GitHub account", exact: true })).toHaveCount(0);
 });
 
 test("opens a different check using the keyboard with visible focus", async ({ page }) => {

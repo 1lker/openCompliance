@@ -92,7 +92,24 @@ export function CheckTable({
 
   useEffect(() => {
     if (!selectedId) return;
-    selectedElRef.current?.scrollIntoView({ block: "nearest" });
+    const node = selectedElRef.current;
+    if (!node) return;
+    let container: HTMLElement | null = node.parentElement;
+    while (container && container !== document.documentElement) {
+      const style = window.getComputedStyle(container);
+      if ((style.overflowY === "auto" || style.overflowY === "scroll") && container.scrollHeight > container.clientHeight) {
+        break;
+      }
+      container = container.parentElement;
+    }
+    if (!container || container === document.documentElement) return;
+    const rowRect = node.getBoundingClientRect();
+    const paneRect = container.getBoundingClientRect();
+    if (rowRect.top < paneRect.top) {
+      container.scrollTop -= paneRect.top - rowRect.top;
+    } else if (rowRect.bottom > paneRect.bottom) {
+      container.scrollTop += rowRect.bottom - paneRect.bottom;
+    }
   }, [selectedId]);
 
   const cancelPendingSearch = useCallback(() => {

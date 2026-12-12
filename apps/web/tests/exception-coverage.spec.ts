@@ -219,7 +219,7 @@ test("a proposal whose evidence changed reads as no longer decidable and a new p
   const form = page.getByRole("dialog", { name: "Propose exception", exact: true });
   await form.getByRole("combobox", { name: /^Exception owner/ }).click();
   await page.getByRole("option", { name: new RegExp(`^${owner.displayName}`) }).click();
-  await form.getByRole("radio", { name: exceptionReasons.RESIDUAL_RISK_WITHIN_APPETITE.label }).check();
+  await form.getByRole("radio", { name: exceptionReasons.RESIDUAL_RISK_WITHIN_APPETITE.shortLabel }).check();
   await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill("The evidence moved; the gap is the same.");
   await form.getByLabel("Expires at (UTC)").fill("2027-01-05T09:00");
   await form.getByRole("button", { name: "Propose exception", exact: true }).click();
@@ -340,7 +340,7 @@ test("the expiry picker stops at the server's limit and a renewal from a later r
     await expect(form.getByText("At most 9 months, until 4 Sep 2027, 09:30 UTC.", { exact: false })).toBeVisible();
     await form.getByRole("combobox", { name: /^Exception owner/ }).click();
     await page.getByRole("option", { name: new RegExp(`^${owner.displayName}`) }).click();
-    await form.getByRole("radio", { name: exceptionReasons.PROPORTIONALITY_COST_VS_IMPACT.label }).check();
+    await form.getByRole("radio", { name: exceptionReasons.PROPORTIONALITY_COST_VS_IMPACT.shortLabel }).check();
     await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill("The rule changed; the gap is the same.");
     await expiry.fill("2027-09-05T09:00");
     await form.getByRole("button", { name: "Renew exception", exact: true }).click();
