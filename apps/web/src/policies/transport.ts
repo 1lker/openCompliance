@@ -424,7 +424,7 @@ export async function writePolicy(access: WorkspaceAccess, write: PolicyWrite, r
   if (status !== 200 && status !== 201) throw new ControlScopeError();
   const saved = decodeRevision(payload.revision, base?.policyId);
   if (write.kind === "edit_draft") {
-    if (saved.revision !== write.base.revision || saved.createdByMemberId !== access.memberId || !sameDraft(write.draft, saved)) {
+    if (saved.revision !== write.base.revision || saved.createdByMemberId !== write.base.createdByMemberId || !sameDraft(write.draft, saved)) {
       throw new ControlScopeError();
     }
   } else if (write.kind === "create" || write.kind === "revise") {

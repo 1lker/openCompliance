@@ -348,7 +348,7 @@ test("register filters show selected labels and keep workspace-wide owner option
   // Direct empty-search URL still offers the Owner filter with workspace-wide owners.
   await page.goto("/policies?q=nonexistent");
   await expect(page.getByRole("heading", { name: "No policies match" })).toBeVisible();
-  const ownerTrigger = page.getByRole("button", { name: /^Owner/ });
+  const ownerTrigger = page.getByRole("combobox", { name: "Owner" });
   await expect(ownerTrigger).toBeVisible();
   await ownerTrigger.click();
   await expect(page.getByRole("option", { name: "Dana Okafor" })).toBeVisible();
@@ -359,14 +359,14 @@ test("register filters show selected labels and keep workspace-wide owner option
 
   // Clear filters and select State = In force and Next review = Overdue: pills show readable labels.
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
-  const stateTrigger = page.getByRole("button", { name: /^State/ });
+  const stateTrigger = page.getByRole("combobox", { name: "State" });
   await stateTrigger.click();
   await page.getByRole("option", { name: "In force" }).click();
   await page.keyboard.press("Escape");
   await expect(stateTrigger).toContainText("In force");
   await expect(stateTrigger).not.toContainText("1 selected");
 
-  const reviewTrigger = page.getByRole("button", { name: /^Next review/ });
+  const reviewTrigger = page.getByRole("combobox", { name: "Next review" });
   await reviewTrigger.click();
   await page.getByRole("option", { name: "Overdue" }).click();
   await page.keyboard.press("Escape");

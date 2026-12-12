@@ -495,7 +495,7 @@ test("assigning an operator to an in-force policy lets the operator acknowledge 
   await expect(recipientsTable.getByRole("row").filter({ hasText: "Priya Shah" })).toContainText("Acknowledged");
 });
 
-test("west-of-UTC PolicyHistory lookup and PolicyReviewForm date validation handle timezone and midnight boundaries", async ({ browser }) => {
+test("west-of-UTC PolicyHistory lookup and PolicyReviewForm date validation handle timezone and midnight boundaries", async ({ browser, baseURL, viewport }) => {
   // Pure helper boundary assertions (UTC clock reference: 2026-12-12T04:00:00Z).
   const refInstant = new Date("2026-12-12T04:00:00Z");
   expect(defaultPolicyHistoryDates("2026-12-12", refInstant)).toEqual({
@@ -512,7 +512,7 @@ test("west-of-UTC PolicyHistory lookup and PolicyReviewForm date validation hand
   expect(validatePolicyDecisionDates("2026-01-01", undefined, refInstant).effectiveFromError).toBeTruthy();
 
   // Browser context in America/Los_Angeles (UTC-8): 2026-12-12T04:00:00Z is 2026-12-11 20:00 local time.
-  const context = await browser.newContext({ timezoneId: "America/Los_Angeles" });
+  const context = await browser.newContext({ baseURL, viewport, timezoneId: "America/Los_Angeles" });
   const page = await context.newPage();
   try {
     await page.clock.install({ time: new Date("2026-12-12T04:00:00Z") });
@@ -525,7 +525,7 @@ test("west-of-UTC PolicyHistory lookup and PolicyReviewForm date validation hand
       ...baseRevision(),
       publication: { ...baseRevision().publication!, effectiveFrom: "2026-12-12" },
     };
-    const draftRev2: Revision = {
+    let currentDraft: Revision = {
       ...baseRevision(),
       revision: 2,
       state: "draft",
@@ -548,7 +548,7 @@ test("west-of-UTC PolicyHistory lookup and PolicyReviewForm date validation hand
         json: {
           access: admin,
           policy: { ...policyToday, currentRevision: 2, currentState: "draft" },
-          currentRevision: draftRev2,
+          currentRevision: currentDraft,
           lastPublishedRevision: rev1Today,
           inForceRevision: rev1Today,
         },
@@ -558,15 +558,16 @@ test("west-of-UTC PolicyHistory lookup and PolicyReviewForm date validation hand
       if (route.request().method() === "POST") {
         const body = route.request().postDataJSON() as Record<string, unknown>;
         editSubmissions.push(body);
+        currentDraft = { ...currentDraft, change: { class: "material", reason: null } };
         return route.fulfill({
           status: 200,
           json: {
             access: admin,
-            revision: { ...draftRev2, change: { class: "material", reason: null } },
+            revision: currentDraft,
           },
         });
       }
-      return route.fulfill({ json: { access: admin, revisions: [draftRev2, rev1Today], nextBefore: null } });
+      return route.fulfill({ json: { access: admin, revisions: [currentDraft, rev1Today], nextBefore: null } });
     });
     await page.route(new RegExp(`/api/program/policies/${POLICY_ID}/timeline(?:\\?|$)`), (route) => {
       const url = new URL(route.request().url());
@@ -600,7 +601,7 @@ test("west-of-UTC PolicyHistory lookup and PolicyReviewForm date validation hand
     });
     await page.route(`**/api/program/policies/${POLICY_ID}/revisions/2/review`, (route) => {
       reviewSubmissions.push(route.request().postDataJSON() as Record<string, unknown>);
-      return route.fulfill({ status: 201, json: { access: admin, revision: { ...draftRev2, state: "in_force" } } });
+      return route.fulfill({ status: 201, json: { access: admin, revision: { ...currentDraft, state: "in_force" } } });
     });
 
     // 1. PolicyHistory On date & In period default to UTC 2026-12-12 with no start > end error west of UTC.
@@ -636,7 +637,7 @@ test("west-of-UTC PolicyHistory lookup and PolicyReviewForm date validation hand
     expect(reviewSubmissions).toHaveLength(0);
 
     // Advance past local midnight (2026-12-12 00:05 LA = 2026-12-12T08:05:00Z): stale default Effective from (11 Dec) is refused client-side.
-    await page.clock.setFixedTime(new Date("2026-12-12T08:05:00Z"));
+    await page.clock.setSystemTime(new Date("2026-12-12T08:05:00Z"));
     await reviewDrawer.getByLabel("Next review").fill("20 Dec 2026");
     await reviewDrawer.getByLabel("Next review").press("Enter");
     await reviewDrawer.getByRole("button", { name: "Record review", exact: true }).click();
@@ -649,6 +650,7 @@ test("west-of-UTC PolicyHistory lookup and PolicyReviewForm date validation hand
 
 test("PolicyControls linked control peek forwards ControlScopeError through onAccessChange", async ({ page }) => {
   let sessionReads = 0;
+  const marcus = person(admin.memberId, "Marcus Lee");
   const linkedControl = {
     id: "88",
     policy: {
@@ -665,58 +667,16 @@ test("PolicyControls linked control peek forwards ControlScopeError through onAc
     policyRevision: 1,
     controlRevision: 1,
     linkedAt: "2026-01-10T09:00:00Z",
-    linkedByMemberId: "admin",
-    linkedBy: adminPerson,
+    linkedByMemberId: admin.memberId,
+    linkedBy: marcus,
     unlinkedAt: null,
     unlinkedByMemberId: null,
     unlinkedBy: null,
     requirements: [],
     current: true,
   };
-  const policyRecord = {
-    id: POLICY_ID,
-    title: POLICY_TITLE,
-    ownerMemberId: "admin",
-    owner: adminPerson,
-    currentRevision: 1,
-    currentState: "in_force",
-    latestPublishedRevision: 1,
-    inForceRevision: 1,
-    effectiveFrom: "2026-01-10",
-    nextReviewOn: "2027-07-10",
-    reviewIntervalMonths: null,
-    reviewDue: false,
-    lastReviewedAt: null,
-    createdAt: "2026-01-10T09:00:00Z",
-    updatedAt: "2026-01-10T09:00:00Z",
-    retiredAt: null,
-    retiredByMemberId: null,
-    retiredBy: null,
-    acknowledgements: null,
-  };
-  const rev1 = {
-    policyId: POLICY_ID,
-    revision: 1,
-    title: POLICY_TITLE,
-    content: "Policy text.",
-    state: "in_force",
-    change: null,
-    createdAt: "2026-01-10T09:00:00Z",
-    createdByMemberId: "admin",
-    createdBy: adminPerson,
-    submittedAt: "2026-01-10T09:00:00Z",
-    submittedByMemberId: "admin",
-    submittedBy: adminPerson,
-    review: null,
-    publication: {
-      effectiveFrom: "2026-01-10",
-      nextReviewOn: "2027-07-10",
-      publishedAt: "2026-01-10T09:00:00Z",
-      publishedByMemberId: "admin",
-      publishedBy: adminPerson,
-    },
-    revisionDigest: REVISION_DIGEST,
-  };
+  const policyRecord = basePolicy();
+  const rev1 = baseRevision();
 
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/api/session", (route) => {
