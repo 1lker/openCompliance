@@ -1,9 +1,9 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -497,7 +497,7 @@ export default function EvidenceRequestPeek({
             {request.submission && (
               <PeekBlock title="Submission">
                 <TightStack>
-                  <Heading level={4}>{request.submission.evidence.title}</Heading>
+                  <Text type="supporting" weight="semibold">{request.submission.evidence.title}</Text>
                   <SubmittedBy submission={request.submission} />
                   <ManualEvidenceDetails
                     evidence={request.submission.evidence}

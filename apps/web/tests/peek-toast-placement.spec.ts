@@ -111,7 +111,7 @@ test("creating a record keeps the confirmation toast clear of the auto-opened pe
     latestOutcome: null,
   };
   let findings: Finding[] = [];
-  await page.route("**/api/external-findings*", async (route) => {
+  await page.route(/\/api\/external-findings(\/|\?|$)/, async (route) => {
     const request = route.request();
     const { pathname } = new URL(request.url());
     if (pathname === "/api/external-findings" && request.method() === "GET") {
@@ -134,6 +134,10 @@ test("creating a record keeps the confirmation toast clear of the auto-opened pe
         reportFileLimits: null,
       };
       await route.fulfill({ json: details });
+      return;
+    }
+    if (pathname.endsWith("/remediation-tasks") && request.method() === "GET") {
+      await route.fulfill({ json: { access: operator, tasks: [], nextAfter: null } });
       return;
     }
     await route.continue();
