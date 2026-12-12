@@ -1259,7 +1259,7 @@ async fn custom_rules_push_emits_on_transition_and_skips_passing_replays_and_unc
         Some(json!({
             "requestId": "token-backups",
             "name": "Backup script",
-            "scopes": ["custom_rule_results:write"],
+            "scopes": ["push_results"],
             "customRules": ["backups.restore-tested"],
             "expiresOn": register["expiry"]["defaultExpiresOn"],
         })),

@@ -925,12 +925,24 @@ mod tests {
         .unwrap();
 
         // Active approved exception directly on `sched-excepted`.
+        sqlx::query(
+            "INSERT INTO review_evidence_receipts
+                 (workspace_id, check_id, evidence_revision_digest, evidence)
+             VALUES ($1, 'sched-excepted',
+                     'sha256:0000000000000000000000000000000000000000000000000000000000000001',
+                     '{}'::jsonb)",
+        )
+        .bind(&workspace)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
         let exception_id: i64 = sqlx::query_scalar(
             "INSERT INTO check_exception_proposals
                  (workspace_id, check_id, evidence_revision_digest, owner_member_id,
-                  proposed_by_member_id, reason, expires_at)
+                  proposed_by_member_id, request_id, reason, expires_at)
              VALUES ($1, 'sched-excepted', 'sha256:0000000000000000000000000000000000000000000000000000000000000001',
-                     'operator', 'operator', 'Approved exception', statement_timestamp() + interval '30 days')
+                     'operator', 'operator', 'req-prop-1', 'Approved exception',
+                     statement_timestamp() + interval '30 days')
              RETURNING id",
         )
         .bind(&workspace)
@@ -939,8 +951,10 @@ mod tests {
         .unwrap();
         sqlx::query(
             "INSERT INTO check_exception_decisions
-                 (workspace_id, check_id, exception_id, decision, reason, decided_by_member_id, decided_as)
-             VALUES ($1, 'sched-excepted', $2, 'approved', 'Approved', 'approver', 'operator')",
+                 (workspace_id, check_id, exception_id, decision, reason,
+                  decided_by_member_id, request_id, decided_as)
+             VALUES ($1, 'sched-excepted', $2, 'approved', 'Approved',
+                     'approver', 'req-dec-1', 'operator')",
         )
         .bind(&workspace)
         .bind(exception_id)
@@ -952,9 +966,11 @@ mod tests {
         sqlx::query(
             "INSERT INTO remediation_tasks
                  (workspace_id, source_kind, source_id, failure_check_id, owner_member_id,
-                  opened_by, assigned_by, due_on)
+                  opened_by, assigned_by, severity, default_due_on, due_on)
              VALUES ($1, 'review_disposition', 'sched-remediated', NULL, 'operator',
-                     'operator', 'operator', (statement_timestamp() AT TIME ZONE 'UTC')::date + 7)",
+                     'operator', 'operator', 'high',
+                     (statement_timestamp() AT TIME ZONE 'UTC')::date + 7,
+                     (statement_timestamp() AT TIME ZONE 'UTC')::date + 7)",
         )
         .bind(&workspace)
         .execute(&mut *tx)
