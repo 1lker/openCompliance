@@ -1,6 +1,6 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { packHref } from "../framework-packs/pack-display";
 import { packKey } from "../framework-packs/transport";
@@ -61,7 +61,7 @@ export default function FrameworkCounts({ frameworks }: { frameworks: CoverageFr
     ),
   }];
   const columns: TableColumn<CoverageFramework & { key: string }>[] = [
-    { key: "framework", header: "Framework", renderCell: frameworkName },
+    { key: "framework", header: "Framework", width: proportional(2, { minWidth: 0 }), renderCell: frameworkName },
     { key: "withTest", header: "With an automated test", renderCell: (framework) => <WithTest framework={framework} /> },
     { key: "manualOnly", header: "Manual evidence only", renderCell: (framework) => <Count framework={framework} count={framework.manualOnly} /> },
     { key: "covered", header: COMPLETE_RUN_COUNT_LABEL, renderCell: (framework) => <Count framework={framework} count={framework.covered} /> },

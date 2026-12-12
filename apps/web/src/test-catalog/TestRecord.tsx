@@ -5,7 +5,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Tab, TabList, TabMenu } from "@astryxdesign/core/TabList";
-import type { TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -230,8 +230,8 @@ function Runs({
     renderCell: (run) => runCell(run, <RunResult run={run} ruleId={entry.ruleId} />),
   }];
   const columns: TableColumn<TestRun>[] = [
-    { key: "checkedAt", header: "Run", renderCell: (run) => runCell(run) },
-    { key: "result", header: "Result", renderCell: (run) => <RunResult run={run} ruleId={entry.ruleId} /> },
+    { key: "checkedAt", header: "Run", width: proportional(3, { minWidth: 0 }), renderCell: (run) => runCell(run) },
+    { key: "result", header: "Result", width: proportional(1, { minWidth: 0 }), renderCell: (run) => <RunResult run={run} ruleId={entry.ruleId} /> },
   ];
 
   return (
