@@ -264,9 +264,8 @@ function CoversCell({
   if (!onInspect) return <CoversSummary summary={summary} hasFrameworks={hasFrameworks} />;
   return (
     <TableRowButton
-      label={label}
+      label={`View tests for ${providerDisplay[provider].label}: ${label}`}
       selected={selected}
-      aria-label={`View tests for ${providerDisplay[provider].label}: ${label}`}
       onClick={() => onInspect(provider)}
     >
       <CoversSummary summary={summary} hasFrameworks={hasFrameworks} />

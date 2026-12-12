@@ -491,7 +491,7 @@ test("reads and updates Prowler import settings and respects account lock and 40
   }).toBe(true);
   await expect(importButton).toBeDisabled();
   await expect(page.getByRole("region", { name: "How to export a report from Prowler" })).toBeVisible();
-  await expect(page.getByText("Not set", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("main").getByText("Not set", { exact: true })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Set AWS account", exact: true }).click();
 

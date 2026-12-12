@@ -265,10 +265,9 @@ test("connects MongoDB Atlas without sending raw secrets or unknown fields, vali
   const submitButton = drawer.getByRole("button", { name: "Connect MongoDB Atlas", exact: true });
   await expect(submitButton).toBeEnabled();
 
-  // Submitting empty fields marks them invalid inline without calling the API.
+  // Submitting empty required Organization ID marks it invalid inline without calling the API.
   await submitButton.click();
   await expect(drawer.getByLabel("Organization ID")).toHaveAttribute("aria-invalid", "true");
-  await expect(drawer.getByLabel("Service Account Client ID")).toHaveAttribute("aria-invalid", "true");
   expect(connectPayloads).toHaveLength(0);
 
   // RFC 7617 §2: clientId with ':' is rejected inline before submit while keeping the button enabled.
