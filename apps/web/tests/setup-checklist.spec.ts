@@ -201,6 +201,13 @@ test("a fresh workspace shows every stage at 0 with each stage's action on Home,
   await expect(page.getByRole("heading", { level: 1, name: "Frameworks" })).toBeVisible();
 });
 
+test("clicking anywhere on a stage row opens the page where its work is done", async ({ page }) => {
+  await routeHome(page, operator, fresh);
+  await page.goto("/");
+  await stageRow(page, "Systems").getByText("No connector set up yet").click();
+  await expect(page).toHaveURL(/\/connectors$/);
+});
+
 test("activating SOC 2 with its starter controls reads those stages done, and the next stage's action opens its page", async ({ page }) => {
   await routeHome(page, operator, adopted);
   await page.goto("/");
