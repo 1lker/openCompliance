@@ -1,11 +1,10 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineRow, PageFailure, Rows } from "../ui/layout";
+import { ContentStack, Facts, PageFailure, Rows } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
@@ -218,49 +217,31 @@ export default function IncidentPeek({
           <PeekBlock title="Record sections">
             <Rows aria-label="Incident sections">
               <ListItem
-                label={(
-                  <InlineRow justify="between">
-                    <Link href={incidentDetailHref(record.id, { tab: "timeline", from: returnQuery })} hasUnderline>
-                      Timeline
-                    </Link>
-                    <Text type="supporting" color="secondary" hasTabularNumbers>{record.timelineCount}</Text>
-                  </InlineRow>
-                )}
+                href={incidentDetailHref(record.id, { tab: "timeline", from: returnQuery })}
+                label="Timeline"
+                endContent={<Text type="supporting" color="secondary" hasTabularNumbers>{record.timelineCount}</Text>}
               />
               {isBreachKind(record.kind) && (
                 <ListItem
-                  label={(
-                    <InlineRow justify="between">
-                      <Link href={incidentDetailHref(record.id, { tab: "breach", from: returnQuery })} hasUnderline>
-                        Breach assessment
-                      </Link>
-                      {breach && (
-                        <Text type="supporting" color="secondary">
-                          {breach.restrictedFieldsRedacted
-                            ? "Redacted"
-                            : NOTIFICATION_DECISION_LABELS[breach.authorityNotificationDecision]}
-                        </Text>
-                      )}
-                    </InlineRow>
-                  )}
+                  href={incidentDetailHref(record.id, { tab: "breach", from: returnQuery })}
+                  label="Breach assessment"
+                  endContent={breach ? (
+                    <Text type="supporting" color="secondary">
+                      {breach.restrictedFieldsRedacted
+                        ? "Redacted"
+                        : NOTIFICATION_DECISION_LABELS[breach.authorityNotificationDecision]}
+                    </Text>
+                  ) : undefined}
                 />
               )}
               <ListItem
-                label={(
-                  <InlineRow justify="between">
-                    <Link href={incidentDetailHref(record.id, { tab: "details", from: returnQuery })} hasUnderline>
-                      Details
-                    </Link>
-                    <Text type="supporting" color="secondary" hasTabularNumbers>{detailLinksCount}</Text>
-                  </InlineRow>
-                )}
+                href={incidentDetailHref(record.id, { tab: "details", from: returnQuery })}
+                label="Details"
+                endContent={<Text type="supporting" color="secondary" hasTabularNumbers>{detailLinksCount}</Text>}
               />
               <ListItem
-                label={(
-                  <Link href={incidentDetailHref(record.id, { tab: "activity", from: returnQuery })} hasUnderline>
-                    Activity
-                  </Link>
-                )}
+                href={incidentDetailHref(record.id, { tab: "activity", from: returnQuery })}
+                label="Activity"
               />
             </Rows>
           </PeekBlock>

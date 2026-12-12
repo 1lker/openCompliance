@@ -540,7 +540,7 @@ test("a contributor does their assigned task in place: reads its check, uploads 
 
   await page.goto("/my-work");
   // The row opens the task in place; the drawer is where the full check is linked.
-  const openTask = page.getByRole("button", { name: "Open task", exact: true });
+  const openTask = page.getByRole("link", { name: task.title, exact: true });
   await expect(openTask).toBeVisible();
   await expect(page.getByRole("link", { name: "Open check" })).toHaveCount(0);
   await openTask.click();
@@ -556,7 +556,7 @@ test("a contributor does their assigned task in place: reads its check, uploads 
   await drawer.getByRole("button", { name: "Record fix", exact: true }).click();
   await expect(drawer).toHaveCount(0);
   await expect(notifications(page)).toContainText("Fix recorded.");
-  await expect(page.getByRole("button", { name: "Open task", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: task.title, exact: true })).toHaveCount(0);
   expect(uploads.map((params) => [params.get("title"), params.get("fileName"), params.get("classification")])).toEqual([
     ["Branch protection settings", "branch-protection.pdf", "internal"],
   ]);

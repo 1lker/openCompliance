@@ -1,37 +1,95 @@
 /*
- * Shared page-frame styles owned by Page.tsx (PO-13, IAN-772).
+ * Shared page-frame and row styles owned by Page.tsx and RegisterTable.tsx (IAN-857, R1–R6).
  * Uses only defined Astryx CSS tokens, zero @import, and zero astryx-* selectors.
  */
 
 /*
- * PO-13(a) (IAN-772): Record, connection, and settings pages keep their Astryx 960 px width cap
- * while starting at the content's left edge instead of centring, so page titles hold one left
- * edge from register to record. Form pages (640 px) and standalone headerless empty states keep
- * Astryx Layout contentWidth centring. Subtracting LayoutHeader/LayoutContent's inline padding
- * keeps the exact inner width Astryx's contentWidth produces while keeping the full-bleed header
- * divider and outer-edge scrollport.
+ * R1: Split workspaces (Evidence) share the exact centred 960 px column that Layout contentWidth={960}
+ * gives LayoutHeader and LayoutContent, keeping one consistent title left edge across every page.
  */
-.oc-page-capped-960 {
-  inline-size: 100%;
-  max-inline-size: calc(960px - 2 * var(--spacing-6));
+.oc-page-split-frame {
+  display: flex;
+  flex: 1 1 auto;
   min-inline-size: 0;
+  min-block-size: 0;
+  block-size: 100%;
+  inline-size: 100%;
+  max-inline-size: 960px;
+  margin-inline: auto;
+}
+
+.oc-page-split-frame:has(> .oc-split-narrow) {
+  block-size: auto;
 }
 
 /*
  * Contain Astryx TabList's :has(:focus-visible) negative inline ring-bleed (-5 px on each side
- * of the full-bleed strip) within LayoutHeader so keyboard-focusing a tab does not trigger a
- * 5 px horizontal scroll on AppShell's <main>. First and last tab focus rings remain >= 7 px
- * inside LayoutHeader (12 px strip inset minus 5 px ring), and overflow-y stays visible.
+ * of a full-bleed strip) within LayoutHeader so keyboard-focusing a tab does not trigger horizontal
+ * scroll on AppShell's <main>.
  */
 .oc-page-header-bleed {
   overflow-x: clip;
 }
 
-/*
- * Transparent ref holder around a full-bleed TabList so Astryx's negative inline-bleed margins
- * extend directly inside LayoutHeader without creating an intermediate box that reports 24 px
- * of horizontal overflow when the tab strip itself does not scroll.
- */
 .oc-page-tabs-bleed {
   display: contents;
+}
+
+/*
+ * R5: Row titles sit in primary ink with no underline and no accent link colour. Whole clickable
+ * register rows show pointer cursor; secondary cell links underline on hover only.
+ */
+.oc-register-table tbody tr:has(> td:first-child:not(.oc-selection-cell) :is(a[href], .oc-row-trigger)),
+.oc-register-table tbody tr:has(> td.oc-selection-cell + td :is(a[href], .oc-row-trigger)) {
+  cursor: pointer;
+}
+
+.oc-register-table tbody td :is(a[href], .oc-row-trigger),
+.oc-divider-row :is(a[href], .oc-row-trigger) {
+  color: var(--color-text-primary);
+  text-decoration: none;
+}
+
+.oc-register-table tbody td:not(:first-child):not(.oc-selection-cell + td) a[href]:hover,
+.oc-divider-row a[href]:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.oc-register-table tbody tr:focus-within:has(:focus-visible) {
+  background-color: var(--color-overlay-hover);
+}
+
+/*
+ * R5: Hover- and focus-revealed trailing row controls (row MoreMenu "⋯" or one quiet row action on
+ * rows without a page of their own). Always visible on coarse pointers, narrow screens, or when open.
+ */
+.oc-row-hover-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spacing-1);
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+@media (hover: hover) and (width >= 40rem) {
+  .oc-register-table tbody tr .oc-row-hover-actions,
+  .oc-divider-row .oc-row-hover-actions {
+    opacity: 0;
+  }
+
+  .oc-register-table tbody tr:is(:hover, :focus-within) .oc-row-hover-actions,
+  .oc-register-table tbody tr:has([aria-expanded="true"]) .oc-row-hover-actions,
+  .oc-divider-row:is(:hover, :focus-within) .oc-row-hover-actions,
+  .oc-divider-row:has([aria-expanded="true"]) .oc-row-hover-actions {
+    opacity: 1;
+  }
+}
+
+/*
+ * R5: No decorative icons before plain values (calendar and clock go); icons stay only inside
+ * semantic status marks (`on`, `done`, `progress`, `attention`, `failure`, `badge`).
+ */
+.oc-status-text[data-status-form="plain"] > .oc-status-mark {
+  display: none;
 }

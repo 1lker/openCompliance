@@ -15,7 +15,7 @@ export {
   type ShellPageContextValue,
 } from "./PageContext";
 export { RegisterTable, type RegisterTableKind, type RegisterTableProps } from "./RegisterTable";
-export { DividerRow, DividerRows, Rows, type RowsKind, type RowsProps } from "./Rows";
+export { DividerRow, DividerRows, RowHoverActions, Rows, type RowsKind, type RowsProps } from "./Rows";
 export { SettingsGroup, type SettingsGroupProps } from "./SettingsGroup";
 export { SplitView, type SplitViewProps } from "./SplitView";
 export { EntryPendingFrame, PublicTrustCenterFrame, SignInFrame } from "./StandalonePage";

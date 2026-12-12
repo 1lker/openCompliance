@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
@@ -294,26 +293,16 @@ export function ChangeRecordPeek({
           <PeekBlock title="Record sections">
             <Rows aria-label="Record sections">
               <ListItem
-                label={(
-                  <Link href={changeRecordHref(record.id, "overview", registerFilters)} hasUnderline>
-                    Overview · {checklistDone} of {CHANGE_CHECKLIST_STEPS.length} checklist steps
-                  </Link>
-                )}
+                href={changeRecordHref(record.id, "overview", registerFilters)}
+                label={`Overview · ${checklistDone} of ${CHANGE_CHECKLIST_STEPS.length} checklist steps`}
               />
               <ListItem
-                label={(
-                  <Link href={changeRecordHref(record.id, "implementation", registerFilters)} hasUnderline>
-                    Implementation · {record.outcome ? CHANGE_OUTCOME_LABELS[record.outcome] : "Not recorded"} · {evidenceCount}{" "}
-                    {evidenceCount === 1 ? "evidence document" : "evidence documents"}
-                  </Link>
-                )}
+                href={changeRecordHref(record.id, "implementation", registerFilters)}
+                label={`Implementation · ${record.outcome ? CHANGE_OUTCOME_LABELS[record.outcome] : "Not recorded"} · ${evidenceCount} ${evidenceCount === 1 ? "evidence document" : "evidence documents"}`}
               />
               <ListItem
-                label={(
-                  <Link href={changeRecordHref(record.id, "history", registerFilters)} hasUnderline>
-                    History{historySummary}
-                  </Link>
-                )}
+                href={changeRecordHref(record.id, "history", registerFilters)}
+                label={`History${historySummary}`}
               />
             </Rows>
           </PeekBlock>

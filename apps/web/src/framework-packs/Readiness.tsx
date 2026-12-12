@@ -96,8 +96,8 @@ function MissingLink({ pack, period, part, active, label, type, children }: {
 }) {
   const current = part === active;
   return (
-    <Link href={missingHref(pack, part, period)} hasUnderline={!current} label={label} type={type} aria-current={current ? "true" : undefined}
-      color={current ? "primary" : undefined} weight={current ? "semibold" : undefined}>
+    <Link href={missingHref(pack, part, period)} label={label} type={type} aria-current={current ? "true" : undefined}
+      color="primary" weight={current ? "semibold" : undefined}>
       {children}
     </Link>
   );
@@ -307,7 +307,7 @@ function RequirementCodes({ pack, identifiers, supporting = false }: { pack: Pac
       {identifiers.map((identifier, index) => (
         <Fragment key={identifier}>
           {index > 0 && ", "}
-          <Link href={packHref(pack, identifier, undefined, null)} type={supporting ? "inherit" : undefined} hasUnderline>
+          <Link href={packHref(pack, identifier, undefined, null)} type={supporting ? "inherit" : undefined} color="inherit">
             <MachineText as="span" type={supporting ? "supporting" : undefined}>{identifier}</MachineText>
           </Link>
         </Fragment>
@@ -319,7 +319,7 @@ function RequirementCodes({ pack, identifiers, supporting = false }: { pack: Pac
 function ControlLink({ id, title, supporting = false }: { id: string; title: string; supporting?: boolean }) {
   return (
     <Text type={supporting ? "supporting" : undefined}>
-      <Link href={controlHref(id)} type={supporting ? "inherit" : undefined} hasUnderline>{title}</Link>
+      <Link href={controlHref(id)} type={supporting ? "inherit" : undefined} color="inherit">{title}</Link>
     </Text>
   );
 }
@@ -407,7 +407,7 @@ export function MissingList({ pack, part, readiness, onClose }: {
             key: "identifier", header: "Requirement",
             renderCell: (row) => (
               <Text>
-                <Link href={packHref(pack, row.identifier, undefined, null)} hasUnderline>
+                <Link href={packHref(pack, row.identifier, undefined, null)} color="inherit">
                   <MachineText as="span">{row.identifier}</MachineText> {row.title}
                 </Link>
               </Text>
@@ -466,7 +466,7 @@ export function MissingList({ pack, part, readiness, onClose }: {
         const cols: Column<CheckRow>[] = [
           {
             key: "title", header: "Check", width: proportional(2.0, { minWidth: 0 }),
-            renderCell: (row) => <Text dir="auto"><Link href={evidenceHref(row.checkId)} hasUnderline>{row.title}</Link></Text>,
+            renderCell: (row) => <Text dir="auto"><Link href={evidenceHref(row.checkId)} color="inherit">{row.title}</Link></Text>,
           },
           {
             key: "control", header: "Control", width: proportional(2.2, { minWidth: 0 }), narrow: "supporting",
@@ -541,7 +541,7 @@ export function MissingList({ pack, part, readiness, onClose }: {
                   {row.controls.map((control, index) => (
                     <Fragment key={control.controlId}>
                       {index > 0 && ", "}
-                      <Link href={controlHref(control.controlId)} type={isNarrow ? "inherit" : undefined} hasUnderline>{control.title}</Link>
+                      <Link href={controlHref(control.controlId)} type={isNarrow ? "inherit" : undefined} color="inherit">{control.title}</Link>
                     </Fragment>
                   ))}
                 </Text>

@@ -100,6 +100,17 @@ type SavedRowHtmlProps = HTMLAttributes<HTMLTableRowElement> & {
   "data-oc-recently-saved"?: "true";
 };
 
+const INTERACTIVE_ROW_TARGET =
+  'a[href], button, input, label, select, textarea, summary, [role="button"], [role="link"], [role="checkbox"], [role="menuitem"], [role="combobox"], [role="switch"], [contenteditable="true"]';
+
+function findPrimaryRowTarget(row: HTMLTableRowElement): HTMLElement | null {
+  const titleCell = row.querySelector<HTMLTableCellElement>(":scope > td:not(.oc-selection-cell)");
+  if (!titleCell) return null;
+  return titleCell.querySelector<HTMLElement>(
+    'a[href], .oc-row-trigger, button:not([aria-haspopup="menu"]):not([disabled])',
+  );
+}
+
 function getRowId<T extends Record<string, unknown>>(
   item: T,
   idKey: (keyof T & string) | ((item: T) => string | number),
@@ -629,6 +640,40 @@ export function RegisterTable<T extends Record<string, unknown>>({
         }),
       };
     }
+    // R5: The whole register row is the target; clicking non-interactive space activates the row's
+    // primary link or trigger without breaking text selection, checkboxes, cell links, or row menus.
+    nextPlugins.ocRowClick = {
+      rowModel: "flat",
+      transformBodyRow(props) {
+        const prevOnClick = props.htmlProps.onClick;
+        return {
+          ...props,
+          htmlProps: {
+            ...props.htmlProps,
+            onClick: (event) => {
+              prevOnClick?.(event);
+              if (event.defaultPrevented || event.button !== 0) return;
+              if (window.getSelection()?.toString()) return;
+              if (event.target instanceof Element && event.target.closest(INTERACTIVE_ROW_TARGET)) return;
+              const target = findPrimaryRowTarget(event.currentTarget);
+              if (!target) return;
+              if (target instanceof HTMLAnchorElement && (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) {
+                target.dispatchEvent(new MouseEvent("click", {
+                  bubbles: true,
+                  cancelable: true,
+                  metaKey: event.metaKey,
+                  ctrlKey: event.ctrlKey,
+                  shiftKey: event.shiftKey,
+                  altKey: event.altKey,
+                }));
+                return;
+              }
+              target.click();
+            },
+          },
+        };
+      },
+    };
     return Object.keys(nextPlugins).length > 0 ? nextPlugins : undefined;
   }, [plugins, selectionWidth, recentlySavedRowId, idKey, onRecentlySavedEnd, keepsWholeWords, hidesHeaderRow, stacked, kind]);
 

@@ -1,9 +1,10 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
-import { Actions, InlineFacts, InlineRow, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
+import { InlineFacts, InlineRow, PageFailure, Region, RegisterTable, RowHoverActions, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
@@ -203,7 +204,7 @@ export default function RequiredPolicies({ state, actionLabel, hasPolicies, canA
   /** Opens the starter controls flow on the entry; `opener` takes focus back when it closes. */
   onAddStarter: (entryId: string, opener: HTMLButtonElement) => void;
   /** Opens the template drawer on the template; `opener` takes focus back when it closes. */
-  onUseTemplate: (templateId: string, opener: HTMLButtonElement) => void;
+  onUseTemplate: (templateId: string, opener?: HTMLButtonElement | null) => void;
   onRetry: () => void;
 }) {
   const listed: ListedRow[] = state.status === "ready" ? [
@@ -215,6 +216,7 @@ export default function RequiredPolicies({ state, actionLabel, hasPolicies, canA
   const missing = listed.filter((item) => item.kind === "not_adopted" || item.row.status === "missing").length;
   const adopted = (item: ListedRow) => (item.kind === "adopted" ? item.row : undefined);
   const action = (item: ListedRow) => {
+    const rowTitle = item.kind === "adopted" ? item.row.title : item.policy.title;
     const templateId = item.kind === "not_adopted" ? templateOf({ starterEntryId: item.policy.starterEntryId })
       : item.row.status === "missing" && item.row.policies.length === 0 ? templateOf({ controlId: item.row.controlId }) : undefined;
     const main = item.kind === "not_adopted"
@@ -228,28 +230,37 @@ export default function RequiredPolicies({ state, actionLabel, hasPolicies, canA
         : null;
     if (main === null) return null;
     return (
-      <Actions>
+      <RowHoverActions>
         {main}
         {templateId !== undefined && (
-          <Button label="Use template" variant="ghost" isDisabled={!canAct}
-            aria-describedby={!canAct ? disabledDescribedBy : undefined}
-            onClick={(event) => onUseTemplate(templateId, event.currentTarget)} />
+          <MoreMenu
+            label={`More actions for ${rowTitle}`}
+            alignment="end"
+            isDisabled={!canAct}
+            items={[
+              {
+                label: "Use template",
+                onClick: () => {
+                  const opener = document.activeElement instanceof HTMLButtonElement ? document.activeElement : null;
+                  onUseTemplate(templateId, opener);
+                },
+              },
+            ]}
+          />
         )}
-      </Actions>
+      </RowHoverActions>
     );
   };
   const control = (item: ListedRow) => (item.kind === "adopted"
     ? <RequiredFor title={item.row.title} needs={item.row.needs} requirements={item.row.requirements} />
     : <RequiredFor title={item.policy.title} needs={item.policy.needs} requirements={item.policy.requirements} />);
-  // Next review keeps a fixed 152 px (matching PolicyRegister) so an overdue date never clips inside balanced cell
-  // padding from 640 px up; the other columns share what remains with minWidth 0 so all five fit without sideways
-  // scroll and both row actions stay on one line on desktop.
+  // Fits the 960 px column cleanly: one quiet primary row action + "⋯" menu revealed on hover/focus (R5).
   const wide: TableColumn<ListedRow>[] = [
-    { key: "control", header: "Required policy", width: proportional(2.55, { minWidth: 0 }), renderCell: control },
-    { key: "policy", header: "Linked policy", width: proportional(1.65, { minWidth: 0 }), renderCell: (item) => <LinkedPolicy row={adopted(item)} /> },
-    { key: "status", header: "Status", width: proportional(1.45, { minWidth: 0 }), renderCell: (item) => <RowStatus row={adopted(item)} /> },
-    { key: "nextReview", header: "Next review", width: pixel(152), renderCell: (item) => <NextReview row={adopted(item)} /> },
-    { key: "action", header: "Action", width: proportional(2.75, { minWidth: 0 }), renderCell: action },
+    { key: "control", header: "Required policy", width: proportional(3, { minWidth: 0 }), renderCell: control },
+    { key: "policy", header: "Linked policy", width: proportional(1.6, { minWidth: 0 }), renderCell: (item) => <LinkedPolicy row={adopted(item)} /> },
+    { key: "status", header: "Status", width: proportional(1.2, { minWidth: 0 }), renderCell: (item) => <RowStatus row={adopted(item)} /> },
+    { key: "nextReview", header: "Next review", width: pixel(148), renderCell: (item) => <NextReview row={adopted(item)} /> },
+    { key: "action", header: "Action", width: pixel(156), align: "end", renderCell: action },
   ];
   const stacked: TableColumn<ListedRow>[] = [{
     key: "control", header: "Required policy", width: proportional(1),

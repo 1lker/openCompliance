@@ -116,3 +116,12 @@ export function DividerRows({
     </SizeProvider>
   );
 }
+
+/**
+ * Trailing row controls (such as a row's "⋯" MoreMenu or one quiet row action on rows without a
+ * page of their own) shown on row hover and focus-within on fine-pointer desktops, and always
+ * visible on coarse pointers and narrow viewports (R5).
+ */
+export function RowHoverActions({ children }: { children?: ReactNode }) {
+  return <div className="oc-row-hover-actions">{children}</div>;
+}
