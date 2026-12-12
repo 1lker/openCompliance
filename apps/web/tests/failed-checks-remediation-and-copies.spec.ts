@@ -1078,7 +1078,7 @@ test("Home Fixes in progress requests status=open, links nonconformity and contr
   await expect(fixes.getByRole("link", { name: `Open nonconformity ${ncTask.title}` }))
     .toHaveAttribute("href", "/audits/internal?nonconformity=44");
   await expect(fixes.getByRole("link", { name: `Open control ${crTask.title}` }))
-    .toHaveAttribute("href", "/controls/15/revisions/2");
+    .toHaveAttribute("href", "/controls?control=15&revision=2");
 
   // Opening the nonconformity task in RemediationTaskDrawer from My work shows the effectiveness-review
   // closure hint (never the false check-run hint) and an Open nonconformity footer link.
@@ -1093,7 +1093,7 @@ test("Home Fixes in progress requests status=open, links nonconformity and contr
     .toHaveAttribute("href", "/audits/internal?nonconformity=44");
 });
 
-test("CheckPeek opens Assign owner in place for eligible unowned checks and hides it when already assigned or in demo", async ({ page }) => {
+test("CheckPeek opens Assign owner in place for eligible unowned checks and hides it when already assigned or ineligible", async ({ page }) => {
   const failedCheck: Check = {
     id: "chk-peek-1",
     title: "DMARC aggregate reports",
@@ -1145,12 +1145,12 @@ test("CheckPeek opens Assign owner in place for eligible unowned checks and hide
     },
   };
 
+  let currentCheck: Check = failedCheck;
   let existingTasks: Record<string, unknown>[] = [];
-  let currentAccess: WorkspaceAccess = operator;
   const postPayloads: Record<string, unknown>[] = [];
   await routeBase(page, [failedCheck]);
   await page.route("**/api/checks/chk-peek-1", (route) => route.fulfill({
-    json: { access: currentAccess, check: failedCheck },
+    json: { access: operator, check: currentCheck },
   }));
   await page.route("**/api/my-work*", (route) => route.fulfill({ json: myWork }));
   await page.route("**/api/remediations/due-dates*", (route) => route.fulfill({
@@ -1244,12 +1244,10 @@ test("CheckPeek opens Assign owner in place for eligible unowned checks and hide
   await expect(peek.getByRole("link", { name: "Open full record", exact: true })).toHaveCount(1);
   await expect(peek.getByRole("button", { name: "Assign owner", exact: true })).toHaveCount(0);
 
-  // 3. In the demo workspace, CheckPeek never shows Assign owner even when no task exists.
-  const demoAccess: WorkspaceAccess = { workspaceId: "demo", memberId: "demo-op", role: "operator" };
-  currentAccess = demoAccess;
+  // 3. A failed check without a connector source never shows Assign owner even when no task exists.
+  const { source: _omitted, ...unsourcedCheck } = failedCheck;
+  currentCheck = unsourcedCheck;
   existingTasks = [];
-  await page.route("**/api/session", (route) => route.fulfill({ json: demoAccess }));
-  await page.route("**/api/my-work*", (route) => route.fulfill({ json: { ...myWork, access: demoAccess } }));
   await page.goto("/my-work?peek=failed_check%3Achk-peek-1");
   await expect(peek).toBeVisible();
   await expect(peek.getByRole("link", { name: "Open full record", exact: true })).toHaveCount(1);
