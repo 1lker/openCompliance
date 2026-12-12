@@ -201,7 +201,7 @@ mod tests {
         let err = secret_file_wiped(&|_| Some(path.clone()), "TEST_SECRET_FILE").unwrap_err();
         assert_eq!(err.to_string(), "TEST_SECRET_FILE is invalid");
         assert!(!err.to_string().contains("binary-secret"));
-        assert!(secret_file(&|_| Some(path), "TEST_SECRET_FILE").is_err());
+        assert!(secret_file(&|_| Some(path.clone()), "TEST_SECRET_FILE").is_err());
 
         let mut file = fs::File::open(&invalid_utf8).unwrap();
         let mut buffer = Vec::new();
