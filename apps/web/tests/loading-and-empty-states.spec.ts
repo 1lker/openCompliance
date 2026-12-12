@@ -413,6 +413,7 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/controls/ControlDefinitionForm.tsx": { count: 1, reason: "Control optimistic-concurrency conflict error." },
   "src/controls/ControlEvidence.tsx": { count: 2, reason: "Check-changed and control-revision conflict warnings." },
   "src/controls/ControlEvidenceRequests.tsx": { count: 1, reason: "Control revision conflict warning." },
+  "src/controls/ControlEvidenceSubmission.tsx": { count: 1, reason: "Existing-evidence submission validation error." },
   "src/controls/ControlFrameworkReferences.tsx": { count: 1, reason: "Control revision conflict warning." },
   "src/controls/ControlManualEvidence.tsx": { count: 1, reason: "Control revision conflict warning." },
   "src/controls/ControlProwlerEvidence.tsx": { count: 1, reason: "Control revision conflict warning." },

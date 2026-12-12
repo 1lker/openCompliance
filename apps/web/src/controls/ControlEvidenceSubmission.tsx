@@ -1,3 +1,4 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Code } from "@astryxdesign/core/Code";
@@ -163,7 +164,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
       {method === "existing" ? (
         <TightStack>
           <ExistingEvidence access={access} request={request} selected={existing} onSelect={setExisting} onScopeError={onScopeError} />
-          {problems.existing && <Text type="supporting" color="negative" role="alert">{problems.existing}</Text>}
+          {problems.existing && <Banner status="error" role="alert" title={problems.existing} />}
         </TightStack>
       ) : (
         <>

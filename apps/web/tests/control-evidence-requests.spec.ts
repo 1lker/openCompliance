@@ -125,8 +125,9 @@ async function openRowAction(container: Locator, prompt: string, actionLabel: st
   await container.page().getByRole("menuitem", { name: actionLabel, exact: true }).click();
 }
 
-async function chooseNewSubmission(panel: Locator, prompt: string = open.prompt) {
-  await openRowAction(panel, prompt, "Submit evidence");
+async function chooseNewSubmission(panel: Locator, prompt: string = open.prompt, viaMenu = true) {
+  if (viaMenu) await openRowAction(panel, prompt, "Submit evidence");
+  else await panel.getByRole("button", { name: "Submit evidence", exact: true }).press("Enter");
   const form = panel.page().getByRole("dialog", { name: "Submit evidence", exact: true });
   await expect(form).toBeVisible();
   await form.getByRole("radio", { name: "Reference a document kept elsewhere" }).check();
@@ -392,8 +393,9 @@ async function acceptForm(panel: Locator) {
   return form;
 }
 
-async function fillFollowUp(page: Page, panel: Locator, dueOn: string) {
-  await openRowAction(panel, open.prompt, "Review submission");
+async function fillFollowUp(page: Page, panel: Locator, dueOn: string, viaMenu = true) {
+  if (viaMenu) await openRowAction(panel, open.prompt, "Review submission");
+  else await panel.getByRole("button", { name: "Review submission", exact: true }).press("Enter");
   const review = page.getByRole("dialog", { name: "Review evidence", exact: true });
   await review.getByRole("radio", { name: "Accept and request follow-up", exact: true }).check();
   await review.getByLabel("Review reason").fill(followUpReason);
@@ -866,7 +868,7 @@ test("focused evidence request keeps the submission drawer and entered input whe
   const region = page.getByRole("region", { name: open.prompt, exact: true });
   await expect(region.getByRole("heading", { level: 1, name: open.prompt, exact: true })).toBeVisible();
 
-  const form = await chooseNewSubmission(region);
+  const form = await chooseNewSubmission(region, open.prompt, false);
   await form.getByLabel("Evidence date").fill("2026-11-30");
   const submitButton = form.getByRole("button", { name: "Submit evidence", exact: true });
   await submitButton.click();
@@ -918,7 +920,7 @@ test("focused evidence request keeps the review drawer and entered follow-up inp
   const region = page.getByRole("region", { name: open.prompt, exact: true });
   await expect(region.getByRole("heading", { level: 1, name: open.prompt, exact: true })).toBeVisible();
 
-  const review = await fillFollowUp(page, region, "2026-12-01");
+  const review = await fillFollowUp(page, region, "2026-12-01", false);
   const recordButton = review.getByRole("button", { name: "Record review", exact: true });
   await recordButton.click();
 
