@@ -1173,3 +1173,36 @@ test("does not claim a false total in Needs attention when program management ha
   await expect(queueRows(page).filter({ hasText: "Unowned control 1" }).first()).toBeVisible();
   await expect(queueRows(page).filter({ hasText: "Unowned control 5" })).toBeVisible();
 });
+
+test("Home and My work show the same count of open work, a row of many reviews counting every review", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  const counted: MyWork = {
+    ...myWork,
+    groups: {
+      overdue: { ...myWork.groups.overdue, records: 1 },
+      dueSoon: { ...emptyGroup, records: 0 },
+      upcoming: { ...myWork.groups.upcoming, records: 3 },
+      waiting: { ...myWork.groups.waiting, records: 1 },
+      noDate: { ...emptyGroup, records: 0 },
+    },
+  };
+  await page.route("**/api/my-work", (route) => route.fulfill({ json: { ...counted, access: operator } }));
+
+  await page.goto("/");
+  await expect(queueRows(page)).toHaveCount(3);
+  await expect(queue(page).getByText(/open · most urgent first$/)).toHaveText("5 open · most urgent first");
+
+  await page.goto("/my-work");
+  await expect(page.getByText(/^\d+ items · As of /)).toContainText("5 items");
+  await expect(page.getByRole("region", { name: "Upcoming" }).getByText("3 items", { exact: true })).toBeVisible();
+});
+
+test("Home and My work count rows alike when the queue does not report records", async ({ page }) => {
+  await routeWorkspace(page, operator);
+
+  await page.goto("/");
+  await expect(queue(page).getByText(/open · most urgent first$/)).toHaveText("3 open · most urgent first");
+
+  await page.goto("/my-work");
+  await expect(page.getByText(/^\d+ items · As of /)).toContainText("3 items");
+});
