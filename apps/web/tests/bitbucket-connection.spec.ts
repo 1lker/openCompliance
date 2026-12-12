@@ -348,11 +348,18 @@ test("connects workspace without accepting a browser token and surfaces 409 work
   await expect(drawer.locator('input[type="password"]')).toHaveCount(0);
   await expect(drawer.getByLabel(/token/i)).toHaveCount(0);
 
+  // Submit stays enabled and surfaces inline field validation before calling the API.
+  const submitButton = drawer.getByRole("button", { name: "Connect workspace" });
+  await expect(submitButton).toBeEnabled();
+  await submitButton.click();
+  await expect(drawer.getByLabel(/^Bitbucket workspace/)).toHaveAttribute("aria-invalid", "true");
+  expect(connectPayloads).toHaveLength(0);
+
   await drawer.getByLabel(/^Bitbucket workspace/).fill("northwind-eng");
   await drawer.getByLabel(/^Atlassian account email/).fill("compliance-bot@northwind.example");
   await drawer.getByRole("checkbox", { name: /Enable scheduled collection/ }).check();
   await drawer.getByLabel(/^Interval \(hours\)/).fill("12");
-  await drawer.getByRole("button", { name: "Connect workspace" }).click();
+  await submitButton.click();
 
   await expect(drawer).toBeHidden();
   expect(connectPayloads).toEqual([
@@ -369,17 +376,17 @@ test("connects workspace without accepting a browser token and surfaces 409 work
 
   // Attempting to connect a different workspace while connected surfaces the 409 conflict without raw error codes.
   await page.getByRole("button", { name: "Bitbucket Cloud connection actions" }).click();
-  await page.getByRole("menuitem", { name: "Verify or update workspace" }).click();
-  const verifyDrawer = page.getByRole("dialog", { name: "Verify or update Bitbucket Cloud workspace" });
-  await verifyDrawer.getByLabel(/^Bitbucket workspace/).fill("other-workspace");
-  await verifyDrawer.getByRole("button", { name: "Verify workspace" }).click();
+  await page.getByRole("menuitem", { name: "Edit connection" }).click();
+  const editDrawer = page.getByRole("dialog", { name: "Edit Bitbucket Cloud connection" });
+  await editDrawer.getByLabel(/^Bitbucket workspace/).fill("other-workspace");
+  await editDrawer.getByRole("button", { name: "Save connection" }).click();
 
-  const alert = verifyDrawer.getByRole("alert");
+  const alert = editDrawer.getByRole("alert");
   await expect(alert).toBeVisible();
   await expect(alert).toContainText("northwind-eng");
   await expect(alert).toContainText("other-workspace");
-  await expect(verifyDrawer).not.toContainText("bitbucket_workspace_already_connected");
-  await expect(verifyDrawer.getByLabel(/^Bitbucket workspace/)).toHaveValue("other-workspace");
+  await expect(editDrawer).not.toContainText("bitbucket_workspace_already_connected");
+  await expect(editDrawer.getByLabel(/^Bitbucket workspace/)).toHaveValue("other-workspace");
 });
 
 test("runs collection, handles 409 run conflict, updates schedule, and confirms disconnect", async ({ page }) => {

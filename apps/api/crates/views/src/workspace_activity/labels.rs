@@ -673,6 +673,32 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "Training completion import recorded",
     ),
     ("people_joins_collected", "People joins check run"),
+    ("notification_email_updated", "Notification email updated"),
+    ("notification_email_removed", "Notification email removed"),
+    (
+        "notification_destination_created",
+        "Notification destination created",
+    ),
+    (
+        "notification_destination_updated",
+        "Notification destination updated",
+    ),
+    (
+        "notification_destination_removed",
+        "Notification destination removed",
+    ),
+    (
+        "notification_destination_secret_rotated",
+        "Notification destination signing secret rotated",
+    ),
+    (
+        "notification_settings_updated",
+        "Notification settings updated",
+    ),
+    (
+        "notification_delivery_retried",
+        "Notification delivery retried",
+    ),
 ];
 
 /// Returns true when `kind` is a known `access_events.kind` value.
@@ -759,7 +785,7 @@ mod tests {
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration = include_str!("../../../../migrations/0201_owner_change_activity.sql");
+        let migration = include_str!("../../../../migrations/0204_notifications_foundation.sql");
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");
@@ -781,5 +807,29 @@ mod tests {
             missing.is_empty(),
             "event kinds in migration missing from EVENT_LABELS: {missing:?}"
         );
+    }
+
+    #[test]
+    fn notification_admin_event_kinds_have_plain_english_labels() {
+        for kind in [
+            "notification_email_updated",
+            "notification_email_removed",
+            "notification_destination_created",
+            "notification_destination_updated",
+            "notification_destination_removed",
+            "notification_destination_secret_rotated",
+            "notification_settings_updated",
+            "notification_delivery_retried",
+        ] {
+            assert!(is_known_kind(kind), "missing notification kind: {kind}");
+            assert!(
+                !VIEWED_EVENT_KINDS.contains(&kind),
+                "notification action kind {kind} should not be classified as viewed"
+            );
+            let label = event_label(kind);
+            assert!(!label.trim().is_empty(), "empty label for {kind}");
+            assert_ne!(label, "Recorded activity", "fallback label for {kind}");
+            assert_ne!(label, kind, "raw event kind used as label for {kind}");
+        }
     }
 }

@@ -1,8 +1,12 @@
 import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import type { Connector, HealthReason, SecretProblem } from "./transport";
+import type { ConnectorRow } from "./useConnectorRows";
 
 /** A connection's state as one status and, where one applies, the supporting phrase that says which state it is. */
 export type ConnectionState = { state: ConnectionHealthState; detail?: string };
+
+/** Health state of one Connectors row, shared by the Health column, pin order, and Status filter. */
+export type ConnectorRowHealth = ConnectionHealthState | "loading" | "failed";
 
 /**
  * The supporting phrase of each reason category a provider can report. A credential or grant that was refused
@@ -64,4 +68,17 @@ export function connectionState({
           return { state: "failing", detail: healthReason ? reasonDetails[healthReason].failing : "Credentials refused" };
       }
   }
+}
+
+/**
+ * Single health state for a Connectors row, shared by the Health column, pin order, and Status
+ * filter so secret problems, disconnected inventory states, and revoked own-read connections never
+ * disagree across the table.
+ */
+export function connectorRowHealth(row: ConnectorRow): ConnectorRowHealth {
+  if (row.kind === "not_enabled") return "not_configured";
+  if (row.kind === "inventory") return connectionState(row.connector).state;
+  if (row.read.status === "loading") return "loading";
+  if (row.read.status === "failed") return "failed";
+  return row.read.connection.health;
 }
