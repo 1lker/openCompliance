@@ -207,6 +207,7 @@ function decodeVendor(value: unknown): Vendor {
     || !isNullableString(value.contractReference)
     || !isNullableString(value.contractSignedOn)
     || !isNullableString(value.dispositionConfirmation)
+    || (value.reopenReason !== undefined && !isNullableString(value.reopenReason))
     || !isNullableString(value.dpaExemptionReason)
     || !isNullableString(value.dpaReference)
     || !isNullableString(value.dpaSignedOn)
@@ -257,6 +258,7 @@ function decodeVendor(value: unknown): Vendor {
     contractReference: value.contractReference,
     contractSignedOn: value.contractSignedOn,
     dispositionConfirmation: value.dispositionConfirmation,
+    ...(typeof value.reopenReason === "string" ? { reopenReason: value.reopenReason } : {}),
     dpaExemptionReason: value.dpaExemptionReason,
     dpaReference: value.dpaReference,
     dpaSignedOn: value.dpaSignedOn,

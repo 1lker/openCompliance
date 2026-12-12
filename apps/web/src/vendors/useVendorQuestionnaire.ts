@@ -61,6 +61,41 @@ function hasTooLongAnswer(answers: Readonly<QuestionnaireAnswers>): boolean {
   );
 }
 
+function conditionAllowsAnswer(
+  condition: ReviewQuestion["conditionalOn"],
+  answers: Readonly<QuestionnaireAnswers>,
+): boolean {
+  if (!condition || !condition.field.startsWith("answers.")) return true;
+  const gateId = condition.field.slice("answers.".length);
+  const gateValue = answers[gateId];
+  if (typeof gateValue !== "string") return true;
+  const trimmed = gateValue.trim();
+  if (!trimmed) return true;
+  if (condition.operator === "eq" && typeof condition.value === "string") {
+    return trimmed === condition.value;
+  }
+  if (condition.operator === "in" && Array.isArray(condition.value)) {
+    return condition.value.includes(trimmed);
+  }
+  return true;
+}
+
+function pruneGatedState(
+  questions: readonly ReviewQuestion[],
+  answers: QuestionnaireAnswers,
+  excludedRuleIds: ReadonlySet<string>,
+): { answers: QuestionnaireAnswers; excludedRuleIds: Set<string> } {
+  const nextAnswers: QuestionnaireAnswers = { ...answers };
+  const nextExcluded = new Set(excludedRuleIds);
+  for (const question of questions) {
+    if (!conditionAllowsAnswer(question.conditionalOn, nextAnswers)) {
+      delete nextAnswers[question.id];
+      nextExcluded.delete(question.id);
+    }
+  }
+  return { answers: nextAnswers, excludedRuleIds: nextExcluded };
+}
+
 function toSaveInput(snapshot: DraftSnapshot): SaveVendorQuestionnaireDraftInput {
   const cleanedAnswers: QuestionnaireAnswers = {};
   for (const [id, value] of Object.entries(snapshot.answers)) {
@@ -170,6 +205,8 @@ export function useVendorQuestionnaire({
     attachedDocument,
   });
   snapshotRef.current = { answers, excludedRuleIds, attachedDocument };
+  const knownQuestionsRef = useRef<readonly ReviewQuestion[]>(EMPTY_QUESTIONS);
+  knownQuestionsRef.current = knownMetadata.scope === revisionScope ? knownMetadata.questions : EMPTY_QUESTIONS;
 
   // Coalescing single-flight save queue: at most one PUT in flight per vendor, with no artificial delay.
   const desiredSeqRef = useRef(0);
@@ -213,19 +250,17 @@ export function useVendorQuestionnaire({
   );
 
   const draftRetriableErrorScopeRef = useRef<string | null>(null);
-  if (effectivelyEnded || draftTerminalAuthOrMissing || draftFreshlySettled) {
+  if (draftTerminalAuthOrMissing || draftFreshlySettled) {
     draftRetriableErrorScopeRef.current = null;
   } else if (draftQuery.isError) {
     draftRetriableErrorScopeRef.current = draftScope;
   }
-  const isRetryingDraftFailure = !effectivelyEnded
-    && !draftTerminalAuthOrMissing
+  const isRetryingDraftFailure = !draftTerminalAuthOrMissing
     && hydratedScope !== draftScope
     && draftQuery.isFetching
     && draftRetriableErrorScopeRef.current === draftScope;
   const draftLoadFailed = Boolean(
-    !effectivelyEnded
-    && hydratedScope !== draftScope
+    hydratedScope !== draftScope
     && ((draftQuery.isError && !draftTerminalAuthOrMissing) || isRetryingDraftFailure),
   );
   draftLoadBlockedRef.current = !enabled || effectivelyEnded || hydratedScope !== draftScope;
@@ -455,9 +490,18 @@ export function useVendorQuestionnaire({
 
   const setAnswer = useCallback((questionId: string, value: QuestionnaireAnswerValue) => {
     if (isVendorEndedRef.current) return;
-    const nextAnswers = { ...snapshotRef.current.answers, [questionId]: value };
-    setAnswers(nextAnswers);
-    enqueueSnapshot({ ...snapshotRef.current, answers: nextAnswers });
+    const pruned = pruneGatedState(
+      knownQuestionsRef.current,
+      { ...snapshotRef.current.answers, [questionId]: value },
+      snapshotRef.current.excludedRuleIds,
+    );
+    setAnswers(pruned.answers);
+    setExcludedRuleIds(pruned.excludedRuleIds);
+    enqueueSnapshot({
+      ...snapshotRef.current,
+      answers: pruned.answers,
+      excludedRuleIds: pruned.excludedRuleIds,
+    });
   }, [enqueueSnapshot]);
 
   const clearAnswer = useCallback((questionId: string) => {
@@ -621,7 +665,7 @@ export function useVendorQuestionnaire({
     if (!isDraftFetching) void refetchDraft();
   }, [isDraftFetching, refetchDraft]);
 
-  const needsInitialDraft = enabled && !effectivelyEnded && hydratedScope !== draftScope;
+  const needsInitialDraft = enabled && hydratedScope !== draftScope;
 
   const phase: QuestionnairePhase = useMemo(() => {
     if ((query.error && isAuthError(query.error)) || (draftQuery.error && isAuthError(draftQuery.error))) {

@@ -59,7 +59,7 @@ export function VendorPeek({
   onClose: () => void;
   onStep: (vendorId: string) => void;
   onRetry: () => void;
-  onOwnerSaved: () => void;
+  onOwnerSaved: (vendor: Vendor) => void;
   onTask: (task: VendorTask) => void;
   onNavigate?: (event: MouseEvent) => void;
   onAccessChange: (error?: ApiError) => void;
@@ -159,8 +159,8 @@ export function VendorPeek({
                         owner={vendor.owner}
                         canChange={canManage && vendor.status !== "ended"}
                         onSave={async (ownerMemberId, requestId) => {
-                          await changeVendor(access, vendor, "owner", requestId, { ownerMemberId }, new AbortController().signal);
-                          onOwnerSaved();
+                          const { vendor: updated } = await changeVendor(access, vendor, "owner", requestId, { ownerMemberId }, new AbortController().signal);
+                          onOwnerSaved(updated);
                         }}
                         onReload={onRetry}
                         onAuthFailure={onAccessChange}

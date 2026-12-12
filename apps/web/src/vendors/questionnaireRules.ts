@@ -155,7 +155,7 @@ function clampCodePoints(value: string, maxCodePoints: number): string {
 function suggestedFindingTitle(question: ReviewQuestion): string {
   const explicit = question.findingTitle?.trim();
   if (explicit) return clampCodePoints(explicit, TITLE_MAX);
-  return clampCodePoints(question.text, 80);
+  return clampCodePoints(question.text, TITLE_MAX);
 }
 
 function answerTriggersRule(

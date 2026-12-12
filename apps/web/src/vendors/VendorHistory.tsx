@@ -160,25 +160,33 @@ function Revision({ revision, previous, rows }: { revision: Vendor; previous: Ve
   const [expanded, setExpanded] = useState(false);
   const changed = previous ? rows.filter((row) => row.read(revision) !== row.read(previous)) : [];
   const unchanged = rows.filter((row) => !changed.includes(row) && row.read(revision) !== null);
+  const changeItems = [
+    ...(revision.reopenReason
+      ? [{ label: "Reason for reopening", value: <WrittenText>{revision.reopenReason}</WrittenText> }]
+      : []),
+    ...(previous
+      ? changed.map((row) => ({
+        label: row.label,
+        value: (
+          <InlineRow vAlign="start">
+            {row.read(previous) === null ? <Absent /> : row.show(previous)}
+            <Text as="span" color="secondary" role="img" aria-label="changed to">→</Text>
+            {row.read(revision) === null ? <Absent /> : row.show(revision)}
+          </InlineRow>
+        ),
+      }))
+      : []),
+  ];
   return (
     <ContentStack>
       <TightStack>
         <Heading level={3} accessibilityLevel={2}>Revision {revision.revision} · {changeLabels[revision.change]}</Heading>
         <Person person={revision.revisedBy} secondary={<DateText value={revision.revisedAt} withTime />} inline />
       </TightStack>
-      {previous && changed.length > 0 && (
+      {changeItems.length > 0 && (
         <Facts
           placement="stack"
-          items={changed.map((row) => ({
-            label: row.label,
-            value: (
-              <InlineRow vAlign="start">
-                {row.read(previous) === null ? <Absent /> : row.show(previous)}
-                <Text as="span" color="secondary" role="img" aria-label="changed to">→</Text>
-                {row.read(revision) === null ? <Absent /> : row.show(revision)}
-              </InlineRow>
-            ),
-          }))}
+          items={changeItems}
         />
       )}
       {unchanged.length > 0 && (

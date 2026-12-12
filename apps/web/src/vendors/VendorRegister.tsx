@@ -174,6 +174,10 @@ export default function VendorRegister({
         overlays={drawer}
         onTask={setTask}
         onRetry={vm.reload}
+        onOwnerSaved={(updated) => {
+          vm.applyVendor(updated);
+          vm.reload();
+        }}
         onSaved={(message) => saved(message)}
         onBack={() => navigate({ vendorId: null, peekId: null, questionnaire: false })}
         onTab={(tab) => navigate({ tab, questionnaire: false }, true)}
@@ -208,8 +212,9 @@ export default function VendorRegister({
             onClose={closePeek}
             onStep={stepPeek}
             onRetry={vm.reload}
-            onOwnerSaved={() => {
-              markSaved(active.route.peekId);
+            onOwnerSaved={(updated) => {
+              vm.applyVendor(updated);
+              markSaved(updated.id);
               vm.reload();
             }}
             onTask={setTask}

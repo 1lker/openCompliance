@@ -81,11 +81,14 @@ function Certification({ certification }: { certification: CatalogCertification 
 export function CatalogFacts({
   access,
   vendor,
+  context = "form",
   showDivider = true,
   defaultOpen = false,
 }: {
   access: WorkspaceAccess;
   vendor: CatalogVendor;
+  /** `"form"` shows Add-vendor instructions; `"record"` shows read-only reference copy on saved vendor Details. */
+  context?: "form" | "record";
   showDivider?: boolean;
   defaultOpen?: boolean;
 }) {
@@ -95,12 +98,15 @@ export function CatalogFacts({
   const headingId = useId();
   const [open, setOpen] = useState(defaultOpen);
   const heading = <Heading level={3} accessibilityLevel={2} id={headingId}>{vendor.name}</Heading>;
+  const typicalDataText = vendor.typicalDataAccess.map(sentenceFromToken).join(", ");
   const factItems: FactItem[] = [
     ...(parent ? [{ label: "Part of", value: parent }] : []),
     ...(vendor.typicalDataAccess.length > 0
       ? [{
         label: "Usually handles",
-        value: `${vendor.typicalDataAccess.map(sentenceFromToken).join(", ")}. A hint; it does not answer Data shared.`,
+        value: context === "form"
+          ? `${typicalDataText}. A hint; it does not answer Data shared.`
+          : typicalDataText,
       }]
       : []),
   ];
@@ -130,14 +136,16 @@ export function CatalogFacts({
           <TightStack>
             {mark ? <Mark kind={mark.kind} id={mark.id} size="lg">{heading}</Mark> : heading}
             <Text as="p" color="secondary">
-              From the starter catalog, checked on <DateText value={vendor.lastChecked} />. For reference; it is not saved
-              with the vendor.
+              From the starter catalog, checked on <DateText value={vendor.lastChecked} />.
+              {context === "form" ? " For reference; it is not saved with the vendor." : " For reference."}
             </Text>
           </TightStack>
           {factItems.length > 0 && <Facts placement="stack" items={factItems} />}
           {vendor.legalEntities.length > 1 && (
             <Section title="Legal entities">
-              <Text color="secondary">Use Contracting entity above to choose the one you contract with.</Text>
+              {context === "form" && (
+                <Text color="secondary">Use Contracting entity above to choose the one you contract with.</Text>
+              )}
               <DividerRows>
                 {vendor.legalEntities.map((entity, index) => <LegalEntity key={index} entity={entity} />)}
               </DividerRows>

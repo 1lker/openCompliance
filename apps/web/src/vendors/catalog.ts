@@ -106,16 +106,6 @@ export function countryName(code: string): string {
   }
 }
 
-/**
- * The one country every legal entity of the vendor is in, or `null`: when it lists no entity, when an entity
- * states no country, or when two entities are in different countries. Codes compare trimmed and in any case.
- */
-export function soleCountry(vendor: CatalogVendor): string | null {
-  const codes = new Set(vendor.legalEntities.map((entity) => entity.country?.trim().toUpperCase() ?? ""));
-  const [only] = codes;
-  return codes.size === 1 && only ? only : null;
-}
-
 /** The register's limits as the server keeps them: a text up to `TEXT_MAX` characters, a title up to `TITLE_MAX`. */
 export { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 

@@ -8,15 +8,15 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
-import { ApiError } from "../shared/apiError";
+import { ApiError, isAuthError } from "../shared/apiError";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { DateField } from "../ui/DateField";
 import { Actions, ContentStack, Facts, TightStack } from "../ui/layout";
-import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { ConfirmDialog, ReasonDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
@@ -30,8 +30,8 @@ import {
   reviewDocumentUploadTitles,
   type ReviewDocumentKind,
 } from "./DocumentField";
-import { vendorKeys } from "./queries";
-import type { ReviewFindingDraft } from "./questionnaireRules";
+import { vendorKeys, vendorQuestionnaireDraftQuery } from "./queries";
+import { canReadReviewQuestions, type ReviewFindingDraft } from "./questionnaireRules";
 import {
   changeVendor,
   createVendor,
@@ -536,7 +536,7 @@ export function ReviewDrawer({
   today,
   initialQuestionnaire = null,
   initialFindings = [],
-  draftAnswerCount = 0,
+  draftAnswerCount,
   returnFocusFallbackRef,
   onClose,
   onSaved,
@@ -548,7 +548,7 @@ export function ReviewDrawer({
   today: string;
   initialQuestionnaire?: DocumentVersionChoice | null;
   initialFindings?: readonly ReviewFindingDraft[];
-  /** Number of saved in-app questionnaire answers available to include as questionnaire evidence. */
+  /** Number of saved in-app questionnaire answers available to include as questionnaire evidence. When omitted, reads the operator's saved draft from the server. */
   draftAnswerCount?: number;
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onClose: () => void;
@@ -557,10 +557,27 @@ export function ReviewDrawer({
 }) {
   const queryClient = useQueryClient();
   const canUpload = canUploadDocuments(access);
+  const shouldLoadDraft = draftAnswerCount === undefined && vendor.tier !== null && canReadReviewQuestions(access);
+  const draftQuery = useQuery({
+    ...vendorQuestionnaireDraftQuery(access, vendor.id),
+    enabled: shouldLoadDraft,
+  });
+  useEffect(() => {
+    if (draftQuery.error && isAuthError(draftQuery.error)) {
+      onAccessChange(draftQuery.error);
+    }
+  }, [draftQuery.error, onAccessChange]);
+  const loadedDraftAnswerCount = useMemo(() => {
+    const answers = draftQuery.data?.draft?.answers;
+    if (!answers) return 0;
+    return Object.values(answers).filter((value) => (Array.isArray(value) ? value.length > 0 : value.trim().length > 0)).length;
+  }, [draftQuery.data]);
+  const effectiveDraftAnswerCount = draftAnswerCount ?? loadedDraftAnswerCount;
   const [reviewedOn, setReviewedOn] = useState<string | null>(today);
   const [report, setReport] = useState<DocumentVersionChoice | null>(null);
   const [questionnaire, setQuestionnaire] = useState<DocumentVersionChoice | null>(initialQuestionnaire);
-  const [includeDraftAnswers, setIncludeDraftAnswers] = useState(draftAnswerCount > 0);
+  const [includeDraftAnswersChoice, setIncludeDraftAnswersChoice] = useState<boolean | null>(null);
+  const includeDraftAnswers = includeDraftAnswersChoice ?? (effectiveDraftAnswerCount > 0);
   const [certificateDocument, setCertificateDocument] = useState<DocumentVersionChoice | null>(null);
   const [picker, setPicker] = useState<{ kind: ReviewDocumentKind; mode: DocumentPickerMode } | null>(null);
   const [certificateName, setCertificateName] = useState("");
@@ -603,7 +620,7 @@ export function ReviewDrawer({
   const required: ExaminedKind[] = rule?.reviewMustExamineOneOf ?? [];
   const provided: Record<ExaminedKind, boolean> = {
     report: report !== null,
-    questionnaire: questionnaire !== null || (draftAnswerCount > 0 && includeDraftAnswers),
+    questionnaire: questionnaire !== null || (effectiveDraftAnswerCount > 0 && includeDraftAnswers),
     certificate: Boolean(certificateName.trim() && certificateExpiresOn && certificateDocument),
   };
   const nouns = required.map((kind) => examinedKindNouns[kind]);
@@ -633,7 +650,7 @@ export function ReviewDrawer({
       reviewedOn,
       report: report && { documentId: report.documentId, version: report.version },
       questionnaire: questionnaire && { documentId: questionnaire.documentId, version: questionnaire.version },
-      ...(draftAnswerCount > 0 && includeDraftAnswers ? { useQuestionnaireDraft: true } : {}),
+      ...(effectiveDraftAnswerCount > 0 && includeDraftAnswers ? { useQuestionnaireDraft: true } : {}),
       certificate: certificateName.trim() ? {
         name: certificateName.trim(), expiresOn: certificateExpiresOn,
         document: certificateDocument && { documentId: certificateDocument.documentId, version: certificateDocument.version },
@@ -657,7 +674,7 @@ export function ReviewDrawer({
       return !initial || item.title !== initial.title || item.riskId !== (initial.riskId ?? "");
     });
   const isDirty = reviewedOn !== today || decision !== OPENING_REVIEW_DECISION || report !== null || questionnaireChanged
-    || (draftAnswerCount > 0 && !includeDraftAnswers) || certificateName !== ""
+    || (effectiveDraftAnswerCount > 0 && !includeDraftAnswers) || certificateName !== ""
     || certificateExpiresOn !== null || certificateDocument !== null || notes !== "" || finding !== "" || riskId !== ""
     || prefilledFindingsChanged;
   async function confirmDocument() {
@@ -709,50 +726,57 @@ export function ReviewDrawer({
         <DocumentVersionPickerFields picker={documentPicker} containerRef={pickerRef} />
       ) : (
         <>
-          {rule && required.length > 0 && (
-            <Text color="secondary">
-              {tierLabels[rule.id]} tier reviews must examine {orList.format(nouns)}.
-            </Text>
-          )}
           <DateField label="Reviewed on" value={dateValue(reviewedOn)} isDisabled={write.busy}
             status={write.fieldReason === "review_date_in_future" ? { type: "error", message: reasonMessages.review_date_in_future } : undefined}
             onChange={(value) => { setReviewedOn(value ?? null); write.clearFieldReason(); }} />
-          <DocumentField id={reviewFieldIds.report} label="Report received" value={report} isDisabled={write.busy}
-            status={evidenceStatus("report")} onChoose={() => setPicker({ kind: "report", mode: "existing" })}
-            onUpload={canUpload ? () => setPicker({ kind: "report", mode: "upload" }) : undefined}
-            onClear={() => { setReport(null); write.clearFieldReason(); }} />
-          {draftAnswerCount > 0 && (
-            <CheckboxInput
-              label={`Include in-app questionnaire answers (${draftAnswerCount} ${draftAnswerCount === 1 ? "answer" : "answers"})`}
-              description={required.includes("questionnaire")
-                ? "Counts as examined questionnaire evidence for this tier."
-                : "Recorded with this review. High-tier reviews still require a report or a certificate with its document."}
-              value={includeDraftAnswers}
-              isDisabled={write.busy}
-              onChange={(checked) => {
-                setIncludeDraftAnswers(checked);
-                write.clearFieldReason();
-              }}
-            />
-          )}
-          <DocumentField id={reviewFieldIds.questionnaire} label="Questionnaire" value={questionnaire} isDisabled={write.busy}
-            status={evidenceStatus("questionnaire")} onChoose={() => setPicker({ kind: "questionnaire", mode: "existing" })}
-            onUpload={canUpload ? () => setPicker({ kind: "questionnaire", mode: "upload" }) : undefined}
-            onClear={() => { setQuestionnaire(null); write.clearFieldReason(); }} />
-          <TextInput label="Certificate" isOptional description="Such as the standard and the certifying body."
-            value={certificateName} isDisabled={write.busy}
-            onChange={(value) => { setCertificateName(value); write.clearFieldReason(); }} />
-          {certificateName.trim() && (
-            <>
-              <DateField label="Certificate expires" value={dateValue(certificateExpiresOn)}
-                onChange={(value) => { setCertificateExpiresOn(value ?? null); write.clearFieldReason(); }} isDisabled={write.busy} />
-              <DocumentField id={reviewFieldIds.certificate} label="Certificate document" value={certificateDocument} isDisabled={write.busy}
-                description="Without its document, the certificate is kept as a note and does not count towards the tier."
-                status={evidenceStatus("certificate")} onChoose={() => setPicker({ kind: "certificate", mode: "existing" })}
-                onUpload={canUpload ? () => setPicker({ kind: "certificate", mode: "upload" }) : undefined}
-                onClear={() => { setCertificateDocument(null); write.clearFieldReason(); }} />
-            </>
-          )}
+          <ContentStack as="section" aria-label="Evidence examined">
+            {rule && required.length > 0 && (
+              <TightStack>
+                <Heading level={3} accessibilityLevel={2}>Evidence examined</Heading>
+                <Text color="secondary">
+                  Provide at least one: {orList.format(nouns)}.
+                </Text>
+              </TightStack>
+            )}
+            <DocumentField id={reviewFieldIds.report} label="Report received" isOptional={!required.includes("report")} value={report} isDisabled={write.busy}
+              status={evidenceStatus("report")} onChoose={() => setPicker({ kind: "report", mode: "existing" })}
+              onUpload={canUpload ? () => setPicker({ kind: "report", mode: "upload" }) : undefined}
+              onClear={() => { setReport(null); write.clearFieldReason(); }} />
+            {effectiveDraftAnswerCount > 0 && (
+              <CheckboxInput
+                label={`Include in-app questionnaire answers (${effectiveDraftAnswerCount} ${effectiveDraftAnswerCount === 1 ? "answer" : "answers"})`}
+                description={includeDraftAnswers
+                  ? required.includes("questionnaire")
+                    ? "Counts as examined questionnaire evidence for this tier. Recording a review clears the saved draft."
+                    : "Recorded with this review. High-tier reviews still require a report or a certificate with its document."
+                  : "Your saved draft will be cleared when this review is recorded."}
+                value={includeDraftAnswers}
+                isDisabled={write.busy}
+                onChange={(checked) => {
+                  setIncludeDraftAnswersChoice(checked);
+                  write.clearFieldReason();
+                }}
+              />
+            )}
+            <DocumentField id={reviewFieldIds.questionnaire} label="Questionnaire" isOptional={!required.includes("questionnaire")} value={questionnaire} isDisabled={write.busy}
+              status={evidenceStatus("questionnaire")} onChoose={() => setPicker({ kind: "questionnaire", mode: "existing" })}
+              onUpload={canUpload ? () => setPicker({ kind: "questionnaire", mode: "upload" }) : undefined}
+              onClear={() => { setQuestionnaire(null); write.clearFieldReason(); }} />
+            <TextInput label="Certificate" isOptional={!required.includes("certificate")} description="Such as the standard and the certifying body."
+              value={certificateName} isDisabled={write.busy}
+              onChange={(value) => { setCertificateName(value); write.clearFieldReason(); }} />
+            {certificateName.trim() && (
+              <>
+                <DateField label="Certificate expires" value={dateValue(certificateExpiresOn)}
+                  onChange={(value) => { setCertificateExpiresOn(value ?? null); write.clearFieldReason(); }} isDisabled={write.busy} />
+                <DocumentField id={reviewFieldIds.certificate} label="Certificate document" isOptional={!required.includes("certificate")} value={certificateDocument} isDisabled={write.busy}
+                  description="Without its document, the certificate is kept as a note and does not count towards the tier."
+                  status={evidenceStatus("certificate")} onChoose={() => setPicker({ kind: "certificate", mode: "existing" })}
+                  onUpload={canUpload ? () => setPicker({ kind: "certificate", mode: "upload" }) : undefined}
+                  onClear={() => { setCertificateDocument(null); write.clearFieldReason(); }} />
+              </>
+            )}
+          </ContentStack>
           <RadioList label="Decision" value={decision} onChange={(value) => setDecision(value as ReviewDecision)} isDisabled={write.busy}>
             {options(decisionLabels).map((option) => <RadioListItem key={option.value} value={option.value} label={option.label} />)}
           </RadioList>
@@ -867,19 +891,41 @@ export function ReopenVendorDialog({ access, vendor, onClose, onSaved, onAccessC
   access: WorkspaceAccess; vendor: Vendor; onClose: () => void;
   onSaved: (message: string) => void; onAccessChange: (error?: ApiError) => void;
 }) {
+  const [reason, setReason] = useState("");
+  const [touched, setTouched] = useState(false);
   const write = useWrite(onAccessChange);
+  const trimmed = reason.trim();
+  const reasonError = !trimmed
+    ? "Enter the reason."
+    : characterCount(trimmed) > TEXT_MAX
+      ? `Use ${TEXT_MAX.toLocaleString("en")} characters or fewer.`
+      : undefined;
   return (
-    <ConfirmDialog
+    <ReasonDialog
       isOpen
       onClose={onClose}
       title={`Reopen ${vendor.name}?`}
-      description={write.error ?? "The vendor returns to Proposed so you can edit details, resume review questionnaires, and approve it again. Its prior reviews and history stay."}
+      consequence="The vendor returns to Proposed so you can edit details, resume review questionnaires, and approve it again. Its prior reviews and history stay."
+      reasonLabel="Reason for reopening"
+      reasonValue={reason}
+      onReasonChange={(value) => {
+        setReason(value);
+        if (!touched) setTouched(true);
+      }}
+      reasonError={touched ? reasonError : undefined}
       actionLabel="Reopen vendor"
-      isBusy={write.busy}
-      onConfirm={() => void write.run(
-        (requestId, signal) => changeVendor(access, vendor, "reopen", requestId, {}, signal),
-        () => onSaved(`${vendor.name} reopened.`),
-      )}
+      actionVariant="primary"
+      isSubmitting={write.busy}
+      isSubmitDisabled={Boolean(reasonError)}
+      error={write.error ?? undefined}
+      onSubmit={() => {
+        setTouched(true);
+        if (reasonError) return;
+        void write.run(
+          (requestId, signal) => changeVendor(access, vendor, "reopen", requestId, { reason: trimmed }, signal),
+          () => onSaved(`${vendor.name} reopened.`),
+        );
+      }}
     />
   );
 }

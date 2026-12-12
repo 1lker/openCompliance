@@ -93,6 +93,7 @@ export interface VendorRecordProps {
   overlays?: ReactNode;
   onTask: (task: VendorTask) => void;
   onRetry: () => void;
+  onOwnerSaved: (vendor: Vendor) => void;
   onSaved: (message: string) => void;
   onBack: () => void;
   onTab: (tab: VendorTab) => void;
@@ -100,7 +101,7 @@ export interface VendorRecordProps {
 }
 
 export function VendorRecord({
-  route, state, access, overlays, onTask, onRetry, onSaved, onBack, onTab, onAccessChange,
+  route, state, access, overlays, onTask, onRetry, onOwnerSaved, onSaved, onBack, onTab, onAccessChange,
 }: VendorRecordProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const host = usePageHostContext();
@@ -205,8 +206,8 @@ export function VendorRecord({
                 owner={vendor.owner}
                 canChange={canManage && vendor.status !== "ended"}
                 onSave={async (ownerMemberId, requestId) => {
-                  await changeVendor(access, vendor, "owner", requestId, { ownerMemberId }, new AbortController().signal);
-                  onRetry();
+                  const { vendor: updated } = await changeVendor(access, vendor, "owner", requestId, { ownerMemberId }, new AbortController().signal);
+                  onOwnerSaved(updated);
                 }}
                 onReload={onRetry}
                 onAuthFailure={onAccessChange}
@@ -454,7 +455,7 @@ function CatalogReference({ access, catalogVendorId }: { access: WorkspaceAccess
   if (!canRead || !entry) return null;
   return (
     <Region title="Catalog reference" headingId={id}>
-      <CatalogFacts access={access} vendor={entry} showDivider={false} />
+      <CatalogFacts access={access} vendor={entry} context="record" showDivider={false} />
     </Region>
   );
 }
