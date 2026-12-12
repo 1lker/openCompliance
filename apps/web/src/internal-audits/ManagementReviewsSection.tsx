@@ -131,7 +131,7 @@ function ReviewPeek({
                   />
                 )}
               </MetadataListItem>
-              <MetadataListItem label="Inputs covered">
+              <MetadataListItem label="Topics covered">
                 <Text hasTabularNumbers>{completedInputs} of {MANAGEMENT_REVIEW_INPUTS.length}</Text>
               </MetadataListItem>
               <MetadataListItem label="Attendees">
@@ -299,7 +299,7 @@ export default function ManagementReviewsSection({
     },
     {
       key: "inputs",
-      header: "Inputs covered",
+      header: "Topics covered",
       width: proportional(1.2, { minWidth: 0 }),
       renderCell: (review) => (
         <Text hasTabularNumbers>
@@ -344,7 +344,7 @@ export default function ManagementReviewsSection({
             supporting={(
               <InlineFacts>
                 <InlineFact>MR-{review.id}</InlineFact>
-                <InlineFact>{covered} of {MANAGEMENT_REVIEW_INPUTS.length} inputs</InlineFact>
+                <InlineFact>{covered} of {MANAGEMENT_REVIEW_INPUTS.length} topics</InlineFact>
                 <InlineFact>{review.attendees.length} {review.attendees.length === 1 ? "attendee" : "attendees"}</InlineFact>
               </InlineFacts>
             )}

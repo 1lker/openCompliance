@@ -121,6 +121,7 @@ export function useGovernancePagedList<T extends { id: string }>({
   matches,
   isClientFiltered = false,
   filterItem,
+  lookaheadCount = 0,
 }: {
   queryKey: QueryKey;
   readPage: (before: string | null, signal: AbortSignal) => Promise<GovernancePageResult<T>>;
@@ -129,6 +130,7 @@ export function useGovernancePagedList<T extends { id: string }>({
   matches: (item: T, normalizedQuery: string) => boolean;
   isClientFiltered?: boolean;
   filterItem?: (item: T) => boolean;
+  lookaheadCount?: number;
 }) {
   const keyHash = JSON.stringify(queryKey);
   const [, setMetaVersion] = useState(0);
@@ -163,7 +165,7 @@ export function useGovernancePagedList<T extends { id: string }>({
   const normalizedQuery = searchTerm.trim().toLowerCase();
   const isSearching = normalizedQuery.length > 0;
   const needsClientPass = isSearching || isClientFiltered;
-  const neededCount = pageNumber * pageSize;
+  const neededCount = pageNumber * pageSize + lookaheadCount;
 
   const loadRef = useRef(records.load);
   loadRef.current = records.load;
@@ -257,6 +259,7 @@ export function useGovernanceRevisionHistory<T extends { revision: number }>({
     pageNumber,
     searchTerm: "",
     matches: matchAllRevisions,
+    lookaheadCount: 1,
   });
   return {
     ...list,

@@ -58,6 +58,8 @@ function ProseBlock({ label, children }: { label: string; children: ReactNode })
 function InternalAuditHistory({
   access,
   audit,
+  auditedControls,
+  scopeEntries,
   findings,
   formatFramework,
   pinned,
@@ -65,12 +67,22 @@ function InternalAuditHistory({
 }: {
   access: WorkspaceAccess;
   audit: InternalAudit;
+  auditedControls: readonly InternalAuditDetail["auditedControls"][number][];
+  scopeEntries: readonly InternalAuditDetail["scopeEntries"][number][];
   findings: readonly InternalAuditFinding[];
   formatFramework: (code: string) => string;
   pinned?: PinnedGovernanceRead;
   revisionCount: number;
 }) {
   const [page, setPage] = useState(1);
+  const controlLabels = useMemo(
+    () => new Map(auditedControls.map((control) => [control.id, control.title])),
+    [auditedControls],
+  );
+  const scopeEntryLabels = useMemo(
+    () => new Map(scopeEntries.map((entry) => [entry.id, entry.name])),
+    [scopeEntries],
+  );
   const pinnedRevision = pinned?.revision;
   const pinnedEngagementId = pinned?.engagementId;
   const pinnedScope = useMemo<PinnedGovernanceRead | undefined>(
@@ -129,6 +141,8 @@ function InternalAuditHistory({
                       previous={byRev.get(rev.revision - 1)}
                       findings={findings}
                       formatFramework={formatFramework}
+                      controlLabels={controlLabels}
+                      scopeEntryLabels={scopeEntryLabels}
                     />
                   ));
                 })()}
@@ -526,6 +540,8 @@ export default function InternalAuditRecord({
           key={`${audit.id}:${pinned?.revision ?? ""}:${pinned?.engagementId ?? ""}`}
           access={access}
           audit={audit}
+          auditedControls={detail.auditedControls}
+          scopeEntries={detail.scopeEntries}
           findings={detail.findings}
           formatFramework={formatFramework}
           pinned={pinned}

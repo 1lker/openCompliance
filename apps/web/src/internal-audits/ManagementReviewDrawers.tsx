@@ -125,12 +125,14 @@ export function ManagementReviewFormDrawer({
   access,
   existing,
   onSaved,
+  onRefresh,
   onClose,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
   existing: ManagementReviewDetail | null;
   onSaved: (detail: ManagementReviewDetail, message: string) => void;
+  onRefresh?: () => void;
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
@@ -257,10 +259,10 @@ export function ManagementReviewFormDrawer({
     }
     for (const item of inputs) {
       if (item.status === "addressed" && !(item.summary ?? "").trim()) {
-        return "Addressed inputs require a summary.";
+        return "Addressed review topics require a summary.";
       }
       if (item.status === "not_applicable" && !(item.notApplicableReason ?? "").trim()) {
-        return "Inputs marked not applicable require a reason.";
+        return "Review topics marked not applicable require a reason.";
       }
     }
     if (linkedAuditsError) return linkedAuditsError;
@@ -324,10 +326,12 @@ export function ManagementReviewFormDrawer({
       if (failure instanceof GovernanceApiError) {
         if (failure.code === "stale_revision") {
           setError("This management review changed since you opened it. Close this panel and refresh.");
+          onRefresh?.();
           return;
         }
         if (failure.code === "management_review_completed") {
           setError("This management review is already completed and cannot be edited.");
+          onRefresh?.();
           return;
         }
       }
@@ -623,6 +627,7 @@ export function EditReviewInputDrawer({
   detail,
   inputKey,
   onSaved,
+  onRefresh,
   onClose,
   onAccessChange,
 }: {
@@ -630,6 +635,7 @@ export function EditReviewInputDrawer({
   detail: ManagementReviewDetail;
   inputKey: ManagementReviewInputKey;
   onSaved: (updated: ManagementReviewDetail, message: string) => void;
+  onRefresh?: () => void;
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
@@ -699,9 +705,17 @@ export function EditReviewInputDrawer({
         onAccessChange(failure);
         return;
       }
-      if (failure instanceof GovernanceApiError && failure.code === "stale_revision") {
-        setError("This management review changed since you opened it. Close this panel and refresh.");
-        return;
+      if (failure instanceof GovernanceApiError) {
+        if (failure.code === "management_review_completed") {
+          setError("This management review is already completed and cannot be edited.");
+          onRefresh?.();
+          return;
+        }
+        if (failure.code === "stale_revision") {
+          setError("This management review changed since you opened it. Close this panel and refresh.");
+          onRefresh?.();
+          return;
+        }
       }
       setError("Could not update this review topic. Try again.");
     } finally {
@@ -762,12 +776,14 @@ export function AddReviewDecisionDrawer({
   access,
   detail,
   onSaved,
+  onRefresh,
   onClose,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
   detail: ManagementReviewDetail;
   onSaved: (updated: ManagementReviewDetail, message: string) => void;
+  onRefresh?: () => void;
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
@@ -815,9 +831,17 @@ export function AddReviewDecisionDrawer({
         onAccessChange(failure);
         return;
       }
-      if (failure instanceof GovernanceApiError && failure.code === "stale_revision") {
-        setError("This management review changed since you opened it. Close this panel and refresh.");
-        return;
+      if (failure instanceof GovernanceApiError) {
+        if (failure.code === "management_review_completed") {
+          setError("This management review is already completed and cannot be edited.");
+          onRefresh?.();
+          return;
+        }
+        if (failure.code === "stale_revision") {
+          setError("This management review changed since you opened it. Close this panel and refresh.");
+          onRefresh?.();
+          return;
+        }
       }
       setError("Could not record the decision. Try again.");
     } finally {

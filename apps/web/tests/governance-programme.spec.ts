@@ -116,6 +116,7 @@ function makeNonconformity(overrides: Partial<Nonconformity> = {}): Nonconformit
     revisedByMemberId: priya.id,
     revisedBy: priya,
     revisedAt: "2026-11-02T09:00:00Z",
+    effectivenessReviewsCount: 0,
     ...overrides,
   };
 }
@@ -170,6 +171,10 @@ function makeReview(pendingKeys: readonly string[], overrides: Partial<Managemen
     revisedByMemberId: priya.id,
     revisedBy: priya,
     revisedAt: "2026-12-01T10:00:00Z",
+    actionsCount: 0,
+    openActionsCount: 0,
+    internalAuditIds: [],
+    nonconformityIds: [],
     ...overrides,
   };
 }
@@ -221,6 +226,8 @@ function makeAudit(overrides: Partial<InternalAudit> = {}): InternalAudit {
     revisedBy: priya,
     revisedAt: "2026-11-01T09:00:00Z",
     findingCount: 0,
+    auditedControlIds: [],
+    scopeEntryIds: [],
     ...overrides,
   };
 }
@@ -542,4 +549,388 @@ test("corrective action owner saves inline via OwnerField and prompts reload on 
   const notifications = page.getByRole("region", { name: "Notifications" });
   await expect(notifications.getByText("The record changed since you opened it.")).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Owner: Lena Fischer" })).toBeVisible();
+});
+
+test("management review history diffs action count and link-only revisions and avoids false no-change text for unseen changes", async ({ page }) => {
+  await mockBaseWorkspace(page, operator);
+
+  const rev1 = makeReview([], {
+    revision: 1,
+    actionsCount: 0,
+    openActionsCount: 0,
+    internalAuditIds: ["11"],
+    nonconformityIds: [],
+    revisedAt: "2026-12-01T10:00:00Z",
+  });
+  const rev2 = makeReview([], {
+    revision: 2,
+    actionsCount: 1,
+    openActionsCount: 1,
+    internalAuditIds: ["11"],
+    nonconformityIds: [],
+    revisedAt: "2026-12-02T10:00:00Z",
+  });
+  const rev3 = makeReview([], {
+    revision: 3,
+    actionsCount: 1,
+    openActionsCount: 0,
+    internalAuditIds: ["11"],
+    nonconformityIds: [],
+    revisedAt: "2026-12-03T10:00:00Z",
+  });
+  const rev4 = makeReview([], {
+    revision: 4,
+    actionsCount: 1,
+    openActionsCount: 0,
+    internalAuditIds: ["11", "12"],
+    nonconformityIds: ["31"],
+    revisedAt: "2026-12-04T10:00:00Z",
+  });
+  const detail: ManagementReviewDetail = {
+    access: operator,
+    review: rev4,
+    actions: [
+      {
+        id: "701",
+        reviewId: "21",
+        title: "Automate quarterly evidence reminders",
+        description: null,
+        ownerMemberId: priya.id,
+        owner: priya,
+        dueOn: "2026-12-20",
+        overdue: false,
+        status: "completed",
+        completedByMemberId: priya.id,
+        completedBy: priya,
+        completedAt: "2026-12-03T10:00:00Z",
+        createdByMemberId: priya.id,
+        createdBy: priya,
+        createdAt: "2026-12-02T10:00:00Z",
+      },
+    ],
+    linkedAudits: [
+      { id: "11", title: "Annual access audit", status: "completed", plannedDate: "2026-11-10", auditDate: "2026-11-12" },
+      { id: "12", title: "Change control audit", status: "planned", plannedDate: "2026-12-15", auditDate: null },
+    ],
+    linkedNonconformities: [
+      { id: "31", title: "Late access review", status: "open", severity: "high", dueOn: "2026-12-22", overdue: false },
+    ],
+    revisionCount: 4,
+  };
+
+  await page.route("**/api/management-reviews/21", (route) =>
+    route.fulfill({ json: { access: operator, review: { ...rev4, ...detail } } }));
+  await page.route(/\/api\/management-reviews\/21\/revisions(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, revisions: [rev4, rev3, rev2, rev1], nextBefore: null } }));
+
+  await page.goto("/internal-audits?review=21&tab=history");
+  const list = page.getByLabel("Management review revisions");
+  const rows = list.getByRole("listitem");
+  await expect(rows).toHaveCount(4);
+
+  // Rev 4 (link-only revision): shows linked internal audits and linked corrective actions.
+  const rev4Changes = rows.nth(0).getByLabel("Changed fields");
+  await expect(rev4Changes).toContainText("Linked internal audits");
+  await expect(rev4Changes).toContainText("IA-12 · Change control audit");
+  await expect(rev4Changes).toContainText("Linked corrective actions");
+  await expect(rev4Changes).toContainText("NC-31 · Late access review");
+  await expect(rows.nth(0)).not.toContainText("No fields changed.");
+
+  // Rev 3 (action completed): shows open->completed transition in Assigned actions.
+  const rev3Changes = rows.nth(1).getByLabel("Changed fields");
+  await expect(rev3Changes).toContainText("Assigned actions");
+  await expect(rev3Changes).toContainText("1 action (1 open)");
+  await expect(rev3Changes).toContainText("1 action (1 completed)");
+
+  // Rev 2 (action added): shows None -> 1 action (1 open).
+  const rev2Changes = rows.nth(2).getByLabel("Changed fields");
+  await expect(rev2Changes).toContainText("Assigned actions");
+  await expect(rev2Changes).toContainText("None");
+  await expect(rev2Changes).toContainText("1 action (1 open)");
+
+  // Show full revision includes Assigned actions and linked records.
+  await rows.nth(0).getByRole("button", { name: "Show full revision" }).click();
+  const rev4Snapshot = rows.nth(0).getByLabel("Full revision");
+  await expect(rev4Snapshot).toContainText("Assigned actions");
+  await expect(rev4Snapshot).toContainText("1 action (1 completed)");
+  await expect(rev4Snapshot).toContainText("IA-12 · Change control audit");
+
+  // Scoped reviewer viewing a revision where only unshared links changed must never see "No fields changed."
+  const reviewerAccess: WorkspaceAccess = {
+    workspaceId: "northwind",
+    memberId: "ines-auditor",
+    role: "reviewer",
+  };
+  const scopedRev1 = makeReview([], { revision: 1, internalAuditIds: ["11"], nonconformityIds: [] });
+  const scopedRev2 = makeReview([], { revision: 2, internalAuditIds: ["11"], nonconformityIds: [], revisedAt: "2026-12-02T10:00:00Z" });
+  await page.unroute("**/api/session");
+  await page.unroute("**/api/management-reviews/21");
+  await page.unroute(/\/api\/management-reviews\/21\/revisions(?:\?|$)/);
+  await page.route("**/api/session", (route) => route.fulfill({ json: reviewerAccess }));
+  await page.route("**/api/management-reviews/21", (route) =>
+    route.fulfill({ json: { access: reviewerAccess, review: { ...scopedRev2, ...makeReviewDetail(scopedRev2), revisionCount: 2 } } }));
+  await page.route(/\/api\/management-reviews\/21\/revisions(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: reviewerAccess, revisions: [scopedRev2, scopedRev1], nextBefore: null } }));
+
+  await page.goto("/internal-audits?review=21&tab=history");
+  const scopedRows = page.getByLabel("Management review revisions").getByRole("listitem");
+  await expect(scopedRows).toHaveCount(2);
+  await expect(scopedRows.nth(0)).not.toContainText("No fields changed.");
+});
+
+test("internal audit history diffs auditor affiliation, member linkage, conflict reason, and link changes, and snapshots include missing fields", async ({ page }) => {
+  await mockBaseWorkspace(page, operator);
+
+  const rev1 = makeAudit({
+    revision: 1,
+    auditorMemberId: null,
+    auditor: null,
+    auditorName: "Nadia Okafor",
+    auditorAffiliation: "Synthetic Assurance Advisory",
+    auditedControlIds: ["101"],
+    scopeEntryIds: ["201"],
+  });
+  const rev2 = makeAudit({
+    revision: 2,
+    auditorMemberId: null,
+    auditor: null,
+    auditorName: "Nadia Okafor",
+    auditorAffiliation: "Independent Assurance LLP",
+    auditedControlIds: ["101"],
+    scopeEntryIds: ["201"],
+    revisedAt: "2026-11-02T09:00:00Z",
+  });
+  const rev3 = makeAudit({
+    revision: 3,
+    auditorMemberId: priya.id,
+    auditor: priya,
+    auditorName: priya.displayName,
+    auditorAffiliation: "Internal Audit",
+    independenceConflictControlIds: ["101"],
+    independenceConflictReason: "Peer reviewer checked every workpaper independently.",
+    testingGuardrails: "Use read-only production replicas only.",
+    auditedControlIds: ["101"],
+    scopeEntryIds: ["201"],
+    revisedAt: "2026-11-03T09:00:00Z",
+  });
+  const rev4 = makeAudit({
+    revision: 4,
+    auditorMemberId: priya.id,
+    auditor: priya,
+    auditorName: priya.displayName,
+    auditorAffiliation: "Internal Audit",
+    independenceConflictControlIds: ["101"],
+    independenceConflictReason: "Peer reviewer checked every workpaper independently.",
+    testingGuardrails: "Use read-only production replicas only.",
+    auditedControlIds: ["101", "102"],
+    scopeEntryIds: ["202"],
+    revisedAt: "2026-11-04T09:00:00Z",
+  });
+  const detail: InternalAuditDetail = {
+    access: operator,
+    audit: rev4,
+    auditedControls: [
+      { id: "101", title: "Quarterly access review", ownerMemberId: priya.id, owner: priya, independenceConflict: true },
+      { id: "102", title: "Production change approval", ownerMemberId: lena.id, owner: lena, independenceConflict: false },
+    ],
+    scopeEntries: [
+      { id: "202", kind: "system", name: "Billing ledger" },
+    ],
+    findings: [],
+    revisionCount: 4,
+  };
+
+  await page.route("**/api/internal-audits/11", (route) =>
+    route.fulfill({ json: { access: operator, audit: { ...rev4, ...detail } } }));
+  await page.route(/\/api\/internal-audits\/11\/revisions(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, revisions: [rev4, rev3, rev2, rev1], nextBefore: null } }));
+
+  await page.goto("/internal-audits?audit=11&tab=history");
+  const rows = page.getByLabel("Internal audit revisions").getByRole("listitem");
+  await expect(rows).toHaveCount(4);
+
+  // Rev 4 (link-only revision): shows Audited controls and Program scope entries diffs.
+  const rev4Changes = rows.nth(0).getByLabel("Changed fields");
+  await expect(rev4Changes).toContainText("Audited controls");
+  await expect(rev4Changes).toContainText("Production change approval");
+  await expect(rev4Changes).toContainText("Program scope entries");
+  await expect(rev4Changes).toContainText("Billing ledger");
+  await expect(rows.nth(0)).not.toContainText("No fields changed.");
+
+  // Rev 3: shows member linkage transition + independence conflict reason in diff and snapshot.
+  const rev3Changes = rows.nth(1).getByLabel("Changed fields");
+  await expect(rev3Changes).toContainText("External");
+  await expect(rev3Changes).toContainText("Workspace member");
+  await expect(rev3Changes).toContainText("Independence conflict reason");
+  await expect(rev3Changes).toContainText("Peer reviewer checked every workpaper independently.");
+  await rows.nth(1).getByRole("button", { name: "Show full revision" }).click();
+  const rev3Snapshot = rows.nth(1).getByLabel("Full revision");
+  await expect(rev3Snapshot).toContainText("Peer reviewer checked every workpaper independently.");
+  await expect(rev3Snapshot).toContainText("Use read-only production replicas only.");
+
+  // Rev 2 (affiliation-only change): Was and Now display both affiliations.
+  const rev2Changes = rows.nth(2).getByLabel("Changed fields");
+  await expect(rev2Changes).toContainText("Synthetic Assurance Advisory");
+  await expect(rev2Changes).toContainText("Independent Assurance LLP");
+
+  // Corrective action Show full revision includes Related control.
+  const ncWithControl = makeNonconformity({
+    id: "31",
+    revision: 1,
+    controlId: "101",
+    controlTitle: "Quarterly access review",
+  });
+  await page.route("**/api/nonconformities/31", (route) =>
+    route.fulfill({ json: { access: operator, nonconformity: { ...ncWithControl, ...makeNonconformityDetail(ncWithControl) } } }));
+  await page.route(/\/api\/nonconformities\/31\/revisions(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, revisions: [ncWithControl], nextBefore: null } }));
+
+  await page.goto("/internal-audits?nonconformity=31&tab=history");
+  const ncList = page.getByLabel("Corrective action revisions");
+  await ncList.getByRole("button", { name: "Show full revision" }).first().click();
+  await expect(ncList.getByLabel("Full revision").first()).toContainText("Related control");
+  await expect(ncList.getByLabel("Full revision").first()).toContainText("Quarterly access review");
+});
+
+test("multi-page revision history fetches the predecessor across page boundaries for the oldest row on page 1", async ({ page }) => {
+  await mockBaseWorkspace(page, operator);
+
+  const allRevs: InternalAudit[] = Array.from({ length: 31 }, (_, idx) => {
+    const revNum = 31 - idx;
+    return makeAudit({
+      revision: revNum,
+      title: revNum === 1 ? "Initial audit title" : revNum === 2 ? "Updated audit title at rev 2" : `Audit revision ${revNum}`,
+      revisedAt: `2026-11-${String(Math.min(30, revNum)).padStart(2, "0")}T09:00:00Z`,
+    });
+  });
+  const latest = allRevs[0]!;
+  const requestedCursors: (string | null)[] = [];
+
+  await page.route("**/api/internal-audits/11", (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        audit: {
+          ...latest,
+          auditedControls: [],
+          scopeEntries: [],
+          findings: [],
+          revisionCount: 31,
+        },
+      },
+    }));
+  await page.route(/\/api\/internal-audits\/11\/revisions(?:\?|$)/, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    requestedCursors.push(before);
+    if (!before) {
+      return route.fulfill({ json: { access: operator, revisions: allRevs.slice(0, 30), nextBefore: "2" } });
+    }
+    return route.fulfill({ json: { access: operator, revisions: allRevs.slice(30), nextBefore: null } });
+  });
+
+  await page.goto("/internal-audits?audit=11&tab=history");
+  const rows = page.getByLabel("Internal audit revisions").getByRole("listitem");
+  await expect(rows).toHaveCount(30);
+
+  // Oldest row on page 1 (Revision 2) compares against Revision 1 fetched across the page boundary.
+  const rev2Row = rows.last();
+  await expect(rev2Row).toContainText("Revision 2");
+  const rev2Changes = rev2Row.getByLabel("Changed fields");
+  await expect(rev2Changes).toBeVisible();
+  await expect(rev2Changes).toContainText("Initial audit title");
+  await expect(rev2Changes).toContainText("Updated audit title at rev 2");
+  expect(requestedCursors).toEqual([null, "2"]);
+});
+
+test("EditReviewInputDrawer and AddReviewDecisionDrawer handle 409 management_review_completed with a clear message and refresh", async ({ page }) => {
+  await mockBaseWorkspace(page, operator);
+
+  let review = makeReview(["supplier_security"]);
+  let detailReads = 0;
+
+  await page.route("**/api/management-reviews/21", (route) => {
+    detailReads += 1;
+    return route.fulfill({ json: { access: operator, review: { ...review, ...makeReviewDetail(review) } } });
+  });
+  await page.route("**/api/management-reviews/21/revisions", (route) => {
+    review = makeReview([], {
+      revision: review.revision + 1,
+      status: "completed",
+      overdue: false,
+      completedByMemberId: lena.id,
+      completedBy: lena,
+      completedAt: "2026-12-08T12:00:00Z",
+    });
+    return route.fulfill({ status: 409, json: { error: "management_review_completed" } });
+  });
+
+  // 1. EditReviewInputDrawer surfaces the completed-review message and refreshes the record.
+  await page.goto("/internal-audits?review=21");
+  await page.getByRole("button", { name: "Edit Third-party and supplier security status" }).click();
+  const topicDrawer = page.getByRole("dialog", { name: "Edit review topic" });
+  const readsBeforeTopicSubmit = detailReads;
+  await topicDrawer.getByRole("combobox", { name: "Topic status" }).click();
+  await page.getByRole("option", { name: "Addressed" }).click();
+  await topicDrawer.getByLabel("Summary").fill("Supplier security reviewed.");
+  await topicDrawer.getByRole("button", { name: "Save topic" }).click();
+
+  await expect(topicDrawer.getByRole("alert")).toContainText("This management review is already completed and cannot be edited.");
+  await expect.poll(() => detailReads).toBeGreaterThan(readsBeforeTopicSubmit);
+  await topicDrawer.getByRole("button", { name: "Cancel" }).click();
+  const topicDiscard = page.getByRole("dialog", { name: /Discard/i });
+  if (await topicDiscard.isVisible()) {
+    await topicDiscard.getByRole("button", { name: /Discard/i }).click();
+  }
+  await expect(topicDrawer).toHaveCount(0);
+
+  // 2. AddReviewDecisionDrawer surfaces the same message and refreshes the record.
+  review = makeReview(["supplier_security"]);
+  await page.goto("/internal-audits?review=21&tab=decisions");
+  await page.getByRole("button", { name: "Add decision" }).click();
+  const decisionDrawer = page.getByRole("dialog", { name: "Add decision" });
+  const readsBeforeDecisionSubmit = detailReads;
+  await decisionDrawer.getByLabel("Decision summary").fill("Approve additional compliance budget.");
+  await decisionDrawer.getByRole("button", { name: "Add decision" }).click();
+
+  await expect(decisionDrawer.getByRole("alert")).toContainText("This management review is already completed and cannot be edited.");
+  await expect.poll(() => detailReads).toBeGreaterThan(readsBeforeDecisionSubmit);
+
+  // Closing the drawer reveals the refreshed Completed state with draft actions removed.
+  await decisionDrawer.getByRole("button", { name: "Cancel" }).click();
+  const discardDialog = page.getByRole("dialog", { name: /Discard/i });
+  if (await discardDialog.isVisible()) {
+    await discardDialog.getByRole("button", { name: /Discard/i }).click();
+  }
+  await expect(page.getByRole("button", { name: "Edit draft" })).toHaveCount(0);
+});
+
+test("comma-separated governance filter URLs unwind peek history cleanly on close", async ({ page }) => {
+  await mockBaseWorkspace(page, operator);
+
+  const openNc = makeNonconformity({ id: "31", title: "Open access gap", status: "open" });
+  const doneNc = makeNonconformity({ id: "32", title: "Completed logging fix", status: "action_completed" });
+  await page.route(/\/api\/internal-audits(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, audits: [], total: 0, nextBefore: null } }));
+  await page.route(/\/api\/nonconformities(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, nonconformities: [openNc, doneNc], total: 2, nextBefore: null } }));
+  await page.route("**/api/nonconformities/31", (route) =>
+    route.fulfill({ json: { access: operator, nonconformity: { ...openNc, ...makeNonconformityDetail(openNc) } } }));
+
+  await page.goto("/audits/internal");
+  await expect(page.getByRole("heading", { name: "Internal audits", level: 1 })).toBeVisible();
+
+  await page.goto("/audits/internal?section=corrective-actions&status=open,action_completed");
+  const table = page.getByRole("table", { name: "Corrective actions" });
+  const rowLink = table.getByRole("link", { name: "Open access gap", exact: true });
+  await expect(rowLink).toBeVisible();
+
+  await rowLink.click();
+  await expect(peekPanel(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(peekPanel(page)).toHaveCount(0);
+
+  // One Back must return directly to the prior Internal audits view, not reopen the peek.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/audits\/internal$/);
+  await expect(peekPanel(page)).toHaveCount(0);
 });

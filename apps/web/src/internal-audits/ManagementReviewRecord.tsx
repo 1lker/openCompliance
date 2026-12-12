@@ -75,15 +75,28 @@ function resolveTab(raw: string | null): ReviewRecordTab {
 function ManagementReviewHistory({
   access,
   review,
+  linkedAudits,
+  linkedNonconformities,
   pinned,
   revisionCount,
 }: {
   access: WorkspaceAccess;
   review: ManagementReview;
+  linkedAudits: readonly ManagementReviewDetail["linkedAudits"][number][];
+  linkedNonconformities: readonly ManagementReviewDetail["linkedNonconformities"][number][];
   pinned?: PinnedGovernanceRead;
   revisionCount: number;
 }) {
   const [page, setPage] = useState(1);
+  const auditLabels = useMemo(
+    () => new Map(linkedAudits.map((audit) => [audit.id, `IA-${audit.id} · ${audit.title}`])),
+    [linkedAudits],
+  );
+  const nonconformityLabels = useMemo(
+    () => new Map(linkedNonconformities.map((nc) => [nc.id, `NC-${nc.id} · ${nc.title}`])),
+    [linkedNonconformities],
+  );
+  const isScopedView = access.role === "reviewer" || Boolean(pinned?.engagementId);
   const pinnedRevision = pinned?.revision;
   const pinnedEngagementId = pinned?.engagementId;
   const pinnedScope = useMemo<PinnedGovernanceRead | undefined>(
@@ -140,6 +153,9 @@ function ManagementReviewHistory({
                       key={rev.revision}
                       rev={rev}
                       previous={byRev.get(rev.revision - 1)}
+                      auditLabels={auditLabels}
+                      nonconformityLabels={nonconformityLabels}
+                      isScopedView={isScopedView}
                     />
                   ));
                 })()}
@@ -734,6 +750,8 @@ export default function ManagementReviewRecord({
           key={`${review.id}:${pinned?.revision ?? ""}:${pinned?.engagementId ?? ""}`}
           access={access}
           review={review}
+          linkedAudits={detail.linkedAudits}
+          linkedNonconformities={detail.linkedNonconformities}
           pinned={pinned}
           revisionCount={detail.revisionCount}
         />

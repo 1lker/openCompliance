@@ -24,6 +24,7 @@ import {
   GOVERNANCE_TEXT_MAX,
   GOVERNANCE_TITLE_MAX,
   NONCONFORMITY_SOURCE_LABELS,
+  NONCONFORMITY_STATUS_LABELS,
   REMEDIATION_DEFAULT_DAYS,
   SEVERITY_LABELS,
   todayUtcDate,
@@ -57,8 +58,8 @@ const SEVERITY_OPTIONS = (Object.keys(SEVERITY_LABELS) as Severity[]).map((value
 }));
 
 const EDIT_STATUS_OPTIONS = [
-  { value: "open", label: "Open" },
-  { value: "action_completed", label: "Action completed (ready for effectiveness review)" },
+  { value: "open", label: NONCONFORMITY_STATUS_LABELS.open },
+  { value: "action_completed", label: NONCONFORMITY_STATUS_LABELS.action_completed },
 ];
 
 export type NonconformitySeed = {
@@ -198,7 +199,7 @@ export function NonconformityFormDrawer({
   const missing = (() => {
     if (!title.trim()) return "Enter a title.";
     if (titleTooLong) return `Keep the title within ${GOVERNANCE_TITLE_MAX} characters.`;
-    if (!description.trim()) return "Describe the nonconformity.";
+    if (!description.trim()) return "Describe the corrective action.";
     if (!ownerMemberId) return "Choose an owner.";
     if (!ISO_DATE.test(dueOn)) return "Choose a due date.";
     if (canManageProgram && needsDueReason && !dueReason.trim()) {
@@ -294,7 +295,7 @@ export function NonconformityFormDrawer({
           return;
         }
       }
-      setError("Could not save the nonconformity. Try again.");
+      setError("Could not save the corrective action. Try again.");
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }
@@ -345,7 +346,7 @@ export function NonconformityFormDrawer({
         isDisabled={busy}
       />
       <TextArea
-        label="Nonconformity description"
+        label="Description"
         value={description}
         onChange={setDescription}
         rows={3}
@@ -454,7 +455,7 @@ export function NonconformityFormDrawer({
       />
       <TextArea
         label="Root cause analysis"
-        description="Why the nonconformity happened, not just the symptom."
+        description="Why the issue happened, not just the symptom."
         value={rootCause}
         onChange={setRootCause}
         rows={3}
@@ -511,7 +512,7 @@ export function EffectivenessReviewDrawer({
     : !ISO_DATE.test(reviewedOn)
       ? "Choose the review date."
       : missingCorrectiveAction
-        ? "Record a corrective action plan on this nonconformity before closing it as effective."
+        ? "Record a corrective action plan before closing it as effective."
         : !notes.trim()
           ? "Describe the evidence verified during this effectiveness review."
           : null;
@@ -554,7 +555,7 @@ export function EffectivenessReviewDrawer({
           return;
         }
         if (failure.code === "corrective_action_required") {
-          setError("Record a corrective action plan before marking this nonconformity effective and closed.");
+          setError("Record a corrective action plan before closing this corrective action as effective.");
           return;
         }
         if (failure.code === "nonconformity_already_closed") {

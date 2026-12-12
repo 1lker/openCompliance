@@ -54,8 +54,57 @@ function norm(value: string | null | undefined): string {
   return (value ?? "").trim();
 }
 
-function formatAttendeesText(attendees: readonly ManagementReviewAttendee[]): string {
-  return attendees.map((a) => `${a.name} (${a.roleTitle})`).join(", ");
+function sortedIdKey(ids: readonly string[]): string {
+  return [...ids].sort().join(",");
+}
+
+function formatIdList(
+  ids: readonly string[],
+  labels: ReadonlyMap<string, string> | undefined,
+  fallbackPrefix: string,
+): string {
+  return ids.map((id) => labels?.get(id) ?? `${fallbackPrefix}${id}`).join(", ");
+}
+
+function formatActionCounts(total: number, open: number): string {
+  if (total === 0) return "None";
+  const completed = Math.max(0, total - open);
+  const noun = total === 1 ? "action" : "actions";
+  if (completed === 0) return `${total} ${noun} (${open} open)`;
+  if (open === 0) return `${total} ${noun} (${completed} completed)`;
+  return `${total} ${noun} (${open} open, ${completed} completed)`;
+}
+
+function renderAuditorValue(entry: InternalAudit, showLinkage: boolean): ReactNode {
+  const linkageLabel = showLinkage
+    ? (entry.auditorMemberId ? "Workspace member" : "External")
+    : null;
+  if (entry.auditor) {
+    const displayName = personName(entry.auditor);
+    const parts = [
+      entry.auditorName && entry.auditorName !== displayName ? entry.auditorName : null,
+      entry.auditorAffiliation,
+      linkageLabel,
+    ].filter((part): part is string => Boolean(part));
+    return <Person person={entry.auditor} secondary={parts.length > 0 ? parts.join(" · ") : undefined} inline />;
+  }
+  const parts = [entry.auditorName, entry.auditorAffiliation, linkageLabel]
+    .filter((part): part is string => Boolean(part));
+  return <Text>{parts.join(" · ")}</Text>;
+}
+
+function formatAttendeesText(attendees: readonly ManagementReviewAttendee[], showLinkage = false): string {
+  return attendees
+    .map((a) => {
+      const base = `${a.name} (${a.roleTitle})`;
+      if (!showLinkage) return base;
+      return `${base} · ${a.memberId ? "Workspace member" : "External"}`;
+    })
+    .join(", ");
+}
+
+function attendeesKey(attendees: readonly ManagementReviewAttendee[]): string {
+  return attendees.map((a) => `${a.memberId ?? ""}|${a.name}|${a.roleTitle}`).join("\n");
 }
 
 function formatDecisionText(decision: ManagementReviewDecision): string {
@@ -72,9 +121,20 @@ function formatInputItem(item: ManagementReviewInputItem | undefined): string {
     : REVIEW_INPUT_STATUS_LABELS.not_applicable;
 }
 
-function RevisionChanges({ changes, showNoChange }: { changes: readonly FieldChange[]; showNoChange: boolean }) {
+function RevisionChanges({
+  changes,
+  showNoChange,
+  hasUnseenFields,
+}: {
+  changes: readonly FieldChange[];
+  showNoChange: boolean;
+  hasUnseenFields: boolean;
+}) {
   if (changes.length === 0) {
-    return showNoChange ? <Text color="secondary">No fields changed.</Text> : null;
+    if (!showNoChange) return null;
+    return hasUnseenFields
+      ? <Text color="secondary">No visible field changes.</Text>
+      : <Text color="secondary">No fields changed.</Text>;
   }
   return (
     <Facts placement="stack" aria-label="Changed fields">
@@ -119,6 +179,8 @@ function diffAuditRevisions(
   previous: InternalAudit | undefined,
   findings: readonly InternalAuditFinding[],
   formatFramework: (code: string) => string,
+  controlLabels?: ReadonlyMap<string, string>,
+  scopeEntryLabels?: ReadonlyMap<string, string>,
 ): FieldChange[] {
   const changes: FieldChange[] = [];
   const addedFindings = findings.filter((finding) => finding.auditRevision === rev.revision);
@@ -154,11 +216,12 @@ function diffAuditRevisions(
     const prevAuditor = `${previous.auditorName}|${previous.auditorAffiliation ?? ""}|${previous.auditorMemberId ?? ""}`;
     const nextAuditor = `${rev.auditorName}|${rev.auditorAffiliation ?? ""}|${rev.auditorMemberId ?? ""}`;
     if (prevAuditor !== nextAuditor) {
+      const linkageChanged = Boolean(previous.auditorMemberId) !== Boolean(rev.auditorMemberId);
       changes.push({
         key: "auditor",
         label: "Auditor",
-        before: previous.auditor ? <Person person={previous.auditor} inline /> : <Text>{previous.auditorName}</Text>,
-        after: rev.auditor ? <Person person={rev.auditor} inline /> : <Text>{rev.auditorName}</Text>,
+        before: renderAuditorValue(previous, linkageChanged),
+        after: renderAuditorValue(rev, linkageChanged),
       });
     }
     if (norm(rev.scope) !== norm(previous.scope)) {
@@ -183,6 +246,58 @@ function diffAuditRevisions(
         label: "Independence note",
         before: <WrittenText>{previous.independenceNote}</WrittenText>,
         after: <WrittenText>{rev.independenceNote}</WrittenText>,
+      });
+    }
+    if (norm(rev.independenceConflictReason) !== norm(previous.independenceConflictReason)) {
+      changes.push({
+        key: "independenceConflictReason",
+        label: "Independence conflict reason",
+        before: previous.independenceConflictReason ? <WrittenText>{previous.independenceConflictReason}</WrittenText> : <Absent />,
+        after: rev.independenceConflictReason ? <WrittenText>{rev.independenceConflictReason}</WrittenText> : <Absent />,
+      });
+    }
+    if (sortedIdKey(previous.independenceConflictControlIds) !== sortedIdKey(rev.independenceConflictControlIds)) {
+      changes.push({
+        key: "independenceConflictControlIds",
+        label: "Independence conflicts",
+        before: previous.independenceConflictControlIds.length > 0
+          ? <Text>{formatIdList(previous.independenceConflictControlIds, controlLabels, "Control ")}</Text>
+          : <Absent />,
+        after: rev.independenceConflictControlIds.length > 0
+          ? <Text>{formatIdList(rev.independenceConflictControlIds, controlLabels, "Control ")}</Text>
+          : <Absent />,
+      });
+    }
+    if (
+      rev.auditedControlIds !== null
+      && previous.auditedControlIds !== null
+      && sortedIdKey(previous.auditedControlIds) !== sortedIdKey(rev.auditedControlIds)
+    ) {
+      changes.push({
+        key: "auditedControlIds",
+        label: "Audited controls",
+        before: previous.auditedControlIds.length > 0
+          ? <Text>{formatIdList(previous.auditedControlIds, controlLabels, "Control ")}</Text>
+          : <Absent />,
+        after: rev.auditedControlIds.length > 0
+          ? <Text>{formatIdList(rev.auditedControlIds, controlLabels, "Control ")}</Text>
+          : <Absent />,
+      });
+    }
+    if (
+      rev.scopeEntryIds !== null
+      && previous.scopeEntryIds !== null
+      && sortedIdKey(previous.scopeEntryIds) !== sortedIdKey(rev.scopeEntryIds)
+    ) {
+      changes.push({
+        key: "scopeEntryIds",
+        label: "Program scope entries",
+        before: previous.scopeEntryIds.length > 0
+          ? <Text>{formatIdList(previous.scopeEntryIds, scopeEntryLabels, "Scope entry ")}</Text>
+          : <Absent />,
+        after: rev.scopeEntryIds.length > 0
+          ? <Text>{formatIdList(rev.scopeEntryIds, scopeEntryLabels, "Scope entry ")}</Text>
+          : <Absent />,
       });
     }
     const prevFrameworks = [...previous.frameworkCodes].sort().join(",");
@@ -258,30 +373,50 @@ export function InternalAuditRevisionItem({
   previous,
   findings,
   formatFramework,
+  controlLabels,
+  scopeEntryLabels,
 }: {
   rev: InternalAudit;
   previous: InternalAudit | undefined;
   findings: readonly InternalAuditFinding[];
   formatFramework: (code: string) => string;
+  controlLabels?: ReadonlyMap<string, string>;
+  scopeEntryLabels?: ReadonlyMap<string, string>;
 }) {
-  const changes = diffAuditRevisions(rev, previous, findings, formatFramework);
+  const changes = diffAuditRevisions(rev, previous, findings, formatFramework, controlLabels, scopeEntryLabels);
+  const hasUnseenFields = previous !== undefined && (
+    rev.auditedControlIds === null
+    || previous.auditedControlIds === null
+    || rev.scopeEntryIds === null
+    || previous.scopeEntryIds === null
+  );
   const snapshot: SnapshotFact[] = [
     { key: "status", label: "Status", value: <AuditStatusText status={rev.status} /> },
     { key: "title", label: "Title", value: <Text>{rev.title}</Text> },
     {
       key: "auditor",
       label: "Auditor",
-      value: rev.auditor
-        ? <Person person={rev.auditor} secondary={rev.auditorAffiliation ?? undefined} inline />
-        : <Text>{rev.auditorName}{rev.auditorAffiliation ? ` · ${rev.auditorAffiliation}` : ""}</Text>,
+      value: renderAuditorValue(rev, false),
     },
     { key: "plannedDate", label: "Planned date", value: <DateText value={rev.plannedDate} /> },
     ...(rev.auditDate ? [{ key: "auditDate", label: "Audit date", value: <DateText value={rev.auditDate} /> }] : []),
     { key: "scope", label: "Scope", value: <WrittenText>{rev.scope}</WrittenText> },
     { key: "criteria", label: "Criteria", value: <WrittenText>{rev.criteria}</WrittenText> },
     { key: "independenceNote", label: "Independence note", value: <WrittenText>{rev.independenceNote}</WrittenText> },
+    ...(rev.independenceConflictReason
+      ? [{ key: "independenceConflictReason", label: "Independence conflict reason", value: <WrittenText>{rev.independenceConflictReason}</WrittenText> }]
+      : []),
+    ...(rev.testingGuardrails
+      ? [{ key: "testingGuardrails", label: "Safe testing boundaries", value: <WrittenText>{rev.testingGuardrails}</WrittenText> }]
+      : []),
     ...(rev.frameworkCodes.length > 0
       ? [{ key: "frameworks", label: "Framework references", value: <Text>{rev.frameworkCodes.map(formatFramework).join(", ")}</Text> }]
+      : []),
+    ...(rev.auditedControlIds && rev.auditedControlIds.length > 0
+      ? [{ key: "auditedControls", label: "Audited controls", value: <Text>{formatIdList(rev.auditedControlIds, controlLabels, "Control ")}</Text> }]
+      : []),
+    ...(rev.scopeEntryIds && rev.scopeEntryIds.length > 0
+      ? [{ key: "scopeEntries", label: "Program scope entries", value: <Text>{formatIdList(rev.scopeEntryIds, scopeEntryLabels, "Scope entry ")}</Text> }]
       : []),
     ...(rev.areasCovered ? [{ key: "areas", label: "Areas covered", value: <WrittenText>{rev.areasCovered}</WrittenText> }] : []),
     ...(rev.evidenceReviewed ? [{ key: "evidence", label: "Evidence reviewed", value: <WrittenText>{rev.evidenceReviewed}</WrittenText> }] : []),
@@ -304,7 +439,7 @@ export function InternalAuditRevisionItem({
             <InlineFact><DateText value={rev.revisedAt} withTime /></InlineFact>
           </InlineFacts>
           {rev.revision > 1 && (
-            <RevisionChanges changes={changes} showNoChange={previous !== undefined} />
+            <RevisionChanges changes={changes} showNoChange={previous !== undefined} hasUnseenFields={hasUnseenFields} />
           )}
           <FullRevisionCollapsible facts={snapshot} />
         </ContentStack>
@@ -313,7 +448,12 @@ export function InternalAuditRevisionItem({
   );
 }
 
-function diffReviewRevisions(rev: ManagementReview, previous: ManagementReview | undefined): FieldChange[] {
+function diffReviewRevisions(
+  rev: ManagementReview,
+  previous: ManagementReview | undefined,
+  auditLabels?: ReadonlyMap<string, string>,
+  nonconformityLabels?: ReadonlyMap<string, string>,
+): FieldChange[] {
   if (!previous) return [];
   const changes: FieldChange[] = [];
 
@@ -344,9 +484,12 @@ function diffReviewRevisions(rev: ManagementReview, previous: ManagementReview |
       after: rev.summary ? <WrittenText>{rev.summary}</WrittenText> : <Absent />,
     });
   }
-  const prevAttendees = formatAttendeesText(previous.attendees);
-  const nextAttendees = formatAttendeesText(rev.attendees);
-  if (prevAttendees !== nextAttendees) {
+  if (attendeesKey(previous.attendees) !== attendeesKey(rev.attendees)) {
+    const prevPlain = formatAttendeesText(previous.attendees);
+    const nextPlain = formatAttendeesText(rev.attendees);
+    const showLinkage = prevPlain === nextPlain;
+    const prevAttendees = showLinkage ? formatAttendeesText(previous.attendees, true) : prevPlain;
+    const nextAttendees = showLinkage ? formatAttendeesText(rev.attendees, true) : nextPlain;
     changes.push({
       key: "attendees",
       label: "Attendees",
@@ -381,17 +524,87 @@ function diffReviewRevisions(rev: ManagementReview, previous: ManagementReview |
     });
   }
 
+  if (
+    rev.actionsCount !== null
+    && previous.actionsCount !== null
+    && rev.openActionsCount !== null
+    && previous.openActionsCount !== null
+    && (rev.actionsCount !== previous.actionsCount || rev.openActionsCount !== previous.openActionsCount)
+  ) {
+    changes.push({
+      key: "actions",
+      label: "Assigned actions",
+      before: previous.actionsCount > 0
+        ? <Text hasTabularNumbers>{formatActionCounts(previous.actionsCount, previous.openActionsCount)}</Text>
+        : <Absent />,
+      after: rev.actionsCount > 0
+        ? <Text hasTabularNumbers>{formatActionCounts(rev.actionsCount, rev.openActionsCount)}</Text>
+        : <Absent />,
+    });
+  }
+
+  if (
+    rev.internalAuditIds !== null
+    && previous.internalAuditIds !== null
+    && sortedIdKey(previous.internalAuditIds) !== sortedIdKey(rev.internalAuditIds)
+  ) {
+    changes.push({
+      key: "internalAuditIds",
+      label: "Linked internal audits",
+      before: previous.internalAuditIds.length > 0
+        ? <Text>{formatIdList(previous.internalAuditIds, auditLabels, "IA-")}</Text>
+        : <Absent />,
+      after: rev.internalAuditIds.length > 0
+        ? <Text>{formatIdList(rev.internalAuditIds, auditLabels, "IA-")}</Text>
+        : <Absent />,
+    });
+  }
+
+  if (
+    rev.nonconformityIds !== null
+    && previous.nonconformityIds !== null
+    && sortedIdKey(previous.nonconformityIds) !== sortedIdKey(rev.nonconformityIds)
+  ) {
+    changes.push({
+      key: "nonconformityIds",
+      label: "Linked corrective actions",
+      before: previous.nonconformityIds.length > 0
+        ? <Text>{formatIdList(previous.nonconformityIds, nonconformityLabels, "NC-")}</Text>
+        : <Absent />,
+      after: rev.nonconformityIds.length > 0
+        ? <Text>{formatIdList(rev.nonconformityIds, nonconformityLabels, "NC-")}</Text>
+        : <Absent />,
+    });
+  }
+
   return changes;
 }
 
 export function ManagementReviewRevisionItem({
   rev,
   previous,
+  auditLabels,
+  nonconformityLabels,
+  isScopedView = false,
 }: {
   rev: ManagementReview;
   previous: ManagementReview | undefined;
+  auditLabels?: ReadonlyMap<string, string>;
+  nonconformityLabels?: ReadonlyMap<string, string>;
+  isScopedView?: boolean;
 }) {
-  const changes = diffReviewRevisions(rev, previous);
+  const changes = diffReviewRevisions(rev, previous, auditLabels, nonconformityLabels);
+  const hasUnseenFields = previous !== undefined && (
+    isScopedView
+    || rev.actionsCount === null
+    || previous.actionsCount === null
+    || rev.openActionsCount === null
+    || previous.openActionsCount === null
+    || rev.internalAuditIds === null
+    || previous.internalAuditIds === null
+    || rev.nonconformityIds === null
+    || previous.nonconformityIds === null
+  );
   const coveredCount = rev.addressedCount + rev.notApplicableCount;
   const snapshot: SnapshotFact[] = [
     { key: "status", label: "Status", value: <ReviewStatusText status={rev.status} /> },
@@ -407,6 +620,19 @@ export function ManagementReviewRevisionItem({
       : []),
     ...(rev.decisions.length > 0
       ? [{ key: "decisions", label: "Decisions", value: <WrittenText>{rev.decisions.map(formatDecisionText).join("\n")}</WrittenText> }]
+      : []),
+    ...(rev.actionsCount !== null && rev.openActionsCount !== null && rev.actionsCount > 0
+      ? [{
+          key: "actions",
+          label: "Assigned actions",
+          value: <Text hasTabularNumbers>{formatActionCounts(rev.actionsCount, rev.openActionsCount)}</Text>,
+        }]
+      : []),
+    ...(rev.internalAuditIds && rev.internalAuditIds.length > 0
+      ? [{ key: "internalAudits", label: "Linked internal audits", value: <Text>{formatIdList(rev.internalAuditIds, auditLabels, "IA-")}</Text> }]
+      : []),
+    ...(rev.nonconformityIds && rev.nonconformityIds.length > 0
+      ? [{ key: "nonconformities", label: "Linked corrective actions", value: <Text>{formatIdList(rev.nonconformityIds, nonconformityLabels, "NC-")}</Text> }]
       : []),
     ...(rev.summary ? [{ key: "summary", label: "Summary", value: <WrittenText>{rev.summary}</WrittenText> }] : []),
     ...rev.inputs
@@ -435,7 +661,7 @@ export function ManagementReviewRevisionItem({
             <InlineFact>{coveredCount} of {MANAGEMENT_REVIEW_INPUTS.length} topics covered</InlineFact>
           </InlineFacts>
           {rev.revision > 1 && (
-            <RevisionChanges changes={changes} showNoChange={previous !== undefined} />
+            <RevisionChanges changes={changes} showNoChange={previous !== undefined} hasUnseenFields={hasUnseenFields} />
           )}
           <FullRevisionCollapsible facts={snapshot} />
         </ContentStack>
@@ -463,6 +689,14 @@ function diffNonconformityRevisions(
     }
     if (rev.title !== previous.title) {
       changes.push({ key: "title", label: "Title", before: <Text>{previous.title}</Text>, after: <Text>{rev.title}</Text> });
+    }
+    if (rev.severity !== previous.severity) {
+      changes.push({
+        key: "severity",
+        label: "Severity",
+        before: <Text>{SEVERITY_LABELS[previous.severity]}</Text>,
+        after: <Text>{SEVERITY_LABELS[rev.severity]}</Text>,
+      });
     }
     if (rev.ownerMemberId !== previous.ownerMemberId) {
       changes.push({
@@ -528,6 +762,19 @@ function diffNonconformityRevisions(
         after: rev.correctiveAction ? <WrittenText>{rev.correctiveAction}</WrittenText> : <Absent />,
       });
     }
+    if (
+      rev.effectivenessReviewsCount !== null
+      && previous.effectivenessReviewsCount !== null
+      && rev.effectivenessReviewsCount !== previous.effectivenessReviewsCount
+      && addedReviews.length === 0
+    ) {
+      changes.push({
+        key: "effectivenessReviewsCount",
+        label: "Effectiveness reviews",
+        before: <Text hasTabularNumbers>{previous.effectivenessReviewsCount}</Text>,
+        after: <Text hasTabularNumbers>{rev.effectivenessReviewsCount}</Text>,
+      });
+    }
   }
 
   for (const review of addedReviews) {
@@ -562,6 +809,9 @@ export function NonconformityRevisionItem({
     { key: "severity", label: "Severity", value: <Text>{SEVERITY_LABELS[rev.severity]}</Text> },
     { key: "owner", label: "Owner", value: <Person person={rev.owner} inline /> },
     { key: "dueOn", label: "Due date", value: <DateText value={rev.dueOn} /> },
+    ...(rev.controlId
+      ? [{ key: "control", label: "Related control", value: <Text>{rev.controlTitle ?? `Control ${rev.controlId}`}</Text> }]
+      : []),
     { key: "description", label: "Description", value: <WrittenText>{rev.description}</WrittenText> },
     ...(rev.correction ? [{ key: "correction", label: "Immediate correction", value: <WrittenText>{rev.correction}</WrittenText> }] : []),
     ...(rev.rootCause ? [{ key: "rootCause", label: "Root cause", value: <WrittenText>{rev.rootCause}</WrittenText> }] : []),
@@ -586,7 +836,7 @@ export function NonconformityRevisionItem({
             <InlineFact>Due <DateText value={rev.dueOn} /></InlineFact>
           </InlineFacts>
           {rev.revision > 1 && (
-            <RevisionChanges changes={changes} showNoChange={previous !== undefined} />
+            <RevisionChanges changes={changes} showNoChange={previous !== undefined} hasUnseenFields={false} />
           )}
           <FullRevisionCollapsible facts={snapshot} />
         </ContentStack>

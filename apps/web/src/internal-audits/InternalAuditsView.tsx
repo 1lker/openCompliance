@@ -220,6 +220,12 @@ export default function InternalAuditsView({
     toast.done(message, route.auditId ? undefined : { href: internalAuditHref(detail.audit.id) });
   }
 
+  function refreshReview(id: string) {
+    void queryClient.invalidateQueries({ queryKey: governanceKeys.reviewDetail(access, id), exact: true });
+    void queryClient.invalidateQueries({ queryKey: governanceKeys.reviewLists(access) });
+    void queryClient.invalidateQueries({ queryKey: governanceKeys.reviewRevisions(access, id), exact: true });
+  }
+
   function onReviewSaved(detail: ManagementReviewDetail, message: string) {
     setDrawer(null);
     if (isListView && effectiveSection === "reviews") markSaved(detail.review.id);
@@ -346,6 +352,7 @@ export default function InternalAuditsView({
                 access={access}
                 existing={active.detail}
                 onSaved={onReviewSaved}
+                onRefresh={() => refreshReview(active.detail.review.id)}
                 onClose={() => setDrawer(null)}
                 onAccessChange={onAccessChange}
               />
@@ -357,6 +364,7 @@ export default function InternalAuditsView({
                 detail={active.detail}
                 inputKey={active.inputKey}
                 onSaved={onReviewSaved}
+                onRefresh={() => refreshReview(active.detail.review.id)}
                 onClose={() => setDrawer(null)}
                 onAccessChange={onAccessChange}
               />
@@ -367,6 +375,7 @@ export default function InternalAuditsView({
                 access={access}
                 detail={active.detail}
                 onSaved={onReviewSaved}
+                onRefresh={() => refreshReview(active.detail.review.id)}
                 onClose={() => setDrawer(null)}
                 onAccessChange={onAccessChange}
               />
