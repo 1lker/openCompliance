@@ -19,7 +19,6 @@ use crate::{
     access::Member,
     checks::reviewer_guard::deny_audit_record_access,
     errors::{self, conflict, invalid, not_found},
-    evidence_retention::redactions,
     people::person_sql,
     validation::positive_id,
 };
@@ -67,15 +66,9 @@ macro_rules! event_columns {
     END AS selection"
     };
 }
-pub(super) const EVENT_FIELDS: &str = concat!(
-    event_columns!(),
-    ", ",
-    person_sql!(
-        "audit_engagement_feedback.workspace_id",
-        "audit_engagement_feedback.author_member_id"
-    ),
-    " AS author,
-    CASE WHEN audit_engagement_feedback.attachment_document_id IS NOT NULL THEN
+macro_rules! attachment_column_sql {
+    () => {
+        "CASE WHEN audit_engagement_feedback.attachment_document_id IS NOT NULL THEN
         (SELECT jsonb_build_object(
             'documentId', d.id::text,
             'version', v.version,
@@ -83,6 +76,7 @@ pub(super) const EVENT_FIELDS: &str = concat!(
             'fileName', v.file_name,
             'contentType', v.content_type,
             'sizeBytes', v.size_bytes,
+            'digest', 'sha256:' || v.content_digest,
             'tombstonedAt', v.tombstoned_at
         )
          FROM evidence_documents d
@@ -92,11 +86,25 @@ pub(super) const EVENT_FIELDS: &str = concat!(
            AND d.id = audit_engagement_feedback.attachment_document_id
            AND v.version = audit_engagement_feedback.attachment_document_version)
     ELSE NULL::jsonb END AS attachment"
+    };
+}
+
+pub(super) const EVENT_FIELDS: &str = concat!(
+    event_columns!(),
+    ", ",
+    person_sql!(
+        "audit_engagement_feedback.workspace_id",
+        "audit_engagement_feedback.author_member_id"
+    ),
+    " AS author, ",
+    attachment_column_sql!()
 );
-/// The handoff keeps its format and names authors by member ID only.
+/// The handoff keeps its format and names authors by member ID only, while carrying response
+/// attachment metadata resolved during packaging.
 pub(super) const HANDOFF_EVENT_FIELDS: &str = concat!(
     event_columns!(),
-    ", NULL::jsonb AS author, NULL::jsonb AS attachment"
+    ", NULL::jsonb AS author, ",
+    attachment_column_sql!()
 );
 
 pub(super) async fn page(
@@ -262,15 +270,84 @@ pub(super) async fn has_response(
     .map_err(errors::database_unavailable)
 }
 
+/// Returns `(target_kind, target_ref)` if `selection` is a check receipt, external report, or
+/// document version that was withdrawn from `engagement`.
+pub(crate) async fn parent_selection_withdrawn(
+    connection: &mut PgConnection,
+    engagement: &AuditEngagement,
+    selection: &FeedbackSelection,
+) -> Result<Option<(&'static str, String)>, AppError> {
+    match selection {
+        FeedbackSelection::Existing(AuditSelection::Check {
+            check_id,
+            evidence_revision_digest,
+        }) => {
+            let withdrawn: Option<bool> = sqlx::query_scalar(
+                "SELECT withdrawn_at IS NOT NULL
+                 FROM audit_engagement_checks
+                 WHERE (workspace_id, engagement_id, check_id, evidence_revision_digest)
+                     = ($1, $2, $3, $4)",
+            )
+            .bind(&engagement.workspace_id)
+            .bind(&engagement.id)
+            .bind(check_id)
+            .bind(evidence_revision_digest)
+            .fetch_optional(connection)
+            .await
+            .map_err(errors::database_unavailable)?;
+            Ok(withdrawn
+                .unwrap_or(false)
+                .then(|| ("check_receipt", check_id.clone())))
+        }
+        FeedbackSelection::Existing(AuditSelection::Report {
+            finding_id,
+            report_id,
+        }) => {
+            let withdrawn: Option<bool> = sqlx::query_scalar(
+                "SELECT withdrawn_at IS NOT NULL
+                 FROM audit_engagement_reports
+                 WHERE (workspace_id, engagement_id, finding_id, report_id) = ($1, $2, $3, $4)",
+            )
+            .bind(&engagement.workspace_id)
+            .bind(&engagement.id)
+            .bind(finding_id)
+            .bind(report_id)
+            .fetch_optional(connection)
+            .await
+            .map_err(errors::database_unavailable)?;
+            Ok(withdrawn
+                .unwrap_or(false)
+                .then(|| ("external_report", format!("{finding_id}:{report_id}"))))
+        }
+        FeedbackSelection::Evidence(EvidenceKindFeedbackTarget::DocumentVersion {
+            document_id,
+            version,
+        }) => {
+            let Ok(doc_id) = positive_id(document_id) else {
+                return Ok(None);
+            };
+            let policy = document_versions::pinned_policy(
+                connection,
+                &engagement.workspace_id,
+                &engagement.id,
+                doc_id,
+                *version,
+            )
+            .await?;
+            Ok(policy
+                .is_some_and(|p| p.withdrawn_at.is_some())
+                .then(|| ("document_version", format!("{document_id}:v{version}"))))
+        }
+        _ => Ok(None),
+    }
+}
+
 pub(super) async fn resolve_attachments(
     connection: &mut PgConnection,
     member: &Member,
     engagement: &AuditEngagement,
     entries: &mut [AuditFeedbackEvent],
 ) -> Result<(), AppError> {
-    if !engagement.restricts_documents() {
-        return Ok(());
-    }
     for entry in entries {
         let Some(att) = entry.attachment.as_mut() else {
             continue;
@@ -278,29 +355,51 @@ pub(super) async fn resolve_attachments(
         let Ok(doc_id) = positive_id(&att.document_id) else {
             continue;
         };
-        if let Some(resolved) = redactions::resolve_document_redaction(
+        let policy = document_versions::pinned_policy(
             connection,
-            &member.workspace_id,
+            &engagement.workspace_id,
+            &engagement.id,
             doc_id,
             att.version,
-            None,
         )
-        .await?
-        {
-            att.file_name = resolved.file_name;
-            att.content_type = resolved.content_type;
-            att.size_bytes = resolved.size_bytes;
-            att.redacted = true;
-            att.redaction_missing = false;
+        .await?;
+        let parent_withdrawn =
+            parent_selection_withdrawn(connection, engagement, &entry.selection)
+                .await?
+                .is_some();
+        let withdrawn =
+            parent_withdrawn || policy.as_ref().is_some_and(|p| p.withdrawn_at.is_some());
+        let redaction_id = policy.and_then(|p| p.redaction_id);
+        let resolved = document_versions::resolve_document_metadata(
+            connection,
+            engagement,
+            document_versions::RawDocumentMetadata {
+                document_id: doc_id,
+                version: att.version,
+                title: att.title.clone(),
+                file_name: att.file_name.clone(),
+                content_type: att.content_type.clone(),
+                size_bytes: att.size_bytes,
+                digest: att.digest.clone().unwrap_or_default(),
+                tombstoned_at: att.tombstoned_at,
+            },
+            redaction_id,
+            withdrawn,
+            member.is_reviewer(),
+            false,
+        )
+        .await?;
+        att.title = resolved.title;
+        att.file_name = resolved.file_name;
+        att.content_type = resolved.content_type;
+        att.size_bytes = resolved.size_bytes;
+        att.digest = resolved.digest;
+        att.original_digest = resolved.original_digest;
+        att.redacted = resolved.redacted;
+        att.redaction_missing = resolved.redaction_missing;
+        att.withdrawn = withdrawn;
+        if resolved.redacted {
             att.tombstoned_at = None;
-        } else if att.tombstoned_at.is_none() {
-            att.redaction_missing = true;
-            if member.is_reviewer() {
-                att.title = "Restricted document (redaction pending)".to_owned();
-                att.file_name.clear();
-                att.content_type = "application/octet-stream".to_owned();
-                att.size_bytes = 0;
-            }
         }
     }
     Ok(())

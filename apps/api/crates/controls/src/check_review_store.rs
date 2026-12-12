@@ -140,11 +140,11 @@ pub(crate) struct ReviewFollowUp {
     resolution_note: Option<String>,
 }
 
-#[derive(Clone, Deserialize, Serialize, ToSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum EngagementFollowUpStatus {
-    Open,
-    Responded,
+pub enum FollowUpTurnState {
+    WaitingOnOperator,
+    WaitingOnReviewer,
     Resolved,
 }
 
@@ -153,7 +153,7 @@ pub(crate) enum EngagementFollowUpStatus {
 pub(crate) struct EngagementCheckFollowUp {
     id: String,
     prompt: String,
-    status: EngagementFollowUpStatus,
+    turn_state: FollowUpTurnState,
     author_member_id: String,
     author: PersonRef,
     recorded_at: DateTime<Utc>,
@@ -299,7 +299,7 @@ pub(crate) async fn read(
     .bind(digest)
     .fetch_all(&mut **tx)
     .await?;
-    let engagement_reviews = if member.is_operator() {
+    let engagement_reviews = if crate::route_guard::MANAGE_PROGRAM.admits(member) {
         sqlx::query_as::<_, EngagementCheckReview>(concat!(
             "SELECT e.id AS engagement_id, e.title AS engagement_title,
                     c.evidence_revision_digest,
@@ -332,7 +332,7 @@ pub(crate) async fn read(
                  SELECT jsonb_agg(jsonb_build_object(
                      'id', f.id::text,
                      'prompt', COALESCE(f.message, ''),
-                     'status', CASE
+                     'turnState', CASE
                          WHEN EXISTS (
                              SELECT 1 FROM audit_engagement_feedback r
                              WHERE (r.workspace_id, r.engagement_id, r.follow_up_id)
@@ -344,8 +344,8 @@ pub(crate) async fn read(
                              WHERE (r.workspace_id, r.engagement_id, r.follow_up_id)
                                  = (f.workspace_id, f.engagement_id, f.id)
                                AND r.kind = 'response'
-                         ) THEN 'responded'
-                         ELSE 'open'
+                         ) THEN 'waiting_on_reviewer'
+                         ELSE 'waiting_on_operator'
                      END,
                      'authorMemberId', f.author_member_id,
                      'author', ",

@@ -557,17 +557,19 @@ async fn withdrawn_access_denies_download_and_lists_who_and_when() {
         call(&f.app, &f.withdraw(1), &f.tester, Some(f.actor("tester"))).await,
         wrong_role
     );
-    let foreign_actor = json!({"workspaceId":f.workspace,"memberId":"operator"});
+    let foreign_actor = json!({"workspaceId":f.workspace,"memberId":"operator","reason":"Out of scope"});
     assert_eq!(
         call(&f.app, &f.withdraw(1), &f.foreign, Some(foreign_actor)).await,
         hidden
     );
+    let operator_withdraw =
+        json!({"workspaceId":f.workspace,"memberId":"operator","reason":"Superseded before handoff"});
     assert_eq!(
         call(
             &f.app,
             &f.withdraw(2),
             &f.operator,
-            Some(f.actor("operator"))
+            Some(operator_withdraw.clone())
         )
         .await,
         hidden
@@ -577,7 +579,7 @@ async fn withdrawn_access_denies_download_and_lists_who_and_when() {
         &f.app,
         &f.withdraw(1),
         &f.operator,
-        Some(f.actor("operator")),
+        Some(operator_withdraw.clone()),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{withdrawn}");
@@ -587,7 +589,7 @@ async fn withdrawn_access_denies_download_and_lists_who_and_when() {
         &f.app,
         &f.withdraw(1),
         &f.operator,
-        Some(f.actor("operator")),
+        Some(operator_withdraw),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -705,7 +707,13 @@ async fn handoff_ships_documents_at_the_upload_limit_and_verifies_offline() {
     );
 
     let withdraw = format!("{ENGAGEMENTS}/{both}/documents/{first_document}/versions/1/withdraw");
-    let (status, _) = call(&f.app, &withdraw, &f.operator, Some(f.actor("operator"))).await;
+    let (status, _) = call(
+        &f.app,
+        &withdraw,
+        &f.operator,
+        Some(json!({"workspaceId":f.workspace,"memberId":"operator","reason":"Withdrawn from sample"})),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     let (status, handoff) = f.export(&both).await;
     assert_eq!(status, StatusCode::OK, "{}", handoff["error"]);

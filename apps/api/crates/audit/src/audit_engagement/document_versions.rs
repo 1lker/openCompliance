@@ -80,16 +80,14 @@ pub struct DownloadVariantQuery {
 }
 
 /// Request body for `POST /api/audit-engagements/{id}/documents/{document_id}/versions/{version}/withdraw`.
-/// `reason` is optional for backward compatibility with earlier callers; when provided it must
-/// contain 1..=2000 non-whitespace characters.
+/// `reason` is required and must contain 1..=2000 non-whitespace characters.
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct WithdrawDocumentVersionRequest {
     #[serde(flatten)]
     actor: EngagementActor,
-    #[serde(default)]
-    #[schema(max_length = 2000)]
-    reason: Option<String>,
+    #[schema(min_length = 1, max_length = 2000)]
+    reason: String,
 }
 
 /// A document version pinned to a control, chosen for the engagement by its pin.
@@ -296,6 +294,145 @@ impl SelectedDocumentVersion {
     }
 }
 
+/// Withdrawal and per-pin redaction policy for a document version pinned to an engagement.
+#[derive(FromRow)]
+pub(super) struct PinnedDocumentPolicy {
+    pub(super) withdrawn_at: Option<DateTime<Utc>>,
+    pub(super) redaction_id: Option<i64>,
+}
+
+/// Returns the withdrawal timestamp and per-pin redaction override for `(document_id, version)`
+/// when that version is pinned to `engagement_id`, or `None` if it is not directly pinned.
+pub(super) async fn pinned_policy(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    engagement_id: &str,
+    document_id: i64,
+    version: i32,
+) -> Result<Option<PinnedDocumentPolicy>, AppError> {
+    sqlx::query_as(
+        "SELECT withdrawn_at, redaction_id
+         FROM audit_engagement_document_versions
+         WHERE (workspace_id, engagement_id, document_id, document_version) = ($1, $2, $3, $4)",
+    )
+    .bind(workspace_id)
+    .bind(engagement_id)
+    .bind(document_id)
+    .bind(version)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
+/// Raw document version metadata before engagement redaction and masking rules are applied.
+pub(super) struct RawDocumentMetadata {
+    pub(super) document_id: i64,
+    pub(super) version: i32,
+    pub(super) title: String,
+    pub(super) file_name: String,
+    pub(super) content_type: String,
+    pub(super) size_bytes: i64,
+    pub(super) digest: String,
+    pub(super) tombstoned_at: Option<DateTime<Utc>>,
+}
+
+/// Resolved document version metadata shared across pinned document selections, follow-up response
+/// attachments, and offline handoff packaging.
+pub(super) struct ResolvedDocumentMetadata {
+    pub(super) title: String,
+    pub(super) file_name: String,
+    pub(super) content_type: String,
+    pub(super) size_bytes: i64,
+    pub(super) digest: Option<String>,
+    pub(super) original_digest: Option<String>,
+    pub(super) redacted: bool,
+    pub(super) redaction: Option<RedactionSummary>,
+    pub(super) redaction_missing: bool,
+    pub(super) redacted_content_digest: Option<String>,
+    pub(super) stored_digest: String,
+}
+
+/// Resolves redaction derivatives, pending-redaction flags, and reviewer/handoff masking for one
+/// document version in an engagement.
+pub(super) async fn resolve_document_metadata(
+    connection: &mut PgConnection,
+    engagement: &AuditEngagement,
+    raw: RawDocumentMetadata,
+    redaction_id: Option<i64>,
+    withdrawn: bool,
+    is_reviewer: bool,
+    for_handoff: bool,
+) -> Result<ResolvedDocumentMetadata, AppError> {
+    let mut title = raw.title;
+    let mut file_name = raw.file_name;
+    let mut content_type = raw.content_type;
+    let mut size_bytes = raw.size_bytes;
+    let mut digest = Some(raw.digest.clone());
+    let mut original_digest = None;
+    let mut redacted = false;
+    let mut redaction = None;
+    let mut redaction_missing = false;
+    let mut redacted_content_digest = None;
+    let mut stored_digest = raw.digest.trim_start_matches("sha256:").to_owned();
+
+    let restricted = engagement.restricts_documents() || redaction_id.is_some();
+    if restricted && !withdrawn {
+        if let Some(resolved) = redactions::resolve_document_redaction(
+            connection,
+            &engagement.workspace_id,
+            raw.document_id,
+            raw.version,
+            redaction_id,
+        )
+        .await?
+        {
+            original_digest = digest.clone();
+            digest = Some(resolved.summary.redacted_digest.clone());
+            file_name = resolved.file_name;
+            content_type = resolved.content_type;
+            size_bytes = resolved.size_bytes;
+            redacted = true;
+            redaction = Some(resolved.summary);
+            stored_digest = resolved.content_digest.clone();
+            redacted_content_digest = Some(resolved.content_digest);
+        } else if raw.tombstoned_at.is_none() {
+            redaction_missing = true;
+        }
+    }
+
+    if is_reviewer && (withdrawn || redaction_missing) {
+        title = if withdrawn {
+            "Withdrawn document".to_owned()
+        } else {
+            "Restricted document (redaction pending)".to_owned()
+        };
+        file_name.clear();
+        content_type = "application/octet-stream".to_owned();
+        size_bytes = 0;
+        digest = None;
+        original_digest = None;
+    } else if for_handoff && withdrawn {
+        title = "Withdrawn document".to_owned();
+        file_name.clear();
+        content_type = "application/octet-stream".to_owned();
+        size_bytes = 0;
+    }
+
+    Ok(ResolvedDocumentMetadata {
+        title,
+        file_name,
+        content_type,
+        size_bytes,
+        digest,
+        original_digest,
+        redacted,
+        redaction,
+        redaction_missing,
+        redacted_content_digest,
+        stored_digest,
+    })
+}
+
 async fn hydrate_selection(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
@@ -303,19 +440,41 @@ async fn hydrate_selection(
     is_reviewer: bool,
     for_handoff: bool,
 ) -> Result<SelectedDocumentVersion, AppError> {
-    let mut selection = SelectedDocumentVersion {
+    let doc_id = positive_id(&row.document_id)?;
+    let withdrawn = row.withdrawn_at.is_some();
+    let resolved = resolve_document_metadata(
+        connection,
+        engagement,
+        RawDocumentMetadata {
+            document_id: doc_id,
+            version: row.version,
+            title: row.document_title,
+            file_name: row.file_name,
+            content_type: row.content_type,
+            size_bytes: row.size_bytes,
+            digest: row.digest,
+            tombstoned_at: row.tombstoned_at,
+        },
+        row.redaction_id,
+        withdrawn,
+        is_reviewer,
+        for_handoff,
+    )
+    .await?;
+
+    Ok(SelectedDocumentVersion {
         control_id: row.control_id,
         pin_id: row.pin_id,
         evidence_request_id: row.evidence_request_id,
         submission_attempt: row.submission_attempt,
         document_id: row.document_id,
-        document_title: row.document_title,
+        document_title: resolved.title,
         version: row.version,
-        digest: Some(row.digest),
-        original_digest: None,
-        file_name: row.file_name,
-        content_type: row.content_type,
-        size_bytes: row.size_bytes,
+        digest: resolved.digest,
+        original_digest: resolved.original_digest,
+        file_name: resolved.file_name,
+        content_type: resolved.content_type,
+        size_bytes: resolved.size_bytes,
         uploaded_at: row.uploaded_at,
         evidence_on: row.evidence_on,
         uploaded_through: row.uploaded_through,
@@ -325,56 +484,11 @@ async fn hydrate_selection(
         withdrawn_at: row.withdrawn_at,
         withdrawn_reason: row.withdrawn_reason,
         tombstoned_at: row.tombstoned_at,
-        redacted: false,
-        redaction: None,
-        redaction_missing: false,
-        redacted_content_digest: None,
-    };
-
-    let restricted = engagement.restricts_documents() || row.redaction_id.is_some();
-    if restricted && !selection.withdrawn() {
-        let doc_id = positive_id(&selection.document_id)?;
-        if let Some(resolved) = redactions::resolve_document_redaction(
-            connection,
-            &engagement.workspace_id,
-            doc_id,
-            selection.version,
-            row.redaction_id,
-        )
-        .await?
-        {
-            selection.original_digest = selection.digest.clone();
-            selection.digest = Some(resolved.summary.redacted_digest.clone());
-            selection.file_name = resolved.file_name;
-            selection.content_type = resolved.content_type;
-            selection.size_bytes = resolved.size_bytes;
-            selection.redacted = true;
-            selection.redaction = Some(resolved.summary);
-            selection.redacted_content_digest = Some(resolved.content_digest);
-        } else if !selection.tombstoned() {
-            selection.redaction_missing = true;
-        }
-    }
-
-    if is_reviewer && (selection.withdrawn() || selection.redaction_missing) {
-        selection.document_title = if selection.withdrawn() {
-            "Withdrawn document".to_owned()
-        } else {
-            "Restricted document (redaction pending)".to_owned()
-        };
-        selection.file_name.clear();
-        selection.content_type = "application/octet-stream".to_owned();
-        selection.size_bytes = 0;
-        selection.digest = None;
-        selection.original_digest = None;
-    } else if for_handoff && selection.withdrawn() {
-        selection.document_title = "Withdrawn document".to_owned();
-        selection.file_name.clear();
-        selection.content_type = "application/octet-stream".to_owned();
-        selection.size_bytes = 0;
-    }
-
-    Ok(selection)
+        redacted: resolved.redacted,
+        redaction: resolved.redaction,
+        redaction_missing: resolved.redaction_missing,
+        redacted_content_digest: resolved.redacted_content_digest,
+    })
 }
 
 #[derive(Serialize, ToSchema)]
@@ -457,11 +571,51 @@ pub async fn download(
         return Err(evidence_documents::deny(tx, &member, Some(document), requested).await);
     }
 
-    let restricted = engagement.restricts_documents() || selected.redaction_id.is_some();
-    let target_ref = format!("{document}:v{version}");
+    serve_engagement_document(
+        &state,
+        tx,
+        member,
+        &engagement,
+        DownloadableDocument {
+            document_id: document,
+            version,
+            content_digest: selected.digest.trim_start_matches("sha256:").to_owned(),
+            content_type: selected.content_type,
+            file_name: selected.file_name,
+            tombstoned_at: selected.tombstoned_at,
+            redaction_id: selected.redaction_id,
+        },
+        query.variant,
+    )
+    .await
+}
+
+/// Parameters required to stream either a pinned engagement document version or a follow-up
+/// response attachment through one shared redaction, tombstone, and download-audit path.
+pub(super) struct DownloadableDocument {
+    pub(super) document_id: i64,
+    pub(super) version: i32,
+    /// Unprefixed lowercase SHA-256 hex digest of the stored original document version.
+    pub(super) content_digest: String,
+    pub(super) content_type: String,
+    pub(super) file_name: String,
+    pub(super) tombstoned_at: Option<DateTime<Utc>>,
+    pub(super) redaction_id: Option<i64>,
+}
+
+pub(super) async fn serve_engagement_document(
+    state: &AppState,
+    mut tx: Transaction<'static, Postgres>,
+    member: Member,
+    engagement: &AuditEngagement,
+    doc: DownloadableDocument,
+    variant: Option<DownloadVariant>,
+) -> Result<Response, AppError> {
+    let restricted = engagement.restricts_documents() || doc.redaction_id.is_some();
+    let target_ref = format!("{}:v{}", doc.document_id, doc.version);
 
     if restricted {
-        if query.variant == Some(DownloadVariant::Original) {
+        if variant == Some(DownloadVariant::Original) {
             if member.is_reviewer() {
                 return Err(deny_audit_record_access(
                     tx,
@@ -474,61 +628,34 @@ pub async fn download(
                 )
                 .await);
             }
-            if selected.tombstoned_at.is_some() {
+            if doc.tombstoned_at.is_some() {
                 return Err(conflict(ErrorCode::EvidenceTombstoned));
             }
-            return serve_original(
-                &state,
-                tx,
-                member,
-                &engagement.id,
-                document,
-                version,
-                selected,
-            )
-            .await;
+            return serve_original(state, tx, member, &engagement.id, doc).await;
         }
 
         if let Some(resolved) = redactions::resolve_document_redaction(
             &mut tx,
             &member.workspace_id,
-            document,
-            version,
-            selected.redaction_id,
+            doc.document_id,
+            doc.version,
+            doc.redaction_id,
         )
         .await?
         {
-            let store = evidence_documents::storage(&state)?;
-            let bytes = evidence_documents::read_stored_or_tombstoned(
-                &mut *tx,
-                store,
-                evidence_documents::StoredBlobRow::DocumentRedaction {
-                    workspace_id: &member.workspace_id,
-                    redaction_id: resolved.id,
-                },
-                &resolved.content_digest,
-                ErrorCode::DocumentUnavailable,
-            )
-            .await?;
-            evidence_documents::record_engagement_download(
-                &mut tx,
-                &member,
+            return serve_redacted(
+                state,
+                tx,
+                member,
                 &engagement.id,
-                document,
-                version,
+                doc.document_id,
+                doc.version,
+                resolved,
             )
-            .await?;
-            tx.commit().await.map_err(errors::database_unavailable)?;
-            return Ok(redactions::redacted_attachment(
-                &resolved.content_type,
-                &resolved.file_name,
-                bytes,
-                &resolved.summary.original_digest,
-                &resolved.summary.redacted_digest,
-            ));
+            .await;
         }
 
-        if selected.tombstoned_at.is_some() {
+        if doc.tombstoned_at.is_some() {
             return Err(conflict(ErrorCode::EvidenceTombstoned));
         }
         if member.is_reviewer() {
@@ -546,86 +673,57 @@ pub async fn download(
         return Err(conflict(ErrorCode::RedactedDerivativeRequired));
     }
 
-    if query.variant == Some(DownloadVariant::Redacted) {
+    if variant == Some(DownloadVariant::Redacted) {
         let Some(resolved) = redactions::resolve_document_redaction(
             &mut tx,
             &member.workspace_id,
-            document,
-            version,
-            selected.redaction_id,
+            doc.document_id,
+            doc.version,
+            doc.redaction_id,
         )
         .await?
         else {
-            if selected.tombstoned_at.is_some() {
+            if doc.tombstoned_at.is_some() {
                 return Err(conflict(ErrorCode::EvidenceTombstoned));
             }
             return Err(conflict(ErrorCode::RedactedDerivativeRequired));
         };
-        let store = evidence_documents::storage(&state)?;
-        let bytes = evidence_documents::read_stored_or_tombstoned(
-            &mut *tx,
-            store,
-            evidence_documents::StoredBlobRow::DocumentRedaction {
-                workspace_id: &member.workspace_id,
-                redaction_id: resolved.id,
-            },
-            &resolved.content_digest,
-            ErrorCode::DocumentUnavailable,
-        )
-        .await?;
-        evidence_documents::record_engagement_download(
-            &mut tx,
-            &member,
+        return serve_redacted(
+            state,
+            tx,
+            member,
             &engagement.id,
-            document,
-            version,
+            doc.document_id,
+            doc.version,
+            resolved,
         )
-        .await?;
-        tx.commit().await.map_err(errors::database_unavailable)?;
-        return Ok(redactions::redacted_attachment(
-            &resolved.content_type,
-            &resolved.file_name,
-            bytes,
-            &resolved.summary.original_digest,
-            &resolved.summary.redacted_digest,
-        ));
+        .await;
     }
 
-    if selected.tombstoned_at.is_some() {
+    if doc.tombstoned_at.is_some() {
         return Err(conflict(ErrorCode::EvidenceTombstoned));
     }
-    serve_original(
-        &state,
-        tx,
-        member,
-        &engagement.id,
-        document,
-        version,
-        selected,
-    )
-    .await
+    serve_original(state, tx, member, &engagement.id, doc).await
 }
 
-async fn serve_original(
+async fn serve_redacted(
     state: &AppState,
-    mut tx: sqlx::Transaction<'static, sqlx::Postgres>,
+    mut tx: Transaction<'static, Postgres>,
     member: Member,
     engagement_id: &str,
-    document: i64,
+    document_id: i64,
     version: i32,
-    selected: SelectedDocumentVersionRow,
+    resolved: redactions::ResolvedDocumentRedaction,
 ) -> Result<Response, AppError> {
     let store = evidence_documents::storage(state)?;
-    let stored_digest = selected.digest.trim_start_matches("sha256:");
     let bytes = evidence_documents::read_stored_or_tombstoned(
         &mut *tx,
         store,
-        evidence_documents::StoredBlobRow::DocumentVersion {
+        evidence_documents::StoredBlobRow::DocumentRedaction {
             workspace_id: &member.workspace_id,
-            document_id: document,
-            version,
+            redaction_id: resolved.id,
         },
-        stored_digest,
+        &resolved.content_digest,
         ErrorCode::DocumentUnavailable,
     )
     .await?;
@@ -633,14 +731,52 @@ async fn serve_original(
         &mut tx,
         &member,
         engagement_id,
-        document,
+        document_id,
         version,
     )
     .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(redactions::redacted_attachment(
+        &resolved.content_type,
+        &resolved.file_name,
+        bytes,
+        &resolved.summary.original_digest,
+        &resolved.summary.redacted_digest,
+    ))
+}
+
+async fn serve_original(
+    state: &AppState,
+    mut tx: Transaction<'static, Postgres>,
+    member: Member,
+    engagement_id: &str,
+    doc: DownloadableDocument,
+) -> Result<Response, AppError> {
+    let store = evidence_documents::storage(state)?;
+    let bytes = evidence_documents::read_stored_or_tombstoned(
+        &mut *tx,
+        store,
+        evidence_documents::StoredBlobRow::DocumentVersion {
+            workspace_id: &member.workspace_id,
+            document_id: doc.document_id,
+            version: doc.version,
+        },
+        &doc.content_digest,
+        ErrorCode::DocumentUnavailable,
+    )
+    .await?;
+    evidence_documents::record_engagement_download(
+        &mut tx,
+        &member,
+        engagement_id,
+        doc.document_id,
+        doc.version,
+    )
+    .await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(evidence_documents::attachment(
-        &selected.content_type,
-        &selected.file_name,
+        &doc.content_type,
+        &doc.file_name,
         bytes,
     ))
 }
@@ -672,11 +808,7 @@ pub async fn withdraw(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     input.actor.validate(&member)?;
-    let reason = input
-        .reason
-        .as_deref()
-        .map(|raw| text(raw, TEXT_MAX))
-        .transpose()?;
+    let reason = text(&input.reason, TEXT_MAX)?;
     let document = positive_id(&document_id)?;
     let version = i32::try_from(positive_id(&version)?).map_err(|_| invalid())?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
@@ -712,9 +844,6 @@ pub async fn withdraw(
     .ok_or_else(not_found)?;
     if updated.rows_affected() == 1 {
         let target_ref = format!("{document}:v{version}");
-        let event_reason = reason
-            .as_deref()
-            .unwrap_or("Withdrawn from audit engagement");
         record_lifecycle_event(
             &mut tx,
             LifecycleEvent {
@@ -724,7 +853,7 @@ pub async fn withdraw(
                 evidence_class: Some(EvidenceRetentionClass::UploadedDocuments),
                 target_kind: Some(TARGET_DOCUMENT_VERSION),
                 target_ref: Some(&target_ref),
-                reason: Some(event_reason),
+                reason: Some(reason.as_str()),
                 audit_engagement_id: Some(&engagement.id),
                 metadata: json!({
                     "engagementId": engagement.id,

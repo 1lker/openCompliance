@@ -611,7 +611,7 @@ async fn activity_hygiene_all_9_kinds_no_leaks_and_cross_workspace_404s() {
         Method::POST,
         &format!("/api/audit-engagements/{eng_a_id}/documents/{doc_shared}/versions/1/withdraw"),
         &op_a,
-        Some(json!({ "workspaceId": ws_a, "memberId": "op-a" })),
+        Some(json!({ "workspaceId": ws_a, "memberId": "op-a", "reason": "Removed from scope" })),
     )
     .await;
     assert_eq!(status, StatusCode::OK);

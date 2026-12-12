@@ -247,7 +247,11 @@ pub struct AuditEngagement {
     /// reviewer verification. Left out of the handoff export, which keeps its format.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) answered_follow_ups: Option<i64>,
-    /// Selected items whose latest disposition is `follow_up_requested` or `exception_noted`.
+    /// Available selected items with a recorded disposition (`accepted + flagged`), matching
+    /// `ReviewSummary`. Left out of the handoff export, which keeps its format.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) reviewed_items: Option<i64>,
+    /// Available selected items whose latest disposition is `follow_up_requested` or `exception_noted`.
     /// Left out of the handoff export, which keeps its format.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) flagged_items: Option<i64>,

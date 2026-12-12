@@ -5,23 +5,17 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::super::{AuditSelection, EngagementActor, is_false};
+pub use crate::check_review_store::FollowUpTurnState;
 use crate::{
     AppError, ErrorCode,
     access::{Member, Role},
     check_review_store::Disposition,
     errors::{invalid, invalid_code},
+    evidence_retention::redactions::RedactionSummary,
     limits,
     people::{NamesPeople, PersonRef},
     validation::{multiline_text, positive_id},
 };
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum FollowUpTurnState {
-    WaitingOnOperator,
-    WaitingOnReviewer,
-    Resolved,
-}
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -33,18 +27,38 @@ pub(super) struct FeedbackDocumentAttachmentInput {
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct FeedbackDocumentAttachment {
-    pub(super) document_id: String,
-    pub(super) version: i32,
-    pub(super) title: String,
-    pub(super) file_name: String,
-    pub(super) content_type: String,
-    pub(super) size_bytes: i64,
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub(super) redacted: bool,
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub(super) redaction_missing: bool,
+    pub(crate) document_id: String,
+    pub(crate) version: i32,
+    pub(crate) title: String,
+    pub(crate) file_name: String,
+    pub(crate) content_type: String,
+    pub(crate) size_bytes: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) tombstoned_at: Option<DateTime<Utc>>,
+    pub(crate) digest: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) original_digest: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) redacted_digest: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) redacted_fields: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) redaction: Option<Box<RedactionSummary>>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub(crate) redacted: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub(crate) redaction_missing: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub(crate) withdrawn: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub(crate) withheld: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) withheld_reason: Option<String>,
+    /// Path of the attached file inside a handoff package (`documents/...`). Absent when not
+    /// packaged or when withheld.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) file: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) tombstoned_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize, sqlx::Type, ToSchema)]
@@ -59,7 +73,7 @@ pub(super) enum AuditFeedbackKind {
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub(super) enum ManualFeedbackTarget {
+pub(crate) enum ManualFeedbackTarget {
     #[serde(rename_all = "camelCase")]
     ManualEvidence {
         control_id: String,
@@ -89,7 +103,7 @@ impl ManualFeedbackTarget {
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub(super) enum EvidenceKindFeedbackTarget {
+pub(crate) enum EvidenceKindFeedbackTarget {
     #[serde(rename_all = "camelCase")]
     DocumentVersion { document_id: String, version: i32 },
     #[serde(rename_all = "camelCase")]
@@ -134,7 +148,7 @@ impl EvidenceKindFeedbackTarget {
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub(super) enum Iso27001FeedbackTarget {
+pub(crate) enum Iso27001FeedbackTarget {
     #[serde(rename_all = "camelCase")]
     Iso27001Soa { soa_version_id: String },
     #[serde(rename_all = "camelCase")]
@@ -152,7 +166,7 @@ impl Iso27001FeedbackTarget {
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub(super) enum PolicyFeedbackTarget {
+pub(crate) enum PolicyFeedbackTarget {
     #[serde(rename_all = "camelCase")]
     PolicyVersion { policy_id: String, revision: i32 },
     #[serde(rename_all = "camelCase")]
@@ -207,7 +221,7 @@ impl From<DispositionSelection> for FeedbackSelection {
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(untagged)]
-pub(super) enum FeedbackSelection {
+pub(crate) enum FeedbackSelection {
     Existing(AuditSelection),
     Manual(ManualFeedbackTarget),
     Iso27001(Iso27001FeedbackTarget),
@@ -336,7 +350,7 @@ pub struct AuditFeedbackEvent {
     pub(super) id: String,
     pub(super) kind: AuditFeedbackKind,
     #[sqlx(json)]
-    pub(super) selection: FeedbackSelection,
+    pub(crate) selection: FeedbackSelection,
     pub(super) follow_up_id: Option<String>,
     disposition: Option<Disposition>,
     message: Option<String>,
@@ -353,11 +367,11 @@ pub struct AuditFeedbackEvent {
     /// Optional supporting HTTPS URL or reference identifier attached to an operator response.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) source_reference: Option<String>,
-    /// Optional evidence document version attached to an operator response. Left out of the
-    /// handoff export, which keeps its format.
+    /// Optional evidence document version attached to an operator response. Included in handoff
+    /// packages when readable; marked withheld when withdrawn or tombstoned.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[sqlx(json(nullable))]
-    pub(super) attachment: Option<FeedbackDocumentAttachment>,
+    pub(crate) attachment: Option<FeedbackDocumentAttachment>,
 }
 
 impl NamesPeople for AuditFeedbackEvent {

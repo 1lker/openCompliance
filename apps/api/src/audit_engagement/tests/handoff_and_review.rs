@@ -314,7 +314,10 @@ async fn operator_check_review_surfaces_engagement_disposition_and_follow_ups() 
         "Missing second approval on hotfix commit."
     );
     assert_eq!(eng_reviews[0]["followUps"][0]["id"], fu_id);
-    assert_eq!(eng_reviews[0]["followUps"][0]["status"], "open");
+    assert_eq!(
+        eng_reviews[0]["followUps"][0]["turnState"],
+        "waiting_on_operator"
+    );
     assert_eq!(eng_reviews[0]["followUps"][0]["responseCount"], 0);
 
     // Legacy review_grants reviewer does NOT see engagementReviews from other engagements.
@@ -343,8 +346,8 @@ async fn operator_check_review_surfaces_engagement_disposition_and_follow_ups() 
     assert_eq!(status, StatusCode::CREATED, "{reply}");
     let (_, op_review_after_reply) = call(&app, "/api/checks/chk-1/review", &operator, None).await;
     assert_eq!(
-        op_review_after_reply["engagementReviews"][0]["followUps"][0]["status"],
-        "responded"
+        op_review_after_reply["engagementReviews"][0]["followUps"][0]["turnState"],
+        "waiting_on_reviewer"
     );
     assert_eq!(
         op_review_after_reply["engagementReviews"][0]["followUps"][0]["responseCount"],
@@ -369,7 +372,7 @@ async fn operator_check_review_surfaces_engagement_disposition_and_follow_ups() 
     assert_eq!(status, StatusCode::CREATED);
     let (_, op_review_resolved) = call(&app, "/api/checks/chk-1/review", &operator, None).await;
     assert_eq!(
-        op_review_resolved["engagementReviews"][0]["followUps"][0]["status"],
+        op_review_resolved["engagementReviews"][0]["followUps"][0]["turnState"],
         "resolved"
     );
 
@@ -1383,7 +1386,7 @@ async fn attachment_download_enforces_withdrawal_per_pin_redaction_isolation_and
             }
             "expire" => {
                 sqlx::query(
-                    "UPDATE audit_engagements SET access_ends_on = '2020-01-01'
+                    "UPDATE audit_engagements SET access_starts_on = '2020-01-01', access_ends_on = '2020-01-02'
                      WHERE workspace_id = $1 AND id = $2",
                 )
                 .bind(&workspace)

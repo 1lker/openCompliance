@@ -15,15 +15,15 @@ use sqlx::{FromRow, PgConnection};
 
 use super::{
     AuditSelection, AuditTarget,
-    document_versions::{DownloadVariant, DownloadVariantQuery},
+    document_versions::{
+        self, DownloadVariant, DownloadVariantQuery, DownloadableDocument,
+    },
     engagement_in_scope, event, team,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access,
     checks::reviewer_guard::deny_audit_record_access,
     errors::{self, conflict, invalid, not_found},
-    evidence_documents,
-    evidence_retention::redactions,
     people, valid_id,
     validation::positive_id,
 };
@@ -40,6 +40,7 @@ use types::{
 mod store;
 mod types;
 
+pub(super) use store::parent_selection_withdrawn;
 pub use types::{
     AuditFeedbackCursor, AuditFeedbackEvent, AuditFeedbackPage, AuditFeedbackThread,
     FeedbackDocumentAttachment, FollowUpTurnState as AuditFollowUpTurnState, WriteAuditFeedback,
@@ -368,6 +369,8 @@ struct FeedbackAttachmentRow {
     content_type: String,
     file_name: String,
     tombstoned_at: Option<DateTime<Utc>>,
+    pin_withdrawn_at: Option<DateTime<Utc>>,
+    pin_redaction_id: Option<i64>,
 }
 
 #[utoipa::path(
@@ -382,7 +385,7 @@ struct FeedbackAttachmentRow {
         (status = 200, description = "The attached evidence document version's bytes (or its immutable redacted derivative when restricted)", content_type = "application/octet-stream", body = Vec<u8>),
         (status = 400, description = "Invalid feedback ID or variant", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Unredacted export restricted for this engagement", body = ApiError),
+        (status = 403, description = "Attached document or parent selection was withdrawn, or unredacted export is restricted for this engagement", body = ApiError),
         (status = 404, description = "Engagement, response, or attachment unavailable in this scope", body = ApiError),
         (status = 409, description = "Original bytes were tombstoned under retention, or a redacted derivative is required and not yet prepared", body = ApiError),
         (status = 500, description = "Stored bytes are missing or no longer match the frozen digest", body = ApiError),
@@ -399,14 +402,22 @@ pub async fn download_attachment(
     let Query(query) = query.map_err(|_| invalid())?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    let feedback_entry = load_event(&mut tx, &member, &engagement.id, event_id).await?;
+    if feedback_entry.kind != AuditFeedbackKind::Response {
+        return Err(not_found());
+    }
     let attached = sqlx::query_as::<_, FeedbackAttachmentRow>(
         "SELECT f.attachment_document_id AS document_id,
                 f.attachment_document_version AS version,
-                v.content_digest, v.content_type, v.file_name, v.tombstoned_at
+                v.content_digest, v.content_type, v.file_name, v.tombstoned_at,
+                s.withdrawn_at AS pin_withdrawn_at, s.redaction_id AS pin_redaction_id
          FROM audit_engagement_feedback f
          JOIN evidence_document_versions v
            ON (v.workspace_id, v.document_id, v.version)
             = (f.workspace_id, f.attachment_document_id, f.attachment_document_version)
+         LEFT JOIN audit_engagement_document_versions s
+           ON (s.workspace_id, s.engagement_id, s.document_id, s.document_version)
+            = (f.workspace_id, f.engagement_id, f.attachment_document_id, f.attachment_document_version)
          WHERE f.workspace_id = $1 AND f.engagement_id = $2
            AND f.id = $3 AND f.kind = 'response'
            AND f.attachment_document_id IS NOT NULL",
@@ -419,167 +430,51 @@ pub async fn download_attachment(
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
-    let target_ref = format!("{}:v{}", attached.document_id, attached.version);
-    if engagement.restricts_documents() {
-        if query.variant == Some(DownloadVariant::Original) {
-            if member.is_reviewer() {
-                return Err(deny_audit_record_access(
-                    tx,
-                    &member,
-                    Some(&engagement.id),
-                    "document_version",
-                    &target_ref,
-                    "unredacted_export_restricted",
-                    ErrorCode::UnredactedExportRestricted,
-                )
-                .await);
-            }
-            if attached.tombstoned_at.is_some() {
-                return Err(conflict(ErrorCode::EvidenceTombstoned));
-            }
-            return serve_attachment_original(&state, tx, member, &engagement.id, attached).await;
-        }
-        if let Some(resolved) = redactions::resolve_document_redaction(
-            &mut tx,
-            &member.workspace_id,
-            attached.document_id,
-            attached.version,
-            None,
-        )
-        .await?
-        {
-            let store = evidence_documents::storage(&state)?;
-            let bytes = evidence_documents::read_stored_or_tombstoned(
-                &mut *tx,
-                store,
-                evidence_documents::StoredBlobRow::DocumentRedaction {
-                    workspace_id: &member.workspace_id,
-                    redaction_id: resolved.id,
-                },
-                &resolved.content_digest,
-                ErrorCode::DocumentUnavailable,
-            )
-            .await?;
-            evidence_documents::record_engagement_download(
-                &mut tx,
-                &member,
-                &engagement.id,
-                attached.document_id,
-                attached.version,
-            )
-            .await?;
-            tx.commit().await.map_err(errors::database_unavailable)?;
-            return Ok(redactions::redacted_attachment(
-                &resolved.content_type,
-                &resolved.file_name,
-                bytes,
-                &resolved.summary.original_digest,
-                &resolved.summary.redacted_digest,
-            ));
-        }
-        if attached.tombstoned_at.is_some() {
-            return Err(conflict(ErrorCode::EvidenceTombstoned));
-        }
-        if member.is_reviewer() {
-            return Err(deny_audit_record_access(
-                tx,
-                &member,
-                Some(&engagement.id),
-                "document_version",
-                &target_ref,
-                "unredacted_export_restricted",
-                ErrorCode::UnredactedExportRestricted,
-            )
-            .await);
-        }
-        return Err(conflict(ErrorCode::RedactedDerivativeRequired));
-    }
-
-    if query.variant == Some(DownloadVariant::Redacted) {
-        let Some(resolved) = redactions::resolve_document_redaction(
-            &mut tx,
-            &member.workspace_id,
-            attached.document_id,
-            attached.version,
-            None,
-        )
-        .await?
-        else {
-            if attached.tombstoned_at.is_some() {
-                return Err(conflict(ErrorCode::EvidenceTombstoned));
-            }
-            return Err(conflict(ErrorCode::RedactedDerivativeRequired));
-        };
-        let store = evidence_documents::storage(&state)?;
-        let bytes = evidence_documents::read_stored_or_tombstoned(
-            &mut *tx,
-            store,
-            evidence_documents::StoredBlobRow::DocumentRedaction {
-                workspace_id: &member.workspace_id,
-                redaction_id: resolved.id,
-            },
-            &resolved.content_digest,
-            ErrorCode::DocumentUnavailable,
-        )
-        .await?;
-        evidence_documents::record_engagement_download(
-            &mut tx,
+    if attached.pin_withdrawn_at.is_some() {
+        let target_ref = format!("{}:v{}", attached.document_id, attached.version);
+        return Err(deny_audit_record_access(
+            tx,
             &member,
-            &engagement.id,
-            attached.document_id,
-            attached.version,
+            Some(&engagement.id),
+            "document_version",
+            &target_ref,
+            "withdrawn",
+            ErrorCode::AuditRecordWithdrawn,
         )
-        .await?;
-        tx.commit().await.map_err(errors::database_unavailable)?;
-        return Ok(redactions::redacted_attachment(
-            &resolved.content_type,
-            &resolved.file_name,
-            bytes,
-            &resolved.summary.original_digest,
-            &resolved.summary.redacted_digest,
-        ));
+        .await);
+    }
+    if let Some((target_kind, target_ref)) =
+        parent_selection_withdrawn(&mut tx, &engagement, &feedback_entry.selection).await?
+    {
+        return Err(deny_audit_record_access(
+            tx,
+            &member,
+            Some(&engagement.id),
+            target_kind,
+            &target_ref,
+            "withdrawn",
+            ErrorCode::AuditRecordWithdrawn,
+        )
+        .await);
     }
 
-    if attached.tombstoned_at.is_some() {
-        return Err(conflict(ErrorCode::EvidenceTombstoned));
-    }
-    serve_attachment_original(&state, tx, member, &engagement.id, attached).await
-}
-
-async fn serve_attachment_original(
-    state: &AppState,
-    mut tx: sqlx::Transaction<'static, sqlx::Postgres>,
-    member: access::Member,
-    engagement_id: &str,
-    attached: FeedbackAttachmentRow,
-) -> Result<Response, AppError> {
-    let store = evidence_documents::storage(state)?;
-    let bytes = evidence_documents::read_stored_or_tombstoned(
-        &mut *tx,
-        store,
-        evidence_documents::StoredBlobRow::DocumentVersion {
-            workspace_id: &member.workspace_id,
+    document_versions::serve_engagement_document(
+        &state,
+        tx,
+        member,
+        &engagement,
+        DownloadableDocument {
             document_id: attached.document_id,
             version: attached.version,
+            content_digest: attached.content_digest,
+            content_type: attached.content_type,
+            file_name: attached.file_name,
+            tombstoned_at: attached.tombstoned_at,
+            redaction_id: attached.pin_redaction_id,
         },
-        &attached.content_digest,
-        ErrorCode::DocumentUnavailable,
+        query.variant,
     )
-    .await?;
-    evidence_documents::record_engagement_download(
-        &mut tx,
-        &member,
-        engagement_id,
-        attached.document_id,
-        attached.version,
-    )
-    .await?;
-    tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(evidence_documents::attachment(
-        &attached.content_type,
-        &attached.file_name,
-        bytes,
-    ))
+    .await
 }
 
 pub(super) async fn handoff_history(
