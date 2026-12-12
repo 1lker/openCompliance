@@ -150,9 +150,10 @@ test("keeps search, applicability, owner, review and sort filters in the URL acr
   await expect(page).toHaveURL(/[?&]owner=omar-haddad(?:&|$)/);
   await expect(page.getByText("2 controls", { exact: true })).toBeVisible();
 
-  await page.getByRole("combobox", { name: "Review" }).click();
+  await (await revealFilterCombobox(page, "Review")).click();
   await page.getByRole("option", { name: "Due soon", exact: true }).click();
   await expect(page).toHaveURL(/[?&]review=due_soon(?:&|$)/);
+  await page.keyboard.press("Escape");
   await expect(page.getByText("1 control", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: dueSoonControl.title })).toBeVisible();
 
@@ -172,7 +173,7 @@ test("keeps search, applicability, owner, review and sort filters in the URL acr
   expect(requests.at(-1)?.get("sort")).toBeNull();
 
   await page.getByRole("combobox", { name: "Sort" }).click();
-  await page.getByRole("option", { name: "Soonest review", exact: true }).click();
+  await page.getByRole("option", { name: "Due first", exact: true }).click();
   await expect(page).not.toHaveURL(/[?&]sort=/);
   expect(requests.at(-1)?.get("sort")).toBe("next_review_asc");
 });

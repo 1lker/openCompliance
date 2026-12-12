@@ -136,7 +136,8 @@ test("adopts the previewed starter set for the active frameworks with one owner"
 
   await expect(drawer.getByText("5 of 5 selected")).toBeVisible();
   const option = (name: string) => drawer.getByRole("listitem").filter({ has: page.getByRole("checkbox", { name, exact: true }) });
-  await expect(option("Periodic access review")).toContainText("Quarterly review · Recurring evidence");
+  await expect(option("Periodic access review")).toContainText("Quarterly review");
+  await expect(option("Periodic access review")).toContainText("Recurring evidence");
   await expect(option("Independent approval of production changes")).toContainText("Automated test");
   await expect(option("Security roles and responsibilities")).toContainText("Policy");
   await expect(option("Physical access to sites")).toContainText("Event record");

@@ -802,10 +802,10 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
     await assertExitingDrawerNonInteractive(
       page,
       controlPeek,
-      controlPeek.getByRole("button", { name: `Actions for ${control1.title}`, exact: true }),
+      controlPeek.getByRole("link", { name: "Open full record", exact: true }),
       () => page.keyboard.press("Escape"),
     );
-    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(page).toHaveURL(/\/controls(?:\?|$)/);
   });
 
   test("chained ControlReviews drawers and MoreMenu ReviewIntervalDialog restore focus to their section controls", async ({ page }) => {

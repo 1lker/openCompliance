@@ -921,7 +921,8 @@ test("a control owner reads the test catalogue for their automated control", asy
   if ((page.viewportSize()?.width ?? 1440) < 1024) await page.keyboard.press("Escape");
   await page.getByRole("link", { name: automated.title }).click();
   const peek = page.getByRole("dialog", { name: automated.title, exact: true });
-  await peek.getByRole("link", { name: "Details", exact: true }).click();
+  await peek.getByRole("link", { name: "Open full record", exact: true }).click();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
   await expect(page.getByRole("link", { name: changeApproval.title, exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Edit control", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Edit control" })).toBeVisible();

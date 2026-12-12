@@ -38,8 +38,8 @@ export const FRESHNESS_OPTIONS = (Object.keys(FRESHNESS_LABELS) as FreshnessStat
   .map((value) => ({ value, label: FRESHNESS_LABELS[value] }));
 
 export const SORT_OPTIONS: { value: ControlSort; label: string }[] = [
-  { value: "next_review_asc", label: "Soonest review" },
-  { value: "next_review_desc", label: "Latest review" },
+  { value: "next_review_asc", label: "Due first" },
+  { value: "next_review_desc", label: "Due last" },
   { value: "newest", label: "Newest" },
   { value: "title_asc", label: "Title A–Z" },
   { value: "title_desc", label: "Title Z–A" },
@@ -179,7 +179,7 @@ export function controlsCountText(
   if (total > shown || page > 1 || hasMore) {
     const start = (page - 1) * pageSize + 1;
     const end = start + shown - 1;
-    return total >= end ? `${start}–${end} of ${total} controls` : `Showing ${shown} ${noun}`;
+    return total >= end ? `${start}–${end} of ${total}` : `Showing ${shown} ${noun}`;
   }
   return `${total} ${noun}`;
 }

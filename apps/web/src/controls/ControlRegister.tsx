@@ -684,7 +684,7 @@ export default function ControlRegister({
         isLabelHidden
         options={REVIEW_FILTER_OPTIONS}
         value={route.review ?? null}
-        placeholder="Review status"
+        placeholder="Review"
         hasClear
         isOptional
         onChange={(value) => updateFilters({ review: isReviewState(value) ? value : undefined })}
@@ -694,7 +694,7 @@ export default function ControlRegister({
         isLabelHidden
         options={FRESHNESS_OPTIONS}
         value={route.freshness ?? null}
-        placeholder="Evidence state"
+        placeholder="Evidence"
         hasClear
         isOptional
         onChange={(value) => updateFilters({ freshness: isFreshnessState(value) ? value : undefined })}

@@ -175,21 +175,24 @@ test("filters the controls register by framework, shows the total, and opens an 
 
   // Default order sends next_review_asc and reports the full range and server total.
   expect(requests.at(-1)?.get("sort")).toBe("next_review_asc");
-  await expect(page.getByText("1–30 of 82 controls", { exact: true })).toBeVisible();
+  await expect(page.getByText("1–30 of 82", { exact: true })).toBeVisible();
 
   // Filter by ISO/IEC 27001:2022, verify reload persistence, and see the overdue control first on page 1.
   const frameworkFilter = page.getByRole("combobox", { name: "Framework" });
   await expect(frameworkFilter).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Owner" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Review" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Evidence state" })).toBeVisible();
   await frameworkFilter.click();
   await page.getByRole("option", { name: iso27001.name, exact: true }).click();
 
   await expect(page).toHaveURL(/[?&]framework=202(?:&|$)/);
-  await expect(page.getByText("1–30 of 38 controls", { exact: true })).toBeVisible();
+  await expect(page.getByText("1–30 of 38", { exact: true })).toBeVisible();
   expect(requests.at(-1)?.get("framework")).toBe(iso27001.id);
 
   await page.reload();
   await expect(page).toHaveURL(/[?&]framework=202(?:&|$)/);
-  await expect(page.getByText("1–30 of 38 controls", { exact: true })).toBeVisible();
+  await expect(page.getByText("1–30 of 38", { exact: true })).toBeVisible();
   expect(requests.at(-1)?.get("framework")).toBe(iso27001.id);
 
   const firstBodyRow = table.getByRole("row").nth(1);
@@ -313,7 +316,7 @@ test("keeps the bulk request evidence draft open on 403, 401, and scope errors u
   await expect(drawer).toBeVisible();
   await expect(formAlert).toBeVisible();
   await expect(drawer.getByLabel("Evidence requested")).toHaveValue("Provide Q4 privileged access export.");
-  await expect(drawer.getByLabel("Due date (UTC)")).toHaveValue("2030-01-20");
+  await expect(drawer.getByLabel("Due date (UTC)")).toHaveValue("20 Jan 2030");
 
   // 2. 401 keeps the drawer open with typed input intact.
   sessionStatus = 401;
@@ -322,7 +325,7 @@ test("keeps the bulk request evidence draft open on 403, 401, and scope errors u
   await expect(drawer).toBeVisible();
   await expect(formAlert).toBeVisible();
   await expect(drawer.getByLabel("Evidence requested")).toHaveValue("Provide Q4 privileged access export.");
-  await expect(drawer.getByLabel("Due date (UTC)")).toHaveValue("2030-01-20");
+  await expect(drawer.getByLabel("Due date (UTC)")).toHaveValue("20 Jan 2030");
 
   // 3. Scope error keeps the drawer open with typed input intact.
   sessionStatus = 200;
@@ -330,7 +333,7 @@ test("keeps the bulk request evidence draft open on 403, 401, and scope errors u
   await drawer.getByRole("button", { name: "Send 2 requests", exact: true }).click();
   await expect(drawer).toBeVisible();
   await expect(drawer.getByLabel("Evidence requested")).toHaveValue("Provide Q4 privileged access export.");
-  await expect(drawer.getByLabel("Due date (UTC)")).toHaveValue("2030-01-20");
+  await expect(drawer.getByLabel("Due date (UTC)")).toHaveValue("20 Jan 2030");
 
   // 4. Retrying once access is valid sends the preserved draft cleanly.
   postMode = "201";

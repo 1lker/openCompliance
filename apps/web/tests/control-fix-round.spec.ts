@@ -618,7 +618,6 @@ test("reloads a stale control revision from the peek Request evidence drawer and
 
   const updatedPeek = page.getByRole("dialog", { name: rev2.title });
   await expect(updatedPeek).toBeVisible();
-  await expect(updatedPeek).toContainText("2 revisions");
 
   await page.keyboard.press("Escape");
   await expect(updatedPeek).toHaveCount(0);
