@@ -1,3 +1,5 @@
+import { Text } from "@astryxdesign/core/Text";
+import { InlineFacts } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -27,14 +29,23 @@ export function ReviewDue({ vendor, prefix }: { vendor: Vendor; prefix?: string 
   );
 }
 
-/** The certificate from the latest review that recorded one, with its expiry state. */
+/** The certificate from the latest review that recorded one, with its expiry state and document cue. */
 export function CertificateText({ vendor }: { vendor: Vendor }) {
   const expiresOn = vendor.certificateExpiresOn;
   if (!expiresOn) return <DueText date={null} state="none" noDateText="No certificate" />;
-  if (vendor.status === "ended") {
-    const prefix = vendor.certificateState === "expired" ? "Expired" : "Valid until";
-    return <DueText date={expiresOn} state="none" prefix={prefix} noDateText="No certificate" />;
+  const due = vendor.status === "ended"
+    ? <DueText date={expiresOn} state="none" prefix={vendor.certificateState === "expired" ? "Expired" : "Valid until"} noDateText="No certificate" />
+    : (() => {
+      const state = vendor.certificateState === "expired" ? "expired" : vendor.certificateState === "expiring" ? "expiring" : "none";
+      return <DueText date={expiresOn} state={state} prefix={state === "none" ? "Valid until" : undefined} noDateText="No certificate" />;
+    })();
+  if (vendor.certificateDocumented === false) {
+    return (
+      <InlineFacts
+        tone="body"
+        items={[due, <Text key="undoc" as="span" type="supporting" color="secondary">No document</Text>]}
+      />
+    );
   }
-  const state = vendor.certificateState === "expired" ? "expired" : vendor.certificateState === "expiring" ? "expiring" : "none";
-  return <DueText date={expiresOn} state={state} prefix={state === "none" ? "Valid until" : undefined} noDateText="No certificate" />;
+  return due;
 }

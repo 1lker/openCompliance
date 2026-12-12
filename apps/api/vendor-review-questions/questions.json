@@ -70,6 +70,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Named role or team (for example, CISO, Head of Security, or dedicated security inbox) and verified contact channel on the vendor's website or contract.",
       "findingTrigger": "Blank response, no identifiable security owner, or only an unmonitored general sales address.",
+      "findingTitle": "No named security and privacy contact",
       "starterControls": [
         "roles-and-responsibilities",
         "supplier-security",
@@ -162,6 +163,7 @@
       "conditionalOn": null,
       "evidenceExpected": "List of active certifications or attestation reports scoped to the exact product and infrastructure in use.",
       "findingTrigger": "Selection is None currently held for a High-tier vendor (High-tier reviews must examine an assurance report or a certificate), or listed certifications exclude the in-scope service.",
+      "findingTitle": "No current security certification or assurance report",
       "starterControls": [
         "supplier-security",
         "internal-audit",
@@ -213,6 +215,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Uploaded document version in Documents (attached to the vendor review as its report or certificate) or canonical vendor security/trust URL.",
       "findingTrigger": "No verifiable document or public security page provided for Medium/High tier, or certificate is named without its underlying document version (which does not satisfy High-tier review evidence requirements).",
+      "findingTitle": "No verifiable assurance report or security overview",
       "starterControls": [
         "supplier-security",
         "supplier-security-policy"
@@ -259,6 +262,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Certificate expiry date (recorded with the certificate on the vendor review) or SOC 2 / attestation report coverage period end date and bridge letter if past period end.",
       "findingTrigger": "Date is expired or missing for a High-tier vendor without an active renewal bridge letter, or the audit report has a qualified opinion, scope gaps or material exceptions.",
+      "findingTitle": "Primary security certificate or report is expired",
       "starterControls": [
         "supplier-security",
         "internal-audit"
@@ -301,6 +305,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Summary of the information security policy framework, approval date, or attestation within an independent audit report.",
       "findingTrigger": "Answer is No, or policy has no leadership approval or defined review cycle.",
+      "findingTitle": "No approved information security policy",
       "starterControls": [
         "security-policy",
         "leadership-oversight",
@@ -353,6 +358,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Risk management policy summary, attestation in SOC 2 / ISO 27001 report, or description of risk treatment workflow.",
       "findingTrigger": "Answer is No, or risks are not tracked with owners and remediation follow-up.",
+      "findingTitle": "No recurring security and privacy risk assessments",
       "starterControls": [
         "risk-assessment",
         "risk-management-policy",
@@ -407,6 +413,7 @@
       "conditionalOn": null,
       "evidenceExpected": "HR security policy summary, onboarding/training attestation, or coverage in an independent assurance report.",
       "findingTrigger": "Answer is No for any element (screening where lawful, confidentiality obligations, or recurring training).",
+      "findingTitle": "Incomplete personnel screening, confidentiality, or training",
       "starterControls": [
         "background-checks",
         "confidentiality-terms",
@@ -460,6 +467,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Internal audit charter or independent assessment cadence confirmation, or current ISO 27001 / SOC 2 Type II report.",
       "findingTrigger": "Answer is No, or identified control deficiencies are not formally tracked to verified remediation.",
+      "findingTitle": "No independent security conformance review",
       "starterControls": [
         "internal-audit",
         "corrective-action",
@@ -529,6 +537,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Vendor identity documentation confirming SAML 2.0 / OIDC SSO and MFA availability (and whether SSO requires an upgraded plan tier).",
       "findingTrigger": "Answer is Password authentication only (no MFA or SSO), or SSO/MFA is unavailable on the plan being procured for Medium/High tier.",
+      "findingTitle": "Password-only user authentication without MFA or SSO",
       "starterControls": [
         "authentication-standard",
         "access-control-rules"
@@ -575,6 +584,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Access control policy or assurance report confirming mandatory MFA across identity provider, cloud consoles, VPN/bastions, and code repositories.",
       "findingTrigger": "Answer is No, or exemptions exist for vendor administrative or support personnel.",
+      "findingTitle": "Vendor workforce MFA not enforced across production access",
       "starterControls": [
         "admin-two-step-verification",
         "authentication-standard"
@@ -621,6 +631,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Access control policy or SOC 2 / ISO 27001 controls confirming unique accounts, RBAC, and prohibition of shared administrative credentials.",
       "findingTrigger": "Answer is No, or shared logins are used for production administration or customer support access.",
+      "findingTitle": "Shared accounts or missing least-privilege production access",
       "starterControls": [
         "access-control-rules",
         "access-requests"
@@ -670,6 +681,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Joiner/mover/leaver procedure summary or assurance report testing of onboarding approvals and timely deprovisioning.",
       "findingTrigger": "Answer is No, or offboarding revocation is ad hoc without verification against HR terminations.",
+      "findingTitle": "No formal access approval or timely offboarding revocation",
       "starterControls": [
         "access-requests",
         "leavers-and-movers"
@@ -719,6 +731,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Access review policy or assurance report evidence confirming recurring user access recertification and timely revocation of exceptions.",
       "findingTrigger": "Answer is No, or privileged production accounts are excluded from periodic access reviews.",
+      "findingTitle": "No periodic access reviews for production and privileged accounts",
       "starterControls": [
         "access-review",
         "privileged-access"
@@ -761,6 +774,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Privileged access management documentation or assurance report verifying separation of administrative duties and logged elevation.",
       "findingTrigger": "Answer is No, or vendor support/engineering staff hold standing unlogged access to customer production data.",
+      "findingTitle": "Unrestricted or unlogged privileged administrative access",
       "starterControls": [
         "privileged-access",
         "separation-of-duties"
@@ -815,6 +829,7 @@
       },
       "evidenceExpected": "Integration permission manifest, OAuth scope table, IAM policy document, or architecture diagram confirming minimum necessary access.",
       "findingTrigger": "Answer is No, or integration demands broad administrative or write permissions unnecessary for the contracted function.",
+      "findingTitle": "Customer integration lacks least-privilege technical scopes",
       "starterControls": [
         "access-control-rules",
         "privileged-access",
@@ -870,6 +885,7 @@
       },
       "evidenceExpected": "Technical documentation showing customer-controlled token/role revocation, network access controls, and auditable vendor activity logs.",
       "findingTrigger": "Answer is No, or vendor access cannot be revoked by our administrators without vendor intervention.",
+      "findingTitle": "Customer cannot independently revoke or audit vendor access",
       "starterControls": [
         "access-control-rules",
         "logging-and-monitoring",
@@ -924,6 +940,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Vendor regional hosting documentation, DPA processing-location schedule, or subprocessor list specifying primary and backup regions.",
       "findingTrigger": "Processing countries are undisclosed, conflict with the country recorded on the vendor, or omit backup/support locations.",
+      "findingTitle": "Data hosting, backup, or support regions undisclosed",
       "starterControls": [
         "cloud-services",
         "international-transfers",
@@ -974,6 +991,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Security architecture overview, public TLS configuration check, or assurance report confirming current TLS enforcement.",
       "findingTrigger": "Answer is No, or unencrypted endpoints / deprecated SSL or TLS 1.0/1.1 protocols are permitted for customer traffic.",
+      "findingTitle": "Customer data not strongly encrypted in transit",
       "starterControls": [
         "encryption",
         "information-transfer"
@@ -1021,6 +1039,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Encryption policy or assurance report specifying at-rest encryption coverage across primary stores and backups.",
       "findingTrigger": "Answer is No, or backups, logs, or secondary data stores holding customer data are stored unencrypted.",
+      "findingTitle": "Customer data or backups not encrypted at rest",
       "starterControls": [
         "encryption",
         "backups"
@@ -1087,6 +1106,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Key management documentation or assurance report verifying HSM/KMS isolation, key access controls, and lifecycle rotation.",
       "findingTrigger": "Answer indicates no formal key management lifecycle, or keys are stored with application code, configuration, or data.",
+      "findingTitle": "Inadequate cryptographic key management lifecycle",
       "starterControls": [
         "encryption"
       ],
@@ -1132,6 +1152,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Multi-tenant architecture overview, tenant-isolation controls description, or penetration-test confirmation of tenant boundary testing.",
       "findingTrigger": "Answer is No for a multi-tenant SaaS/cloud service, or tenant separation relies solely on client-side filtering.",
+      "findingTitle": "Multi-tenant customer data isolation not verified",
       "starterControls": [
         "access-control-rules",
         "network-security",
@@ -1183,6 +1204,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Data handling policy, test-data policy, or assurance report confirming separation of production and test data.",
       "findingTrigger": "Answer is No, or unmasked customer production data is used in development, QA, or demo environments.",
+      "findingTitle": "Production customer data not protected from non-production use",
       "starterControls": [
         "information-classification",
         "data-leakage-prevention",
@@ -1238,6 +1260,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Data retention and disposal policy, contract/DPA exit clauses, and export capability documentation.",
       "findingTrigger": "Answer is No, or vendor retains customer data indefinitely after termination without a statutory basis.",
+      "findingTitle": "No standard data export or assured deletion on termination",
       "starterControls": [
         "deletion-and-disposal",
         "records-protection",
@@ -1290,6 +1313,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Contractual offboarding clause or DPA provision committing to written confirmation of data return or deletion (supports data disposition confirmation at offboarding).",
       "findingTrigger": "Answer is No, preventing verifiable closure of vendor offboarding obligations.",
+      "findingTitle": "No written data return or deletion confirmation at offboarding",
       "starterControls": [
         "deletion-and-disposal",
         "processing-arrangements",
@@ -1339,6 +1363,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Architecture summary or trust/security page naming hosting providers (IaaS/colocation) and deployment tenancy model.",
       "findingTrigger": "Hosting provider or deployment model is undisclosed or materially inconsistent with the subprocessor list.",
+      "findingTitle": "Underlying cloud hosting or deployment architecture undisclosed",
       "starterControls": [
         "cloud-services",
         "asset-inventory",
@@ -1388,6 +1413,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Infrastructure architecture overview or SOC 2 / ISO 27001 control description verifying environment segregation.",
       "findingTrigger": "Answer is No, or development and production share accounts, databases, or cryptographic secrets.",
+      "findingTitle": "Development, testing, and production environments not separated",
       "starterControls": [
         "environment-separation",
         "configuration-management"
@@ -1434,6 +1460,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Network security architecture summary, cloud security posture evidence, or assurance report covering boundary controls.",
       "findingTrigger": "Answer is No, or administrative ports (SSH/RDP) or production databases are directly exposed to the public internet.",
+      "findingTitle": "Production networks lack segmentation or expose internal services",
       "starterControls": [
         "network-security",
         "data-leakage-prevention"
@@ -1482,6 +1509,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Configuration management and endpoint security policies or assurance report evidence covering MDM, full-disk encryption, and EDR/anti-malware.",
       "findingTrigger": "Answer is No, or staff access production environments from unmanaged or unencrypted personal devices.",
+      "findingTitle": "Servers unhardened or workforce endpoints unmanaged",
       "starterControls": [
         "configuration-management",
         "endpoint-management",
@@ -1538,6 +1566,7 @@
       "conditionalOn": null,
       "evidenceExpected": "SDLC policy summary, SAST/DAST/secret-scanning description, or SOC 2 / ISO 27001 SDLC audit evidence.",
       "findingTrigger": "Answer is No, or code reaches production without automated or manual security verification.",
+      "findingTitle": "No documented secure software development lifecycle",
       "starterControls": [
         "secure-development",
         "security-testing",
@@ -1592,6 +1621,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Physical security overview or subservice-organization assurance coverage (for example, hyperscaler SOC 2 / ISO 27001 physical controls).",
       "findingTrigger": "Answer is No, or self-hosted/on-premises infrastructure lacks documented physical and environmental protections.",
+      "findingTitle": "Physical facility and datacenter security protections unverified",
       "starterControls": [
         "physical-access",
         "equipment-protection",
@@ -1643,6 +1673,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Public vulnerability disclosure page URL, RFC 9116 security.txt link, or contractual security-testing policy.",
       "findingTrigger": "Answer is No, with no documented channel for external researchers or customers to report security flaws safely.",
+      "findingTitle": "No public vulnerability disclosure channel or policy",
       "starterControls": [
         "customer-communication",
         "vulnerability-management"
@@ -1690,6 +1721,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Vulnerability management policy or assurance report describing scanning scope, tooling classes, and recurring cadence.",
       "findingTrigger": "Answer is No, or major layers (such as third-party dependencies or cloud infrastructure) are omitted from scanning.",
+      "findingTitle": "Automated vulnerability scanning missing across key layers",
       "starterControls": [
         "vulnerability-management"
       ],
@@ -1735,6 +1767,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Excerpt from vulnerability management policy stating severity tiers and internal remediation targets (evaluated against our operator-defined risk tolerance).",
       "findingTrigger": "No documented remediation targets exist, or stated timeframes are unacceptable for our program's risk tolerance.",
+      "findingTitle": "Vulnerability patching timeframes undefined or insufficient",
       "starterControls": [
         "vulnerability-management",
         "corrective-action"
@@ -1781,6 +1814,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Third-party penetration test attestation letter or executive summary (available publicly or under NDA).",
       "findingTrigger": "Answer is No, or testing is performed solely by internal developers without independent verification.",
+      "findingTitle": "No independent third-party penetration testing program",
       "starterControls": [
         "security-testing",
         "vulnerability-management",
@@ -1830,6 +1864,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Latest penetration test letter of attestation showing test date, scope, and retest/remediation status of critical and high findings.",
       "findingTrigger": "No test date provided, test is stale relative to the vendor's stated cadence, or critical/high findings remain open without an agreed remediation plan.",
+      "findingTitle": "Recent independent penetration test missing or stale",
       "starterControls": [
         "security-testing",
         "vulnerability-management",
@@ -1878,6 +1913,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Change management policy or SOC 2 / ISO 27001 change-control testing results.",
       "findingTrigger": "Answer is No, or engineers can self-approve and push unreviewed changes directly to production.",
+      "findingTitle": "Production changes lack approval, testing, or peer review",
       "starterControls": [
         "change-approval",
         "change-management-policy",
@@ -1927,6 +1963,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Description of repository/CI/CD protections or assurance report covering production branch enforcement and pipeline security.",
       "findingTrigger": "Answer is No, or production builds are created manually from developer workstations without audit trails.",
+      "findingTitle": "Source repositories or CI/CD pipelines lack integrity controls",
       "starterControls": [
         "change-approval",
         "source-code-access",
@@ -1976,6 +2013,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Contractual notice clause, changelog/advisory policy, or customer communication procedure.",
       "findingTrigger": "Answer is No, allowing unilateral material degradation of security posture without customer visibility.",
+      "findingTitle": "No advance notice of material security or architecture changes",
       "starterControls": [
         "customer-communication",
         "supplier-security",
@@ -2026,6 +2064,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Published security contact address, advisory mailing list, or contractual incident escalation channel.",
       "findingTrigger": "No clear incident reporting or advisory channel provided.",
+      "findingTitle": "No dedicated security incident reporting or advisory channel",
       "starterControls": [
         "incident-response",
         "customer-communication",
@@ -2075,6 +2114,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Logging and monitoring policy or assurance report verifying centralized SIEM/log aggregation, NTP/time sync, and log integrity controls.",
       "findingTrigger": "Answer is No, or logs are stored only locally on ephemeral servers where administrators can overwrite them.",
+      "findingTitle": "Production security logs not centralized or tamper-protected",
       "starterControls": [
         "logging-and-monitoring",
         "logging-and-monitoring-policy"
@@ -2123,6 +2163,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Logging policy or product documentation stating log retention duration and audit-log export capabilities (for example, UI download, API, or SIEM stream).",
       "findingTrigger": "No defined log retention period exists, or customer-facing audit logs are unavailable for a Medium/High-tier system of record.",
+      "findingTitle": "Log retention undefined or customer audit logs unavailable",
       "starterControls": [
         "logging-and-monitoring",
         "logging-and-monitoring-policy",
@@ -2171,6 +2212,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Security monitoring policy, SOC/on-call coverage summary, or assurance report confirming continuous alert review.",
       "findingTrigger": "Answer is No, or security logs are collected passively without alerting or active review.",
+      "findingTitle": "No continuous security monitoring and alert triage",
       "starterControls": [
         "logging-and-monitoring",
         "threat-intelligence"
@@ -2219,6 +2261,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Incident response policy summary, date of most recent tabletop/exercise, or SOC 2 / ISO 27001 incident-management controls.",
       "findingTrigger": "Answer is No, or the incident response plan has never been exercised or reviewed.",
+      "findingTitle": "No written or regularly tested incident response plan",
       "starterControls": [
         "incident-response",
         "incident-review"
@@ -2272,6 +2315,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Contract security addendum or DPA clause specifying incident notification trigger, channel, and commitment (evaluated by our operator against program needs).",
       "findingTrigger": "No contractual incident notification commitment exists, or the stated window prevents our team from meeting legal or customer notification duties.",
+      "findingTitle": "No contractual incident notification commitment or timeframe",
       "starterControls": [
         "incident-response",
         "breach-notification",
@@ -2321,6 +2365,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Written disclosure statement or incident post-mortem summary detailing root cause and verified remediation (a Yes answer requires explanatory notes in the review).",
       "findingTrigger": "Answer is Yes with unresolved root causes or refusal to share remediation summary; note that a disclosed, well-remediated past incident is reviewed for residual risk rather than automatic rejection.",
+      "findingTitle": "Recent security incident or data breach requires risk review",
       "starterControls": [
         "incident-review",
         "corrective-action",
@@ -2372,6 +2417,7 @@
       },
       "evidenceExpected": "Executed or standard DPA breach-notification clause referencing prompt processor-to-controller notification and cooperation on root cause, affected records, and mitigation.",
       "findingTrigger": "Answer is No, or DPA imposes an open-ended or delayed notification window incompatible with GDPR Art. 33(1)–(2).",
+      "findingTitle": "DPA lacks GDPR Art. 33 breach notification commitment",
       "starterControls": [
         "breach-notification",
         "processing-arrangements"
@@ -2422,6 +2468,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Live status page URL with subscription options (email, RSS, webhook) or documented outage notification process.",
       "findingTrigger": "No status or outage communication mechanism available for a service our team relies on.",
+      "findingTitle": "No public service status page or outage notice channel",
       "starterControls": [
         "customer-communication",
         "business-continuity"
@@ -2464,6 +2511,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Backup policy summary or assurance report verifying automated backup cadence, separate storage location, encryption, and immutability/isolation.",
       "findingTrigger": "Answer is No, or backups are stored in the same security domain without tamper protection or separate credentials.",
+      "findingTitle": "Backups lack separation, encryption, or ransomware protection",
       "starterControls": [
         "backups",
         "backup-policy",
@@ -2511,6 +2559,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Backup restoration test summary, most recent test confirmation, or SOC 2 / ISO 27001 backup testing coverage.",
       "findingTrigger": "Answer is No, or backups are created without documented restore verification.",
+      "findingTitle": "Backup restore procedures not regularly tested or logged",
       "starterControls": [
         "backups",
         "backup-policy"
@@ -2561,6 +2610,7 @@
       },
       "evidenceExpected": "BC/DR policy summary, date and high-level outcome of most recent DR exercise, or assurance report evidence.",
       "findingTrigger": "Answer is No, or BC/DR plan has not been tested or updated following major infrastructure changes.",
+      "findingTitle": "No documented and exercised business continuity plan",
       "starterControls": [
         "business-continuity",
         "business-continuity-policy",
@@ -2616,6 +2666,7 @@
       },
       "evidenceExpected": "Service Level Agreement (SLA), BC/DR documentation, or architecture sheet stating target RTO and RPO (evaluated by our operator against our own service availability commitments).",
       "findingTrigger": "RTO or RPO is undefined, or exceeds the maximum tolerable downtime/data loss for our dependent service.",
+      "findingTitle": "Recovery time and point objectives (RTO/RPO) undefined",
       "starterControls": [
         "business-continuity",
         "business-continuity-policy"
@@ -2667,6 +2718,7 @@
       },
       "evidenceExpected": "High-availability architecture overview, SLA uptime commitments, or assurance report covering redundancy and capacity controls.",
       "findingTrigger": "Answer is No, indicating single points of failure for an outage-critical vendor dependency.",
+      "findingTitle": "Service lacks multi-zone redundancy, failover, or DDoS protection",
       "starterControls": [
         "capacity-and-redundancy",
         "business-continuity",
@@ -2718,6 +2770,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Vendor confirmation matching its DPA and trust/subprocessor disclosures.",
       "findingTrigger": "Informational gating question; triggers VRQ-SUB-02 through VRQ-SUB-05 when answered Yes (contradiction with known hosting/cloud dependencies triggers a transparency finding).",
+      "findingTitle": "Subprocessor use undisclosed or inconsistent with architecture",
       "starterControls": [
         "supplier-security",
         "processing-arrangements"
@@ -2770,6 +2823,7 @@
       },
       "evidenceExpected": "Public subprocessors webpage URL or DPA Annex III schedule naming entities, functions, and countries.",
       "findingTrigger": "Answer is Yes to VRQ-SUB-01 but no current subprocessor list or location detail is provided.",
+      "findingTitle": "Current subprocessor list with locations not provided",
       "starterControls": [
         "supplier-security",
         "processing-arrangements"
@@ -2821,6 +2875,7 @@
       },
       "evidenceExpected": "Vendor's third-party risk management policy summary or SOC 2 / ISO 27001 supplier-management control attestation.",
       "findingTrigger": "Answer is No, leaving fourth-party supply chain risks unassessed.",
+      "findingTitle": "Subprocessors not assessed before onboarding or periodically",
       "starterControls": [
         "supplier-security",
         "supplier-security-policy"
@@ -2873,6 +2928,7 @@
       },
       "evidenceExpected": "DPA or master agreement subprocessor flow-down and liability clause.",
       "findingTrigger": "Answer is No, or vendor disclaims responsibility for subprocessor compliance.",
+      "findingTitle": "Subprocessors not bound to equivalent security and GDPR terms",
       "starterControls": [
         "processing-arrangements",
         "supplier-security"
@@ -2923,6 +2979,7 @@
       },
       "evidenceExpected": "DPA subprocessor-change clause and subscription URL for advance subprocessor notifications.",
       "findingTrigger": "Answer is No, preventing controller oversight and authorization over new subprocessors.",
+      "findingTitle": "No advance subprocessor change notice or objection mechanism",
       "starterControls": [
         "processing-arrangements",
         "supplier-security",
@@ -2971,6 +3028,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Software composition analysis / SBOM practice summary and outsourced-development security oversight documentation.",
       "findingTrigger": "Answer is No, leaving third-party library vulnerabilities or contractor-written code unmonitored.",
+      "findingTitle": "Third-party software dependencies or outsourced code unmonitored",
       "starterControls": [
         "outsourced-development",
         "vulnerability-management",
@@ -3020,6 +3078,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Contract termination and transition clauses covering data export window, offboarding support, and subprocessor data deletion.",
       "findingTrigger": "Answer is No, creating lock-in or unverified residual data copies across fourth parties at exit.",
+      "findingTitle": "Contract lacks orderly exit and cascading subprocessor deletion",
       "starterControls": [
         "cloud-services",
         "deletion-and-disposal",
@@ -3070,6 +3129,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Publicly accessible privacy notice URL describing data practices and privacy contact details.",
       "findingTrigger": "No privacy notice is published for a vendor handling contact, user, or customer personal data.",
+      "findingTitle": "No current public privacy notice published",
       "starterControls": [
         "privacy-notices"
       ],
@@ -3118,6 +3178,7 @@
       },
       "evidenceExpected": "Standard DPA URL or signed DPA reference and signature date (required on the vendor record before approval unless a legal exemption is recorded).",
       "findingTrigger": "No Art. 28-compliant DPA is available when the vendor receives personal or special-category data (blocks approval unless a valid legal exemption is recorded).",
+      "findingTitle": "No GDPR Art. 28 data processing agreement available",
       "starterControls": [
         "processing-arrangements",
         "supplier-security",
@@ -3167,6 +3228,7 @@
       },
       "evidenceExpected": "DPA processing-scope clause confirming instruction-only processing and prohibition on secondary commercial reuse (or explicit controller-role documentation if vendor acts as independent controller).",
       "findingTrigger": "Answer is No, or contract grants broad rights for the vendor to repurpose customer personal data without documented controller instruction.",
+      "findingTitle": "No commitment to process personal data only on instructions",
       "starterControls": [
         "processing-arrangements",
         "lawful-basis",
@@ -3218,6 +3280,7 @@
       },
       "evidenceExpected": "DPA confidentiality clause and confirmation that employee/contractor agreements include binding post-employment confidentiality.",
       "findingTrigger": "Answer is No, violating GDPR Art. 28(3)(b).",
+      "findingTitle": "Personnel handling personal data lack confidentiality terms",
       "starterControls": [
         "confidentiality-terms",
         "processing-arrangements"
@@ -3268,6 +3331,7 @@
       },
       "evidenceExpected": "DPA data-subject-rights assistance clause and self-service or support workflow for exporting/correcting/deleting individual records.",
       "findingTrigger": "Answer is No, impairing our ability to meet statutory GDPR Art. 12–21 deadlines.",
+      "findingTitle": "No assistance for GDPR data subject rights requests",
       "starterControls": [
         "data-subject-requests",
         "processing-arrangements"
@@ -3329,6 +3393,7 @@
       },
       "evidenceExpected": "DPA DPIA-assistance clause and confirmation of Art. 30(2) processor records.",
       "findingTrigger": "Answer is No, leaving gaps in GDPR Art. 28(3)(f) and Art. 35–36 compliance.",
+      "findingTitle": "Missing processor processing records or DPIA assistance",
       "starterControls": [
         "processing-records",
         "impact-assessments",
@@ -3381,6 +3446,7 @@
       },
       "evidenceExpected": "DPA audit-rights clause (for example, access to independent third-party audit reports plus on-site or remote audit rights if reports are insufficient or after an incident).",
       "findingTrigger": "Answer is No, or audit rights are excluded entirely in conflict with GDPR Art. 28(3)(h).",
+      "findingTitle": "DPA excludes GDPR Art. 28 compliance audit rights",
       "starterControls": [
         "processing-arrangements",
         "supplier-security",
@@ -3437,6 +3503,7 @@
       },
       "evidenceExpected": "Published DPO / privacy contact address (and Art. 27 representative details if the vendor is established outside the EEA/UK and subject to GDPR).",
       "findingTrigger": "No privacy or DPO contact provided for a processor handling personal data.",
+      "findingTitle": "No Data Protection Officer or EU/UK privacy contact provided",
       "starterControls": [
         "data-protection-officer",
         "processing-arrangements",
@@ -3488,6 +3555,7 @@
       },
       "evidenceExpected": "Data-flow and processing-location disclosure covering hosting, backups, support, and engineering access.",
       "findingTrigger": "Informational gating question; triggers VRQ-PRI-10 and VRQ-PRI-11 when answered Yes (contradiction with the country recorded on the vendor or subprocessor locations triggers a review finding).",
+      "findingTitle": "Cross-border personal data transfers undisclosed or inconsistent",
       "starterControls": [
         "international-transfers",
         "processing-records"
@@ -3562,6 +3630,7 @@
       },
       "evidenceExpected": "Executed DPA incorporating applicable transfer instruments (EU adequacy decision, 2021 EU SCCs Decision (EU) 2021/914 with completed Annexes I–III, UK IDTA/Addendum, or approved BCRs).",
       "findingTrigger": "Selection is None currently in place or relies solely on retired/invalid mechanisms, blocking lawful cross-border transfer under GDPR Art. 44–49.",
+      "findingTitle": "No valid GDPR Chapter V cross-border transfer mechanism",
       "starterControls": [
         "international-transfers",
         "processing-arrangements",
@@ -3620,6 +3689,7 @@
       },
       "evidenceExpected": "Published TIA whitepaper/pack, government-request handling policy, transparency report, and SCC Clause 14/15 commitments.",
       "findingTrigger": "Answer is No when personal data is transferred to a non-adequate third country.",
+      "findingTitle": "Missing Transfer Impact Assessment or government access safeguards",
       "starterControls": [
         "international-transfers",
         "encryption",
@@ -3663,7 +3733,7 @@
     {
       "id": "VRQ-AI-01",
       "domain": "ai-and-data-handling",
-      "text": "Does the vendor's service use artificial intelligence or machine learning models (whether self-hosted or via third-party model APIs) to process, analyse, or generate outputs from our data?",
+      "text": "Does the vendor's service use artificial intelligence or machine learning models (whether self-hosted or via third-party model APIs) to process, analyze, or generate outputs from our data?",
       "answerType": "yes_no",
       "requiredForTiers": [
         "low",
@@ -3673,6 +3743,7 @@
       "conditionalOn": null,
       "evidenceExpected": "Product documentation, AI addendum, or subprocessor list disclosing AI/ML features (and whether AI features are opt-in or enabled by default).",
       "findingTrigger": "Informational gating question; triggers VRQ-AI-02 through VRQ-AI-07 when answered Yes (undisclosed AI features processing customer data trigger a transparency finding).",
+      "findingTitle": "AI or ML processing of customer data undisclosed",
       "starterControls": [
         "supplier-security",
         "privacy-by-design",
@@ -3727,6 +3798,7 @@
       },
       "evidenceExpected": "Master agreement, AI terms, or DPA clause explicitly prohibiting model training on customer data (and matching contractual terms with upstream model providers).",
       "findingTrigger": "Answer is No, or customer data is used by default to train models shared across customers without an opt-out.",
+      "findingTitle": "No guarantee against training shared AI models on customer data",
       "starterControls": [
         "processing-arrangements",
         "privacy-by-design",
@@ -3801,6 +3873,7 @@
       },
       "evidenceExpected": "AI data-handling documentation or zero-data-retention (ZDR) agreement specifying retention windows and whether human reviewers can view prompts.",
       "findingTrigger": "Answer is Retained indefinitely or subject to routine human review without opt-out, or lacks customer consent and confidentiality controls.",
+      "findingTitle": "AI prompts or outputs retained indefinitely or reviewed by staff",
       "starterControls": [
         "records-protection",
         "deletion-and-disposal",
@@ -3855,6 +3928,7 @@
       },
       "evidenceExpected": "AI subprocessor disclosure naming foundation-model providers, model families, and regional inference endpoints.",
       "findingTrigger": "Upstream model providers or inference locations are undisclosed or omitted from the official subprocessor list.",
+      "findingTitle": "Upstream AI model providers or hosting regions undisclosed",
       "starterControls": [
         "supplier-security",
         "processing-arrangements",
@@ -3909,6 +3983,7 @@
       },
       "evidenceExpected": "AI architecture documentation describing tenant-scoped vector/RAG partitioning, access-control enforcement at retrieval time, and weight isolation.",
       "findingTrigger": "Answer is No, creating risk of cross-tenant data leakage through shared indexes or shared model weights.",
+      "findingTitle": "AI embeddings, RAG indexes, or weights lack tenant isolation",
       "starterControls": [
         "access-control-rules",
         "data-leakage-prevention",
@@ -3964,6 +4039,7 @@
       },
       "evidenceExpected": "AI security architecture or testing documentation describing guardrails, privilege boundaries for AI tool calls, and output validation.",
       "findingTrigger": "Answer is No for generative or agentic AI features interacting with customer systems or sensitive data.",
+      "findingTitle": "AI features lack prompt-injection and tool-calling safeguards",
       "starterControls": [
         "secure-development",
         "security-testing",
@@ -4019,6 +4095,7 @@
       },
       "evidenceExpected": "AI governance policy, model card / system transparency documentation, and confirmation of human-in-the-loop controls where applicable.",
       "findingTrigger": "Answer is No when AI outputs affect end users or produce legally/similarly significant automated decisions.",
+      "findingTitle": "No AI risk assessments or human oversight for automated decisions",
       "starterControls": [
         "automated-decisions",
         "risk-assessment",
@@ -4062,7 +4139,7 @@
     {
       "id": "VRQ-AI-08",
       "domain": "ai-and-data-handling",
-      "text": "Because this vendor receives special-category personal data (GDPR Art. 9), does the vendor apply enhanced technical and organisational safeguards, such as pseudonymisation, field-level encryption, stricter access segregation, or exclusion from non-essential AI and analytics pipelines?",
+      "text": "Because this vendor receives special-category personal data (GDPR Art. 9), does the vendor apply enhanced technical and organizational safeguards, such as pseudonymization, field-level encryption, stricter access segregation, or exclusion from non-essential AI and analytics pipelines?",
       "answerType": "yes_no_na",
       "requiredForTiers": [
         "high"
@@ -4075,6 +4152,7 @@
       },
       "evidenceExpected": "Documented enhanced safeguards for special-category data (health, biometric, racial/ethnic, political, religious, or similar sensitive attributes) and confirmation of exclusion from non-essential analytics or AI training.",
       "findingTrigger": "Answer is No when the vendor receives special-category personal data, leaving heightened GDPR Art. 9 and Art. 32 risks untreated.",
+      "findingTitle": "Special-category personal data lacks enhanced technical safeguards",
       "starterControls": [
         "information-classification",
         "data-leakage-prevention",

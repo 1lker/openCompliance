@@ -5,12 +5,14 @@ use axum::{
     extract::{Path, Query, State, rejection::QueryRejection},
     http::HeaderMap,
 };
+use serde::Deserialize;
 use sqlx::{FromRow, PgConnection};
 
 use super::{
     AuditEngagement, AuditEngagementDetail, AuditEngagementPage, AuditTarget, ENGAGEMENT_FIELDS,
-    EngagementFrameworkReadiness, MAX_SELECTIONS, PAGE_SIZE, PEOPLE_SQL, PinnedSelection,
-    ReviewEvidenceKind, ReviewKindSummary, ReviewSummary, SCOPE, applicability_statement,
+    ENGAGEMENT_STATE_SQL, EngagementFrameworkReadiness, MAX_SELECTIONS, PAGE_SIZE, PEOPLE_SQL,
+    PinnedSelection, ReviewEvidenceKind, ReviewKindSummary, ReviewSummary, SCOPE,
+    applicability_statement,
     assurance::assurance_sql,
     controls, document_versions, engagement_in_scope, event, github_window_sample,
     governance_records, handoff, iso27001_soa, manual_evidence, named_selections,
@@ -22,9 +24,7 @@ use crate::{
     access::{self, Member},
     checks::NextAuditMilestone,
     config::DueSoonWindow,
-    errors,
-    page_cursor::{AfterQuery, after_cursor},
-    people, vendors,
+    errors, people, vendors,
 };
 
 #[derive(FromRow)]
@@ -295,34 +295,82 @@ pub async fn next_milestone(
         .await
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ListEngagementsQuery {
+    after: Option<String>,
+    q: Option<String>,
+    state: Option<team::EngagementState>,
+}
+
+fn escape_like(value: &str) -> String {
+    let mut out = String::with_capacity(value.len() + 2);
+    out.push('%');
+    for ch in value.chars() {
+        if matches!(ch, '\\' | '%' | '_') {
+            out.push('\\');
+        }
+        out.push(ch);
+    }
+    out.push('%');
+    out
+}
+
 #[utoipa::path(
     get, path = "/api/audit-engagements", operation_id = "listAuditEngagements",
-    params(("after" = Option<String>, Query, description = "Use nextAfter from the preceding page")),
+    params(
+        ("after" = Option<String>, Query, description = "Use nextAfter from the preceding page"),
+        ("q" = Option<String>, Query, description = "Case-insensitive search across engagement title and auditor firm"),
+        ("state" = Option<team::EngagementState>, Query, description = "Filter by engagement lifecycle state")
+    ),
     responses(
         (status = 200, description = "Engagements visible to the current member", body = AuditEngagementPage),
-        (status = 400, description = "Invalid cursor", body = ApiError),
+        (status = 400, description = "Invalid query parameter", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Audit engagements unavailable in this scope", body = ApiError)
     )
 )]
 pub async fn list(
     State(state): State<AppState>,
-    cursor: Result<Query<AfterQuery>, QueryRejection>,
+    params: Result<Query<ListEngagementsQuery>, QueryRejection>,
     headers: HeaderMap,
 ) -> Result<Json<AuditEngagementPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let after = after_cursor(cursor)?;
+    let Query(params) = params.map_err(|_| errors::invalid())?;
+    let after = match params.after {
+        Some(value) if value.contains('\0') => return Err(errors::invalid()),
+        value => value,
+    };
+    let search_pattern = match params.q {
+        Some(raw) => {
+            if raw.contains('\0') {
+                return Err(errors::invalid());
+            }
+            let trimmed = raw.trim();
+            if trimmed.chars().count() > 200 {
+                return Err(errors::invalid());
+            }
+            (!trimmed.is_empty()).then(|| escape_like(trimmed))
+        }
+        None => None,
+    };
+    let state_filter = params.state.map(team::EngagementState::as_str);
     let assurance = assurance_sql(false);
     let query = format!(
         "SELECT e.*, {PERIOD_STATE_SQL}, {ENGAGEMENT_FIELDS}, {PEOPLE_SQL}, {assurance}
          FROM audit_engagements e WHERE {SCOPE}
-         AND ($4::text IS NULL OR e.id > $4) ORDER BY e.id LIMIT $5 FOR SHARE OF e"
+         AND ($4::text IS NULL OR e.id > $4)
+         AND ($5::text IS NULL OR e.title ILIKE $5 ESCAPE '\\' OR COALESCE(e.auditor_firm, '') ILIKE $5 ESCAPE '\\')
+         AND ($6::text IS NULL OR ({ENGAGEMENT_STATE_SQL}) = $6)
+         ORDER BY e.id LIMIT $7 FOR SHARE OF e"
     );
     let mut engagements = sqlx::query_as::<_, AuditEngagement>(&query)
         .bind(&member.workspace_id)
         .bind(member.is_operator())
         .bind(&member.member_id)
         .bind(after)
+        .bind(search_pattern)
+        .bind(state_filter)
         .bind(PAGE_SIZE as i64 + 1)
         .fetch_all(&mut *tx)
         .await

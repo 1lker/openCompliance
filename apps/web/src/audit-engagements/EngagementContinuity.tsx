@@ -1,6 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
+import { useEffect } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { reasonText } from "../test-catalog/display";
@@ -94,15 +95,33 @@ function NoRepository({ continuity, periodState, canConnect }: {
  * interval is listed in order, so a gap cannot be hidden. Connectors this view does not check
  * are named.
  */
-export default function EngagementContinuity({ access, engagementId, periodState, loadedAt, onAuthFailure }: {
+export default function EngagementContinuity({
+  access,
+  engagementId,
+  periodState,
+  loadedAt,
+  onContinuityStatus,
+  onAuthFailure,
+}: {
   access: WorkspaceAccess;
   engagementId: string;
   periodState: PeriodState;
   loadedAt: string | undefined;
+  onContinuityStatus?: (status: { githubConnected: boolean; hasContent: boolean }) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
   const { load, retry } = useEngagementContinuity({ access, engagementId, loadedAt, onAuthFailure });
-  const unchecked = load.status === "ready" ? load.continuity.uncheckedConnectors : [];
+  const ready = load.status === "ready" ? load.continuity : undefined;
+  const hasContent = ready
+    ? (ready.githubConnected || ready.checks.length > 0 || ready.uncheckedConnectors.length > 0)
+    : true;
+  useEffect(() => {
+    if (!ready || !onContinuityStatus) return;
+    onContinuityStatus({ githubConnected: ready.githubConnected, hasContent });
+  }, [hasContent, onContinuityStatus, ready]);
+
+  if (ready && !hasContent) return null;
+  const unchecked = ready ? ready.uncheckedConnectors : [];
   return (
     <Region
       title="GitHub collection continuity"

@@ -18,7 +18,7 @@ import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, InlineFacts, InlineRow, MachineText, PageFailure, Rows, RowWithAction, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, InlineRow, MachineText, PageFailure, Rows, TightStack } from "../ui/layout";
 import { personName, personStatus } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -204,21 +204,20 @@ export function PinnedEvidencePanel({
   if (selection.kind === "check" && checkEvidence) {
     const redaction = checkEvidence.redacted ? checkEvidence.redaction : null;
     const parsedCheck = parsePinnedCheckEvidence(checkEvidence.evidence);
+    const isRedacted = Boolean(checkEvidence.redacted || redaction);
     if (!parsedCheck) {
       return (
         <ContentStack as="section" aria-labelledby="pinned-check-heading">
           <TightStack>
-            <RowWithAction
-              summary={(
-                <InlineRow>
-                  <Heading level={2} id="pinned-check-heading" ref={headingRef} tabIndex={-1}>
-                    Pinned check receipt
-                  </Heading>
-                  {redaction && <LifecycleText kind="retention" state="redacted" />}
-                </InlineRow>
-              )}
-              action={headerActions}
-            />
+            <InlineRow justify="between" vAlign="center">
+              <InlineRow>
+                <Heading level={2} id="pinned-check-heading" ref={headingRef} tabIndex={-1}>
+                  Pinned check receipt
+                </Heading>
+                {isRedacted && <LifecycleText kind="retention" state="redacted" />}
+              </InlineRow>
+              {headerActions && <Actions>{headerActions}</Actions>}
+            </InlineRow>
             {headerNavigation}
           </TightStack>
           {redaction ? (
@@ -240,18 +239,16 @@ export function PinnedEvidencePanel({
     return (
       <ContentStack as="section" aria-labelledby="pinned-check-heading">
         <TightStack>
-          <RowWithAction
-            summary={(
-              <InlineRow>
-                <Heading level={2} id="pinned-check-heading" ref={headingRef} tabIndex={-1}>
-                  {parsedCheck.title}
-                </Heading>
-                <CheckResultBadge result={parsedCheck.status} />
-                {redaction && <LifecycleText kind="retention" state="redacted" />}
-              </InlineRow>
-            )}
-            action={headerActions}
-          />
+          <InlineRow justify="between" vAlign="center">
+            <InlineRow>
+              <Heading level={2} id="pinned-check-heading" ref={headingRef} tabIndex={-1}>
+                {parsedCheck.title}
+              </Heading>
+              <CheckResultBadge result={parsedCheck.status} />
+              {isRedacted && <LifecycleText kind="retention" state="redacted" />}
+            </InlineRow>
+            {headerActions && <Actions>{headerActions}</Actions>}
+          </InlineRow>
           {headerNavigation}
           <Text as="p" color="secondary">{parsedCheck.description}</Text>
           {parsedProwler && (
@@ -398,17 +395,15 @@ export function PinnedEvidencePanel({
     return (
       <ContentStack as="section" aria-labelledby="pinned-report-heading">
         <TightStack>
-          <RowWithAction
-            summary={(
-              <InlineRow>
-                <Heading level={2} id="pinned-report-heading" ref={headingRef} tabIndex={-1}>
-                  External report · Revision {report.revisionNumber}
-                </Heading>
-                <LifecycleText kind="finding" state={report.outcome} />
-              </InlineRow>
-            )}
-            action={headerActions}
-          />
+          <InlineRow justify="between" vAlign="center">
+            <InlineRow>
+              <Heading level={2} id="pinned-report-heading" ref={headingRef} tabIndex={-1}>
+                External report · Revision {report.revisionNumber}
+              </Heading>
+              <LifecycleText kind="finding" state={report.outcome} />
+            </InlineRow>
+            {headerActions && <Actions>{headerActions}</Actions>}
+          </InlineRow>
           {headerNavigation}
         </TightStack>
 

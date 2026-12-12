@@ -49,6 +49,7 @@ use crate::{
         signing::{self, SigningError, SigningSecret},
     },
     people::profile_display_name_sql,
+    validation::positive_id,
 };
 
 const MAX_RECEIPT_TEXT_BYTES: i64 = 12 * 1024 * 1024;
@@ -168,6 +169,7 @@ struct CollectedHandoff {
     missing_redactions: Vec<MissingRedaction>,
     documents: Vec<PackageDocument>,
     document_versions: Vec<HandoffDocumentVersion>,
+    withheld_feedback_attachments: u32,
     github_repositories: Option<crate::github_repositories::Report>,
     audit_team: Vec<team::EngagementReviewer>,
 }
@@ -496,7 +498,7 @@ async fn collect_handoff(
     if receipt_text_bytes > MAX_RECEIPT_TEXT_BYTES {
         return Err(too_large());
     }
-    let feedback = feedback::handoff_history(
+    let mut feedback = feedback::handoff_history(
         tx,
         &member.workspace_id,
         &engagement.id,
@@ -740,12 +742,18 @@ async fn collect_handoff(
 
     let mut documents = Vec::new();
     let mut paths = BTreeSet::new();
+    let mut seen_doc_versions = BTreeSet::new();
+    let mut seen_redactions = BTreeSet::new();
+    let mut seen_missing_redactions = BTreeSet::new();
     let mut document_versions = if include_payloads {
         Vec::with_capacity(document_selections.len())
     } else {
         Vec::new()
     };
     for selection in document_selections {
+        let doc_id = selection.document_id()?;
+        let version = selection.version();
+        seen_doc_versions.insert((doc_id, version));
         if selection.withdrawn() {
             omitted.withdrawn += 1;
             if include_payloads {
@@ -771,11 +779,13 @@ async fn collect_handoff(
             continue;
         }
         if selection.redaction_missing() {
-            let doc_id = selection.document_id()?;
-            missing_redactions.push(MissingRedaction {
-                target_kind: "document_version".to_owned(),
-                record_id: format!("{doc_id}:v{}", selection.version()),
-            });
+            let record_id = format!("{doc_id}:v{version}");
+            if seen_missing_redactions.insert(("document_version".to_owned(), record_id.clone())) {
+                missing_redactions.push(MissingRedaction {
+                    target_kind: "document_version".to_owned(),
+                    record_id,
+                });
+            }
             continue;
         }
 
@@ -788,8 +798,6 @@ async fn collect_handoff(
         }
 
         let size = selection.size_bytes().ok_or_else(unavailable)?;
-        let doc_id = selection.document_id()?;
-        let version = selection.version();
         let path = package::document_path(&doc_id.to_string(), version, selection.file_name());
         if paths.insert(path.clone()) {
             documents.push(PackageDocument {
@@ -799,15 +807,22 @@ async fn collect_handoff(
             });
         }
         let (redacted_digest, redacted_fields) = if let Some(summary) = selection.redaction() {
-            redactions.push(HandoffRedactionEntry {
-                target_kind: "document_version".to_owned(),
-                record_id: format!("{doc_id}:v{version}"),
-                original_digest: summary.original_digest.clone(),
-                redacted_digest: summary.redacted_digest.clone(),
-                redacted_fields: summary.redacted_fields.clone(),
-                file: Some(path.clone()),
-                reason: summary.reason.clone(),
-            });
+            let record_id = format!("{doc_id}:v{version}");
+            if seen_redactions.insert((
+                "document_version".to_owned(),
+                record_id.clone(),
+                summary.original_digest.clone(),
+            )) {
+                redactions.push(HandoffRedactionEntry {
+                    target_kind: "document_version".to_owned(),
+                    record_id,
+                    original_digest: summary.original_digest.clone(),
+                    redacted_digest: summary.redacted_digest.clone(),
+                    redacted_fields: summary.redacted_fields.clone(),
+                    file: Some(path.clone()),
+                    reason: summary.reason.clone(),
+                });
+            }
             (
                 Some(summary.redacted_digest.clone()),
                 summary.redacted_fields.clone(),
@@ -821,6 +836,145 @@ async fn collect_handoff(
             redacted_digest,
             redacted_fields,
         });
+    }
+
+    let mut withheld_feedback_attachments = 0u32;
+    for entry in &mut feedback {
+        let Some(att) = entry.attachment.as_mut() else {
+            continue;
+        };
+        let doc_id = positive_id(&att.document_id)?;
+        let version = att.version;
+        let policy = document_versions::pinned_policy(
+            tx,
+            &engagement.workspace_id,
+            &engagement.id,
+            doc_id,
+            version,
+        )
+        .await?;
+        let parent_withdrawn =
+            feedback::parent_selection_withdrawn(tx, &engagement, &entry.selection)
+                .await?
+                .is_some();
+        let withdrawn =
+            parent_withdrawn || policy.as_ref().is_some_and(|p| p.withdrawn_at.is_some());
+        let redaction_id = policy.and_then(|p| p.redaction_id);
+        let resolved = document_versions::resolve_document_metadata(
+            tx,
+            &engagement,
+            document_versions::RawDocumentMetadata {
+                document_id: doc_id,
+                version,
+                title: att.title.clone(),
+                file_name: att.file_name.clone(),
+                content_type: att.content_type.clone(),
+                size_bytes: att.size_bytes,
+                digest: att.digest.clone().unwrap_or_default(),
+                tombstoned_at: att.tombstoned_at,
+            },
+            redaction_id,
+            withdrawn,
+            false,
+            true,
+        )
+        .await?;
+
+        if withdrawn {
+            att.title = resolved.title;
+            att.file_name.clear();
+            att.content_type = resolved.content_type;
+            att.size_bytes = 0;
+            att.digest = None;
+            att.original_digest = None;
+            att.redacted = false;
+            att.redaction = None;
+            att.redacted_digest = None;
+            att.redacted_fields.clear();
+            att.redaction_missing = false;
+            att.withdrawn = true;
+            att.withheld = true;
+            att.withheld_reason = Some("withdrawn".to_owned());
+            att.file = None;
+            withheld_feedback_attachments += 1;
+            if seen_doc_versions.insert((doc_id, version)) {
+                omitted.withdrawn += 1;
+            }
+            continue;
+        }
+        if att.tombstoned_at.is_some() && !resolved.redacted {
+            att.withheld = true;
+            att.withheld_reason = Some("tombstoned".to_owned());
+            att.file = None;
+            withheld_feedback_attachments += 1;
+            if seen_doc_versions.insert((doc_id, version)) {
+                omitted.tombstoned += 1;
+            }
+            continue;
+        }
+        if resolved.redaction_missing {
+            att.redaction_missing = true;
+            att.file = None;
+            let record_id = format!("{doc_id}:v{version}");
+            if seen_missing_redactions.insert(("document_version".to_owned(), record_id.clone())) {
+                missing_redactions.push(MissingRedaction {
+                    target_kind: "document_version".to_owned(),
+                    record_id,
+                });
+            }
+            continue;
+        }
+
+        let newly_seen = seen_doc_versions.insert((doc_id, version));
+        if resolved.redacted && newly_seen {
+            redacted += 1;
+        }
+        att.title = resolved.title;
+        att.file_name = resolved.file_name;
+        att.content_type = resolved.content_type;
+        att.size_bytes = resolved.size_bytes;
+        att.digest = resolved.digest;
+        att.original_digest = resolved.original_digest;
+        att.redacted = resolved.redacted;
+        att.redaction_missing = false;
+        if resolved.redacted {
+            att.tombstoned_at = None;
+        }
+        if !include_payloads {
+            continue;
+        }
+
+        let size = u64::try_from(att.size_bytes).map_err(|_| unavailable())?;
+        let path = package::document_path(&doc_id.to_string(), version, &att.file_name);
+        if paths.insert(path.clone()) {
+            documents.push(PackageDocument {
+                path: path.clone(),
+                digest: resolved.stored_digest,
+                size,
+            });
+        }
+        att.file = Some(path.clone());
+        if let Some(summary) = resolved.redaction {
+            let record_id = format!("{doc_id}:v{version}");
+            att.redacted_digest = Some(summary.redacted_digest.clone());
+            att.redacted_fields = summary.redacted_fields.clone();
+            if seen_redactions.insert((
+                "document_version".to_owned(),
+                record_id.clone(),
+                summary.original_digest.clone(),
+            )) {
+                redactions.push(HandoffRedactionEntry {
+                    target_kind: "document_version".to_owned(),
+                    record_id,
+                    original_digest: summary.original_digest.clone(),
+                    redacted_digest: summary.redacted_digest.clone(),
+                    redacted_fields: summary.redacted_fields.clone(),
+                    file: Some(path),
+                    reason: summary.reason.clone(),
+                });
+            }
+            att.redaction = Some(Box::new(summary));
+        }
     }
 
     let github_repositories = match crate::github_routes::connection(state)
@@ -894,6 +1048,7 @@ async fn collect_handoff(
         missing_redactions,
         documents,
         document_versions,
+        withheld_feedback_attachments,
         github_repositories,
         audit_team,
     })
@@ -988,6 +1143,7 @@ pub async fn export(
         missing_redactions,
         documents,
         document_versions,
+        withheld_feedback_attachments,
         github_repositories,
         audit_team,
         ..
@@ -1048,6 +1204,7 @@ pub async fn export(
         statement_of_applicability: applicability_statement.is_some() || iso27001_soa.is_some(),
         redacted: !redactions.is_empty(),
         policy_rosters: !frozen_rosters.is_empty(),
+        withheld_feedback_attachments,
     };
     let mut artifacts =
         Vec::with_capacity(selected_policies.len() + frozen_rosters.len() * 2 + controls.len());
@@ -1117,6 +1274,9 @@ pub async fn export(
         format_version: 1,
         engagement: AuditEngagement {
             open_follow_ups: None,
+            answered_follow_ups: None,
+            reviewed_items: None,
+            flagged_items: None,
             created_by: None,
             revoked_by: None,
             completed_by: None,
@@ -1185,16 +1345,30 @@ pub async fn export(
         })?;
         Some(store)
     };
+    let mut recorded_downloads = BTreeSet::new();
     for version in &handoff.document_versions {
         if version.file.is_some() {
-            evidence_documents::record_engagement_download(
-                &mut tx,
-                &member,
-                &id,
-                version.selection.document_id()?,
-                version.selection.version(),
-            )
-            .await?;
+            let doc_id = version.selection.document_id()?;
+            let ver = version.selection.version();
+            if recorded_downloads.insert((doc_id, ver)) {
+                evidence_documents::record_engagement_download(&mut tx, &member, &id, doc_id, ver)
+                    .await?;
+            }
+        }
+    }
+    for entry in &handoff.feedback {
+        if let Some(att) = entry.attachment.as_ref().filter(|att| att.file.is_some()) {
+            let doc_id = positive_id(&att.document_id)?;
+            if recorded_downloads.insert((doc_id, att.version)) {
+                evidence_documents::record_engagement_download(
+                    &mut tx,
+                    &member,
+                    &id,
+                    doc_id,
+                    att.version,
+                )
+                .await?;
+            }
         }
     }
     let (exported_at, display_name) =

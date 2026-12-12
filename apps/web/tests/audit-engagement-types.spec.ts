@@ -359,13 +359,13 @@ test("a past period offers a retired entry that was in scope then, not one that 
   await expect(scopeTable.getByRole("checkbox", { name: "Legacy billing", exact: true })).toHaveCount(0);
 
   await drawer.getByLabel("Audit period start").fill("2025-01-01");
-  await drawer.getByLabel("Audit period end").fill("2025-05-01");
+  await drawer.getByLabel("Audit period end").fill("2025-04-30");
   await expect(scopeTable.getByRole("checkbox", { name: "Old CRM", exact: true })).toBeVisible();
   await expect(scopeTable.getByRole("checkbox", { name: "Legacy billing", exact: true })).toBeVisible();
   await expect(scopeTable.getByRole("checkbox", { name: "Payments API", exact: true })).toHaveCount(0);
 
   await drawer.getByLabel("Audit period start").fill("2026-01-01");
-  await drawer.getByLabel("Audit period end").fill("2026-07-01");
+  await drawer.getByLabel("Audit period end").fill("2026-06-30");
   await expect(scopeTable.getByRole("row").filter({ hasText: "Legacy billing" })).toContainText("31 Aug 2026");
   await expect(scopeTable.getByRole("checkbox", { name: "Payments API", exact: true })).toBeVisible();
   await expect(scopeTable.getByRole("checkbox", { name: "Old CRM", exact: true })).toHaveCount(0);
@@ -422,7 +422,7 @@ test("a refusal after an entry is retired on its first day says it was in scope 
   await drawer.getByLabel("Engagement title").fill("FY2026 SOC 2 Type II");
   await choose(page, /^Audit type/, /^SOC 2 Type 2/);
   await drawer.getByLabel("Audit period start").fill("2026-01-01");
-  await drawer.getByLabel("Audit period end").fill("2026-07-01");
+  await drawer.getByLabel("Audit period end").fill("2026-06-30");
   const scopeSection = drawer.getByRole("region", { name: "Program scope", exact: true });
   const scopeTable = await openScopePicker(drawer);
   await expect(scopeTable.getByRole("row").filter({ hasText: "Same-day sandbox" })).toContainText("10 Feb 2026 – no end date");
@@ -463,7 +463,7 @@ test("the picker describes a re-entered entry by its latest period without calli
   const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
   await choose(page, /^Audit type/, /^SOC 2 Type 2/);
   await drawer.getByLabel("Audit period start").fill("2025-01-01");
-  await drawer.getByLabel("Audit period end").fill("2026-01-01");
+  await drawer.getByLabel("Audit period end").fill("2025-12-31");
   const scopeTable = await openScopePicker(drawer);
   const row = scopeTable.getByRole("row").filter({ hasText: "Billing service" });
   await expect(row).toContainText("0 days in scope (retired 1 Jun 2026)");

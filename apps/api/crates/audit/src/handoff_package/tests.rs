@@ -45,6 +45,7 @@ async fn package(key: &ActiveKey, secret: &SigningSecret, handoff: &[u8]) -> Vec
             statement_of_applicability: false,
             redacted: false,
             policy_rosters: false,
+            withheld_feedback_attachments: 0,
         },
         handoff.to_vec(),
         Vec::new(),
@@ -310,6 +311,7 @@ async fn exported_with_document() -> (Vec<u8>, String) {
             statement_of_applicability: false,
             redacted: false,
             policy_rosters: false,
+            withheld_feedback_attachments: 0,
         },
         br#"{"formatVersion":1,"checks":["genuine"]}"#.to_vec(),
         Vec::new(),
@@ -556,6 +558,7 @@ async fn a_manifest_title_with_control_characters_is_printed_escaped() {
             statement_of_applicability: false,
             redacted: false,
             policy_rosters: false,
+            withheld_feedback_attachments: 0,
         },
         b"{}".to_vec(),
         Vec::new(),
@@ -640,6 +643,7 @@ async fn policy_and_roster_artifacts_verify_offline_and_detect_tampering() {
             statement_of_applicability: false,
             redacted: false,
             policy_rosters: true,
+            withheld_feedback_attachments: 0,
         },
         br#"{"formatVersion":1}"#.to_vec(),
         vec![
@@ -730,6 +734,7 @@ fn duplicate_or_reserved_artifact_paths_are_refused() {
         statement_of_applicability: false,
         redacted: false,
         policy_rosters: false,
+        withheld_feedback_attachments: 0,
     };
     assert!(matches!(
         package::sign(
@@ -970,6 +975,7 @@ async fn signed_redacted_package() -> (Vec<u8>, String, ActiveKey, SigningSecret
             statement_of_applicability: false,
             redacted: true,
             policy_rosters: false,
+            withheld_feedback_attachments: 0,
         },
         serde_json::to_vec(&handoff).unwrap(),
         Vec::new(),

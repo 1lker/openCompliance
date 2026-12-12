@@ -196,6 +196,7 @@ function LinkedVendorPeek({
   return (
     <OriginScope origin={originLabel}>
       <VendorPeek
+        access={access}
         route={route}
         summary={null}
         state={state}
@@ -206,7 +207,9 @@ function LinkedVendorPeek({
         onClose={onClose}
         onStep={() => undefined}
         onRetry={() => void query.refetch()}
+        onOwnerSaved={() => undefined}
         onTask={() => undefined}
+        onAccessChange={onAccessChange}
       />
     </OriginScope>
   );
