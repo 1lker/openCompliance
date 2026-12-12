@@ -3,8 +3,10 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
+import { pixel } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { TreeList, type TreeListItemData } from "@astryxdesign/core/TreeList";
@@ -58,6 +60,7 @@ import {
   PageFailure,
   Region,
   RegisterTable,
+  RowHoverActions,
   SplitView,
   TightStack,
 } from "../ui/layout";
@@ -236,7 +239,7 @@ function MappedControls({ requirement, onMap, onOpenControl }: {
   const controlLink = (control: MappedControl) => (
     <Link
       href={controlRecordHref(control.controlId)}
-      hasUnderline
+      color="inherit"
       onClick={(event) => {
         if (!isPlainLinkClick(event)) return;
         event.preventDefault();
@@ -299,13 +302,13 @@ function RequirementPolicies({ requirement }: { requirement: Requirement }) {
   return (
     <Region title="Linked policies" level={3} headingId="framework-policies-heading">
       {policies.length === 0 ? (
-        <Text color="secondary">No policy is linked to the controls mapped here. <Link href={workspaceHref("policies")} type="inherit" hasUnderline>Link one from Policies</Link></Text>
+        <Text color="secondary">No policy is linked to the controls mapped here. <Link href={workspaceHref("policies")} color="inherit" type="inherit">Link one from Policies</Link></Text>
       ) : (
         <DividerRows aria-label="Linked policies">
           {policies.map((policy) => (
             <TightStack key={policy.policyId}>
               <Text weight="semibold" dir="auto">
-                <Link href={policyRecordHref(policy.policyId)} hasUnderline>{policy.title}</Link>
+                <Link href={policyRecordHref(policy.policyId)} color="inherit">{policy.title}</Link>
               </Text>
               <PolicyStatus state={policy.state} revision={policy.currentRevision} />
               <InForceNote policy={policy} />
@@ -541,7 +544,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
       <Page type="register">
         <EmptyState title="Framework unavailable" headingLevel={2}
           description="This framework is not available in the current workspace."
-          actions={<Link href={workspaceHref("frameworks")} hasUnderline>All frameworks</Link>} />
+          actions={<Button label="All frameworks" variant="secondary" href={workspaceHref("frameworks")} />} />
       </Page>
     );
   }
@@ -551,7 +554,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
         <Page type="register">
           <EmptyState title="Framework not active" headingLevel={2}
             description="Activate this framework from the frameworks list to see its requirements."
-            actions={<Link href={workspaceHref("frameworks")} hasUnderline>All frameworks</Link>} />
+            actions={<Button label="All frameworks" variant="secondary" href={workspaceHref("frameworks")} />} />
         </Page>
       );
     }
@@ -653,6 +656,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
           label="Search requirements"
           isLabelHidden
           placeholder="Search requirements"
+          type="search"
           startIcon="search"
           hasClear
           value={searchField.draft}
@@ -699,7 +703,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
 
   const unmappedCitations = view.unmappedCitations.length > 0 ? (
     <Region title="Unmapped citations" level={2} headingId="framework-citations-heading"
-      description="Free-text citations on controls that are not yet mapped to this framework. They stay on the control as recorded.">
+      description="Free-text citations on controls not yet mapped to this framework.">
       <RegisterTable
         kind="records"
         aria-labelledby="framework-citations-heading"
@@ -717,11 +721,19 @@ export default function GapView({ access, pack, requirement, missing, period, se
             ),
           },
           {
-            key: "requirementIdentifier", header: "Action",
-            renderCell: (citation) => citation.requirementIdentifier
-              ? <Button label="Map" variant="ghost" aria-label={`Map ${citation.controlTitle} to ${citation.requirementIdentifier}`}
-                onClick={() => startMapping({ requirement: citation.requirementIdentifier, controlId: citation.controlId })} />
-              : <Text type="supporting">No matching requirement</Text>,
+            key: "requirementIdentifier", header: "Actions", width: pixel(48), align: "end",
+            renderCell: (citation) => citation.requirementIdentifier ? (
+              <RowHoverActions>
+                <MoreMenu
+                  label={`Actions for ${citation.controlTitle}`}
+                  alignment="end"
+                  items={[{
+                    label: `Map to ${citation.requirementIdentifier}`,
+                    onClick: () => startMapping({ requirement: citation.requirementIdentifier, controlId: citation.controlId }),
+                  }]}
+                />
+              </RowHoverActions>
+            ) : <Text type="supporting" color="secondary">No matching requirement</Text>,
           },
         ]}
         narrowColumns={[
@@ -740,11 +752,19 @@ export default function GapView({ access, pack, requirement, missing, period, se
             ),
           },
           {
-            key: "requirementIdentifier", header: "Action", align: "end",
-            renderCell: (citation) => citation.requirementIdentifier
-              ? <Button label="Map" variant="ghost" aria-label={`Map ${citation.controlTitle} to ${citation.requirementIdentifier}`}
-                onClick={() => startMapping({ requirement: citation.requirementIdentifier, controlId: citation.controlId })} />
-              : <Text type="supporting">No matching requirement</Text>,
+            key: "requirementIdentifier", header: "Actions", width: pixel(48), align: "end",
+            renderCell: (citation) => citation.requirementIdentifier ? (
+              <RowHoverActions>
+                <MoreMenu
+                  label={`Actions for ${citation.controlTitle}`}
+                  alignment="end"
+                  items={[{
+                    label: `Map to ${citation.requirementIdentifier}`,
+                    onClick: () => startMapping({ requirement: citation.requirementIdentifier, controlId: citation.controlId }),
+                  }]}
+                />
+              </RowHoverActions>
+            ) : <Text type="supporting" color="secondary">No matching requirement</Text>,
           },
         ]}
       />

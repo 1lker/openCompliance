@@ -1,6 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -22,6 +23,7 @@ import {
   PageFailure,
   Region,
   RegisterTable,
+  RowHoverActions,
   TightStack,
 } from "../ui/layout";
 import { Person } from "../ui/Person";
@@ -98,8 +100,8 @@ function MissingLink({ pack, period, part, active, label, type, children }: {
 }) {
   const current = part === active;
   return (
-    <Link href={missingHref(pack, part, period)} hasUnderline={!current} label={label} type={type} aria-current={current ? "true" : undefined}
-      color={current ? "primary" : undefined} weight={current ? "semibold" : undefined}>
+    <Link href={missingHref(pack, part, period)} label={label} type={type} aria-current={current ? "true" : undefined}
+      color="primary" weight={current ? "semibold" : undefined}>
       {children}
     </Link>
   );
@@ -321,7 +323,7 @@ function RequirementCodes({ pack, identifiers, supporting = false }: { pack: Pac
       {identifiers.map((identifier, index) => (
         <Fragment key={identifier}>
           {index > 0 && ", "}
-          <Link href={packHref(pack, identifier, undefined, null)} type={supporting ? "inherit" : undefined} hasUnderline>
+          <Link href={packHref(pack, identifier, undefined, null)} type={supporting ? "inherit" : undefined} color="inherit">
             <MachineText as="span" type={supporting ? "supporting" : undefined}>{identifier}</MachineText>
           </Link>
         </Fragment>
@@ -346,7 +348,7 @@ function ControlLink({
       <Link
         href={controlRecordHref(id)}
         type={supporting ? "inherit" : undefined}
-        hasUnderline
+        color="inherit"
         onClick={onOpenControl ? (event) => {
           if (!isPlainLinkClick(event)) return;
           event.preventDefault();
@@ -359,14 +361,14 @@ function ControlLink({
   );
 }
 
-/** Concise explanation for why an unmet requirement is held back, derived from readiness gaps. */
-function requirementBlockerReason(
+/** Concise blocker lines explaining why an unmet requirement is held back, derived from readiness gaps. */
+function requirementBlockerReasons(
   identifier: string,
   readiness: FrameworkReadiness,
   requirementMap: ReadonlyMap<string, Requirement>,
-): string {
+): string[] {
   const req = requirementMap.get(identifier);
-  if (req && req.state === "no_control") return "No control mapped";
+  if (req && req.state === "no_control") return ["No control mapped"];
   const reasons: string[] = [];
   if (readiness.controls.missing.some((row) => row.requirements.includes(identifier))) {
     reasons.push("Control evidence missing");
@@ -380,15 +382,16 @@ function requirementBlockerReason(
   if (readiness.policies.missing.some((row) => row.requirements.includes(identifier))) {
     reasons.push("Policy not in force");
   }
-  return reasons.length > 0 ? reasons.join(" · ") : "No control mapped";
+  return reasons.length > 0 ? reasons : ["No control mapped"];
 }
 
 type Column<T extends Record<string, unknown>> = {
   key: string;
   header: string;
   width?: TableColumn<T>["width"];
-  /** Where the column goes on a narrow row: the supporting line under the title, or the status line under that. */
-  narrow?: "supporting" | "status";
+  align?: TableColumn<T>["align"];
+  /** Where the column goes on a narrow row: supporting line, status line, or trailing menu column. */
+  narrow?: "supporting" | "status" | "action";
   renderCell: (row: T, narrow: boolean) => ReactNode;
   /** The cell as separate pieces on a narrow row's line, when it stacks more than one fact. */
   renderPieces?: (row: T) => ReactNode[];
@@ -405,20 +408,23 @@ function wideColumns<T extends Record<string, unknown>>(columns: Column<T>[]): T
     key: column.key,
     header: column.header,
     width: column.width,
+    align: column.align,
     renderCell: (row: T) => column.renderCell(row, false),
   }));
 }
 
 /**
  * On a narrow screen a row is three layers at most (DESIGN.md 4.3): the first column as its title, the supporting
- * columns on one line, then its status with the requirements it touches. The list never scrolls sideways.
+ * columns on one line, then its status with the requirements it touches. Any row menu stays in its trailing column.
  */
 function narrowColumns<T extends Record<string, unknown>>(columns: Column<T>[]): TableColumn<T>[] {
   const [first, ...rest] = columns;
   if (!first) return [];
-  const supporting = rest.filter((column) => column.narrow === "supporting");
-  const status = rest.filter((column) => column.narrow !== "supporting");
-  return [{
+  const actionCol = rest.find((column) => column.narrow === "action");
+  const bodyCols = rest.filter((column) => column.narrow !== "action");
+  const supporting = bodyCols.filter((column) => column.narrow === "supporting");
+  const status = bodyCols.filter((column) => column.narrow !== "supporting");
+  const result: TableColumn<T>[] = [{
     key: first.key, header: first.header,
     renderCell: (row: T) => (
       <TightStack>
@@ -428,6 +434,16 @@ function narrowColumns<T extends Record<string, unknown>>(columns: Column<T>[]):
       </TightStack>
     ),
   }];
+  if (actionCol) {
+    result.push({
+      key: actionCol.key,
+      header: actionCol.header,
+      width: actionCol.width ?? pixel(48),
+      align: "end",
+      renderCell: (row: T) => actionCol.renderCell(row, true),
+    });
+  }
+  return result;
 }
 
 function pieces<T extends Record<string, unknown>>(columns: Column<T>[], row: T): ReactNode[] {
@@ -488,7 +504,7 @@ export function MissingList({
             key: "identifier", header: "Requirement",
             renderCell: (row) => (
               <Text>
-                <Link href={packHref(pack, row.identifier, undefined, null)} hasUnderline>
+                <Link href={packHref(pack, row.identifier, undefined, null)} color="inherit">
                   <MachineText as="span">{row.identifier}</MachineText> {row.title}
                 </Link>
               </Text>
@@ -497,16 +513,27 @@ export function MissingList({
           {
             key: "reason", header: "Blocker", narrow: "supporting",
             renderCell: (row, isNarrowCell) => (
-              <Text type={isNarrowCell ? "supporting" : undefined} color="secondary">
-                {requirementBlockerReason(row.identifier, readiness, requirementMap)}
-              </Text>
+              <TightStack>
+                {requirementBlockerReasons(row.identifier, readiness, requirementMap).map((reason) => (
+                  <Text key={reason} type={isNarrowCell ? "supporting" : undefined} color="secondary">
+                    {reason}
+                  </Text>
+                ))}
+              </TightStack>
             ),
+            renderPieces: (row) => requirementBlockerReasons(row.identifier, readiness, requirementMap),
           },
           { key: "state", header: "Readiness", renderCell: (row, isNarrowCell) => <ReadinessText state={row.state} size={isNarrowCell ? "supporting" : undefined} /> },
           ...(onMapRequirement ? [{
-            key: "action", header: "Action", width: pixel(128),
+            key: "action", header: "Actions", width: pixel(48), align: "end" as const, narrow: "action" as const,
             renderCell: (row: RequirementRow) => (
-              <Button label="Map control" variant="ghost" onClick={() => onMapRequirement(row.identifier)} />
+              <RowHoverActions>
+                <MoreMenu
+                  label={`Actions for ${row.identifier}`}
+                  alignment="end"
+                  items={[{ label: "Map control", onClick: () => onMapRequirement(row.identifier) }]}
+                />
+              </RowHoverActions>
             ),
           }] : []),
         ];
@@ -545,9 +572,15 @@ export function MissingList({
           },
           { key: "requirements", header: "Requirements", renderCell: (row, isNarrowCell) => <RequirementCodes pack={pack} identifiers={row.requirements} supporting={isNarrowCell} /> },
           ...(onOpenControl ? [{
-            key: "action", header: "Action", width: pixel(136),
+            key: "action", header: "Actions", width: pixel(48), align: "end" as const, narrow: "action" as const,
             renderCell: (row: ControlRow) => (
-              <Button label="Add evidence" variant="ghost" onClick={() => onOpenControl(row.controlId, { tab: "evidence" })} />
+              <RowHoverActions>
+                <MoreMenu
+                  label={`Actions for ${row.title}`}
+                  alignment="end"
+                  items={[{ label: "Add evidence", onClick: () => onOpenControl(row.controlId, { tab: "evidence" }) }]}
+                />
+              </RowHoverActions>
             ),
           }] : []),
         ];
@@ -567,7 +600,7 @@ export function MissingList({
         const cols: Column<CheckRow>[] = [
           {
             key: "title", header: "Check", width: proportional(2.0, { minWidth: 0 }),
-            renderCell: (row) => <Text dir="auto"><Link href={evidenceHref(row.checkId)} hasUnderline>{row.title}</Link></Text>,
+            renderCell: (row) => <Text dir="auto"><Link href={evidenceHref(row.checkId)} color="inherit">{row.title}</Link></Text>,
           },
           {
             key: "control", header: "Control", width: proportional(2.2, { minWidth: 0 }), narrow: "supporting",
@@ -591,13 +624,10 @@ export function MissingList({
             // A check a script reported says so beside when it was checked, as a control's linked evidence does.
             key: "checkedAt", header: "Checked", width: proportional(1.5, { minWidth: 0 }), narrow: "supporting",
             renderCell: (row) => row.selfReported ? (
-              <InlineFacts
-                tone="body"
-                items={[
-                  <DateText key="checked" value={row.checkedAt} withTime />,
-                  SELF_REPORTED,
-                ]}
-              />
+              <TightStack>
+                <Text><DateText value={row.checkedAt} withTime /></Text>
+                <Text type="supporting" color="secondary">{SELF_REPORTED}</Text>
+              </TightStack>
             ) : <Text><DateText value={row.checkedAt} withTime /></Text>,
             renderPieces: (row) => [
               <DateText key="checked" value={row.checkedAt} withTime />,
@@ -630,7 +660,7 @@ export function MissingList({
               if (row.policy) {
                 return (
                   <Text dir="auto">
-                    <Link href={policyRecordHref(row.policy.policyId)} hasUnderline>{displayTitle}</Link>
+                    <Link href={policyRecordHref(row.policy.policyId)} color="inherit">{displayTitle}</Link>
                   </Text>
                 );
               }
@@ -655,7 +685,7 @@ export function MissingList({
                       <Link
                         href={controlRecordHref(control.controlId)}
                         type={isNarrowCell ? "inherit" : undefined}
-                        hasUnderline
+                        color="inherit"
                         onClick={onOpenControl ? (event) => {
                           if (!isPlainLinkClick(event)) return;
                           event.preventDefault();
@@ -671,15 +701,21 @@ export function MissingList({
           },
           { key: "requirements", header: "Requirements", renderCell: (row, isNarrowCell) => <RequirementCodes pack={pack} identifiers={row.requirements} supporting={isNarrowCell} /> },
           ...((onLinkPolicy || onAddStarter) ? [{
-            key: "action", header: "Action", width: pixel(148),
+            key: "action", header: "Actions", width: pixel(48), align: "end" as const, narrow: "action" as const,
             renderCell: (row: PolicyRow) => {
+              const items: { label: string; onClick: () => void }[] = [];
               if (row.state === "no_policy_linked" && onLinkPolicy && row.controls[0]) {
-                return <Button label="Link policy" variant="ghost" onClick={() => onLinkPolicy(row.controls[0]!.controlId)} />;
+                items.push({ label: "Link policy", onClick: () => onLinkPolicy(row.controls[0]!.controlId) });
               }
               if (row.state === "control_not_adopted" && onAddStarter) {
-                return <Button label="Add starter control" variant="ghost" onClick={onAddStarter} />;
+                items.push({ label: "Add starter control", onClick: onAddStarter });
               }
-              return null;
+              if (items.length === 0) return null;
+              return (
+                <RowHoverActions>
+                  <MoreMenu label={`Actions for ${row.title}`} alignment="end" items={items} />
+                </RowHoverActions>
+              );
             },
           }] : []),
         ];
@@ -699,14 +735,37 @@ export function MissingList({
       }
       case "documents": {
         const cols: Column<DocumentRow>[] = [
-          { key: "name", header: "Evidence item", renderCell: (row) => <Text dir="auto">{row.name}</Text> },
+          {
+            key: "name", header: "Evidence item",
+            renderCell: (row) => (
+              <Text dir="auto">
+                <Link
+                  href={controlRecordHref(row.controlId, { tab: "evidence" })}
+                  color="inherit"
+                  onClick={onOpenControl ? (event) => {
+                    if (!isPlainLinkClick(event)) return;
+                    event.preventDefault();
+                    onOpenControl(row.controlId, { tab: "evidence" });
+                  } : undefined}
+                >
+                  {row.name}
+                </Link>
+              </Text>
+            ),
+          },
           { key: "control", header: "Control", narrow: "supporting", renderCell: (row, isNarrowCell) => <ControlLink id={row.controlId} title={row.controlTitle} supporting={isNarrowCell} onOpenControl={onOpenControl} /> },
           { key: "state", header: "State", renderCell: (row, isNarrowCell) => <EvidenceItemStateText state={row.state} required evidenceOn={row.evidenceOn} dueOn={row.dueOn} size={isNarrowCell ? "supporting" : undefined} /> },
           { key: "requirements", header: "Requirements", renderCell: (row, isNarrowCell) => <RequirementCodes pack={pack} identifiers={row.requirements} supporting={isNarrowCell} /> },
           ...(onOpenControl ? [{
-            key: "action", header: "Action", width: pixel(140),
+            key: "action", header: "Actions", width: pixel(48), align: "end" as const, narrow: "action" as const,
             renderCell: (row: DocumentRow) => (
-              <Button label="Upload or link" variant="ghost" onClick={() => onOpenControl(row.controlId, { tab: "evidence" })} />
+              <RowHoverActions>
+                <MoreMenu
+                  label={`Actions for ${row.name}`}
+                  alignment="end"
+                  items={[{ label: "Upload or link", onClick: () => onOpenControl(row.controlId, { tab: "evidence" }) }]}
+                />
+              </RowHoverActions>
             ),
           }] : []),
         ];

@@ -1,8 +1,6 @@
-import { Button } from "@astryxdesign/core/Button";
-import { ListItem } from "@astryxdesign/core/List";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
-import { InlineFacts, Rows, TightStack } from "../ui/layout";
+import { InlineFacts, ListRow, Rows } from "../ui/layout";
 import { Region } from "../ui/Region";
 import { DispositionText } from "../ui/status/DispositionText";
 import type { SelectedPolicyRosterSummary } from "./assurance";
@@ -32,38 +30,31 @@ export default function PinnedPolicyRosters({
         {items.map((roster) => {
           const disposition = dispositions?.get(policyRosterTargetKey(roster.id));
           const selected = activeRosterId === roster.id;
+          const asOfText = formatDate(roster.asOfOn);
+          const metaTitle = `Version ${roster.revision} · As of ${asOfText} · ${roster.counts.acknowledged} of ${roster.counts.requiredTotal} acknowledged`;
           return (
-            <ListItem
+            <ListRow
               key={roster.id}
-              align="start"
-              label={roster.policyTitle}
-              description={
-                <TightStack>
-                  <InlineFacts
-                    items={[
-                      `Version ${roster.revision}`,
-                      <>As of <DateText value={roster.asOfOn} /></>,
-                      `${roster.counts.acknowledged} of ${roster.counts.requiredTotal} acknowledged`,
-                    ]}
-                  />
-                  {disposition && (
-                    <DispositionText
-                      disposition={disposition.disposition}
-                      reviewer={disposition.reviewerName}
-                    />
-                  )}
-                </TightStack>
-              }
-              endContent={
-                <Button
-                  label={`Inspect ${roster.policyTitle}, version ${roster.revision} roster as of ${formatDate(roster.asOfOn)}`}
-                  variant="ghost"
-                  aria-current={selected ? "true" : undefined}
-                  onClick={() => onInspect(roster)}
-                >
-                  Inspect
-                </Button>
-              }
+              title={roster.policyTitle}
+              status={disposition ? (
+                <DispositionText
+                  disposition={disposition.disposition}
+                  reviewer={disposition.reviewerName}
+                />
+              ) : undefined}
+              meta={(
+                <InlineFacts
+                  items={[
+                    `Version ${roster.revision}`,
+                    <>As of <DateText value={roster.asOfOn} /></>,
+                    `${roster.counts.acknowledged} of ${roster.counts.requiredTotal} acknowledged`,
+                  ]}
+                />
+              )}
+              metaTitle={metaTitle}
+              onActivate={() => onInspect(roster)}
+              activateLabel={`Inspect ${roster.policyTitle}, version ${roster.revision} roster as of ${asOfText}`}
+              isCurrent={selected}
             />
           );
         })}

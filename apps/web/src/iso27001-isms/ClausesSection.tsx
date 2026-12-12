@@ -1,6 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -13,12 +14,12 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
-  InlineFact,
-  InlineFacts,
   ItemLines,
   PageFailure,
   Region,
   RegisterTable,
+  RowHoverActions,
+  TableRowButton,
   TightStack,
 } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -127,10 +128,19 @@ export default function ClausesSection({
     {
       key: "title",
       header: "Objective",
-      width: proportional(2.4, { minWidth: 0 }),
+      width: proportional(2.6, { minWidth: 0 }),
       renderCell: (obj) => (
         <ItemLines
-          lead={obj.title}
+          lead={canManageObjectives ? (
+            <TableRowButton
+              onClick={(event) => {
+                event.currentTarget.focus();
+                setDrawerMode({ kind: "edit", objective: obj });
+              }}
+            >
+              {obj.title}
+            </TableRowButton>
+          ) : obj.title}
           body={(
             <TightStack>
               <Text>{obj.description}</Text>
@@ -172,23 +182,24 @@ export default function ClausesSection({
         </Text>
       ),
     },
-    {
+    ...(canManageObjectives ? [{
       key: "actions",
       header: "Actions",
-      width: proportional(0.8, { minWidth: 0 }),
-      renderCell: (obj) => (
-        canManageObjectives ? (
-          <Button
-            label="Edit"
-            variant="ghost"
-            onClick={(event) => {
-              event.currentTarget.focus();
-              setDrawerMode({ kind: "edit", objective: obj });
-            }}
+      width: pixel(48),
+      align: "end" as const,
+      renderCell: (obj: IsmsObjective) => (
+        <RowHoverActions>
+          <MoreMenu
+            label={`Actions for ${obj.title}`}
+            alignment="end"
+            items={[{
+              label: "Edit",
+              onClick: () => setDrawerMode({ kind: "edit", objective: obj }),
+            }]}
           />
-        ) : null
+        </RowHoverActions>
       ),
-    },
+    }] : []),
   ];
 
   const narrowObjectiveColumns: TableColumn<IsmsObjective>[] = [
@@ -198,19 +209,28 @@ export default function ClausesSection({
       width: proportional(1, { minWidth: 0 }),
       renderCell: (obj) => (
         <ItemLines
-          lead={obj.title}
+          lead={canManageObjectives ? (
+            <TableRowButton
+              onClick={(event) => {
+                event.currentTarget.focus();
+                setDrawerMode({ kind: "edit", objective: obj });
+              }}
+            >
+              {obj.title}
+            </TableRowButton>
+          ) : obj.title}
           supporting={(
-            <InlineFacts>
-              <InlineFact>
-                {obj.status === "met"
-                  ? <ReadinessText state="met" size="supporting" />
-                  : <LifecycleText kind="record" state={objectiveLifecycleState(obj.status)} size="supporting" />}
-              </InlineFact>
-              <InlineFact>Target <DateText value={obj.targetOn} /></InlineFact>
-              <InlineFact>
+            <TightStack>
+              {obj.status === "met"
+                ? <ReadinessText state="met" size="supporting" />
+                : <LifecycleText kind="record" state={objectiveLifecycleState(obj.status)} size="supporting" />}
+              <Text type="supporting" color="secondary">
+                Target <DateText value={obj.targetOn} />
+              </Text>
+              <Text type="supporting" color="secondary" hasTabularNumbers>
                 {obj.linkedControlIds.length} {obj.linkedControlIds.length === 1 ? "control" : "controls"}
-              </InlineFact>
-            </InlineFacts>
+              </Text>
+            </TightStack>
           )}
           body={(
             <TightStack>
@@ -224,18 +244,19 @@ export default function ClausesSection({
     ...(canManageObjectives ? [{
       key: "actions",
       header: "Actions",
-      width: pixel(104),
+      width: pixel(48),
       align: "end" as const,
       renderCell: (obj: IsmsObjective) => (
-        <Button
-          label="Edit"
-          aria-label={`Edit ${obj.title}`}
-          variant="ghost"
-          onClick={(event) => {
-            event.currentTarget.focus();
-            setDrawerMode({ kind: "edit", objective: obj });
-          }}
-        />
+        <RowHoverActions>
+          <MoreMenu
+            label={`Actions for ${obj.title}`}
+            alignment="end"
+            items={[{
+              label: "Edit",
+              onClick: () => setDrawerMode({ kind: "edit", objective: obj }),
+            }]}
+          />
+        </RowHoverActions>
       ),
     }] : []),
   ];
@@ -245,11 +266,11 @@ export default function ClausesSection({
       const href = clauseLinkHref(clause.clause, link);
       const isInternalSection = link.view === "iso27001-isms" && link.section;
       return (
-        <InlineFact key={`${clause.clause}:${link.view}:${link.section ?? ""}`}>
+        <Text key={`${clause.clause}:${link.view}:${link.section ?? ""}`} type={supporting ? "supporting" : undefined}>
           <Link
             href={href}
             type={supporting ? "inherit" : undefined}
-            hasUnderline
+            color="inherit"
             onClick={isInternalSection
               ? (event) => {
                   if (!isPlainLinkClick(event)) return;
@@ -260,7 +281,7 @@ export default function ClausesSection({
           >
             {link.label} ({link.count})
           </Link>
-        </InlineFact>
+        </Text>
       );
     });
   }
@@ -269,7 +290,7 @@ export default function ClausesSection({
     {
       key: "clause",
       header: "Clause",
-      width: proportional(1.4, { minWidth: 180 }),
+      width: proportional(1.5, { minWidth: 0 }),
       renderCell: (clause) => (
         <Text weight="semibold">Clause {clause.clause} — {clause.title}</Text>
       ),
@@ -277,14 +298,14 @@ export default function ClausesSection({
     {
       key: "status",
       header: "Status",
-      width: pixel(156),
+      width: pixel(148),
       renderCell: (clause) => (
         clause.readinessState ? (
           <TightStack>
             <ReadinessText state={clause.readinessState} />
             {clause.readinessState === "not_met" && (
               <Text type="supporting" color="secondary">
-                <Link href={packHref(ISO27001_PACK_KEY, clause.clause)} type="inherit" hasUnderline>
+                <Link href={packHref(ISO27001_PACK_KEY, clause.clause)} type="inherit" color="inherit">
                   View requirement
                 </Link>
               </Text>
@@ -296,7 +317,7 @@ export default function ClausesSection({
     {
       key: "metrics",
       header: "Live metrics",
-      width: proportional(2.0, { minWidth: 220 }),
+      width: proportional(2.0, { minWidth: 0 }),
       renderCell: (clause) => (
         <TightStack>
           {formatClauseMetricLines(clause.metrics).map((line) => (
@@ -310,10 +331,10 @@ export default function ClausesSection({
     {
       key: "registers",
       header: "Registers",
-      width: proportional(1.2, { minWidth: 160 }),
+      width: proportional(1.3, { minWidth: 0 }),
       renderCell: (clause) => (
         clause.links.length > 0
-          ? <InlineFacts tone="body">{renderClauseLinks(clause)}</InlineFacts>
+          ? <TightStack>{renderClauseLinks(clause)}</TightStack>
           : <Text color="secondary">—</Text>
       ),
     },
@@ -327,14 +348,17 @@ export default function ClausesSection({
         <ItemLines
           lead={`Clause ${clause.clause} — ${clause.title}`}
           supporting={(
-            <InlineFacts>
-              {clause.readinessState && (
-                <InlineFact>
-                  <ReadinessText state={clause.readinessState} size="supporting" />
-                </InlineFact>
+            <TightStack>
+              {clause.readinessState && <ReadinessText state={clause.readinessState} size="supporting" />}
+              {clause.readinessState === "not_met" && (
+                <Text type="supporting" color="secondary">
+                  <Link href={packHref(ISO27001_PACK_KEY, clause.clause)} type="inherit" color="inherit">
+                    View requirement
+                  </Link>
+                </Text>
               )}
               {renderClauseLinks(clause, true)}
-            </InlineFacts>
+            </TightStack>
           )}
           body={clause.metrics.length > 0 ? (
             <TightStack>
@@ -378,7 +402,6 @@ export default function ClausesSection({
 
       <Region
         title="Clause 6.2 information security objectives"
-        description="Document measurable information security objectives, their owners, target dates, and supporting controls."
         actions={objectives.length > 0 ? addObjectiveButton : undefined}
       >
         {objectivesQuery.isLoading && !objectivesQuery.data ? (

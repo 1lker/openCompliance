@@ -208,7 +208,7 @@ export default function ObjectiveDrawer({
   return (
     <FormDrawer
       title={existing ? "Edit ISMS objective" : "Add ISMS objective"}
-      subtitle={existing ? `Clause 6.2 · Revision ${existing.revision + 1}` : "Clause 6.2 information security objective."}
+      subtitle={existing ? `Revision ${existing.revision + 1}` : undefined}
       size="wide"
       isOpen
       onClose={onClose}
@@ -254,7 +254,6 @@ export default function ObjectiveDrawer({
 
       <TextArea
         label="Description"
-        description="What the objective achieves and how it aligns with security policy."
         value={description}
         onChange={(value) => { setDescription(value); resetCreateRequestId(); setError(""); }}
         rows={3}
@@ -271,7 +270,6 @@ export default function ObjectiveDrawer({
 
       <TextArea
         label="Measurement method"
-        description="How progress and attainment will be monitored and measured."
         value={measurementMethod}
         onChange={(value) => { setMeasurementMethod(value); resetCreateRequestId(); setError(""); }}
         rows={3}

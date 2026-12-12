@@ -239,7 +239,8 @@ test("activates a shipped pack, lists requirements with no control and maps a co
   await mockPackRoutes(page, state);
 
   await page.goto("/?view=frameworks");
-  await page.getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
+  await page.getByRole("button", { name: "Actions for ISO/IEC 27001" }).click();
+  await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
   const confirm = page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" });
   await expect(confirm).toBeVisible();
   expect(state.writes).toHaveLength(0);
@@ -278,7 +279,8 @@ test("activates a shipped pack, lists requirements with no control and maps a co
   await expect(notes).toBeHidden();
 
   // Mapping from an unmapped citation pre-selects both requirement and control.
-  await page.getByRole("button", { name: `Map ${control.title} to A.5.15` }).click();
+  await page.getByRole("region", { name: "Unmapped citations" }).getByRole("button", { name: `Actions for ${control.title}` }).click();
+  await page.getByRole("menuitem", { name: "Map to A.5.15", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Map control" });
   await expect(drawer.getByRole("button", { name: /^Requirement/ })).toContainText("A.5.15 Access control");
   await expect(drawer.getByRole("checkbox", { name: control.title, exact: true })).toBeChecked();
@@ -1295,7 +1297,8 @@ test("a failed activation stays in the confirmation, Try again sends the same re
     return route.fulfill({ json: { access: operator, pack: { ...iso, active: true } } });
   });
   await page.goto("/?view=frameworks");
-  await page.getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
+  await page.getByRole("button", { name: "Actions for ISO/IEC 27001" }).click();
+  await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
   const confirm = page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" });
   await confirm.getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
   await expect(confirm).toContainText("Could not activate ISO/IEC 27001. Nothing was changed.");
@@ -1315,7 +1318,8 @@ test("a failed activation stays in the confirmation, Try again sends the same re
   for (const [status, heading] of [[403, /^View unavailable$/], [401, /^Sign in/i]] as const) {
     refuse = status;
     await page.goto("/?view=frameworks");
-    await page.getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
+    await page.getByRole("button", { name: "Actions for ISO/IEC 27001" }).click();
+  await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
     await page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" }).getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
     await expect(page.getByRole("heading", { name: heading }).first()).toBeVisible();

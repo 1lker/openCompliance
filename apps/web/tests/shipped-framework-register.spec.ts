@@ -155,7 +155,8 @@ test("activates shipped packs with mappable parents and assigned identifiers and
     const parents = mappable.filter((item) => file.requirements.some((other) => other.parent === item.identifier));
 
     await page.goto("/?view=frameworks");
-    await page.getByRole("button", { name: `Activate ${file.name}`, exact: true }).click();
+    await page.getByRole("button", { name: `Actions for ${file.name}`, exact: true }).click();
+    await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
     await page.getByRole("alertdialog", { name: `Activate ${file.name}?` }).getByRole("button", { name: `Activate ${file.name}` }).click();
     await notifications(page).getByRole("link", { name: "View" }).click();
     await expect(page).toHaveURL(new RegExp(`pack=shipped%2F${file.framework}%2F${escape(file.edition)}(&|$)`));

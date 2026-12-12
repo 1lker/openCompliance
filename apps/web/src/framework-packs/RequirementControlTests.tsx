@@ -78,8 +78,7 @@ export default function RequirementControlTests({
   const tests = query.data?.length ? query.data : undefined;
   if (!tests && !failure) return null;
   return (
-    <Region title="Tests of mapped controls" level={3} headingId="framework-control-tests-heading"
-      description="Tests linked to controls mapped to this requirement.">
+    <Region title="Tests of mapped controls" level={3} headingId="framework-control-tests-heading">
       {failure && (tests ? (
         <PageFailure
           kind="refresh"
@@ -103,10 +102,10 @@ export default function RequirementControlTests({
               <TightStack key={test.ruleId}>
                 <Mark kind="connector" id={test.provider}>
                   <Text>
-                    <Link href={coverageHref(test.provider)} hasUnderline>{providerDisplay[test.provider].label}</Link>
-                    {" · "}{test.title}
+                    <Link href={coverageHref(test.provider)} color="inherit">{providerDisplay[test.provider].label}</Link>
                   </Text>
                 </Mark>
+                <Text type="supporting" color="secondary">{test.title}</Text>
                 {connection && (
                   <ConnectorHealthText state={connection.health} reason={connection.detail} size="supporting" />
                 )}
@@ -118,7 +117,7 @@ export default function RequirementControlTests({
                       <Link
                         href={controlRecordHref(control.controlId, { revision: control.controlRevision })}
                         type="inherit"
-                        hasUnderline
+                        color="inherit"
                         onClick={onOpenControl ? (event) => {
                           if (!isPlainLinkClick(event)) return;
                           event.preventDefault();

@@ -1,6 +1,6 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
+import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { workspaceHref } from "../routes/paths";
 import { Page } from "../ui/layout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
@@ -28,7 +28,7 @@ export function FrameworkNotFound() {
           title="Framework unavailable"
           headingLevel={2}
           description="This framework is not available in the current workspace."
-          actions={<Link href={workspaceHref("frameworks")} hasUnderline>All frameworks</Link>}
+          actions={<Button label="All frameworks" variant="secondary" href={workspaceHref("frameworks")} />}
         />
       </Page>
     </PageHostProvider>

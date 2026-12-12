@@ -154,6 +154,7 @@ export function InactivePackPreviewBody({
               label="Search requirements preview"
               isLabelHidden
               placeholder="Search requirements"
+              type="search"
               startIcon="search"
               hasClear
               value={query}
@@ -162,7 +163,7 @@ export function InactivePackPreviewBody({
             <Text type="supporting" role="status" hasTabularNumbers>
               {query.trim()
                 ? `${matchCount} of ${totalCount} ${totalCount === 1 ? "requirement" : "requirements"}`
-                : `${totalCount} ${totalCount === 1 ? "requirement" : "requirements"} — activate to map controls and track readiness.`}
+                : `${totalCount} ${totalCount === 1 ? "requirement" : "requirements"}`}
             </Text>
             {items.length === 0 ? (
               <EmptyState
@@ -210,7 +211,6 @@ export function FrameworkPreviewPeek({
       onClose={onClose}
       title={pack.name}
       mark={{ kind: "framework", id: pack.framework }}
-      subtitle={`${formatPackEdition(pack)} · ${pack.requirementCount} requirements`}
       focusKey={`${pack.origin}/${pack.framework}/${pack.edition}`}
       footer={(
         <>

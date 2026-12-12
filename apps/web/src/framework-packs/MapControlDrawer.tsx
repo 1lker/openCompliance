@@ -212,7 +212,6 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
       isOpen={isOpen}
       title="Map control"
       size="wide"
-      subtitle="Link one or more controls to the requirement they cover."
       onClose={onClose}
       onSubmit={() => void submit()}
       submitLabel={submitLabel}

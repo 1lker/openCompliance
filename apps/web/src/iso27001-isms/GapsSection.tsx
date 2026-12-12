@@ -1,6 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -25,6 +26,7 @@ import {
   ItemLines,
   MachineText,
   RegisterTable,
+  RowHoverActions,
 } from "../ui/layout";
 import { GAP_KIND_LABELS } from "./labels";
 import { iso27001IsmsKeys } from "./queries";
@@ -109,6 +111,29 @@ export default function GapsSection({
 
   const columns: TableColumn<IsmsGap>[] = [
     {
+      key: "title",
+      header: "Gap",
+      width: proportional(3.2, { minWidth: 0 }),
+      renderCell: (gap) => (
+        <ItemLines
+          lead={(
+            <Link href={gapHref(gap)} color="inherit">
+              {gap.title}
+            </Link>
+          )}
+          body={gap.detail}
+        />
+      ),
+    },
+    {
+      key: "reference",
+      header: "Reference",
+      width: pixel(88),
+      renderCell: (gap) => (
+        gap.referenceCode ? <MachineText>{gap.referenceCode}</MachineText> : <Text color="secondary">—</Text>
+      ),
+    },
+    {
       key: "kind",
       header: "Gap kind",
       width: proportional(1.4, { minWidth: 0 }),
@@ -118,41 +143,23 @@ export default function GapsSection({
         </Text>
       ),
     },
-    {
-      key: "reference",
-      header: "Reference",
-      width: proportional(0.8, { minWidth: 0 }),
-      renderCell: (gap) => (
-        gap.referenceCode ? <MachineText>{gap.referenceCode}</MachineText> : <Text color="secondary">—</Text>
-      ),
-    },
-    {
-      key: "title",
-      header: "Record & detail",
-      width: proportional(3.2, { minWidth: 0 }),
-      renderCell: (gap) => (
-        <ItemLines
-          lead={(
-            <Link href={gapHref(gap)} hasUnderline>
-              {gap.title}
-            </Link>
-          )}
-          body={gap.detail}
-        />
-      ),
-    },
     ...(hasInlinePolicyAction ? [{
       key: "actions",
-      header: "Action",
-      width: pixel(128),
+      header: "Actions",
+      width: pixel(48),
       align: "end" as const,
       renderCell: (gap: IsmsGap) => (
         gap.kind === "required_policy_not_in_force" && gap.targetKind === "control" && gap.targetId ? (
-          <Button
-            label="Link policy"
-            variant="ghost"
-            onClick={() => setLinkingPolicyControlId(gap.targetId)}
-          />
+          <RowHoverActions>
+            <MoreMenu
+              label={`Actions for ${gap.title}`}
+              alignment="end"
+              items={[{
+                label: "Link policy",
+                onClick: () => setLinkingPolicyControlId(gap.targetId),
+              }]}
+            />
+          </RowHoverActions>
         ) : null
       ),
     }] : []),
@@ -165,7 +172,7 @@ export default function GapsSection({
       renderCell: (gap) => (
         <ItemLines
           lead={(
-            <Link href={gapHref(gap)} hasUnderline>
+            <Link href={gapHref(gap)} color="inherit">
               {gap.title}
             </Link>
           )}
@@ -179,6 +186,26 @@ export default function GapsSection({
         />
       ),
     },
+    ...(hasInlinePolicyAction ? [{
+      key: "actions",
+      header: "Actions",
+      width: pixel(48),
+      align: "end" as const,
+      renderCell: (gap: IsmsGap) => (
+        gap.kind === "required_policy_not_in_force" && gap.targetKind === "control" && gap.targetId ? (
+          <RowHoverActions>
+            <MoreMenu
+              label={`Actions for ${gap.title}`}
+              alignment="end"
+              items={[{
+                label: "Link policy",
+                onClick: () => setLinkingPolicyControlId(gap.targetId),
+              }]}
+            />
+          </RowHoverActions>
+        ) : null
+      ),
+    }] : []),
   ];
 
   if (needsSoaSetup) {

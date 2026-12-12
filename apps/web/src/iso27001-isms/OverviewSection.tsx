@@ -1,3 +1,4 @@
+import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -7,6 +8,7 @@ import { readinessWords } from "../framework-packs/Readiness";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import {
+  Actions,
   Facts,
   InlineFact,
   InlineFacts,
@@ -88,7 +90,7 @@ export default function OverviewSection({
       renderCell: (row) => (
         <ItemLines
           lead={(
-            <Link href={workspaceHref("engagements", { engagement: row.engagementId })} hasUnderline>
+            <Link href={workspaceHref("engagements", { engagement: row.engagementId })} color="inherit">
               {row.engagementTitle}
             </Link>
           )}
@@ -111,7 +113,7 @@ export default function OverviewSection({
                 <DispositionText disposition={row.disposition} reviewer={personName(row.reviewer)} />
               </InlineFact>
               <InlineFact>
-                <Link href={workspaceHref("engagements", { engagement: row.engagementId })} hasUnderline>
+                <Link href={workspaceHref("engagements", { engagement: row.engagementId })} color="inherit">
                   {row.engagementTitle}
                 </Link>
               </InlineFact>
@@ -130,9 +132,14 @@ export default function OverviewSection({
           <TightStack>
             <Text hasTabularNumbers>{readinessValue}</Text>
             {packActivated && readiness && (
-              <Text type="supporting" color="secondary" hasTabularNumbers>
-                Clauses 4–10: {readiness.clausesSummary.met} of {clausesApplicable} met · Annex A: {readiness.annexASummary.met} of {annexAApplicable} met
-              </Text>
+              <>
+                <Text type="supporting" color="secondary" hasTabularNumbers>
+                  Clauses 4–10: {readiness.clausesSummary.met} of {clausesApplicable} met
+                </Text>
+                <Text type="supporting" color="secondary" hasTabularNumbers>
+                  Annex A: {readiness.annexASummary.met} of {annexAApplicable} met
+                </Text>
+              </>
             )}
           </TightStack>
         </MetadataListItem>
@@ -165,45 +172,32 @@ export default function OverviewSection({
       </Facts>
 
       {!packActivated && (
-        <Region
-          title="Activate ISO/IEC 27001:2022 framework pack"
-          description="Activating the shipped framework pack turns on Clauses 4–10 and Annex A readiness counts across the workspace."
-        >
+        <Region title="Activate ISO/IEC 27001:2022 framework pack">
           <EmptyState
             headingLevel={3}
             title="ISO/IEC 27001:2022 is not active yet"
-            description="Open Frameworks to activate ISO/IEC 27001:2022 and adopt starter controls mapped to all 93 Annex A controls."
+            description="Open Frameworks to activate ISO/IEC 27001:2022 and adopt starter controls mapped to Annex A."
             actions={(
-              <InlineFacts tone="body">
-                <InlineFact>
-                  <Link href={workspaceHref("frameworks")} hasUnderline>
-                    Open Frameworks
-                  </Link>
-                </InlineFact>
-                <InlineFact>
-                  <Link
-                    href={iso27001Href({ section: "soa" })}
-                    hasUnderline
-                    onClick={(event) => {
-                      if (!isPlainLinkClick(event)) return;
-                      event.preventDefault();
-                      onNavigate({ section: "soa" });
-                    }}
-                  >
-                    Open Statement of Applicability
-                  </Link>
-                </InlineFact>
-              </InlineFacts>
+              <Actions>
+                <Button label="Open Frameworks" variant="primary" href={workspaceHref("frameworks")} />
+                <Button
+                  label="Open Statement of Applicability"
+                  variant="secondary"
+                  href={iso27001Href({ section: "soa" })}
+                  onClick={(event) => {
+                    if (!isPlainLinkClick(event)) return;
+                    event.preventDefault();
+                    onNavigate({ section: "soa" });
+                  }}
+                />
+              </Actions>
             )}
           />
         </Region>
       )}
 
       {reviewerDispositions.length > 0 && (
-        <Region
-          title="External reviewer dispositions"
-          description="External auditor judgements recorded in audit engagements are tracked separately from the organisation's own readiness and approval statuses."
-        >
+        <Region title="External reviewer dispositions">
           <RegisterTable<IsmsReviewerDisposition>
             kind="records"
             aria-label="External reviewer dispositions"

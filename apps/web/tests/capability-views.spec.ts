@@ -540,7 +540,7 @@ test("a contributor does their assigned task in place: reads its check, uploads 
 
   await page.goto("/my-work");
   // The row opens the task in place; the drawer is where the full check is linked.
-  const openTask = page.getByRole("button", { name: "Open task", exact: true });
+  const openTask = page.getByRole("link", { name: task.title, exact: true });
   await expect(openTask).toBeVisible();
   await expect(page.getByRole("link", { name: "Open check" })).toHaveCount(0);
   await openTask.click();
@@ -556,7 +556,7 @@ test("a contributor does their assigned task in place: reads its check, uploads 
   await drawer.getByRole("button", { name: "Record fix", exact: true }).click();
   await expect(drawer).toHaveCount(0);
   await expect(notifications(page)).toContainText("Fix recorded.");
-  await expect(page.getByRole("button", { name: "Open task", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: task.title, exact: true })).toHaveCount(0);
   expect(uploads.map((params) => [params.get("title"), params.get("fileName"), params.get("classification")])).toEqual([
     ["Branch protection settings", "branch-protection.pdf", "internal"],
   ]);
@@ -579,7 +579,7 @@ for (const access of [contributor, controlOwner]) {
     const called = await refuseAndRecord(page, [/\/api\/remediations\/44\/(?:verify|fix|documents)/]);
 
     await page.goto("/my-work");
-    await page.getByRole("button", { name: "Open task", exact: true }).click();
+    await page.getByRole("link", { name: item.title, exact: true }).click();
     const drawer = page.getByRole("dialog", { name: item.title });
     await expect(drawer.getByText(assignee.displayName, { exact: true })).toBeVisible();
     await expect(drawer.locator(`time[datetime="${fixedAt}"]`)).toBeVisible();
@@ -632,7 +632,7 @@ test("a task reassigned while its assignee records the fix keeps their session a
   await page.route(/\/api\/remediations\/42\/documents\?/, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
 
   await page.goto("/my-work");
-  await page.getByRole("button", { name: "Open task", exact: true }).click();
+  await page.getByRole("link", { name: item.title, exact: true }).click();
   const drawer = page.getByRole("dialog", { name: item.title });
   await chooseFixDocument(drawer);
   await expect(page.getByRole("dialog", { name: "Remediation task" }).getByRole("alert")).toBeVisible();
@@ -657,7 +657,7 @@ test("a task closed by someone else while its assignee records the fix can still
   });
 
   await page.goto("/my-work");
-  await page.getByRole("button", { name: "Open task", exact: true }).click();
+  await page.getByRole("link", { name: item.title, exact: true }).click();
   const drawer = page.getByRole("dialog", { name: item.title });
   await chooseFixDocument(drawer);
   await expect(drawer.getByText("Verified", { exact: true })).toBeVisible();
@@ -684,7 +684,7 @@ test("a control owner does an external finding's task in place, since they canno
 
   await page.goto("/my-work");
   await expect(page.getByRole("link", { name: "Open check" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Open task", exact: true }).click();
+  await page.getByRole("link", { name: item.title, exact: true }).click();
   const drawer = page.getByRole("dialog", { name: item.title });
   await expect(drawer.getByRole("button", { name: "Record fix", exact: true })).toBeVisible();
 });
@@ -1240,7 +1240,7 @@ test("an Approver opens each approval queue item from My work and approves polic
   }
 
   // 2. Policy approval from My work -> read-only Policy record -> approve revision.
-  await page.getByRole("row").filter({ hasText: policySummary.title }).getByRole("link", { name: "Review policy", exact: true }).click();
+  await page.getByRole("row").filter({ hasText: policySummary.title }).getByRole("link", { name: policySummary.title, exact: true }).click();
   await expect(page).toHaveURL(/\/policies\?policy=17/);
   await expect(page.getByRole("heading", { name: policySummary.title, level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Review revision", exact: true })).toBeVisible();
@@ -1275,7 +1275,8 @@ test("an Approver opens each approval queue item from My work and approves polic
 
   // 3. Check exception decision from My work -> Evidence -> decide without proposing or editing.
   await page.goto("/my-work");
-  await page.getByRole("row").filter({ hasText: failedCheck.title }).getByRole("link", { name: "Decide", exact: true }).click();
+  await page.getByRole("row").filter({ hasText: failedCheck.title }).getByRole("button", { name: `Actions for ${failedCheck.title}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Decide", exact: true }).click();
   await expect(page).toHaveURL(/\/evidence\?check=chk-exc-1/);
   await expect(page.getByRole("button", { name: "Record exception decision", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Propose exception" })).toHaveCount(0);
@@ -1290,7 +1291,7 @@ test("an Approver opens each approval queue item from My work and approves polic
 
   // 4. Risk acceptance decision from My work -> Acceptance tab directly -> decide without editing/proposing.
   await page.goto("/my-work");
-  await page.getByRole("row").filter({ hasText: riskRecord.title }).getByRole("link", { name: "Decide", exact: true }).click();
+  await page.getByRole("row").filter({ hasText: riskRecord.title }).getByRole("link", { name: riskRecord.title, exact: true }).click();
   await expect(page).toHaveURL(/\/risk-register\?risk=29&tab=acceptance$/);
   await expect(page.getByRole("heading", { name: riskRecord.title, level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Decide acceptance", exact: true })).toBeVisible();

@@ -138,14 +138,14 @@ export default function TraceabilitySection({
     {
       key: "risk",
       header: "Risk",
-      width: proportional(2.1, { minWidth: 160 }),
+      width: proportional(2.2, { minWidth: 0 }),
       renderCell: (row) => (
         <ItemLines
           lead={(
             <Link
               ref={registerRowTrigger(row.riskId)}
               href={iso27001Href({ ...route, section: "traceability", risk: row.riskId })}
-              hasUnderline
+              color="inherit"
               aria-current={route.risk === row.riskId ? "true" : undefined}
               onClick={(event) => {
                 if (!isPlainLinkClick(event)) return;
@@ -157,10 +157,14 @@ export default function TraceabilitySection({
             </Link>
           )}
           supporting={(
-            <InlineFacts>
-              <InlineFact>Inherent: {formatRatingPair(row.inherentLikelihood, row.inherentImpact) ?? "Not assessed"}</InlineFact>
-              <InlineFact>Residual: {formatRatingPair(row.residualLikelihood, row.residualImpact) ?? "Not assessed"}</InlineFact>
-            </InlineFacts>
+            <TightStack>
+              <Text type="supporting" color="secondary">
+                Inherent: {formatRatingPair(row.inherentLikelihood, row.inherentImpact) ?? "Not assessed"}
+              </Text>
+              <Text type="supporting" color="secondary">
+                Residual: {formatRatingPair(row.residualLikelihood, row.residualImpact) ?? "Not assessed"}
+              </Text>
+            </TightStack>
           )}
         />
       ),
@@ -168,7 +172,7 @@ export default function TraceabilitySection({
     {
       key: "controls",
       header: "Controls & Annex A",
-      width: proportional(1.4, { minWidth: 120 }),
+      width: proportional(1.4, { minWidth: 0 }),
       renderCell: (row) => {
         const codes = uniqueAnnexACodes(row);
         return (
@@ -182,7 +186,7 @@ export default function TraceabilitySection({
     {
       key: "policies",
       header: "Policies",
-      width: pixel(92),
+      width: pixel(88),
       renderCell: (row) => {
         const count = totalInForcePolicies(row);
         return (
@@ -195,24 +199,33 @@ export default function TraceabilitySection({
     {
       key: "evidence",
       header: "Evidence",
-      width: proportional(1.1, { minWidth: 112 }),
+      width: proportional(1.2, { minWidth: 0 }),
       renderCell: (row) => {
         const evCount = totalEvidenceNodes(row);
         const overdueItems = row.treatmentItems.filter((item) => item.overdue).length;
         return (
-          <ItemLines
-            lead={`${evCount} evidence ${evCount === 1 ? "record" : "records"}`}
-            supporting={row.treatmentItems.length > 0
-              ? `${row.treatmentItems.length} plan ${row.treatmentItems.length === 1 ? "item" : "items"}${overdueItems > 0 ? ` · ${overdueItems} overdue` : ""}`
-              : undefined}
-          />
+          <TightStack>
+            <Text hasTabularNumbers>
+              {evCount} evidence {evCount === 1 ? "record" : "records"}
+            </Text>
+            {row.treatmentItems.length > 0 && (
+              <Text type="supporting" color="secondary" hasTabularNumbers>
+                {row.treatmentItems.length} plan {row.treatmentItems.length === 1 ? "item" : "items"}
+              </Text>
+            )}
+            {overdueItems > 0 && (
+              <Text type="supporting" color="secondary" hasTabularNumbers>
+                {overdueItems} overdue
+              </Text>
+            )}
+          </TightStack>
         );
       },
     },
     {
       key: "gaps",
       header: "Trace breaks",
-      width: proportional(1.9, { minWidth: 168 }),
+      width: proportional(1.8, { minWidth: 0 }),
       renderCell: (row) => (
         row.traceGaps.length === 0 ? (
           <Text color="secondary">No break detected</Text>
@@ -239,7 +252,7 @@ export default function TraceabilitySection({
               <Link
                 ref={registerRowTrigger(row.riskId)}
                 href={iso27001Href({ ...route, section: "traceability", risk: row.riskId })}
-                hasUnderline
+                color="inherit"
                 aria-current={route.risk === row.riskId ? "true" : undefined}
                 onClick={(event) => {
                   if (!isPlainLinkClick(event)) return;
@@ -260,9 +273,13 @@ export default function TraceabilitySection({
               </InlineFacts>
             )}
             body={row.traceGaps.length > 0 ? (
-              <Text type="supporting" color="secondary">
-                {row.traceGaps.map(traceGapLabel).join(" · ")}
-              </Text>
+              <TightStack>
+                {row.traceGaps.map((code) => (
+                  <Text key={code} type="supporting" color="secondary">
+                    {traceGapLabel(code)}
+                  </Text>
+                ))}
+              </TightStack>
             ) : undefined}
           />
         );
@@ -276,11 +293,12 @@ export default function TraceabilitySection({
         title="Treatment-to-evidence chains"
         headingId="iso27001-traceability-heading"
         isFocusTarget
-        description="Risk → controls → Annex A → policies → evidence for Reduce (Mitigate) risks."
         actions={(
-          <Link href={workspaceHref("risk-register")} hasUnderline>
-            Open risk register
-          </Link>
+          <Button
+            label="Open risk register"
+            variant="secondary"
+            href={workspaceHref("risk-register")}
+          />
         )}
       >
         {rows.length > 0 && (
@@ -345,9 +363,11 @@ export default function TraceabilitySection({
               title="No Reduce (Mitigate) risks recorded yet"
               description="Record a risk with treatment option Reduce (Mitigate) and link controls in the Risk register to inspect its end-to-end chain."
               actions={(
-                <Link href={workspaceHref("risk-register")} hasUnderline>
-                  Open risk register
-                </Link>
+                <Button
+                  label="Open risk register"
+                  variant="secondary"
+                  href={workspaceHref("risk-register")}
+                />
               )}
             />
           )}
@@ -386,11 +406,15 @@ export default function TraceabilitySection({
                   </MetadataListItem>
                 )}
                 <MetadataListItem label="Trace breaks">
-                  <Text color={activeRow.traceGaps.length === 0 ? "secondary" : undefined}>
-                    {activeRow.traceGaps.length === 0
-                      ? "None detected"
-                      : activeRow.traceGaps.map(traceGapLabel).join(" · ")}
-                  </Text>
+                  {activeRow.traceGaps.length === 0 ? (
+                    <Text color="secondary">None detected</Text>
+                  ) : (
+                    <TightStack>
+                      {activeRow.traceGaps.map((code) => (
+                        <Text key={code}>{traceGapLabel(code)}</Text>
+                      ))}
+                    </TightStack>
+                  )}
                 </MetadataListItem>
               </Facts>
             </PeekBlock>
@@ -436,7 +460,7 @@ export default function TraceabilitySection({
                     <ContentStack key={ctrl.controlId}>
                       <ItemLines
                         lead={(
-                          <Link href={controlRecordHref(ctrl.controlId, { revision: ctrl.controlRevision })} hasUnderline>
+                          <Link href={controlRecordHref(ctrl.controlId, { revision: ctrl.controlRevision })} color="inherit">
                             {ctrl.controlTitle}
                           </Link>
                         )}
@@ -458,7 +482,7 @@ export default function TraceabilitySection({
                               {ctrl.annexACodes.map((ref) => (
                                 <Text key={`${ref.edition}:${ref.code}`}>
                                   {ref.edition === "2022" ? (
-                                    <Link href={packHref(ISO27001_PACK_KEY, ref.code)} hasUnderline>
+                                    <Link href={packHref(ISO27001_PACK_KEY, ref.code)} color="inherit">
                                       <MachineText as="span">{ref.code}</MachineText> (ISO 27001:{ref.edition})
                                     </Link>
                                   ) : (
@@ -482,7 +506,7 @@ export default function TraceabilitySection({
                             <TightStack>
                               {ctrl.inForcePolicies.map((policy) => (
                                 <Text key={`${policy.policyId}:${policy.revision}`}>
-                                  <Link href={policyRecordHref(policy.policyId)} hasUnderline>
+                                  <Link href={policyRecordHref(policy.policyId)} color="inherit">
                                     {policy.title}
                                   </Link>{" "}
                                   <Text type="supporting" color="secondary">
@@ -503,7 +527,7 @@ export default function TraceabilitySection({
                                 <ItemLines
                                   key={item.id}
                                   lead={(
-                                    <Link href={controlRecordHref(ctrl.controlId, { tab: "evidence" })} hasUnderline>
+                                    <Link href={controlRecordHref(ctrl.controlId, { tab: "evidence" })} color="inherit">
                                       {item.name}
                                     </Link>
                                   )}
@@ -531,7 +555,7 @@ export default function TraceabilitySection({
                                 <ItemLines
                                   key={chk.checkId}
                                   lead={(
-                                    <Link href={workspaceHref("evidence", { check: chk.checkId })} hasUnderline>
+                                    <Link href={workspaceHref("evidence", { check: chk.checkId })} color="inherit">
                                       {chk.title}
                                     </Link>
                                   )}
@@ -560,7 +584,7 @@ export default function TraceabilitySection({
                                 <Text key={`${doc.documentId}:${doc.version}`}>
                                   <Link
                                     href={workspaceHref("evidence", { section: "documents", document: doc.documentId })}
-                                    hasUnderline
+                                    color="inherit"
                                   >
                                     {doc.title}
                                   </Link>{" "}
@@ -580,7 +604,7 @@ export default function TraceabilitySection({
                             <TightStack>
                               {ctrl.evidence.manualEvidence.map((item) => (
                                 <Text key={item.id}>
-                                  <Link href={controlRecordHref(item.controlId, { tab: "evidence" })} hasUnderline>
+                                  <Link href={controlRecordHref(item.controlId, { tab: "evidence" })} color="inherit">
                                     {item.title}
                                   </Link>{" "}
                                   <Text type="supporting" color="secondary">

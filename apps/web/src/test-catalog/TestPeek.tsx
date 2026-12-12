@@ -307,11 +307,8 @@ export default function TestPeek({
           {tabs.map((item) => (
             <ListItem
               key={item.tab}
-              label={(
-                <Link href={testRecordHref(entry.ruleId, item.tab, filters)} hasUnderline>
-                  {item.count !== undefined ? `${item.label} · ${item.count}` : item.label}
-                </Link>
-              )}
+              href={testRecordHref(entry.ruleId, item.tab, filters)}
+              label={item.count !== undefined ? `${item.label} · ${item.count}` : item.label}
             />
           ))}
         </Rows>

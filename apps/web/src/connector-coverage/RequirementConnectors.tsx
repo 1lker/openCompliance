@@ -59,10 +59,10 @@ export default function RequirementConnectors({ access, framework, edition, iden
                   <TightStack key={test.ruleId}>
                     <Mark kind="connector" id={connector.provider}>
                       <Text>
-                        <Link href={coverageHref(connector.provider)} hasUnderline>{providerDisplay[connector.provider].label}</Link>
-                        {" · "}{test.title}
+                        <Link href={coverageHref(connector.provider)} color="inherit">{providerDisplay[connector.provider].label}</Link>
                       </Text>
                     </Mark>
+                    <Text type="supporting" color="secondary">{test.title}</Text>
                     <ConnectorHealthText state={health} reason={detail} size="supporting" />
                   </TightStack>
                 );
@@ -74,7 +74,7 @@ export default function RequirementConnectors({ access, framework, edition, iden
               {unconnected.length} {unconnected.length === 1 ? "test" : "tests"} available from{" "}
               {unconnectedProviders.size} unconnected {unconnectedProviders.size === 1 ? "connector" : "connectors"}
               {" — "}
-              <Link href={coverageLinkHref} type="inherit" hasUnderline>
+              <Link href={coverageLinkHref} color="inherit" type="inherit">
                 View in Connector coverage
               </Link>
             </Text>

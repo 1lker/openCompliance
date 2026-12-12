@@ -331,9 +331,6 @@ export default function FrameworkPageShell({
     const canActivate =
       access.workspaceId !== "demo"
       && meets(access, "program_management:workspace");
-    const inactiveDescription = isIso
-      ? `Not active in this workspace. Preview requirements below, or activate ${packSummary.name} to track readiness and open the ISMS workspace.`
-      : `Not active in this workspace. Preview requirements below, or activate ${packSummary.name} to map controls and track readiness.`;
 
     return (
       <PageHostProvider
@@ -346,7 +343,6 @@ export default function FrameworkPageShell({
         <Page
           type="record"
           title={packSummary.name}
-          description={inactiveDescription}
           mark={{ kind: "framework", id: packSummary.framework }}
           breadcrumbs={(
             <Breadcrumbs label="Framework navigation">

@@ -20,7 +20,7 @@ import { starterKeys } from "../starter-controls/queries";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { ActivateFrameworksDialog, DeactivateFrameworkDialog } from "./ActivateFrameworksDialog";
 import { frameworkApplicabilityHref, WorkspaceApplicabilitySection } from "./FrameworkApplicabilitySection";
-import { FrameworkCoverage, frameworkCoverageFactItems } from "./FrameworkCoverage";
+import { FrameworkCoverage } from "./FrameworkCoverage";
 import { FrameworkNotFound } from "./FrameworkNotFound";
 import FrameworkPageShell, { isIso27001Pack } from "./FrameworkPageShell";
 import { FrameworkPreviewPeek } from "./FrameworkPreviewPeek";
@@ -29,11 +29,20 @@ import { ActiveSince, formatPackEdition, OriginLabel, PackStatus, packHref } fro
 import { packKeys, packsQuery } from "./queries";
 import { packKey, parsePackKey, setActivation, type PackSummary } from "./transport";
 import { isScopeFailure } from "./useFrameworkPacks";
-import { useIsCompact } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { AreaNav, ContentStack, FilterBar, InlineFacts, Page, PageFailure, RegisterTable, TightStack } from "../ui/layout";
+import {
+  AreaNav,
+  ContentStack,
+  FilterBar,
+  InlineFacts,
+  Page,
+  PageFailure,
+  RegisterTable,
+  RowHoverActions,
+  TightStack,
+} from "../ui/layout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { Mark } from "../ui/marks/Mark";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -66,22 +75,12 @@ function catalogueSearch(q: string, state: StateFilter, peekPack?: string): stri
   return `?${params}`;
 }
 
-/** Holds the summary line's place while the frameworks load or cannot be read, so the header and its tabs stay put. */
-const SUMMARY_PLACEHOLDER = "\u00a0";
-
-/**
- * Named column widths for the Frameworks register (DESIGN.md 4.3). Setting `minWidth: 0` on
- * proportional columns prevents Astryx's default per-column minimum from overflowing the table,
- * while `actions` keeps fixed room for the row menu or ghost Activate button at every width.
- */
 const COLUMN_WIDTHS = {
-  title: proportional(2.9, { minWidth: 0 }),
-  edition: proportional(1.45, { minWidth: 0 }),
-  number: proportional(1.25, { minWidth: 0 }),
-  status: proportional(1.5, { minWidth: 0 }),
-  readiness: proportional(1.3, { minWidth: 0 }),
-  coverage: proportional(1.9, { minWidth: 0 }),
-  actions: pixel(128),
+  title: proportional(3.6, { minWidth: 0 }),
+  status: proportional(1.8, { minWidth: 0 }),
+  readiness: proportional(1.2, { minWidth: 0 }),
+  coverage: proportional(1.6, { minWidth: 0 }),
+  actions: pixel(48),
 } as const;
 
 export default function FrameworkPacks({ access, search, onNavigateSearch, onAccessChange, onAddStarter, additions }: Props) {
@@ -167,7 +166,6 @@ export function ReadinessCell({ pack }: { pack: Pick<PackSummary, "active" | "re
 function PackCatalogue({ access, search, onNavigateSearch, onAccessChange }: Pick<Props, "access" | "search" | "onNavigateSearch" | "onAccessChange">) {
   const queryClient = useQueryClient();
   const packs = useQuery(packsQuery(access));
-  const belowWide = useIsCompact();
   const urlParams = useMemo(() => new URLSearchParams(search), [search]);
   const committedQuery = urlParams.get("q") ?? "";
   const stateFilter = parseStateFilter(urlParams.get("state"));
@@ -264,7 +262,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange }: Pic
 
   if (scopeFailure) {
     return (
-      <Page type="register" description={SUMMARY_PLACEHOLDER}>
+      <Page type="register">
         <EmptyState title="Frameworks unavailable" headingLevel={2}
           description="Recheck access to reload, or ask a workspace administrator to confirm your access."
           actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />
@@ -273,7 +271,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange }: Pic
   }
   if (!packs.data) {
     return packs.isError ? (
-      <Page type="register" description={SUMMARY_PLACEHOLDER}>
+      <Page type="register">
         <PageFailure
           kind="load"
           headingLevel={2}
@@ -282,9 +280,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange }: Pic
         />
       </Page>
     ) : (
-      <PageHostProvider description={SUMMARY_PLACEHOLDER}>
-        <WorkspacePending view="frameworks" />
-      </PageHostProvider>
+      <WorkspacePending view="frameworks" />
     );
   }
 
@@ -319,6 +315,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange }: Pic
       <Text>
         <Link
           href={packHref(pack)}
+          color="inherit"
           aria-current={peekedPack && packKey(peekedPack) === packKey(pack) ? "true" : undefined}
           onClick={!pack.active ? (event) => {
             if (!isPlainLinkClick(event)) return;
@@ -334,64 +331,58 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange }: Pic
   const supporting = (pack: PackSummary) => (
     <InlineFacts
       items={[
-        <OriginLabel key="origin" pack={pack} />,
         formatPackEdition(pack),
         `${pack.requirementCount} requirements`,
+        <OriginLabel key="origin" pack={pack} />,
       ]}
     />
   );
   /**
-   * Routine activation is a ghost in-row action; deactivation is destructive and sits in a MoreMenu
-   * behind confirmation (DESIGN.md 1.8 and pattern 11).
+   * Row actions sit inside the row's "⋯" menu revealed on hover and focus (R5): clicking the row
+   * opens active packs or previews inactive packs, and the menu handles Activate / Deactivate.
    */
-  const rowAction = (pack: PackSummary) => pack.active ? (
-    <MoreMenu
-      label={`Actions for ${pack.name}`}
-      alignment="end"
-      isDisabled={busyKey !== undefined}
-      items={[
-        {
-          label: "Deactivate",
-          variant: "destructive",
-          onClick: () => { toast.clearFailures(); setActive.reset(); setDeactivating(pack); },
-        },
-      ]}
-    />
-  ) : (
-    <Button
-      label="Activate"
-      aria-label={`Activate ${pack.name}`}
-      variant="ghost"
-      isLoading={busyKey === packKey(pack)}
-      isDisabled={busyKey !== undefined}
-      onClick={() => { toast.clearFailures(); setActive.reset(); setActivating(pack); }}
-    />
+  const rowAction = (pack: PackSummary) => (
+    <RowHoverActions>
+      <MoreMenu
+        label={`Actions for ${pack.name}`}
+        alignment="end"
+        isDisabled={busyKey !== undefined}
+        items={pack.active
+          ? [
+            {
+              label: "Deactivate",
+              variant: "destructive",
+              onClick: () => { toast.clearFailures(); setActive.reset(); setDeactivating(pack); },
+            },
+          ]
+          : [
+            {
+              label: "Activate",
+              onClick: () => { toast.clearFailures(); setActive.reset(); setActivating(pack); },
+            },
+          ]}
+      />
+    </RowHoverActions>
   );
   /**
-   * Below 640 px a row is three layers at most (DESIGN.md 4.3): the name with its mark, one supporting
-   * line, then one line of the status, the readiness and the coverage. The row action stays in its own
-   * end-aligned column so every framework name starts at the same horizontal position.
+   * Below 640 px a row stacks its name with mark, short meta line, and status without wrapping
+   * dot-separated clauses; the trailing "⋯" menu sits in its own end-aligned column.
    */
   const narrowNameCell = (pack: PackSummary) => (
     <TightStack>
       {name(pack)}
       {supporting(pack)}
-      <InlineFacts
-        tone="body"
-        items={[
-          <PackStatus key="status" pack={pack} />,
-          pack.active && pack.readiness && (
-            <Text key="readiness" hasTabularNumbers>Readiness {readinessWords(pack.readiness, "short")}</Text>
-          ),
-          ...frameworkCoverageFactItems(pack),
-        ]}
-      />
+      <PackStatus pack={pack} />
+      {pack.active && pack.readiness && (
+        <Text type="supporting" color="secondary" hasTabularNumbers>
+          Readiness {readinessWords(pack.readiness, "short")}
+        </Text>
+      )}
+      {pack.active && <FrameworkCoverage pack={pack} />}
     </TightStack>
   );
   const desktopNameCell = (pack: PackSummary) => (
-    belowWide
-      ? <TightStack>{name(pack)}{supporting(pack)}</TightStack>
-      : <TightStack>{name(pack)}<OriginLabel pack={pack} /></TightStack>
+    <TightStack>{name(pack)}{supporting(pack)}</TightStack>
   );
   const status: TableColumn<PackRow> = {
     key: "active", header: "Status", width: COLUMN_WIDTHS.status,
@@ -418,14 +409,10 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange }: Pic
     { key: "name", header: "Framework", width: COLUMN_WIDTHS.title, renderCell: narrowNameCell },
     actions,
   ];
-  const columns: TableColumn<PackRow>[] = belowWide
-    ? [{ key: "name", header: "Framework", width: COLUMN_WIDTHS.title, renderCell: desktopNameCell }, status, readiness, coverage, actions]
-    : [
-      { key: "name", header: "Framework", width: COLUMN_WIDTHS.title, renderCell: desktopNameCell },
-      { key: "edition", header: "Edition", width: COLUMN_WIDTHS.edition, renderCell: (pack) => <Text>{formatPackEdition(pack)}</Text> },
-      { key: "requirementCount", header: "Requirements", width: COLUMN_WIDTHS.number, renderCell: (pack) => <Text hasTabularNumbers>{pack.requirementCount}</Text> },
-      status, readiness, coverage, actions,
-    ];
+  const columns: TableColumn<PackRow>[] = [
+    { key: "name", header: "Framework", width: COLUMN_WIDTHS.title, renderCell: desktopNameCell },
+    status, readiness, coverage, actions,
+  ];
 
   const notice = packs.isError ? (
     <PageFailure
@@ -441,11 +428,13 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange }: Pic
     <FilterBar
       label="Filter frameworks"
       count={resultCount(rows.length, all.length)}
+      endContent={<Text type="supporting" color="secondary">{frameworksSummary(all)}</Text>}
     >
       <TextInput
         label="Search frameworks"
         isLabelHidden
         placeholder="Search frameworks"
+        type="search"
         startIcon="search"
         hasClear
         value={searchField.draft}
@@ -505,7 +494,6 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange }: Pic
   return (
     <Page
       type="register"
-      description={frameworksSummary(all)}
       toolbar={toolbar}
       notice={notice}
       overlays={overlays}
