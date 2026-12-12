@@ -342,6 +342,12 @@ test("switching to an uncached role removes stale rail overflow attributes while
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: activeAccess }));
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: activeAccess, policies: [], nextBefore: null } }),
+  );
+  await page.route(/\/api\/program\/policies\/required(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: activeAccess, required: [], nextAfter: null } }),
+  );
   await page.route(/\/api\/framework-packs(?:\?|$)/, async (route) => {
     if (holdNextReads) await gatePromise;
     return route.fulfill({ json: { access: activeAccess, packs: [gdpr], nextBefore: null } });
