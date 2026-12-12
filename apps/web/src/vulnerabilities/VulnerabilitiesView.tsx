@@ -125,6 +125,7 @@ function SummaryStrip({
                 href={filterHref(item.patch)}
                 aria-label={`${item.label}: ${item.count}`}
                 color="inherit"
+                hasUnderline
               >
                 {item.label} <Text as="span" color="inherit" hasTabularNumbers>{item.count}</Text>
               </Link>
