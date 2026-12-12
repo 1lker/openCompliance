@@ -1,11 +1,11 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
-import { Heading } from "@astryxdesign/core/Heading";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Selector } from "@astryxdesign/core/Selector";
+import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useId, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { listControlChoices } from "../controls/controlChoices";
 import OlderControlRevisions from "../controls/OlderControlRevisions";
@@ -21,6 +21,8 @@ import {
   applicabilityLabels, implementationLabels, isImplementation,
   type DraftEntry, type StatementField,
 } from "./transport";
+
+export type StatementControlsTab = "controls" | "notes";
 
 type ControlApplicability = Control["applicability"];
 
@@ -159,7 +161,6 @@ function SelectedControlEditor({
       )}
       <TextArea
         label="Statement rationale"
-        description="Up to 1,000 characters."
         value={entry.rationale}
         onChange={(value) => onEditEntry(entry.control.id, { rationale: value })}
         onBlur={() => onBlurRationale(entry.control.id)}
@@ -190,6 +191,8 @@ export default function StatementControlCatalog({
   catalog,
   selected,
   editingId,
+  activeTab,
+  onTabChange,
   disabled,
   problem,
   onAccessError,
@@ -205,6 +208,8 @@ export default function StatementControlCatalog({
   catalog: StatementControlCatalogState;
   selected: ReadonlyMap<string, DraftEntry>;
   editingId?: string;
+  activeTab: StatementControlsTab;
+  onTabChange: (tab: StatementControlsTab) => void;
   disabled: boolean;
   problem: FieldProblem<StatementField> | null;
   onAccessError: (failure: unknown) => void;
@@ -216,6 +221,11 @@ export default function StatementControlCatalog({
   onBlurRationale: (id: string) => void;
   onSelectEditing: (id: string | undefined) => void;
 }) {
+  const baseId = useId();
+  const controlsTabId = `${baseId}-controls-tab`;
+  const notesTabId = `${baseId}-notes-tab`;
+  const controlsPanelId = `${baseId}-controls-panel`;
+  const notesPanelId = `${baseId}-notes-panel`;
   const controlsById = useMemo(
     () => new Map(catalog.items.map((control) => [control.id, control])),
     [catalog.items],
@@ -262,7 +272,7 @@ export default function StatementControlCatalog({
     ].filter(Boolean).join(" · "),
   })), [selectedEntries]);
 
-  const editingEntry = editingId ? selected.get(editingId) : undefined;
+  const editingEntry = (editingId ? selected.get(editingId) : undefined) ?? selectedEntries[0];
   const latestEditingControl = editingEntry ? (controlsById.get(editingEntry.control.id) ?? editingEntry.control) : undefined;
   const loading = !catalog.hasPage && catalog.status === "loading";
   const loadingMore = catalog.hasPage && catalog.status === "loading";
@@ -272,72 +282,80 @@ export default function StatementControlCatalog({
 
   return (
     <>
-      <RecordPicker
-        label="Controls"
-        columns={{ record: "Control", result: "Applicability", date: "Revised" }}
-        records={records}
-        selectedKeys={selectedKeys}
-        count={selected.size}
-        onToggle={(record, checked) => {
-          if (checked) {
-            const control = controlsById.get(record.key);
-            if (control) onPin(control);
-          } else {
-            onRemove(record.key);
-          }
-        }}
-        onToggleAll={(rows, checked) => {
-          if (checked) {
-            const controls = rows.flatMap((row) => controlsById.get(row.key) ?? []);
-            onBulkPin(controls);
-          } else {
-            onBulkRemove(rows.map((row) => row.key));
-          }
-        }}
-        search={catalog.search}
-        onSearch={catalog.setSearch}
-        searchLabel="Search controls"
-        searchDescription="Matches control title or scope. Press Enter to search."
-        filters={[{
-          label: "Applicability",
-          options: APPLICABILITY_FILTER,
-          value: catalog.applicabilities,
-          onChange: (values) => catalog.setApplicabilities(values.filter(isControlApplicability)),
-        }]}
-        loading={loading}
-        error={loadError}
-        onRetry={catalog.retry}
-        hasMore={catalog.hasMore}
-        loadingMore={loadingMore}
-        onLoadMore={catalog.loadMore}
-        isDisabled={disabled}
-        emptyText="No controls are available in this workspace yet."
-        noMatchText={catalog.hasMore
-          ? "No loaded controls match this search. Load more controls to search further."
-          : "No controls match this search."}
-      />
-      {selected.size > 0 && (
-        <>
-          <Divider />
-          <ContentStack as="section" aria-labelledby="statement-entry-details-heading">
-            <Heading id="statement-entry-details-heading" level={3} accessibilityLevel={2}>
-              Control notes and revisions
-            </Heading>
-            <Text color="secondary">
-              Add a statement rationale, implementation status, or pin an earlier revision for a selected control.
-            </Text>
-            <Selector
-              label="Selected control"
-              placeholder="Choose a selected control"
-              options={selectedOptions}
-              value={editingEntry ? editingEntry.control.id : null}
-              hasSearch
-              hasClear
-              isOptional
-              isDisabled={disabled}
-              onChange={(value) => onSelectEditing(value ?? undefined)}
-            />
-            {editingEntry && latestEditingControl && (
+      <TabList
+        role="tablist"
+        value={activeTab}
+        onChange={(value) => onTabChange(value === "notes" ? "notes" : "controls")}
+        aria-label="Statement controls"
+      >
+        <Tab id={controlsTabId} value="controls" label="Select controls" panelId={controlsPanelId} />
+        <Tab
+          id={notesTabId}
+          value="notes"
+          label={selected.size > 0 ? `Notes & revisions (${selected.size})` : "Notes & revisions"}
+          panelId={notesPanelId}
+        />
+      </TabList>
+      {activeTab === "controls" ? (
+        <ContentStack id={controlsPanelId} role="tabpanel" aria-labelledby={controlsTabId}>
+          <RecordPicker
+            label="Controls"
+            columns={{ record: "Control", result: "Applicability", date: "Revised" }}
+            records={records}
+            selectedKeys={selectedKeys}
+            count={selected.size}
+            onToggle={(record, checked) => {
+              if (checked) {
+                const control = controlsById.get(record.key);
+                if (control) onPin(control);
+              } else {
+                onRemove(record.key);
+              }
+            }}
+            onToggleAll={(rows, checked) => {
+              if (checked) {
+                const controls = rows.flatMap((row) => controlsById.get(row.key) ?? []);
+                onBulkPin(controls);
+              } else {
+                onBulkRemove(rows.map((row) => row.key));
+              }
+            }}
+            search={catalog.search}
+            onSearch={catalog.setSearch}
+            searchLabel="Search controls"
+            searchDescription="Matches control title or scope. Press Enter to search."
+            filters={[{
+              label: "Applicability",
+              options: APPLICABILITY_FILTER,
+              value: catalog.applicabilities,
+              onChange: (values) => catalog.setApplicabilities(values.filter(isControlApplicability)),
+            }]}
+            loading={loading}
+            error={loadError}
+            onRetry={catalog.retry}
+            hasMore={catalog.hasMore}
+            loadingMore={loadingMore}
+            onLoadMore={catalog.loadMore}
+            isDisabled={disabled}
+            emptyText="No controls are available in this workspace yet."
+            noMatchText={catalog.hasMore
+              ? "No loaded controls match this search. Load more controls to search further."
+              : "No controls match this search."}
+          />
+        </ContentStack>
+      ) : (
+        <ContentStack id={notesPanelId} role="tabpanel" aria-labelledby={notesTabId}>
+          {editingEntry && latestEditingControl ? (
+            <>
+              <Selector
+                label="Selected control"
+                placeholder="Choose a selected control"
+                options={selectedOptions}
+                value={editingEntry.control.id}
+                hasSearch
+                isDisabled={disabled}
+                onChange={(value) => onSelectEditing(value)}
+              />
               <SelectedControlEditor
                 key={editingEntry.control.id}
                 access={access}
@@ -350,9 +368,17 @@ export default function StatementControlCatalog({
                 onBlurRationale={onBlurRationale}
                 onAccessError={onAccessError}
               />
-            )}
-          </ContentStack>
-        </>
+            </>
+          ) : (
+            <EmptyState
+              isCompact
+              headingLevel={3}
+              title="No controls selected yet"
+              description="Select controls first to add a rationale, implementation status, or earlier revision."
+              actions={<Button type="button" label="Select controls" variant="secondary" onClick={() => onTabChange("controls")} />}
+            />
+          )}
+        </ContentStack>
       )}
       <FormDrawerFooterContent>
         <SelectionTray items={trayItems} count={selected.size} isDisabled={disabled} />
