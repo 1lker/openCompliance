@@ -1,5 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
+import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
+import { useIsNarrow } from "../breakpoints";
 
 export type NoticeStatus = "info" | "warning" | "error";
 
@@ -29,10 +31,14 @@ export type NoticeProps = {
 /**
  * A lasting condition of this page or record, as one inline message in the content column (notices.md). It is the
  * only way a screen shows a `Banner`: it never collapses, never dismisses, never spans past the column, and a screen
- * shows at most one, in the `Page` notice slot above the regions (or inside the form or picker it belongs to).
+ * shows at most one, in the `Page` notice slot above the regions (or inside the form or picker it belongs to). Under 640
+ * px its action moves under the text.
  */
 export function Notice({ status, title, description, action, children, announcement }: NoticeProps) {
+  const narrow = useIsNarrow();
   const role = announcement ?? (status === "error" ? "alert" : "status");
+  // Below 640 the action sits under the text, so the sentence keeps the full column width.
+  const stacksAction = narrow && action !== undefined && action !== null && action !== false;
   return (
     <Banner
       status={status}
@@ -40,8 +46,13 @@ export function Notice({ status, title, description, action, children, announcem
       container="card"
       collapsible={false}
       title={title}
-      description={description}
-      endContent={action}
+      description={stacksAction ? (
+        <VStack gap={2} hAlign="start">
+          {description}
+          {action}
+        </VStack>
+      ) : description}
+      endContent={stacksAction ? undefined : action}
       data-oc-notice={status}
     >
       {children}
