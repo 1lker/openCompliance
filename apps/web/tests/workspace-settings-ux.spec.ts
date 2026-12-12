@@ -231,7 +231,7 @@ test("New import moves keyboard focus to the first invalid field on failed submi
   await expect(invalidFileControl).toHaveAttribute("aria-invalid", "true");
   await expect(invalidFileControl).toBeFocused();
   await expect(previewButton).not.toBeFocused();
-  await expect(page.getByText(/Choose a CISO Assistant/)).toBeVisible();
+  await expect(page.getByRole("main").getByText(/Choose a CISO Assistant/)).toBeVisible();
 
   // 2. With a file attached and reversed Date range (UTC), submitting moves focus directly to Period end (UTC).
   await page.locator('input[type="file"]').setInputFiles({

@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Download, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
-import { formatBytes } from "../src/evidence-documents/transport";
 import { formatMegabytes } from "../src/migrations/labels";
 import { formatDetailText, formatFrameworkText } from "../src/migrations/labels";
 import type {
