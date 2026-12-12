@@ -210,13 +210,18 @@ function namesOtherOwner(item: WorkItem): boolean {
 
 /** Owner of a row in the "everyone" and "no owner" scopes; workspace-wide triage items carry no owner slot. */
 function OwnerCell({ item }: { item: WorkItem }) {
-  if (item.owner !== undefined && item.owner !== null) {
-    return <Person person={item.owner} operator={item.ownerActive ?? undefined} inline size="supporting" />;
-  }
-  if (item.ownerActive === false) {
-    return <Person person={null} inline size="supporting" />;
-  }
-  return <Text type="supporting" color="secondary">Workspace</Text>;
+  return (
+    <>
+      <VisuallyHidden>Owner </VisuallyHidden>
+      {item.owner !== undefined && item.owner !== null ? (
+        <Person person={item.owner} operator={item.ownerActive ?? undefined} inline size="supporting" />
+      ) : item.ownerActive === false ? (
+        <Person person={null} inline size="supporting" />
+      ) : (
+        <Text type="supporting" color="secondary">Workspace</Text>
+      )}
+    </>
+  );
 }
 
 /**

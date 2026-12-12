@@ -1340,6 +1340,7 @@ test("lets an operator switch between mine, everyone, and no owner, filter by ki
   }
   const danaRow = overdue.getByRole("row").filter({ hasText: "Production change approval" });
   await expect(danaRow).toContainText("Dana Lee");
+  await expect(danaRow.getByText("Owner", { exact: true })).toBeAttached();
   await expect(danaRow).not.toContainText("dana-lee");
   // Another member's evidence request links to the request record rather than opening the assignee submit drawer.
   await expect(danaRow.getByRole("link", { name: "Production change approval", exact: true }))
