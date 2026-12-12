@@ -23,7 +23,7 @@ use crate::{
     limits,
     people::{NamesPeople, PersonRef, person_json, profile_display_name_sql},
     valid_id,
-    validation::{positive_id, text},
+    validation::{positive_id, single_line_text, text},
 };
 
 /// SQL select list of a [`ManualEvidence`] from the `control_manual_evidence` row named `evidence`.
@@ -179,7 +179,7 @@ impl RecordManualEvidence {
         }
         validate_metadata(
             &mut self.title,
-            &self.document_reference,
+            &mut self.document_reference,
             &self.document_digest,
             self.evidence_on,
         )?;
@@ -189,19 +189,16 @@ impl RecordManualEvidence {
 
 pub(super) fn validate_metadata(
     title: &mut String,
-    document_reference: &str,
+    document_reference: &mut String,
     document_digest: &str,
     evidence_on: NaiveDate,
 ) -> Result<(), AppError> {
     *title = text(title, limits::TITLE_MAX)?;
-    if document_reference.is_empty()
-        || document_reference.len() > DOCUMENT_REFERENCE_MAX
-        || !document_reference
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
-        || document_digest
-            .strip_prefix("sha256:")
-            .is_none_or(|digest| validate_digest(digest).is_err())
+    *document_reference =
+        single_line_text(document_reference, DOCUMENT_REFERENCE_MAX).ok_or_else(invalid)?;
+    if document_digest
+        .strip_prefix("sha256:")
+        .is_none_or(|digest| validate_digest(digest).is_err())
         || !(1..=9999).contains(&evidence_on.year())
     {
         return Err(invalid());

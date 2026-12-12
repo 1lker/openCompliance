@@ -80024,6 +80024,8 @@ export interface operations {
     listEvidenceRegister: {
         parameters: {
             query?: {
+                /** @description Text the request prompt, control title, or mapped requirement contains, ignoring case; at most 160 characters */
+                q?: string;
                 /** @description Comma-separated states: collected, due_soon, overdue, stale, never_provided */
                 state?: string;
                 /** @description Comma-separated member IDs; none for requests whose assignee may no longer be asked */

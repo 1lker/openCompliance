@@ -1433,3 +1433,106 @@ async fn the_bulk_actions_read_another_workspace_as_missing_and_roll_back_the_wh
         assert_eq!(answer["updated"], json!([key_json(&first)]));
     }
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn evidence_register_filters_by_search_query() {
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let today: NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let fixture = Fixture {
+        app: app.clone(),
+        workspace: workspace.clone(),
+        operator: operator.clone(),
+        today,
+    };
+    let due = today.checked_add_days(Days::new(10)).unwrap();
+    let access_ctrl = fixture
+        .control("q-ctrl-access", "Quarterly access review")
+        .await;
+    let backup_ctrl = fixture
+        .control("q-ctrl-backup", "Database backup restore drill")
+        .await;
+
+    let (s1, req1_body) = call(
+        &app,
+        &format!("{CONTROLS}/{access_ctrl}/evidence-requests"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "q-req-1",
+            "expectedRevision": 1, "assigneeMemberId": "operator",
+            "prompt": "Export Okta production admin group members.", "dueOn": due
+        })),
+    )
+    .await;
+    assert_eq!(s1, StatusCode::CREATED, "{req1_body}");
+    let req1 = (
+        access_ctrl.clone(),
+        req1_body["request"]["id"].as_str().unwrap().to_owned(),
+    );
+
+    let (s2, req2_body) = call(
+        &app,
+        &format!("{CONTROLS}/{backup_ctrl}/evidence-requests"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "q-req-2",
+            "expectedRevision": 1, "assigneeMemberId": "operator",
+            "prompt": "Attach the recovery timing worksheet.", "dueOn": due
+        })),
+    )
+    .await;
+    assert_eq!(s2, StatusCode::CREATED, "{req2_body}");
+    let req2 = (
+        backup_ctrl.clone(),
+        req2_body["request"]["id"].as_str().unwrap().to_owned(),
+    );
+
+    // Search by prompt substring (case-insensitive).
+    let by_prompt = fixture.register("?q=OKTA%20PRODUCTION").await;
+    assert_eq!(keys(&by_prompt), vec![req1.clone()]);
+    assert_eq!(by_prompt["matching"], 1);
+    assert_eq!(by_prompt["counts"]["total"], 1);
+
+    // Search by control title substring (case-insensitive).
+    let by_control = fixture.register("?q=restore%20drill").await;
+    assert_eq!(keys(&by_control), vec![req2.clone()]);
+    assert_eq!(by_control["matching"], 1);
+    assert_eq!(by_control["counts"]["total"], 1);
+
+    // Blank q acts as unfiltered.
+    let blank = fixture.register("?q=%20%20").await;
+    assert_eq!(blank["matching"], 2);
+    assert_eq!(blank["counts"]["total"], 2);
+
+    // Control chars and >160 chars are rejected with 400.
+    let (ctrl_status, ctrl_body) = call(
+        &app,
+        &format!("{REGISTER}?q=bad%0Aline"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(
+        (ctrl_status, ctrl_body),
+        (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"}))
+    );
+    let long_q = "a".repeat(161);
+    let (long_status, long_body) = call(
+        &app,
+        &format!("{REGISTER}?q={long_q}"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(
+        (long_status, long_body),
+        (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"}))
+    );
+}

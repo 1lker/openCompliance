@@ -60802,6 +60802,15 @@
         "operationId": "listEvidenceRegister",
         "parameters": [
           {
+            "name": "q",
+            "in": "query",
+            "description": "Text the request prompt, control title, or mapped requirement contains, ignoring case; at most 160 characters",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "state",
             "in": "query",
             "description": "Comma-separated states: collected, due_soon, overdue, stale, never_provided",
