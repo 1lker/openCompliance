@@ -1,8 +1,11 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import FrameworkPacks from "../../framework-packs/FrameworkPacks";
 import ImportPackDrawer from "../../framework-packs/ImportPackDrawer";
 import { packSearch } from "../../framework-packs/pack-display";
 import { ADD_STARTER_CONTROLS_BUTTON_ID, IMPORT_PACK_BUTTON_ID } from "../../framework-packs/PackImportAction";
+import { packKeys } from "../../framework-packs/queries";
+import { packKey, type PackSummary } from "../../framework-packs/transport";
 import { isScopeFailure } from "../../framework-packs/useFrameworkPacks";
 import { ApiError } from "../../shared/apiError";
 import StarterControlsDrawer from "../../starter-controls/StarterControlsDrawer";
@@ -13,6 +16,7 @@ import { useShellActions, useWorkspaceRoute } from "../workspaceRouteContext";
 import OverviewFallback from "./OverviewFallback";
 
 export default function FrameworksScreen() {
+  const queryClient = useQueryClient();
   const { access, sessionKey, search, verifyingNavigation, overview, onNavigateSearch, onAccessChange } = useWorkspaceRoute();
   const { packImportRequested, onPackImportHandled, starterRequested, onStarterHandled } = useShellActions();
   const isOperator = access?.role === "operator";
@@ -91,6 +95,16 @@ export default function FrameworksScreen() {
             setPackImportOpen(false);
           }}
           onImported={(pack) => {
+            queryClient.setQueryData<PackSummary[]>(packKeys.list(access), (current) => {
+              if (!current) return undefined;
+              const importedKey = packKey(pack);
+              const index = current.findIndex((candidate) => packKey(candidate) === importedKey);
+              if (index < 0) return [...current, pack];
+              const next = [...current];
+              next[index] = pack;
+              return next;
+            });
+            void queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true });
             setPackImportOpen(false);
             onNavigateSearch(packSearch(pack));
           }}

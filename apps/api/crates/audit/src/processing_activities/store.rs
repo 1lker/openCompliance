@@ -29,7 +29,7 @@ use crate::{
     control_register::{PAGE_SIZE, TODAY_UTC, policies::CONTENT_MAX},
     errors::{self, conflict, forbidden, invalid, invalid_code, not_found, unprocessable},
     limits::{TEXT_MAX, TITLE_MAX},
-    people::{self, PersonRef, person_json},
+    people::{self, PersonRef, person_json, profile_display_name_sql},
     route_guard, valid_id,
     validation::{positive_id, text},
 };
@@ -202,13 +202,14 @@ fn review_state_sql(due_param: &str) -> String {
 }
 
 /// SQL expression computing `dpia_status` given latest screening `ls` and latest DPIA `ld`.
+/// Only an approved DPIA (`approved` or `approved_with_measures`) clears `required` to `completed`.
 const DPIA_STATUS_SQL: &str = "CASE
     WHEN ls.id IS NULL THEN 'unscreened'
     WHEN ls.outcome = 'not_required'
          AND r.special_categories AND r.large_scale
          AND (ls.reason IS NULL OR ls.approver_member_id IS NULL) THEN 'unscreened'
     WHEN ls.outcome = 'not_required' THEN 'not_required'
-    WHEN ld.id IS NOT NULL THEN 'completed'
+    WHEN ld.id IS NOT NULL AND ld.decision IN ('approved', 'approved_with_measures') THEN 'completed'
     ELSE 'required'
 END";
 
@@ -226,7 +227,7 @@ const DPIA_JOINS_SQL: &str = "LEFT JOIN LATERAL (
     ORDER BY s.id DESC LIMIT 1
 ) ls ON TRUE
 LEFT JOIN LATERAL (
-    SELECT d.id
+    SELECT d.id, d.decision
     FROM processing_activity_dpias d
     WHERE (d.workspace_id, d.activity_id) = (a.workspace_id, a.id)
       AND d.screening_id = ls.id
@@ -2107,6 +2108,7 @@ pub async fn build_export(
     cutoff: Option<&AsOfCutoff>,
 ) -> Result<RenderedExport, AppError> {
     let cutoff_ts = cutoff.map(AsOfCutoff::inclusive_bound);
+    let owner_name_sql = profile_display_name_sql!("p");
     let rows = sqlx::query_as::<_, ExportSourceRow>(&format!(
         "SELECT r.activity_id::text AS id, r.revision, r.name, r.purpose, r.role,
                 r.legal_basis, r.legal_basis_notes, r.controller_details,
@@ -2168,7 +2170,7 @@ pub async fn build_export(
                 ), '[]'::jsonb) AS systems,
                 r.owner_member_id,
                 COALESCE((
-                    SELECT p.display_name FROM workspace_member_profiles p
+                    SELECT {owner_name_sql} FROM workspace_member_profiles p
                     WHERE (p.workspace_id, p.member_id) = (r.workspace_id, r.owner_member_id)
                 ), '') AS owner_display_name,
                 r.review_interval_days, r.last_reviewed_on,
@@ -2189,7 +2191,7 @@ pub async fn build_export(
              ORDER BY s.id DESC LIMIT 1
          ) ls ON TRUE
          LEFT JOIN LATERAL (
-             SELECT d.id
+             SELECT d.id, d.decision
              FROM processing_activity_dpias d
              WHERE (d.workspace_id, d.activity_id) = (a.workspace_id, a.id)
                AND d.screening_id = ls.id

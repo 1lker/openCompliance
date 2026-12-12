@@ -96,7 +96,7 @@ export default function SubprocessorsSection({
           items={[
             {
               label: "Turn off",
-              variant: "destructive" as const,
+              ...(rows.length > 0 ? { variant: "destructive" as const } : {}),
               isDisabled: busy,
               onClick: onRequestTurnOff,
             },
@@ -108,10 +108,15 @@ export default function SubprocessorsSection({
         <EmptyState
           isCompact
           headingLevel={3}
-          title="No active subprocessors"
+          title="No in-use subprocessors"
           description={enabled
-            ? "Mark an in-use vendor as a subprocessor in Vendors to list it on the public Trust Center."
-            : "No in-use vendors are marked as subprocessors in Vendors yet."}
+            ? "Mark an in-use vendor as a subprocessor to list it on the public Trust Center."
+            : "Mark an in-use vendor as a subprocessor to list it here."}
+          actions={(
+            <Link href={workspaceHref("vendors")} hasUnderline>
+              Open Vendors
+            </Link>
+          )}
         />
       ) : (
         <RegisterTable

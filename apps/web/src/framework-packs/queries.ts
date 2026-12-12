@@ -1,8 +1,9 @@
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
+import { connectorCoverageKeys } from "../connector-coverage/queries";
 import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
-import { listPacks, packKey, readGaps, readReadiness, type PackKey, type ReadinessReading } from "./transport";
+import { listPacks, packKey, readGaps, readReadiness, type PackKey, type PackSummary, type ReadinessReading } from "./transport";
 
 /** Query keys of the framework packs, all scoped to the signed-in session. */
 export const packKeys = {
@@ -19,11 +20,61 @@ export const packKeys = {
     [...packKeys.readinessReadings(access, pack), period] as const,
 };
 
-/** Every pack the workspace can activate, with its activation and how many of its requirements have a control. */
-export function packsQuery(access: WorkspaceAccess) {
-  return queryOptions({
-    queryKey: packKeys.list(access),
-    queryFn: ({ signal }) => listPacks(access, withRequestTimeout(signal)),
+export const PACKS_STALE_TIME_MS = 60_000;
+
+const SIGNED_OUT_PACKS_KEY = ["framework-packs", "signed-out", "list"] as const;
+type PacksListKey = ReturnType<typeof packKeys.list> | typeof SIGNED_OUT_PACKS_KEY;
+
+let currentPacksNavigation = 0;
+let trackedPacksLocation: string | undefined;
+const lastPacksFetchNavigation = new Map<string, number>();
+
+function currentBrowserLocation(): string {
+  return typeof window === "undefined" ? "" : `${window.location.pathname}${window.location.search}`;
+}
+
+/**
+ * Advances the packs navigation generation whenever the active route changes, with no timer.
+ * Idempotent for repeated renders on the same URL.
+ */
+export function notePacksNavigation(locationHref: string) {
+  const normalized = locationHref.split("#", 1)[0] ?? "";
+  if (trackedPacksLocation === undefined) {
+    trackedPacksLocation = normalized;
+    return;
+  }
+  if (trackedPacksLocation !== normalized) {
+    trackedPacksLocation = normalized;
+    currentPacksNavigation += 1;
+  }
+}
+
+/**
+ * Every pack the workspace can activate, with its activation and how many of its requirements have a control.
+ * Shared between the shell's privacy check and pack-reading screens so a cold load whose lazy route chunk mounts
+ * after the shell's request completes still issues one fetch, while navigating back from another route or
+ * returning to the tab always refreshes server-derived readiness figures.
+ */
+export function packsQuery(access: WorkspaceAccess | undefined) {
+  const scopeId = access ? sessionScopeKey(access).join("|") : "";
+  return queryOptions<PackSummary[], Error, PackSummary[], PacksListKey>({
+    queryKey: access ? packKeys.list(access) : SIGNED_OUT_PACKS_KEY,
+    queryFn: ({ signal }) => {
+      if (!access) return Promise.resolve([]);
+      notePacksNavigation(currentBrowserLocation());
+      lastPacksFetchNavigation.set(scopeId, currentPacksNavigation);
+      return listPacks(access, withRequestTimeout(signal));
+    },
+    enabled: Boolean(access),
+    staleTime: PACKS_STALE_TIME_MS,
+    refetchOnMount: (query) => {
+      notePacksNavigation(currentBrowserLocation());
+      if (query.state.isInvalidated || query.state.status === "error" || query.state.data === undefined) {
+        return true;
+      }
+      return lastPacksFetchNavigation.get(scopeId) === currentPacksNavigation ? true : "always";
+    },
+    refetchOnWindowFocus: "always",
   });
 }
 
@@ -41,6 +92,7 @@ export function invalidatePackReads(queryClient: QueryClient, access: WorkspaceA
     queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true }),
     queryClient.invalidateQueries({ queryKey: packKeys.gaps(access, pack), exact: true }),
     queryClient.invalidateQueries({ queryKey: packKeys.readinessReadings(access, pack) }),
+    queryClient.invalidateQueries({ queryKey: connectorCoverageKeys.view(access), exact: true }),
   ]);
 }
 

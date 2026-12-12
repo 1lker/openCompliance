@@ -16,7 +16,7 @@ pub mod fake_listing;
 mod settings;
 mod window;
 
-pub use settings::{Answer, Installation, Paging, Unlisted, valid_github_app_html_url};
+pub use settings::{Installation, Paging, Unlisted, valid_github_app_html_url};
 
 const API: &str = "https://api.github.com/";
 const API_VERSION: &str = "2022-11-28";
@@ -492,18 +492,25 @@ impl GitHubTransport {
             .map_err(|(_, error)| error)
     }
 
-    /// [`Self::send`], with the status GitHub refused the request with, when it answered one.
-    async fn respond(
+    fn is_rate_limited(headers: &header::HeaderMap) -> bool {
+        headers.contains_key(header::RETRY_AFTER)
+            || headers
+                .get("x-ratelimit-remaining")
+                .is_some_and(|value| value == "0")
+    }
+
+    /// Sends a GitHub REST request with standard API headers and retries once on a short
+    /// `Retry-After` (<= 2 s) when `retry_read` is true.
+    async fn send_request(
         &self,
         request: reqwest::RequestBuilder,
         retry_read: bool,
-    ) -> Result<Response, (Option<StatusCode>, SourceError)> {
-        let unanswered = (None, SourceError::Unavailable);
+    ) -> Result<Response, SourceError> {
         let request = request
             .header(header::ACCEPT, "application/vnd.github+json")
             .header("X-GitHub-Api-Version", API_VERSION);
         let retry = retry_read.then(|| request.try_clone()).flatten();
-        let mut response = request.send().await.map_err(|_| unanswered)?;
+        let mut response = request.send().await.map_err(|_| SourceError::Unavailable)?;
         if let Some(retry) = retry
             && matches!(
                 response.status(),
@@ -517,13 +524,22 @@ impl GitHubTransport {
                 .filter(|seconds| *seconds <= 2)
         {
             tokio::time::sleep(Duration::from_secs(seconds)).await;
-            response = retry.send().await.map_err(|_| unanswered)?;
+            response = retry.send().await.map_err(|_| SourceError::Unavailable)?;
         }
-        let rate_limited = response.headers().contains_key(header::RETRY_AFTER)
-            || response
-                .headers()
-                .get("x-ratelimit-remaining")
-                .is_some_and(|value| value == "0");
+        Ok(response)
+    }
+
+    /// [`Self::send`], with the status GitHub refused the request with, when it answered one.
+    async fn respond(
+        &self,
+        request: reqwest::RequestBuilder,
+        retry_read: bool,
+    ) -> Result<Response, (Option<StatusCode>, SourceError)> {
+        let response = self
+            .send_request(request, retry_read)
+            .await
+            .map_err(|error| (None, error))?;
+        let rate_limited = Self::is_rate_limited(response.headers());
         let expected = if retry_read {
             StatusCode::OK
         } else {

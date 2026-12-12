@@ -80,6 +80,13 @@ export type DisclosureAcknowledgementDetail = {
   classification: Classification;
 };
 
+export type TrustCenterDocumentChangedField = "title" | "summary" | "version";
+
+export type TrustCenterDocumentUpdateDetail = {
+  changedFields: TrustCenterDocumentChangedField[];
+  previousDocumentVersion: number | null;
+};
+
 export type ActivityEvent = Omit<
   components["schemas"]["ActivityEvent"],
   | "member"
@@ -106,6 +113,7 @@ export type ActivityEvent = Omit<
   | "restoreDrill"
   | "signInThrottle"
   | "disclosureAcknowledgement"
+  | "trustCenterDocumentUpdate"
   | "incidentId"
   | "incidentTitle"
   | "vulnerabilityId"
@@ -207,8 +215,10 @@ export type ActivityEvent = Omit<
   signInThrottle: SignInThrottleDetail | null;
   /** Restore drill details for `restore_drill_recorded`. */
   restoreDrill: RestoreDrillDetail | null;
-  /** Explicit non-public disclosure acknowledgement for `trust_center_document_published`. */
+  /** Explicit non-public disclosure acknowledgement for `trust_center_document_published` or version-switching `trust_center_document_updated`. */
   disclosureAcknowledgement: DisclosureAcknowledgementDetail | null;
+  /** Changed fields (and previous version when replaced) for `trust_center_document_updated`. */
+  trustCenterDocumentUpdate: TrustCenterDocumentUpdateDetail | null;
   /** Incident, vulnerability, DSR, and governance targets resolved by the server. */
   incidentId: string | null;
   incidentTitle: string | null;
@@ -308,6 +318,7 @@ export const documentEventLabels = new Map([
 
 export const trustCenterDocumentEventKinds: ReadonlySet<string> = new Set([
   "trust_center_document_published",
+  "trust_center_document_updated",
   "trust_center_document_withdrawn",
 ]);
 
@@ -544,12 +555,17 @@ function decodeRestoreDrill({ restoreDrill }: Record<string, unknown>): RestoreD
   };
 }
 
+const trustCenterChangedFields: ReadonlySet<string> = new Set(["title", "summary", "version"]);
+
 function decodeDisclosureAcknowledgement(
   kind: string,
   { disclosureAcknowledgement }: Record<string, unknown>,
 ): DisclosureAcknowledgementDetail | null {
   if (disclosureAcknowledgement === undefined || disclosureAcknowledgement === null) return null;
-  if (kind !== "trust_center_document_published" || !isRecord(disclosureAcknowledgement)) {
+  if (
+    (kind !== "trust_center_document_published" && kind !== "trust_center_document_updated")
+    || !isRecord(disclosureAcknowledgement)
+  ) {
     throw new Error("Invalid activity disclosure acknowledgement");
   }
   const { confirmedBy, classification } = disclosureAcknowledgement;
@@ -562,6 +578,37 @@ function decodeDisclosureAcknowledgement(
   return {
     confirmedBy: confirmer,
     classification: classification as Classification,
+  };
+}
+
+function decodeTrustCenterDocumentUpdate(
+  kind: string,
+  { trustCenterDocumentUpdate }: Record<string, unknown>,
+): TrustCenterDocumentUpdateDetail | null {
+  if (trustCenterDocumentUpdate === undefined || trustCenterDocumentUpdate === null) return null;
+  if (kind !== "trust_center_document_updated" || !isRecord(trustCenterDocumentUpdate)) {
+    throw new Error("Invalid activity Trust Center document update");
+  }
+  const { changedFields, previousDocumentVersion } = trustCenterDocumentUpdate;
+  if (
+    !Array.isArray(changedFields)
+    || changedFields.length === 0
+    || !changedFields.every((field): field is TrustCenterDocumentChangedField =>
+      typeof field === "string" && trustCenterChangedFields.has(field))
+  ) {
+    throw new Error("Invalid activity Trust Center document update");
+  }
+  const previous = previousDocumentVersion === undefined || previousDocumentVersion === null
+    ? null
+    : isRevision(previousDocumentVersion)
+      ? previousDocumentVersion
+      : undefined;
+  if (previous === undefined) {
+    throw new Error("Invalid activity Trust Center document update");
+  }
+  return {
+    changedFields,
+    previousDocumentVersion: previous,
   };
 }
 
@@ -691,6 +738,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     signInThrottle: decodeSignInThrottle(kind, value),
     restoreDrill: decodeRestoreDrill(value),
     disclosureAcknowledgement: decodeDisclosureAcknowledgement(kind, value),
+    trustCenterDocumentUpdate: decodeTrustCenterDocumentUpdate(kind, value),
     ...decodeExtendedTargets(value),
   };
 }

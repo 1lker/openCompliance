@@ -263,10 +263,13 @@ test("connects Render with exact request payload, validates identifiers, and han
   const drawer = page.getByRole("dialog", { name: "Connect Render" });
   await expect(drawer).toBeVisible();
 
-  // Invalid identifier with slash is rejected client-side and never posted.
+  // Invalid identifier with slash stays submittable, shows inline error, and never posts.
   const ownerInput = drawer.getByLabel(/^Render workspace ID/);
+  const submitButton = drawer.getByRole("button", { name: "Connect Render" });
   await ownerInput.fill("tea/invalid");
-  await expect(drawer.getByRole("button", { name: "Connect Render" })).toBeDisabled();
+  await expect(submitButton).toBeEnabled();
+  await submitButton.click();
+  await expect(ownerInput).toHaveAttribute("aria-invalid", "true");
   expect(connectPosts).toHaveLength(0);
 
   await ownerInput.fill("tea-northwind");

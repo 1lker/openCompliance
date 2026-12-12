@@ -268,6 +268,13 @@ test("orders self-hosted App permission updates before acceptance and explains r
     }
     return item;
   });
+  dispatch.tests.push(
+    { ...result("github.dependabot-critical-within-sla", "Critical Dependabot alerts fixed in time", "insufficient_evidence", [], []), coverage: "complete" },
+    { ...result("github.dependabot-high-within-sla", "High Dependabot alerts fixed in time", "insufficient_evidence", [], []), coverage: "complete" },
+    { ...result("github.dependabot-medium-low-within-sla", "Medium and low Dependabot alerts fixed in time", "insufficient_evidence", [], []), coverage: "complete" },
+    { ...result("github.code-scanning-critical-high-within-sla", "Critical and high code scanning alerts fixed in time", "insufficient_evidence", [], []), coverage: "complete" },
+    { ...result("github.secret-alerts-resolved", "Secret scanning alerts resolved in time", "insufficient_evidence", [], []), coverage: "unknown" },
+  );
   const missingMembers = {
     ...mixed,
     organization: {
@@ -305,6 +312,9 @@ test("orders self-hosted App permission updates before acceptance and explains r
   const panel = page.getByRole("dialog", { name: "northwind/dispatch" });
   await expect(panel.getByText("GitHub refused the read.")).toHaveCount(1);
   await expect(panel.getByText("GitHub could not be read, or did not show this setting.")).toHaveCount(1);
+  await expect(panel.getByText("Dependabot alerts are off.")).toHaveCount(3);
+  await expect(panel.getByText("Code scanning is off.")).toHaveCount(1);
+  await expect(panel.getByText("Secret scanning is off.")).toHaveCount(0);
   await expect(panel.getByText(/^Accept .* for the GitHub App\.$/)).toHaveCount(0);
 });
 

@@ -2,14 +2,20 @@ use std::{fmt, future::Future, pin::Pin, time::Duration};
 
 use openidconnect::{
     AsyncHttpClient, AuthenticationContextClass, AuthorizationCode, ClientId, ClientSecret,
-    CsrfToken, EndpointMaybeSet, EndpointNotSet, EndpointSet, HttpRequest, HttpResponse, IssuerUrl,
-    Nonce, PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, TokenResponse,
-    core::{CoreAuthenticationFlow, CoreClient, CoreProviderMetadata},
+    CsrfToken, EndUserEmail, EndpointMaybeSet, EndpointNotSet, EndpointSet, HttpRequest,
+    HttpResponse, IssuerUrl, LocalizedClaim, Nonce, OAuth2TokenResponse, PkceCodeChallenge,
+    PkceCodeVerifier, RedirectUrl, Scope, TokenResponse,
+    core::{
+        CoreAuthenticationFlow, CoreClient, CoreIdTokenClaims, CoreProviderMetadata,
+        CoreUserInfoClaims,
+    },
     reqwest,
     url::{Host, Origin, Url},
 };
 
 use serde::{Deserialize, Serialize};
+
+use crate::{limits, validation};
 
 pub const MAX_RESPONSE_BYTES: usize = 256 * 1024;
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
@@ -208,6 +214,112 @@ fn has_encoded_path_special(path: &str) -> bool {
 pub struct Identity {
     pub issuer: String,
     pub subject: String,
+    /// Person's display name from the sign-in provider: `name` (or given/family name), falling
+    /// back to `preferred_username`, then `email`. `None` only when the provider sent none of them.
+    pub display_name: Option<String>,
+    /// Validated email address from the provider's `email` claim, when present.
+    pub email: Option<String>,
+}
+
+#[derive(Default)]
+struct PersonClaims {
+    full_name: Option<String>,
+    username: Option<String>,
+    email: Option<String>,
+}
+
+fn pick_localized<T>(
+    claim: Option<&LocalizedClaim<T>>,
+    as_str: impl Fn(&T) -> &str,
+) -> Option<String> {
+    let claim = claim?;
+    if let Some(value) = claim
+        .get(None)
+        .and_then(|value| validation::single_line_text(as_str(value), limits::TITLE_MAX))
+    {
+        return Some(value);
+    }
+    let mut localized: Vec<_> = claim
+        .iter()
+        .filter_map(|(tag, value)| {
+            validation::single_line_text(as_str(value), limits::TITLE_MAX)
+                .map(|text| (tag.map(|language| language.as_str()).unwrap_or(""), text))
+        })
+        .collect();
+    localized.sort_by(|left, right| left.0.cmp(right.0));
+    localized.into_iter().next().map(|(_, text)| text)
+}
+
+fn full_name_from_parts(
+    name: Option<String>,
+    given: Option<String>,
+    family: Option<String>,
+) -> Option<String> {
+    if name.is_some() {
+        return name;
+    }
+    match (given, family) {
+        (Some(given), Some(family)) => {
+            let combined = format!("{given} {family}");
+            validation::single_line_text(&combined, limits::TITLE_MAX).or(Some(given))
+        }
+        (Some(part), None) | (None, Some(part)) => Some(part),
+        (None, None) => None,
+    }
+}
+
+fn verified_email(email: Option<&EndUserEmail>, email_verified: Option<bool>) -> Option<String> {
+    if email_verified != Some(true) {
+        return None;
+    }
+    email.and_then(|value| validation::valid_email(value.as_str()))
+}
+
+impl PersonClaims {
+    fn from_id_token(claims: &CoreIdTokenClaims) -> Self {
+        Self {
+            full_name: full_name_from_parts(
+                pick_localized(claims.name(), |value| value.as_str()),
+                pick_localized(claims.given_name(), |value| value.as_str()),
+                pick_localized(claims.family_name(), |value| value.as_str()),
+            ),
+            username: claims
+                .preferred_username()
+                .and_then(|value| validation::single_line_text(value.as_str(), limits::TITLE_MAX)),
+            email: verified_email(claims.email(), claims.email_verified()),
+        }
+    }
+
+    fn from_user_info(claims: &CoreUserInfoClaims) -> Self {
+        Self {
+            full_name: full_name_from_parts(
+                pick_localized(claims.name(), |value| value.as_str()),
+                pick_localized(claims.given_name(), |value| value.as_str()),
+                pick_localized(claims.family_name(), |value| value.as_str()),
+            ),
+            username: claims
+                .preferred_username()
+                .and_then(|value| validation::single_line_text(value.as_str(), limits::TITLE_MAX)),
+            email: verified_email(claims.email(), claims.email_verified()),
+        }
+    }
+
+    fn fill_missing(self, other: Self) -> Self {
+        Self {
+            full_name: self.full_name.or(other.full_name),
+            username: self.username.or(other.username),
+            email: self.email.or(other.email),
+        }
+    }
+
+    fn into_display_name_and_email(self) -> (Option<String>, Option<String>) {
+        let email_as_display = self
+            .email
+            .as_deref()
+            .and_then(|value| validation::single_line_text(value, limits::TITLE_MAX));
+        let display_name = self.full_name.or(self.username).or(email_as_display);
+        (display_name, self.email)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -318,6 +430,8 @@ impl Provider {
                 CsrfToken::new_random,
                 Nonce::new_random,
             )
+            .add_scope(Scope::new("profile".to_owned()))
+            .add_scope(Scope::new("email".to_owned()))
             .set_pkce_challenge(challenge);
         if let Some(acr) = &self.required_acr {
             request = request.add_auth_context_value(AuthenticationContextClass::new(acr.clone()));
@@ -372,9 +486,36 @@ impl Provider {
         {
             return Err(Error::InvalidIdentity);
         }
+        let id_claims = PersonClaims::from_id_token(claims);
+        let user_info_claims =
+            if id_claims.full_name.is_none()
+                && self
+                    .client
+                    .user_info_url()
+                    .is_some_and(|url| self.http.allows(url.url()))
+            {
+                match self
+                    .client
+                    .user_info(token.access_token().clone(), Some(claims.subject().clone()))
+                {
+                    Ok(request) => request.request_async(&self.http).await.ok().map(
+                        |user_info: CoreUserInfoClaims| PersonClaims::from_user_info(&user_info),
+                    ),
+                    Err(_) => None,
+                }
+            } else {
+                None
+            };
+        let (display_name, email) = match user_info_claims {
+            Some(user_info) => id_claims.fill_missing(user_info),
+            None => id_claims,
+        }
+        .into_display_name_and_email();
         Ok(Identity {
             issuer: claims.issuer().as_str().to_owned(),
             subject: subject.to_owned(),
+            display_name,
+            email,
         })
     }
 }
@@ -469,7 +610,8 @@ mod tests {
     };
     use chrono::Utc;
     use openidconnect::{
-        Audience, EmptyAdditionalClaims, StandardClaims, SubjectIdentifier,
+        Audience, EmptyAdditionalClaims, EndUserEmail, EndUserFamilyName, EndUserGivenName,
+        EndUserName, EndUserUsername, LanguageTag, StandardClaims, SubjectIdentifier,
         core::{CoreHmacKey, CoreIdToken, CoreIdTokenClaims, CoreJwsSigningAlgorithm},
         url::form_urlencoded,
     };
@@ -484,6 +626,7 @@ mod tests {
     #[derive(Clone, Copy)]
     enum Discovery {
         Valid,
+        ValidWithUserInfo,
         ValidOversized,
         Redirect,
         Oversized,
@@ -515,6 +658,7 @@ mod tests {
     struct Fixture {
         issuer: String,
         exchange: Arc<Mutex<Option<ExpectedExchange>>>,
+        userinfo: Arc<Mutex<Option<(StatusCode, String)>>>,
         redirected: Arc<AtomicUsize>,
         server: tokio::task::JoinHandle<()>,
     }
@@ -534,6 +678,8 @@ mod tests {
             let redirected_count = redirected.clone();
             let exchange = Arc::new(Mutex::new(None));
             let expected = exchange.clone();
+            let userinfo: Arc<Mutex<Option<(StatusCode, String)>>> = Arc::new(Mutex::new(None));
+            let expected_userinfo = userinfo.clone();
             let server = Router::new()
                 .route(
                     "/realms/fixture/.well-known/openid-configuration",
@@ -572,12 +718,18 @@ mod tests {
                                     } else {
                                         format!("{discovery_issuer}/authorization")
                                     };
+                                let userinfo_field = if matches!(mode, Discovery::ValidWithUserInfo)
+                                {
+                                    format!(r#","userinfo_endpoint":"{discovery_issuer}/userinfo""#)
+                                } else {
+                                    String::new()
+                                };
                                 json(format!(
                                     r#"{{
                                 "issuer":"{claimed_issuer}",
                                 "authorization_endpoint":"{authorization}",
                                 "token_endpoint":"{discovery_issuer}/token",
-                                "jwks_uri":"{discovery_issuer}/keys",
+                                "jwks_uri":"{discovery_issuer}/keys"{userinfo_field},
                                 "response_types_supported":["code"],
                                 "subject_types_supported":["public"],
                                 "id_token_signing_alg_values_supported":["HS256"]
@@ -590,6 +742,16 @@ mod tests {
                 .route(
                     "/realms/fixture/keys",
                     get(|| async { json(r#"{"keys":[]}"#.to_owned()) }),
+                )
+                .route(
+                    "/realms/fixture/userinfo",
+                    get(move || async move {
+                        match expected_userinfo.lock().unwrap().take() {
+                            Some((StatusCode::OK, body)) => json(body),
+                            Some((status, body)) => (status, body).into_response(),
+                            None => StatusCode::NOT_FOUND.into_response(),
+                        }
+                    }),
                 )
                 .route(
                     "/realms/fixture/redirected",
@@ -633,6 +795,7 @@ mod tests {
             Self {
                 issuer,
                 exchange,
+                userinfo,
                 redirected,
                 server,
             }
@@ -650,6 +813,17 @@ mod tests {
         }
 
         fn prepare(&self, attempt: &LoginAttempt, variant: Token) -> String {
+            self.prepare_with_standard_claims(attempt, variant, |claims| claims)
+        }
+
+        fn prepare_with_standard_claims(
+            &self,
+            attempt: &LoginAttempt,
+            variant: Token,
+            customize: impl FnOnce(
+                StandardClaims<openidconnect::core::CoreGenderClaim>,
+            ) -> StandardClaims<openidconnect::core::CoreGenderClaim>,
+        ) -> String {
             let params = attempt
                 .authorization_url
                 .query_pairs()
@@ -688,12 +862,15 @@ mod tests {
             } else {
                 CLIENT_SECRET
             };
+            let standard = customize(StandardClaims::new(SubjectIdentifier::new(
+                subject.to_owned(),
+            )));
             let claims = CoreIdTokenClaims::new(
                 IssuerUrl::new(issuer).unwrap(),
                 vec![Audience::new(audience.to_owned())],
                 now + chrono::Duration::seconds(expiry_seconds),
                 now - chrono::Duration::seconds(90),
-                StandardClaims::new(SubjectIdentifier::new(subject.to_owned())),
+                standard,
                 EmptyAdditionalClaims {},
             )
             .set_nonce(nonce)
@@ -735,7 +912,7 @@ mod tests {
             .authorization_url
             .query_pairs()
             .collect::<BTreeMap<_, _>>();
-        assert_eq!(query["scope"], "openid");
+        assert_eq!(query["scope"], "openid profile email");
         assert_eq!(query["response_type"], "code");
         assert_eq!(query["code_challenge_method"], "S256");
         assert_eq!(query["redirect_uri"], REDIRECT);
@@ -930,5 +1107,259 @@ mod tests {
             },
         )
         .await;
+    }
+
+    #[tokio::test]
+    async fn resolves_display_name_from_name_then_username_then_email_and_userinfo() {
+        let fixture = Fixture::start(Discovery::ValidWithUserInfo).await;
+        let provider = Provider::discover(fixture.config(None)).await.unwrap();
+
+        // 1. Full name claim wins over preferred_username and email (and skips userinfo).
+        let attempt = provider.begin();
+        let state = fixture.prepare_with_standard_claims(&attempt, Token::MissingAcr, |claims| {
+            let mut localized = LocalizedClaim::new();
+            localized.insert(None, EndUserName::new("  Priya Shah  ".to_owned()));
+            claims
+                .set_name(Some(localized))
+                .set_preferred_username(Some(EndUserUsername::new("pshah".to_owned())))
+                .set_email(Some(EndUserEmail::new("priya@example.invalid".to_owned())))
+                .set_email_verified(Some(true))
+        });
+        let identity = provider
+            .complete("fixture-code".to_owned(), &state, attempt.pending)
+            .await
+            .unwrap();
+        assert_eq!(identity.display_name.as_deref(), Some("Priya Shah"));
+        assert_eq!(identity.email.as_deref(), Some("priya@example.invalid"));
+
+        // 2. Missing name falls back to preferred_username over email.
+        let attempt = provider.begin();
+        let state = fixture.prepare_with_standard_claims(&attempt, Token::MissingAcr, |claims| {
+            claims
+                .set_preferred_username(Some(EndUserUsername::new("ilker".to_owned())))
+                .set_email(Some(EndUserEmail::new("ilker@example.invalid".to_owned())))
+                .set_email_verified(Some(true))
+        });
+        let identity = provider
+            .complete("fixture-code".to_owned(), &state, attempt.pending)
+            .await
+            .unwrap();
+        assert_eq!(identity.display_name.as_deref(), Some("ilker"));
+        assert_eq!(identity.email.as_deref(), Some("ilker@example.invalid"));
+
+        // 3. Blank or control-character name and blank username fall back to verified email.
+        let attempt = provider.begin();
+        let state = fixture.prepare_with_standard_claims(&attempt, Token::MissingAcr, |claims| {
+            let mut bad_name = LocalizedClaim::new();
+            bad_name.insert(None, EndUserName::new("bad\nname".to_owned()));
+            claims
+                .set_name(Some(bad_name))
+                .set_preferred_username(Some(EndUserUsername::new("   ".to_owned())))
+                .set_email(Some(EndUserEmail::new("only@example.invalid".to_owned())))
+                .set_email_verified(Some(true))
+        });
+        let identity = provider
+            .complete("fixture-code".to_owned(), &state, attempt.pending)
+            .await
+            .unwrap();
+        assert_eq!(
+            identity.display_name.as_deref(),
+            Some("only@example.invalid")
+        );
+        assert_eq!(identity.email.as_deref(), Some("only@example.invalid"));
+
+        // 4. Localized given_name + family_name compose when name is absent.
+        let attempt = provider.begin();
+        let state = fixture.prepare_with_standard_claims(&attempt, Token::MissingAcr, |claims| {
+            let mut given = LocalizedClaim::new();
+            given.insert(
+                Some(LanguageTag::new("en".to_owned())),
+                EndUserGivenName::new("Marco".to_owned()),
+            );
+            let mut family = LocalizedClaim::new();
+            family.insert(
+                Some(LanguageTag::new("en".to_owned())),
+                EndUserFamilyName::new("Alvarez".to_owned()),
+            );
+            claims
+                .set_given_name(Some(given))
+                .set_family_name(Some(family))
+                .set_preferred_username(Some(EndUserUsername::new("malvarez".to_owned())))
+        });
+        let identity = provider
+            .complete("fixture-code".to_owned(), &state, attempt.pending)
+            .await
+            .unwrap();
+        assert_eq!(identity.display_name.as_deref(), Some("Marco Alvarez"));
+        assert_eq!(identity.email, None);
+
+        // 5. When ID token omits name, UserInfo supplies name/username/verified email.
+        let attempt = provider.begin();
+        let state = fixture.prepare(&attempt, Token::MissingAcr);
+        *fixture.userinfo.lock().unwrap() = Some((
+            StatusCode::OK,
+            r#"{"sub":"immutable-subject","preferred_username":"from-userinfo","email":"ui@example.invalid","email_verified":true}"#
+                .to_owned(),
+        ));
+        let identity = provider
+            .complete("fixture-code".to_owned(), &state, attempt.pending)
+            .await
+            .unwrap();
+        assert_eq!(identity.display_name.as_deref(), Some("from-userinfo"));
+        assert_eq!(identity.email.as_deref(), Some("ui@example.invalid"));
+
+        // 6. UserInfo failure never breaks sign-in; ID token fallback still applies and invalid emails are rejected.
+        let attempt = provider.begin();
+        let state = fixture.prepare_with_standard_claims(&attempt, Token::MissingAcr, |claims| {
+            claims
+                .set_preferred_username(Some(EndUserUsername::new("fallback-user".to_owned())))
+                .set_email(Some(EndUserEmail::new("not-an-email".to_owned())))
+                .set_email_verified(Some(true))
+        });
+        *fixture.userinfo.lock().unwrap() =
+            Some((StatusCode::INTERNAL_SERVER_ERROR, "unavailable".to_owned()));
+        let identity = provider
+            .complete("fixture-code".to_owned(), &state, attempt.pending)
+            .await
+            .unwrap();
+        assert_eq!(identity.display_name.as_deref(), Some("fallback-user"));
+        assert_eq!(identity.email, None);
+    }
+
+    #[tokio::test]
+    async fn email_claims_require_email_verified_true_and_invalid_id_token_email_falls_back_to_userinfo()
+     {
+        let fixture = Fixture::start(Discovery::ValidWithUserInfo).await;
+        let provider = Provider::discover(fixture.config(None)).await.unwrap();
+
+        // 1. Verified email (email_verified: true) populates both display_name fallback and email.
+        let attempt = provider.begin();
+        let state = fixture.prepare_with_standard_claims(&attempt, Token::MissingAcr, |claims| {
+            claims
+                .set_email(Some(EndUserEmail::new(
+                    "  verified@example.invalid  ".to_owned(),
+                )))
+                .set_email_verified(Some(true))
+        });
+        let identity = provider
+            .complete("fixture-code".to_owned(), &state, attempt.pending)
+            .await
+            .unwrap();
+        assert_eq!(
+            identity.display_name.as_deref(),
+            Some("verified@example.invalid")
+        );
+        assert_eq!(identity.email.as_deref(), Some("verified@example.invalid"));
+
+        // 2. Explicitly unverified email (email_verified: false) is ignored for both name and contact_email.
+        let attempt = provider.begin();
+        let state = fixture.prepare_with_standard_claims(&attempt, Token::MissingAcr, |claims| {
+            claims
+                .set_preferred_username(Some(EndUserUsername::new("corp-user".to_owned())))
+                .set_email(Some(EndUserEmail::new(
+                    "unverified@example.invalid".to_owned(),
+                )))
+                .set_email_verified(Some(false))
+        });
+        let identity = provider
+            .complete("fixture-code".to_owned(), &state, attempt.pending)
+            .await
+            .unwrap();
+        assert_eq!(identity.display_name.as_deref(), Some("corp-user"));
+        assert_eq!(identity.email, None);
+
+        let attempt = provider.begin();
+        let state = fixture.prepare_with_standard_claims(&attempt, Token::MissingAcr, |claims| {
+            claims
+                .set_email(Some(EndUserEmail::new(
+                    "unverified@example.invalid".to_owned(),
+                )))
+                .set_email_verified(Some(false))
+        });
+        let identity = provider
+            .complete("fixture-code".to_owned(), &state, attempt.pending)
+            .await
+            .unwrap();
+        assert_eq!(identity.display_name, None);
+        assert_eq!(identity.email, None);
+
+        // 3. Missing email_verified claim also ignores email for both name and contact_email.
+        let attempt = provider.begin();
+        let state = fixture.prepare_with_standard_claims(&attempt, Token::MissingAcr, |claims| {
+            claims
+                .set_preferred_username(Some(EndUserUsername::new("corp-user".to_owned())))
+                .set_email(Some(EndUserEmail::new(
+                    "missing-flag@example.invalid".to_owned(),
+                )))
+        });
+        let identity = provider
+            .complete("fixture-code".to_owned(), &state, attempt.pending)
+            .await
+            .unwrap();
+        assert_eq!(identity.display_name.as_deref(), Some("corp-user"));
+        assert_eq!(identity.email, None);
+
+        let attempt = provider.begin();
+        let state = fixture.prepare_with_standard_claims(&attempt, Token::MissingAcr, |claims| {
+            claims.set_email(Some(EndUserEmail::new(
+                "missing-flag@example.invalid".to_owned(),
+            )))
+        });
+        let identity = provider
+            .complete("fixture-code".to_owned(), &state, attempt.pending)
+            .await
+            .unwrap();
+        assert_eq!(identity.display_name, None);
+        assert_eq!(identity.email, None);
+
+        // 4. UserInfo email also requires email_verified: true.
+        let attempt = provider.begin();
+        let state = fixture.prepare(&attempt, Token::MissingAcr);
+        *fixture.userinfo.lock().unwrap() = Some((
+            StatusCode::OK,
+            r#"{"sub":"immutable-subject","preferred_username":"from-ui","email":"ui-unverified@example.invalid","email_verified":false}"#
+                .to_owned(),
+        ));
+        let identity = provider
+            .complete("fixture-code".to_owned(), &state, attempt.pending)
+            .await
+            .unwrap();
+        assert_eq!(identity.display_name.as_deref(), Some("from-ui"));
+        assert_eq!(identity.email, None);
+
+        let attempt = provider.begin();
+        let state = fixture.prepare(&attempt, Token::MissingAcr);
+        *fixture.userinfo.lock().unwrap() = Some((
+            StatusCode::OK,
+            r#"{"sub":"immutable-subject","email":"ui-missing-flag@example.invalid"}"#.to_owned(),
+        ));
+        let identity = provider
+            .complete("fixture-code".to_owned(), &state, attempt.pending)
+            .await
+            .unwrap();
+        assert_eq!(identity.display_name, None);
+        assert_eq!(identity.email, None);
+
+        // 5. A malformed ID-token email must not shadow a valid verified UserInfo email.
+        let attempt = provider.begin();
+        let state = fixture.prepare_with_standard_claims(&attempt, Token::MissingAcr, |claims| {
+            claims
+                .set_email(Some(EndUserEmail::new("bad\nemail".to_owned())))
+                .set_email_verified(Some(true))
+        });
+        *fixture.userinfo.lock().unwrap() = Some((
+            StatusCode::OK,
+            r#"{"sub":"immutable-subject","email":"alice@example.invalid","email_verified":true}"#
+                .to_owned(),
+        ));
+        let identity = provider
+            .complete("fixture-code".to_owned(), &state, attempt.pending)
+            .await
+            .unwrap();
+        assert_eq!(
+            identity.display_name.as_deref(),
+            Some("alice@example.invalid")
+        );
+        assert_eq!(identity.email.as_deref(), Some("alice@example.invalid"));
     }
 }

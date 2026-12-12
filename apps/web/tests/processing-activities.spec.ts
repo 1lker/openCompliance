@@ -175,10 +175,38 @@ test("persists search, role, review and DPIA filters in the URL across reloads a
   await mockSession(page, () => operator);
   const requests: URLSearchParams[] = [];
 
+  const missingBasisController = makeActivity({
+    id: "103",
+    revision: 1,
+    change: "created",
+    name: "Marketing event registrations",
+    purpose: "Register attendees for product webinars and conferences.",
+    role: "controller",
+    legalBasis: null,
+    legalBasisNotes: null,
+    retentionPeriod: "2 years after event date",
+    dpiaStatus: "not_required",
+  });
+
+  const missingBothController = makeActivity({
+    id: "104",
+    revision: 1,
+    change: "created",
+    name: "Candidate interview notes",
+    purpose: "Collect interviewer scorecards during technical hiring.",
+    role: "controller",
+    legalBasis: null,
+    legalBasisNotes: null,
+    retentionPeriod: null,
+    dpiaStatus: "unscreened",
+  });
+
+  const allActivities = [billingActivity, telemetryActivity, missingBasisController, missingBothController];
+
   await page.route(/\/api\/processing-activities(?:\?|$)/, (route) => {
     const params = new URL(route.request().url()).searchParams;
     requests.push(params);
-    const matches = [billingActivity, telemetryActivity].filter((item) => {
+    const matches = allActivities.filter((item) => {
       const q = params.get("q")?.toLowerCase();
       if (q && !item.name.toLowerCase().includes(q)) return false;
       const role = params.get("role");
@@ -187,6 +215,8 @@ test("persists search, role, review and DPIA filters in the URL across reloads a
       if (reviewState && item.reviewState !== reviewState) return false;
       const dpiaStatus = params.get("dpiaStatus");
       if (dpiaStatus && item.dpiaStatus !== dpiaStatus) return false;
+      if (params.get("missingLegalBasis") === "true" && (item.role !== "controller" || item.legalBasis !== null)) return false;
+      if (params.get("missingRetention") === "true" && (item.role !== "controller" || item.retentionPeriod !== null)) return false;
       return true;
     });
     return route.fulfill({
@@ -194,9 +224,11 @@ test("persists search, role, review and DPIA filters in the URL across reloads a
         access: operator,
         summary: {
           ...emptySummary,
-          totalActive: 2,
-          controllerCount: 1,
+          totalActive: allActivities.length,
+          controllerCount: 3,
           processorCount: 1,
+          withoutLegalBasis: 2,
+          withoutRetention: 1,
           overdueReview: 1,
           dpiaRequiredPending: 1,
           dpiaCompleted: 1,
@@ -242,6 +274,59 @@ test("persists search, role, review and DPIA filters in the URL across reloads a
   expect(
     requests.some((params) => params.get("reviewState") === "overdue" && params.get("dpiaStatus") === "required"),
   ).toBe(true);
+
+  // Missing details filter names the active gap(s), excludes processors, persists in the URL, and clears.
+  await page.goto("/processing-activities");
+  const missingDetailsFilter = page.getByRole("combobox", { name: "Missing details" });
+  await expect(missingDetailsFilter).toBeVisible();
+  await expect(missingDetailsFilter).toContainText("Missing details");
+
+  await missingDetailsFilter.click();
+  await page.getByRole("option", { name: "Missing legal basis", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/missingLegalBasis=true/);
+  await expect(missingDetailsFilter).toContainText("Missing legal basis");
+  await expect(missingDetailsFilter).not.toContainText("selected");
+  await expect(page.getByRole("link", { name: missingBasisController.name })).toBeVisible();
+  await expect(page.getByRole("link", { name: missingBothController.name })).toBeVisible();
+  await expect(page.getByRole("link", { name: billingActivity.name })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: telemetryActivity.name })).toHaveCount(0);
+  expect(requests.some((params) => params.get("missingLegalBasis") === "true")).toBe(true);
+
+  await missingDetailsFilter.click();
+  await page.getByRole("option", { name: "Missing retention", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/missingLegalBasis=true/);
+  await expect(page).toHaveURL(/missingRetention=true/);
+  await expect(missingDetailsFilter).toContainText(/Missing.*legal basis.*retention/i);
+  await expect(missingDetailsFilter).not.toContainText("selected");
+  await expect(page.getByRole("link", { name: missingBothController.name })).toBeVisible();
+  await expect(page.getByRole("link", { name: missingBasisController.name })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: telemetryActivity.name })).toHaveCount(0);
+  expect(
+    requests.some((params) => params.get("missingLegalBasis") === "true" && params.get("missingRetention") === "true"),
+  ).toBe(true);
+
+  await missingDetailsFilter.click();
+  await page.getByRole("option", { name: "Missing legal basis", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/missingRetention=true/);
+  await expect(page).not.toHaveURL(/missingLegalBasis=true/);
+  await expect(missingDetailsFilter).toContainText("Missing retention");
+  await expect(missingDetailsFilter).not.toContainText("selected");
+  await expect(page.getByRole("link", { name: missingBothController.name })).toBeVisible();
+  await expect(page.getByRole("link", { name: telemetryActivity.name })).toHaveCount(0);
+
+  await page.reload();
+  await expect(page).toHaveURL(/missingRetention=true/);
+  await expect(missingDetailsFilter).toContainText("Missing retention");
+  await expect(page.getByRole("link", { name: missingBothController.name })).toBeVisible();
+  const clearFilterBarButton = page.getByRole("button", { name: "Clear filters", exact: true });
+  await expect(clearFilterBarButton).toBeVisible();
+  await clearFilterBarButton.click();
+  await expect(page).toHaveURL(/\/privacy\/processing-activities$/);
+  await expect(missingDetailsFilter).toContainText("Missing details");
+  await expect(page.getByRole("link", { name: billingActivity.name })).toBeVisible();
 });
 
 test("pages processing activities by cursor and keeps loaded rows under Retry on transient failure", async ({ page }) => {
@@ -811,7 +896,7 @@ test("pages the Activity tab across multiple server pages without silently trunc
       revision: rev,
       change: rev === 1 ? "created" : "reviewed",
       name: "Employee access logs",
-      reviewNote: rev === 1 ? "Initial activity baseline recorded." : `Review checkpoint ${rev}`,
+      reviewNote: rev === 1 ? null : `Review checkpoint ${rev}`,
       revisedAt: `2026-11-${day}T${hour}:00:00Z`,
     });
   });
@@ -840,21 +925,90 @@ test("pages the Activity tab across multiple server pages without silently trunc
 
   await page.goto("/processing-activities/106?tab=activity");
   await expect(page.getByText("Review checkpoint 35")).toBeVisible();
-  await expect(page.getByText("Initial activity baseline recorded.")).toHaveCount(0);
+  await expect(page.getByText("Revision 1 · Created")).toHaveCount(0);
 
   const pagination = page.getByRole("navigation", { name: "Activity pages" });
   await expect(pagination).toBeVisible();
   await pagination.getByRole("button", { name: "Go to next page" }).click();
 
   // Event #35 (Revision 1) is rendered on page 2 with zero silent truncation.
-  await expect(page.getByText("Initial activity baseline recorded.")).toBeVisible();
+  await expect(page.getByText("Revision 1 · Created")).toBeVisible();
   await expect(pagination.getByRole("button", { name: "Go to next page" })).toBeDisabled();
 
   await pagination.getByRole("button", { name: "Go to previous page" }).click();
   await expect(page.getByText("Review checkpoint 35")).toBeVisible();
 });
 
-test("linked vendor and system on a processing activity record can be reached with the keyboard and open their records", { tag: "@webkit" }, async ({ page, browserName }) => {
+test("Activity tab shows a review note only on the review revision that recorded it, not on later unrelated revisions", async ({ page }) => {
+  await mockSession(page, () => operator);
+
+  const note = "Verified annual billing retention and SCCs.";
+  const rev1 = makeActivity({
+    id: "107",
+    revision: 1,
+    change: "created",
+    reviewNote: null,
+    lastReviewedOn: null,
+    lastReviewedAt: null,
+    revisedAt: "2026-11-01T09:00:00Z",
+  });
+  const rev2 = makeActivity({
+    id: "107",
+    revision: 2,
+    change: "reviewed",
+    reviewNote: note,
+    lastReviewedOn: "2026-11-10",
+    lastReviewedAt: "2026-11-10T10:00:00Z",
+    revisedAt: "2026-11-10T10:00:00Z",
+  });
+  const rev3 = makeActivity({
+    id: "107",
+    revision: 3,
+    change: "edited",
+    retentionPeriod: "10 years after contract termination",
+    reviewNote: note,
+    lastReviewedOn: "2026-11-10",
+    lastReviewedAt: "2026-11-10T10:00:00Z",
+    revisedAt: "2026-11-12T11:00:00Z",
+  });
+  const rev4 = makeActivity({
+    id: "107",
+    revision: 4,
+    change: "owner_changed",
+    ownerMemberId: daniel.id,
+    owner: daniel,
+    reviewNote: note,
+    lastReviewedOn: "2026-11-10",
+    lastReviewedAt: "2026-11-10T10:00:00Z",
+    revisedAt: "2026-11-15T12:00:00Z",
+  });
+
+  await page.route("**/api/processing-activities/107", (route) =>
+    route.fulfill({ json: { access: operator, activity: rev4, latestScreening: null, latestDpia: null } }),
+  );
+  await page.route("**/api/processing-activities/107/revisions*", (route) =>
+    route.fulfill({ json: { access: operator, revisions: [rev4, rev3, rev2, rev1], nextBefore: null } }),
+  );
+  await page.route("**/api/processing-activities/107/dpia/screenings*", (route) =>
+    route.fulfill({ json: { access: operator, screenings: [], nextBefore: null } }),
+  );
+  await page.route("**/api/processing-activities/107/dpia/records*", (route) =>
+    route.fulfill({ json: { access: operator, records: [], nextBefore: null } }),
+  );
+
+  await page.goto("/processing-activities/107?tab=activity");
+  const list = page.getByRole("list", { name: "Processing activity events" });
+  const rev2Row = list.getByRole("listitem").filter({ hasText: "Revision 2 · Marked reviewed" });
+  const rev3Row = list.getByRole("listitem").filter({ hasText: "Revision 3 · Details updated" });
+  const rev4Row = list.getByRole("listitem").filter({ hasText: "Revision 4 · Owner changed" });
+
+  await expect(rev2Row).toContainText(note);
+  await expect(rev3Row).not.toContainText(note);
+  await expect(rev4Row).not.toContainText(note);
+  await expect(list.getByText(note)).toHaveCount(1);
+});
+
+test("linked vendor and system on a processing activity record can be reached with the keyboard and open their records", { tag: ["@narrow", "@webkit"] }, async ({ page, browserName }) => {
   await mockSession(page, () => operator);
   await page.route("**/api/processing-activities/102", (route) =>
     route.fulfill({
@@ -993,6 +1147,74 @@ test("linked vendor and system on a processing activity record can be reached wi
     }),
   );
 
+  await page.route(/\/api\/controls\/44\/revisions(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        revisions: [{
+          id: "44",
+          title: "Encrypt billing databases at rest",
+          objective: "Keep all billing databases encrypted with managed keys.",
+          scope: "Production billing databases",
+          ownerMemberId: priya.id,
+          ownerActive: true,
+          owner: priya,
+          applicability: "applicable",
+          applicabilityRationale: null,
+          nextReviewOn: "2027-06-01",
+          createdByMemberId: priya.id,
+          createdAt: "2026-01-10T09:00:00Z",
+          revision: 1,
+          revisedAt: "2026-01-10T09:00:00Z",
+          revisedByMemberId: priya.id,
+          revisedBy: priya,
+          evidenceAssigneeMemberId: null,
+          evidenceAssignee: null,
+          evidenceCadence: null,
+          automatedRule: null,
+          externalCode: "CTL-44",
+          reviewDueOn: null,
+          reviewIntervalMonths: 12,
+        }],
+        nextBefore: null,
+      },
+    }),
+  );
+
+  const linkedRisk = {
+    id: "71",
+    title: "Unauthorised access to payment ledger",
+    riskStatement: "Unauthorised access to payment ledger tables could expose billing records.",
+    ownerMemberId: priya.id,
+    ownerActive: true,
+    owner: priya,
+    scopeEntries: [],
+    likelihood: "possible",
+    impact: "major",
+    residualLikelihood: "unlikely",
+    residualImpact: "moderate",
+    treatment: { strategy: "mitigate", rationale: "Encrypt tables and enforce RBAC." },
+    linkedControls: [],
+    exceptions: [],
+    acceptance: null,
+    ownerAcceptance: null,
+    createdAt: "2026-01-10T09:00:00Z",
+    createdByMemberId: priya.id,
+    revision: 1,
+    revisedAt: "2026-11-15T14:30:00Z",
+    revisedByMemberId: priya.id,
+    revisedBy: priya,
+  };
+  await page.route(/\/api\/program\/risks\/71(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, risk: linkedRisk } }),
+  );
+  await page.route(/\/api\/program\/risks(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, risks: [linkedRisk], nextBefore: null } }),
+  );
+  await page.route(/\/api\/controls\/44\/(?:evidence-links|manual-evidence|evidence-requests|framework-references|scope-links|document-pins|evidence-items|reviews|restore-drills|prowler-evidence).*/, (route) =>
+    route.fulfill({ json: { access: operator, items: [], links: [], references: [], requests: [], documents: [], reviews: [], drills: [], nextBefore: null } }),
+  );
+
   // macOS WebKit uses Option+Tab to navigate links and buttons.
   const focusNext = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
   async function tabTo(target: Locator, maxSteps = 12) {
@@ -1007,9 +1229,45 @@ test("linked vendor and system on a processing activity record can be reached wi
   await expect(recordHeading).toBeFocused();
   const linkedRegion = page.getByRole("region", { name: "Linked records" });
   const vendorLink = linkedRegion.getByRole("link", { name: "Stripe Payments", exact: true });
+  const controlLink = linkedRegion.getByRole("link", { name: "Encrypt billing databases at rest", exact: true });
   const systemLink = linkedRegion.getByRole("link", { name: "Billing ledger", exact: true });
   await expect(vendorLink).toBeVisible();
+  await expect(controlLink).toBeVisible();
   await expect(systemLink).toBeVisible();
+
+  // Direct linked record links carry the originating activity label via OriginScope.
+  for (const link of [vendorLink, controlLink, systemLink]) {
+    expect(
+      await link.evaluate((el) => el.closest("[data-oc-origin]")?.getAttribute("data-oc-origin")),
+    ).toBe(billingActivity.name);
+  }
+
+  const isNarrow = (page.viewportSize()?.width ?? 1440) < 640;
+  if (isNarrow) {
+    // Below 640 px, heavy linked records navigate straight to their record pages without a full-screen peek hop.
+    await vendorLink.click();
+    await expect(page).toHaveURL(/\/vendors\?vendor=12$/);
+    await expect(page.getByRole("dialog", { name: "Stripe Payments" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1, name: "Stripe Payments", exact: true })).toBeVisible();
+
+    await page.goto("/processing-activities/102");
+    await page.getByRole("region", { name: "Linked records" }).getByRole("link", { name: "Encrypt billing databases at rest", exact: true }).click();
+    await expect(page).toHaveURL(/\/controls\/44$/);
+    await expect(page.getByRole("dialog", { name: "Encrypt billing databases at rest" })).toHaveCount(0);
+
+    await page.goto("/processing-activities/102?tab=dpia");
+    const riskLink = page.getByRole("region", { name: "Data protection impact assessment" }).getByRole("link", {
+      name: linkedRisk.title,
+      exact: true,
+    });
+    expect(
+      await riskLink.evaluate((el) => el.closest("[data-oc-origin]")?.getAttribute("data-oc-origin")),
+    ).toBe(billingActivity.name);
+    await riskLink.click();
+    await expect(page).toHaveURL(/\/risk-register\?risk=71$/);
+    await expect(page.getByRole("dialog", { name: linkedRisk.title })).toHaveCount(0);
+    return;
+  }
 
   await tabTo(vendorLink);
   await expect(vendorLink).toBeFocused();
@@ -1017,15 +1275,193 @@ test("linked vendor and system on a processing activity record can be reached wi
   await expect(systemLink).toBeFocused();
 
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/settings\/program-scope\?entry=9$/);
-  await expect(page.getByRole("dialog", { name: "Billing ledger", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/privacy\/processing-activities\/102$/);
+  await expect(systemLink).toHaveAttribute("aria-current", "true");
+  const systemPeek = page.getByRole("dialog", { name: "Billing ledger", exact: true });
+  await expect(systemPeek).toBeVisible();
+  await expect(systemPeek.getByText(linkedSystem.description)).toBeVisible();
+  await expect(systemPeek.getByRole("link", { name: "Open in Program scope", exact: true })).toHaveAttribute(
+    "href",
+    "/settings/program-scope?entry=9",
+  );
+  await page.keyboard.press("Escape");
+  await expect(systemPeek).toBeHidden();
+  await expect(systemLink).not.toHaveAttribute("aria-current", "true");
+  await expect(systemLink).toBeFocused();
 
-  await page.goto("/processing-activities/102");
-  await expect(recordHeading).toBeFocused();
-  await tabTo(vendorLink);
+  await controlLink.click();
+  await expect(page).toHaveURL(/\/privacy\/processing-activities\/102$/);
+  await expect(controlLink).toHaveAttribute("aria-current", "true");
+  const controlPeek = page.getByRole("dialog", { name: "Encrypt billing databases at rest", exact: true });
+  await expect(controlPeek).toBeVisible();
+  await expect(controlPeek.getByRole("link", { name: "Open full record", exact: true })).toHaveAttribute(
+    "href",
+    "/controls/44",
+  );
+  await page.keyboard.press("Escape");
+  await expect(controlPeek).toBeHidden();
+  await expect(controlLink).not.toHaveAttribute("aria-current", "true");
+  await expect(controlLink).toBeFocused();
+
+  await vendorLink.click();
+  await expect(page).toHaveURL(/\/privacy\/processing-activities\/102$/);
+  await expect(vendorLink).toHaveAttribute("aria-current", "true");
+  const vendorPeek = page.getByRole("dialog", { name: "Stripe Payments", exact: true });
+  await expect(vendorPeek).toBeVisible();
+  await expect(vendorPeek.getByText("Card payment processing")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(vendorPeek).toBeHidden();
+  await expect(vendorLink).not.toHaveAttribute("aria-current", "true");
   await expect(vendorLink).toBeFocused();
 
   await page.keyboard.press("Enter");
+  await expect(vendorPeek).toBeVisible();
+  const openVendorLink = vendorPeek.getByRole("link", { name: "Open full record", exact: true });
+  await expect(openVendorLink).toHaveAttribute("href", "/vendors?vendor=12");
+  await openVendorLink.click();
   await expect(page).toHaveURL(/\/vendors\?vendor=12$/);
   await expect(page.getByRole("heading", { level: 1, name: "Stripe Payments", exact: true })).toBeVisible();
+});
+
+test("linked record peeks reject cross-workspace 200 responses and trigger session revalidation", async ({ page }) => {
+  const otherWorkspaceOperator: WorkspaceAccess = {
+    workspaceId: "other-workspace",
+    memberId: "other-operator",
+    role: "operator",
+  };
+  const otherPerson = person("other-operator", "Other Operator");
+
+  let sessionReads = 0;
+  let sessionExpired = false;
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", (route) => {
+    sessionReads += 1;
+    if (sessionExpired) {
+      return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    }
+    return route.fulfill({ json: operator });
+  });
+  await page.route("**/api/processing-activities/102", (route) =>
+    route.fulfill({
+      json: { access: operator, activity: billingActivity, latestScreening: sampleScreening, latestDpia: sampleDpia },
+    }),
+  );
+  await page.route("**/api/processing-activities/102/revisions*", (route) =>
+    route.fulfill({ json: { access: operator, revisions: [billingActivity, billingRevision1], nextBefore: null } }),
+  );
+  await page.route("**/api/processing-activities/102/dpia/screenings*", (route) =>
+    route.fulfill({ json: { access: operator, screenings: [sampleScreening], nextBefore: null } }),
+  );
+  await page.route("**/api/processing-activities/102/dpia/records*", (route) =>
+    route.fulfill({ json: { access: operator, records: [sampleDpia], nextBefore: null } }),
+  );
+
+  // Every linked peek endpoint answers HTTP 200 for another workspace after an out-of-band workspace switch.
+  const foreignVendor: components["schemas"]["Vendor"] = {
+    id: "12",
+    name: "Foreign Workspace Processor",
+    service: "Leaked foreign vendor service",
+    ownerMemberId: otherPerson.id,
+    owner: otherPerson,
+    status: "in_use",
+    dataShared: "personal",
+    processingRole: "processor",
+    country: "Germany",
+    contractReference: null,
+    contractSignedOn: null,
+    dpaReference: null,
+    dpaSignedOn: null,
+    dpaExemptionReason: null,
+    tier: "high",
+    tierAnswers: {},
+    tierAssessedOn: null,
+    lastReviewedOn: null,
+    nextReviewOn: null,
+    reviewState: "upcoming",
+    certificateState: "no_certificate",
+    certificateName: null,
+    certificateExpiresOn: null,
+    approvedOn: null,
+    approvedByMemberId: null,
+    approvedBy: null,
+    approvalConditions: null,
+    endedOn: null,
+    dataDisposition: null,
+    dispositionConfirmation: null,
+    legalEntity: null,
+    website: null,
+    trustPageUrl: null,
+    securityPageUrl: null,
+    dpaUrl: null,
+    subprocessorsUrl: null,
+    catalogVendorId: null,
+    change: "in_use",
+    revision: 1,
+    createdAt: "2026-04-01T09:00:00Z",
+    createdByMemberId: otherPerson.id,
+    revisedAt: "2026-04-01T09:00:00Z",
+    revisedByMemberId: otherPerson.id,
+    revisedBy: otherPerson,
+  };
+  await page.route(/\/api\/vendors\/12(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: otherWorkspaceOperator,
+        tiering: {
+          formatVersion: 1,
+          note: "Proposed defaults.",
+          dataShared: { source: "GDPR Art. 28", tiers: { none: "low", internal: "medium", personal: "high", special_category: "high" } },
+          questions: [],
+          tiers: [],
+        },
+        vendor: foreignVendor,
+        reviews: [],
+        revisions: [foreignVendor],
+        revisionsNextBefore: null,
+      },
+    }),
+  );
+  await page.route(/\/api\/controls\/44\/revisions(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: otherWorkspaceOperator, revisions: [], nextBefore: null } }),
+  );
+  await page.route(/\/api\/program\/scope\/9(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: otherWorkspaceOperator, entry: null, periods: [] } }),
+  );
+  await page.route(/\/api\/program\/risks\/71(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: otherWorkspaceOperator, risk: null } }),
+  );
+
+  await page.goto("/processing-activities/102");
+  await expect(page.getByRole("heading", { level: 1, name: billingActivity.name, exact: true })).toBeVisible();
+
+  // 1. Linked vendor peek checks sameMemberScope and forwards ControlScopeError to onAccessChange.
+  let readsBefore = sessionReads;
+  await page.getByRole("region", { name: "Linked records" }).getByRole("link", { name: "Stripe Payments", exact: true }).click();
+  await expect.poll(() => sessionReads).toBeGreaterThan(readsBefore);
+  await expect(page.getByText("Leaked foreign vendor service")).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: billingActivity.name, exact: true })).toBeVisible();
+
+  // 2. Linked control peek (via ControlPeekById) forwards ControlScopeError to onAccessChange.
+  readsBefore = sessionReads;
+  await page.getByRole("region", { name: "Linked records" }).getByRole("link", { name: "Encrypt billing databases at rest", exact: true }).click();
+  await expect.poll(() => sessionReads).toBeGreaterThan(readsBefore);
+  await expect(page.getByRole("heading", { level: 1, name: billingActivity.name, exact: true })).toBeVisible();
+
+  // 3. Linked scope entry peek forwards ControlScopeError to onAccessChange.
+  readsBefore = sessionReads;
+  await page.getByRole("region", { name: "Linked records" }).getByRole("link", { name: "Billing ledger", exact: true }).click();
+  await expect.poll(() => sessionReads).toBeGreaterThan(readsBefore);
+  await expect(page.getByRole("heading", { level: 1, name: billingActivity.name, exact: true })).toBeVisible();
+
+  // 4. Linked risk peek on DPIA tab forwards ControlScopeError and withdraws the page when session expired.
+  await page.goto("/processing-activities/102?tab=dpia");
+  await expect(page.getByRole("region", { name: "Data protection impact assessment" })).toBeVisible();
+  sessionExpired = true;
+  readsBefore = sessionReads;
+  await page.getByRole("region", { name: "Data protection impact assessment" }).getByRole("link", {
+    name: "Unauthorised access to payment ledger",
+    exact: true,
+  }).click();
+  await expect.poll(() => sessionReads).toBeGreaterThan(readsBefore);
+  await expect(page.getByRole("heading", { level: 1, name: billingActivity.name, exact: true })).toHaveCount(0);
 });

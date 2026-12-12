@@ -9,9 +9,9 @@ import { useEffect, useRef, useState } from "react";
 import { prowlerScanRecordHref } from "../routes/paths";
 import { EVIDENCE_OBJECT_MAX_BYTES } from "../shared/limits";
 import { fieldStatus, useActionToast, useServerError, type FieldProblem } from "../ui/feedback";
-import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, MachineText, TightStack } from "../ui/layout";
+import { Facts, MachineText } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { ProwlerExportInstructions } from "./ProwlerExportInstructions";
 import {
   formatByteSize,
   formatVersionRange,
@@ -19,7 +19,6 @@ import {
   type ProwlerScanImportResponse,
   type ProwlerSettingsReply,
 } from "./prowlerRegisterTransport";
-import { formatProwlerExportCommand, PROWLER_COMPACT_COMMAND } from "./prowlerShared";
 
 const MAX_IMPORT_SIZE_LABEL = formatByteSize(EVIDENCE_OBJECT_MAX_BYTES);
 
@@ -80,7 +79,6 @@ export function ProwlerImportDrawer({
   const supportedVersionsText = settingsReply
     ? `${formatVersionRange(settingsReply.supportedVersionRange, settingsReply.supportedReleases)} (OCSF ${settingsReply.supportedReleases[0]?.ocsfVersion ?? "1.5.0"})`
     : "5.51.0 to 5.54.0 (OCSF 1.5.0)";
-  const exportCommand = formatProwlerExportCommand(settings);
 
   function handleFileChange(nextValue: File | File[] | null) {
     const chosen = Array.isArray(nextValue) ? nextValue[0] ?? null : nextValue;
@@ -180,28 +178,7 @@ export function ProwlerImportDrawer({
         defaultIsOpen={false}
         trigger={<Text as="span" type="label">How to export a report from Prowler</Text>}
       >
-        <ContentStack>
-          <TightStack>
-            <Text color="secondary">
-              Run Prowler with your own read-only AWS credentials (SecurityAudit, ViewOnlyAccess, and optional prowler-additions-policy.json). Scope with checks, services, or regions to stay within {MAX_IMPORT_SIZE_LABEL}.
-            </Text>
-            <Identifier
-              value={exportCommand}
-              label="Prowler export command"
-              isWhole
-            />
-          </TightStack>
-          <TightStack>
-            <Text color="secondary">
-              If an export exceeds {MAX_IMPORT_SIZE_LABEL}, compact whitespace before uploading:
-            </Text>
-            <Identifier
-              value={PROWLER_COMPACT_COMMAND}
-              label="jq compact command"
-              isWhole
-            />
-          </TightStack>
-        </ContentStack>
+        <ProwlerExportInstructions settings={settings} />
       </Collapsible>
     </FormDrawer>
   );

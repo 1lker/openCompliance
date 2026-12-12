@@ -585,7 +585,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
         label="JumpCloud connection actions"
         items={[
           { label: "Verify connection", isDisabled: busy || disconnected, onClick: verifyNow },
-          { label: "Update connection", isDisabled: busy || disconnected, onClick: () => openConnect("update") },
+          { label: "Edit connection", isDisabled: busy || disconnected, onClick: () => openConnect("update") },
           ...(scheduleOn ? [
             { type: "divider" as const },
             { label: "Edit schedule", isDisabled: busy || disconnected, onClick: openSchedule },

@@ -1094,7 +1094,7 @@ test("stretched action rows keep a More menu beside its adjacent button at 360 p
   await closeFooterBtn.click();
   await expect(drawer).toBeHidden();
 
-  // 2. PageHeader with two buttons + MoreMenu (Changes) stacks Import CSV full width and pairs New change beside the compact menu.
+  // 2. PageHeader with two buttons + MoreMenu (Changes) stacks New change full width and pairs Import CSV beside the compact menu.
   await mockOperatorWorkspace(page);
   await page.goto("/changes");
   const changesHeader = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Changes" }) });
@@ -1106,9 +1106,9 @@ test("stretched action rows keep a More menu beside its adjacent button at 360 p
   await expect(changesMoreBtn).toBeVisible();
   await expectRowWithMoreMenu(
     changesHeader.locator(".oc-actions"),
-    [importCsvBtn, newChangeBtn],
+    [newChangeBtn, importCsvBtn],
     changesMoreBtn,
-    ["Import CSV", "New change", "More change register actions"],
+    ["New change", "Import CSV", "More change register actions"],
     viewportWidth,
     "Changes PageHeader (2 buttons + MoreMenu)",
   );

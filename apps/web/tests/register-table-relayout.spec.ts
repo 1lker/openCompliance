@@ -75,22 +75,26 @@ test("at 1024 px each Activity log register re-lays out on every rail toggle and
   await expect(recent.locator("tbody tr")).toHaveCount(2);
   await expect(older).toContainText("evidence_export_production_pipeline_token");
 
-  // Rail and Settings sidebar open: the box is narrower than 640 px, so both registers stack.
+  // Settings shows an inner sidebar, so the rail starts collapsed to icons: the recent day fits four columns
+  // while the older day's long unbroken token stays stacked.
+  await expect.poll(() => readLayout(recent)).toEqual(wide);
+  await expect.poll(() => readLayout(older)).toEqual(stacked);
+
+  // Expanding the rail leaves a box narrower than 640 px beside the Settings sidebar, so both registers stack.
+  await toggleRail(page, "Expand sidebar");
   await expect.poll(() => readLayout(recent)).toEqual(stacked);
   await expect.poll(() => readLayout(older)).toEqual(stacked);
   // The stacked list's one header still names the column for screen readers.
   await expect(recent.getByRole("columnheader", { name: "Activity", exact: true })).toHaveCount(1);
 
-  // Rail collapsed: the recent day fits four columns; the older day's long word would not, so it stays stacked.
+  // Collapsing the rail again, with no reload: the recent day returns to four columns.
   await toggleRail(page, "Collapse sidebar");
   await expect.poll(() => readLayout(recent)).toEqual(wide);
   await expect.poll(() => readLayout(older)).toEqual(stacked);
 
-  // Rail expanded again, with no reload: both registers stack again.
   await toggleRail(page, "Expand sidebar");
   await expect.poll(() => readLayout(recent)).toEqual(stacked);
   await expect.poll(() => readLayout(older)).toEqual(stacked);
-
   await toggleRail(page, "Collapse sidebar");
   await expect.poll(() => readLayout(recent)).toEqual(wide);
   await expect.poll(() => readLayout(older)).toEqual(stacked);
@@ -110,7 +114,6 @@ test("at 1024 px an Activity log register keeps following the rail after its pag
   const pages = page.getByRole("navigation", { name: "Activity pages", exact: true });
   await expect(table.locator("tbody tr")).toHaveCount(2);
   await expect(pages).toBeVisible();
-  await toggleRail(page, "Collapse sidebar");
   await expect.poll(() => readLayout(table)).toEqual(wide);
 
   // A search that fits one page takes the pagination away from under the register, which stays on screen.
