@@ -593,10 +593,10 @@ nav > ol > li > span:not([aria-hidden="true"]) {
  * past the first and last cell's content; every cell keeps its width, so text stays on the content
  * line. The edge cell turns the part of Astryx's container edge padding beyond `--spacing-3` into a
  * transparent border the fill does not paint. As with Astryx's own row hover, the empty-state row
- * (a plain `tr`, not `.astryx-table-row`) takes no hover fill.
+ * (one cell spanning the whole row, so a `td[colspan]`) takes no hover fill.
  */
 @media (hover: hover) {
-  .oc-register-table[data-oc-row-hover="true"] tbody tr.astryx-table-row:hover {
+  .oc-register-table[data-oc-row-hover="true"] tbody tr:where(:not(:has(> td[colspan]))):hover {
     --oc-row-fill: var(--color-overlay-hover);
   }
 }
@@ -605,7 +605,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   --oc-row-fill: var(--color-overlay-hover);
 }
 
-/* As specific as the hover rule above and after it, so a selected row keeps its fill on hover. */
+/* More specific than the hover rule above and after it, so a selected row keeps its fill on hover. */
 .oc-register-table[data-oc-kind] tbody tr:is([aria-selected="true"], [aria-current="true"], :has([aria-current="true"]:not(.oc-row-trigger))) {
   --oc-row-fill: var(--color-overlay-pressed);
 }
