@@ -9,7 +9,7 @@ import { EMPTY_DSR_FILTERS } from "./data-subject-requests/route";
 import type { DataSubjectRequestDetailResponse, DataSubjectRequestPage } from "./data-subject-requests/types";
 import ExampleWorkspaceTag from "./example-roles/ExampleWorkspaceTag";
 import { useExampleIdentity, useExampleRoster, type ExampleIdentity } from "./example-roles/useExampleRoster";
-import { PACKS_STALE_TIME_MS, packsQuery } from "./framework-packs/queries";
+import { notePacksNavigation, PACKS_STALE_TIME_MS, packsQuery } from "./framework-packs/queries";
 import { presetLabels } from "./members/transport";
 import { processingActivityKeys } from "./processing-activities/queries";
 import { listProcessingActivities } from "./processing-activities/transport";
@@ -242,6 +242,7 @@ export default function WorkspaceShell({
   const [aboutOpen, setAboutOpen] = useState(false);
   const pageHeadingId = useId();
   const { search, locationHref } = useWorkspaceRoute();
+  notePacksNavigation(locationHref);
   const identity = useExampleIdentity(access);
   const rememberedRail = access ? readRememberedRail(access) : {};
 
