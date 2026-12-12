@@ -141,7 +141,8 @@ test("opens the engagement from the Next audit tile for a member who can open en
   const coverage = page.getByRole("region", { name: "Coverage", exact: true });
   await expect(coverage.getByRole("link", { name: "Next audit: 2026 SOC 2 Type 2, Period ends 31 Dec 2026", exact: true }))
     .toHaveAttribute("href", "/audits/engagements?engagement=eng-2026-soc2");
-  await coverage.getByRole("link", { name: /^Next audit:/ }).click();
+  // A click anywhere on the tile opens the engagement.
+  await coverage.getByText("2026 SOC 2 Type 2", { exact: true }).click();
   await expect(page).toHaveURL(/\/audits\/engagements\?engagement=eng-2026-soc2$/);
 
   // A control owner cannot open engagements: the tile still names the audit and its date, with no link.
