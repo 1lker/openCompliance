@@ -878,7 +878,7 @@ test("a second operator can reschedule a scheduled publication while initial pub
   await page.goto(`/policies/${firstPublishPolicyId}`);
   await expect(page.getByRole("heading", { name: firstPublishTitle, level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "Schedule revision", exact: true }).click();
-  const firstConfirm = page.getByRole("dialog", { name: /^Put revision \d+ in force\?$/ });
+  const firstConfirm = page.getByRole("alertdialog", { name: /^Put revision \d+ in force\?$/ });
   await firstConfirm.getByRole("button", { name: "Put in force", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Policy not found" })).toBeVisible();
 
@@ -886,7 +886,7 @@ test("a second operator can reschedule a scheduled publication while initial pub
   await page.goto(`/policies/${firstPublishPolicyId}`);
   await expect(page.getByRole("heading", { name: firstPublishTitle, level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "Schedule revision", exact: true }).click();
-  const secondConfirm = page.getByRole("dialog", { name: /^Put revision \d+ in force\?$/ });
+  const secondConfirm = page.getByRole("alertdialog", { name: /^Put revision \d+ in force\?$/ });
   await secondConfirm.getByRole("button", { name: "Put in force", exact: true }).click();
   await expect(secondConfirm).toBeHidden();
   await expect(page.getByRole("heading", { name: firstPublishTitle, level: 1 })).toBeVisible();
