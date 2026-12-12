@@ -33,6 +33,8 @@ pub struct ConnectorSnapshot {
 pub struct NotificationAndAlertCounts {
     pub failed_email: i64,
     pub failed_webhook: i64,
+    pub failed_slack: i64,
+    pub failed_teams: i64,
     pub due_notifications: i64,
     pub undelivered_alerts: i64,
 }
@@ -2020,6 +2022,10 @@ pub(crate) async fn notification_and_alert_counts(
               WHERE workspace_id <> $1 AND status = 'failed' AND channel = 'email') AS failed_email,
              (SELECT count(*) FROM notification_deliveries
               WHERE workspace_id <> $1 AND status = 'failed' AND channel = 'webhook') AS failed_webhook,
+             (SELECT count(*) FROM notification_deliveries
+              WHERE workspace_id <> $1 AND status = 'failed' AND channel = 'slack') AS failed_slack,
+             (SELECT count(*) FROM notification_deliveries
+              WHERE workspace_id <> $1 AND status = 'failed' AND channel = 'teams') AS failed_teams,
              (SELECT count(*) FROM notification_deliveries
               WHERE workspace_id <> $1
                 AND status = 'pending'

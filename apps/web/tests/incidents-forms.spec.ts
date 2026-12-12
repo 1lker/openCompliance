@@ -753,14 +753,16 @@ test("closing an incident with two follow-up actions submits and renders two own
   await drawer.getByRole("textbox", { name: /^Corrective actions/ }).fill("Added secret masking and short-lived OIDC tokens.");
 
   await drawer.getByRole("button", { name: "Add follow-up item", exact: true }).click();
-  await drawer.getByRole("textbox", { name: /^Follow-up item 1 title/ }).fill("Migrate CI jobs to OIDC tokens");
-  await expect(chosenPerson(drawer, "Follow-up item 1 owner")).toHaveText("Priya Shah");
-  await drawer.getByLabel(/Follow-up item 1 due date/).fill("2026-12-20");
+  const firstItem = drawer.getByRole("group", { name: "Follow-up item 1" });
+  await firstItem.getByRole("textbox", { name: /^Title/ }).fill("Migrate CI jobs to OIDC tokens");
+  await expect(chosenPerson(firstItem, "Owner")).toHaveText("Priya Shah");
+  await firstItem.getByLabel(/Due date/).fill("2026-12-20");
 
   await drawer.getByRole("button", { name: "Add follow-up item", exact: true }).click();
-  await drawer.getByRole("textbox", { name: /^Follow-up item 2 title/ }).fill("Add secret-scanning gate to build pipeline");
-  await chosenPerson(drawer, "Follow-up item 2 owner").click();
-  const secondOwner = drawer.getByRole("combobox", { name: /^Follow-up item 2 owner/ });
+  const secondItem = drawer.getByRole("group", { name: "Follow-up item 2" });
+  await secondItem.getByRole("textbox", { name: /^Title/ }).fill("Add secret-scanning gate to build pipeline");
+  await chosenPerson(secondItem, "Owner").click();
+  const secondOwner = secondItem.getByRole("combobox", { name: /^Owner/ });
   await secondOwner.fill("Omar");
   await page.getByRole("option", { name: /Omar Haddad/ }).click();
 
@@ -830,19 +832,26 @@ test("records an exercise separately so real incident totals stay excluded", asy
 
   await drawer.getByRole("textbox", { name: /^Title/ }).fill("Q4 ransomware tabletop drill");
   await drawer.getByRole("checkbox", { name: /Mark as an incident or recovery exercise/ }).check();
-  await drawer.getByRole("textbox", { name: /^Description/ }).fill("Simulated backup restore exercise.");
-  await drawer.getByRole("button", { name: "Record incident", exact: true }).click();
+  const exerciseDrawer = page.getByRole("dialog", { name: "Record exercise", exact: true });
+  await expect(exerciseDrawer).toBeVisible();
+  await exerciseDrawer.getByRole("textbox", { name: /^Description/ }).fill("Simulated backup restore exercise.");
+  await exerciseDrawer.getByRole("button", { name: "Record exercise", exact: true }).click();
 
   await expect(toast(page, "EX-0001 recorded.")).toBeVisible();
   expect(createBodies).toHaveLength(1);
   expect(createBodies[0]?.isExercise).toBe(true);
-  // Switches to Exercises view showing exercise counters only, while real Incidents total stays at 1 (excluding EX-0001).
+  // Switches to Exercises view without redundant summary counters, while real Incidents total stays at 1 (excluding EX-0001).
   await expect(page).toHaveURL(/mode=exercises/);
-  const exercisesTotal = page.getByRole("term").filter({ hasText: /^Exercises$/ }).locator("+ dd");
-  await expect(exercisesTotal).toHaveText("1");
+  await expect(page.getByRole("link", { name: "Q4 ransomware tabletop drill" })).toBeVisible();
   await page.getByRole("radio", { name: /^Incidents/ }).click();
   const incidentsTotal = page.getByRole("term").filter({ hasText: /^Incidents$/ }).locator("+ dd");
   await expect(incidentsTotal).toHaveText("1");
+
+  // Exercise record header menu labels the edit action as "Edit exercise" and opens the Edit exercise drawer.
+  await page.goto("/incidents/305");
+  await page.getByRole("button", { name: "More actions for Q4 ransomware tabletop drill" }).click();
+  await page.getByRole("menuitem", { name: "Edit exercise", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Edit exercise", exact: true })).toBeVisible();
 });
 
 test("single-fact dialogs change severity, status, owner, and pin to engagement with redaction enabled by default", async ({ page }) => {
@@ -945,14 +954,13 @@ test("single-fact dialogs change severity, status, owner, and pin to engagement 
   expect(severityBodies).toHaveLength(1);
   expect(severityBodies[0]?.severity).toBe("critical");
 
-  // Single-fact dialog: Change status (from header action)
-  await page.getByRole("button", { name: "Change status", exact: true }).click();
+  // Single-fact dialog: Change status (from MoreMenu, auto-syncing Response phase from Status)
+  await page.getByRole("button", { name: "More actions for Compromised build token" }).click();
+  await page.getByRole("menuitem", { name: "Change status", exact: true }).click();
   const statusDialog = page.getByRole("dialog", { name: "Change status", exact: true });
   await expect(statusDialog).toBeVisible();
   await statusDialog.getByRole("combobox", { name: /^Status/ }).click();
   await page.getByRole("option", { name: "Contained", exact: true }).click();
-  await statusDialog.getByRole("combobox", { name: /^Response phase/ }).click();
-  await page.getByRole("option", { name: "Respond", exact: true }).click();
   await statusDialog.getByRole("textbox", { name: /^Reason/ }).fill("Revoked compromised deploy token.");
   await statusDialog.getByRole("button", { name: "Save status", exact: true }).click();
   await expect(toast(page, "Status updated.")).toBeVisible();
@@ -983,7 +991,7 @@ test("single-fact dialogs change severity, status, owner, and pin to engagement 
   await page.getByRole("menuitem", { name: "Pin to engagement" }).click();
   const pinDialog = page.getByRole("dialog", { name: "Pin to audit engagement", exact: true });
   await expect(pinDialog).toBeVisible();
-  const redactBox = pinDialog.getByRole("checkbox", { name: /Redact restricted breach fields/ });
+  const redactBox = pinDialog.getByRole("checkbox", { name: /Redact internal notes for reviewers/ });
   await expect(redactBox).toBeChecked();
   await pinDialog.getByRole("combobox", { name: /^Audit engagement/ }).click();
   await page.getByRole("option", { name: /SOC 2 Type II 2026/ }).click();
@@ -1133,9 +1141,9 @@ test("incident settings drawer configures breach due-soon window and severity ti
 
   const drawer = page.getByRole("dialog", { name: "Incident settings", exact: true });
   await expect(drawer).toBeVisible();
-  await expect(drawer.getByText(/Not set/)).toBeVisible();
 
   const dueSoonInput = drawer.getByRole("spinbutton", { name: /Due-soon reminder window/ });
+  await expect(dueSoonInput).toHaveValue("");
   for (const outOfRange of ["0", "72"]) {
     await dueSoonInput.fill(outOfRange);
     await drawer.getByRole("button", { name: "Save settings", exact: true }).click();
@@ -1144,9 +1152,10 @@ test("incident settings drawer configures breach due-soon window and severity ti
   expect(savedPayloads).toHaveLength(0);
 
   await dueSoonInput.fill("12");
-  await drawer.getByRole("textbox", { name: /^SEV-1 label/ }).fill("Critical / P1");
-  await drawer.getByRole("textbox", { name: /^SEV-1 criteria/ }).fill("Confirmed production outage or personal data exposure.");
-  await drawer.getByRole("spinbutton", { name: /^SEV-1 initial response time/ }).fill("30");
+  const sev1Group = drawer.getByRole("group", { name: /^SEV-1/ });
+  await sev1Group.getByRole("textbox", { name: /^Label/ }).fill("Critical / P1");
+  await sev1Group.getByRole("textbox", { name: /^Criteria/ }).fill("Confirmed production outage or personal data exposure.");
+  await sev1Group.getByRole("spinbutton", { name: /^Initial response time/ }).fill("30");
   await drawer.getByRole("button", { name: "Save settings", exact: true }).click();
 
   await expect(toast(page, "Incident settings saved.")).toBeVisible();
@@ -1176,4 +1185,388 @@ test("incident settings drawer configures breach due-soon window and severity ti
   await expect(toast(page, "Incident settings saved.")).toBeVisible();
   expect(savedPayloads).toHaveLength(2);
   expect(savedPayloads[1]).toMatchObject({ breachDueSoonHours: null });
+});
+
+test("IAN-847: linked record pickers search server-side without Escape traps, Details opens record peeks in place, and Edit links saves", async ({ page }) => {
+  await routeBaseSession(page);
+  let current = makeSecurityDetail({
+    reporterMemberId: "omar-haddad",
+    reporter: { ...omar, active: false },
+    linkedControls: [{ id: "12", title: "Restrict public storage access" }],
+    openFollowUpCount: 1,
+    followUpItems: [
+      {
+        id: "fu-9",
+        incidentId: "201",
+        incidentReference: "INC-0010",
+        incidentTitle: "Compromised build token",
+        title: "Audit bucket ACLs",
+        ownerMemberId: "priya-shah",
+        owner: priya,
+        ownerActive: true,
+        dueOn: "2026-12-20",
+        overdue: false,
+        status: "open",
+        completedAt: null,
+        completedBy: null,
+        completionNote: null,
+        createdAt: "2026-12-06T12:00:00Z",
+        createdBy: priya,
+      },
+    ],
+  });
+  let detailGets = 0;
+  const controlQueries: string[] = [];
+  const riskQueries: string[] = [];
+  const putBodies: Record<string, unknown>[] = [];
+
+  await page.route(/\/api\/incidents(?:\?.*)?$/, (route) => {
+    const mode = new URL(route.request().url()).searchParams.get("exercises") ?? "exclude";
+    return route.fulfill({ json: makePage([current], mode) });
+  });
+
+  await page.route(/\/api\/incidents\/201$/, (route) => {
+    const req = route.request();
+    if (req.method() === "GET") {
+      detailGets += 1;
+      return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } });
+    }
+    if (req.method() === "PUT") {
+      const body = req.postDataJSON() as Record<string, unknown>;
+      putBodies.push(body);
+      const riskIds = Array.isArray(body.linkedRiskIds) ? (body.linkedRiskIds as string[]) : [];
+      current = {
+        ...current,
+        linkedRisks: riskIds.includes("41")
+          ? [{ id: "41", title: "Misconfigured cloud storage bucket" }]
+          : [],
+      };
+      return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:10:00Z", settings, incident: current } });
+    }
+    return route.fallback();
+  });
+
+  await page.route(/\/api\/controls(?:\?.*)?$/, (route) => {
+    const q = new URL(route.request().url()).searchParams.get("q") ?? "";
+    controlQueries.push(q);
+    const allControls = [
+      {
+        id: "12",
+        title: "Restrict public storage access",
+        objective: "Block unauthenticated bucket reads.",
+        scope: "Production cloud storage",
+        applicability: "applicable",
+        applicabilityRationale: null,
+        ownerMemberId: "priya-shah",
+        owner: priya,
+        ownerActive: true,
+        externalCode: "CTL-12",
+        revision: 1,
+        revisedAt: "2026-12-01T09:00:00Z",
+        revisedByMemberId: "priya-shah",
+        revisedBy: priya,
+        createdAt: "2026-12-01T09:00:00Z",
+        createdByMemberId: "priya-shah",
+        createdBy: priya,
+        evidenceCadence: "continuous_automated",
+        nextReviewOn: "2027-01-15",
+        reviewIntervalMonths: null,
+      },
+      {
+        id: "13",
+        title: "Rotate CI deploy tokens automatically",
+        objective: "Use short-lived OIDC tokens for CI workflows.",
+        scope: "Build pipelines",
+        applicability: "applicable",
+        applicabilityRationale: null,
+        ownerMemberId: "priya-shah",
+        owner: priya,
+        ownerActive: true,
+        externalCode: "CTL-13",
+        revision: 1,
+        revisedAt: "2026-12-01T09:00:00Z",
+        revisedByMemberId: "priya-shah",
+        revisedBy: priya,
+        createdAt: "2026-12-01T09:00:00Z",
+        createdByMemberId: "priya-shah",
+        createdBy: priya,
+        evidenceCadence: "continuous_automated",
+        nextReviewOn: "2027-01-15",
+        reviewIntervalMonths: null,
+      },
+    ];
+    const needle = q.trim().toLowerCase();
+    const matched = needle
+      ? allControls.filter((c) => `${c.title} ${c.objective}`.toLowerCase().includes(needle))
+      : allControls;
+    return route.fulfill({
+      json: {
+        access: operator,
+        controls: matched,
+        nextBefore: needle ? null : "13",
+        hasMore: !needle,
+        owners: [priya],
+      },
+    });
+  });
+
+  await page.route(/\/api\/controls\/12\/revisions(?:\?.*)?$/, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        revisions: [
+          {
+            id: "12",
+            title: "Restrict public storage access",
+            objective: "Block unauthenticated bucket reads.",
+            scope: "Production cloud storage",
+            applicability: "applicable",
+            applicabilityRationale: null,
+            ownerMemberId: "priya-shah",
+            owner: priya,
+            ownerActive: true,
+            externalCode: "CTL-12",
+            revision: 1,
+            revisedAt: "2026-12-01T09:00:00Z",
+            revisedByMemberId: "priya-shah",
+            revisedBy: priya,
+            createdAt: "2026-12-01T09:00:00Z",
+            createdByMemberId: "priya-shah",
+            createdBy: priya,
+            evidenceCadence: "continuous_automated",
+            nextReviewOn: "2027-01-15",
+            reviewIntervalMonths: null,
+          },
+        ],
+        nextBefore: null,
+      },
+    }),
+  );
+
+  await page.route(/\/api\/program\/risks(?:\?.*)?$/, (route) => {
+    const q = new URL(route.request().url()).searchParams.get("q") ?? "";
+    riskQueries.push(q);
+    const allRisks = [
+      {
+        id: "41",
+        title: "Misconfigured cloud storage bucket",
+        riskStatement: "Public ACL exposes customer billing exports.",
+        ownerMemberId: "priya-shah",
+        owner: priya,
+        ownerActive: true,
+        scopeEntries: [],
+        likelihood: "high",
+        impact: "high",
+        residualLikelihood: "low",
+        residualImpact: "medium",
+        annexACodes: [],
+        treatment: null,
+        createdAt: "2026-12-01T09:00:00Z",
+        createdByMemberId: "priya-shah",
+        createdBy: priya,
+        revision: 1,
+        revisedAt: "2026-12-01T09:00:00Z",
+        revisedByMemberId: "priya-shah",
+        revisedBy: priya,
+        exceptions: [],
+        acceptance: null,
+        ownerAcceptance: null,
+      },
+    ];
+    const needle = q.trim().toLowerCase();
+    const matched = needle
+      ? allRisks.filter((r) => r.title.toLowerCase().includes(needle))
+      : allRisks;
+    return route.fulfill({ json: { access: operator, risks: matched, nextBefore: null } });
+  });
+
+  // 1. Linked controls picker supports server-side search and first Escape closes the drawer without tooltip trap.
+  await page.goto("/incidents");
+  await page.getByRole("button", { name: "Record incident", exact: true }).first().click();
+  const createDrawer = page.getByRole("dialog", { name: "Record incident", exact: true });
+  await expect(createDrawer).toBeVisible();
+  await createDrawer.getByRole("button", { name: "Choose controls", exact: true }).click();
+  const controlSearch = createDrawer.getByRole("searchbox", { name: "Search controls" });
+  await expect(controlSearch).toBeVisible();
+  await controlSearch.fill("OIDC");
+  await controlSearch.press("Enter");
+  await expect.poll(() => controlQueries.at(-1)).toBe("OIDC");
+  await expect(createDrawer.getByRole("checkbox", { name: /Rotate CI deploy tokens automatically/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(createDrawer).toBeHidden();
+
+  // 2. Details tab linked control opens ControlPeek in place, and opening Complete follow-up closes the peek.
+  await page.goto("/incidents/201?tab=details");
+  await page.getByRole("link", { name: "Restrict public storage access" }).click();
+  const controlPeek = page.getByRole("dialog", { name: "Restrict public storage access" });
+  await expect(controlPeek).toBeVisible();
+  await expect(page).toHaveURL(/\/incidents\/201\?tab=details$/);
+  const followUpMenu = page.getByRole("button", { name: "More actions for Audit bucket ACLs" });
+  await followUpMenu.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "Mark completed", exact: true }).click();
+  const completeFollowUpDialog = page.getByRole("dialog", { name: "Complete follow-up item", exact: true });
+  await expect(completeFollowUpDialog).toBeVisible();
+  await expect(controlPeek).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(completeFollowUpDialog).toHaveCount(0);
+
+  // 3. Edit links omits Reporter, preserves unsaved selections across background refetch, and saves with historical reporter.
+  await page.getByRole("button", { name: "Edit links", exact: true }).click();
+  const linksDrawer = page.getByRole("dialog", { name: "Edit linked records", exact: true });
+  await expect(linksDrawer).toBeVisible();
+  await expect(linksDrawer.getByRole("combobox", { name: /^Reporter/ })).toHaveCount(0);
+  await linksDrawer.getByRole("button", { name: "Choose risks", exact: true }).click();
+  const riskSearch = linksDrawer.getByRole("searchbox", { name: "Search risks" });
+  await expect(riskSearch).toBeVisible();
+  await riskSearch.fill("bucket");
+  await riskSearch.press("Enter");
+  await expect.poll(() => riskQueries.at(-1)).toBe("bucket");
+  const riskCheckbox = linksDrawer.getByRole("checkbox", { name: /Misconfigured cloud storage bucket/ });
+  await riskCheckbox.check();
+  await expect(riskCheckbox).toBeChecked();
+
+  // Trigger a background refetch of the incident while the drawer is open; unsaved selection must stay checked.
+  const getsBeforeRefetch = detailGets;
+  current = { ...current, timelineCount: current.timelineCount + 1 };
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect.poll(() => detailGets).toBeGreaterThan(getsBeforeRefetch);
+  await expect(riskCheckbox).toBeChecked();
+
+  await linksDrawer.getByRole("button", { name: "Save links", exact: true }).click();
+
+  await expect(toast(page, "Linked records updated.")).toBeVisible();
+  expect(putBodies).toHaveLength(1);
+  expect(putBodies[0]).toMatchObject({
+    linkedRiskIds: ["41"],
+    reporterMemberId: "omar-haddad",
+  });
+  await expect(page.getByRole("link", { name: "Misconfigured cloud storage bucket" })).toBeVisible();
+});
+
+test("keeps required empty breach facts visible while hiding unset optional fields", async ({ page }) => {
+  await routeBaseSession(page);
+  const processorNotifyBreach = makeBreachDetail({
+    processingRole: "processor",
+    processorControllerInformedAt: null,
+    authorityNotificationDecision: "notify",
+    authorityDecisionReasoning: "Personal data exposed externally.",
+    authorityNotifiedAt: null,
+    authorityNotificationRef: null,
+    phasedUpdateRefs: [],
+    dataSubjectsNotificationDecision: "notify",
+    dataSubjectsDecisionReasoning: "High risk to affected customers.",
+    dataSubjectsNotifiedAt: null,
+    dataSubjectsExemptionBasis: null,
+    dataSubjectCategories: [],
+    approximateDataSubjects: null,
+    personalDataCategories: [],
+    approximateRecords: null,
+    dpoContact: "dpo@northwind.example",
+    likelyConsequences: null,
+    measuresTaken: null,
+  });
+  const controllerNotRequiredBreach = makeBreachDetail({
+    processingRole: "controller",
+    processorControllerInformedAt: null,
+    authorityNotificationDecision: "not_required",
+    authorityDecisionReasoning: "Encrypted data with no key compromise.",
+    authorityNotifiedAt: null,
+    dataSubjectsNotificationDecision: "pending",
+    dataSubjectsNotifiedAt: null,
+    dpoContact: null,
+  }, { id: "203", reference: "INC-0012" });
+
+  await page.route(/\/api\/incidents\/202$/, (route) =>
+    route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: processorNotifyBreach } }),
+  );
+  await page.route(/\/api\/incidents\/203$/, (route) =>
+    route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: controllerNotRequiredBreach } }),
+  );
+
+  await page.goto("/incidents/202?tab=breach");
+  const scopeRegion = page.getByRole("region", { name: "Notification clock and scope" });
+  await expect(scopeRegion.getByRole("term").filter({ hasText: /^Controller informed$/ })).toBeVisible();
+
+  const authorityRegion = page.getByRole("region", { name: "Supervisory authority notification" });
+  await expect(authorityRegion.getByRole("term").filter({ hasText: /^Notified at$/ })).toBeVisible();
+  await expect(authorityRegion.getByRole("term").filter({ hasText: /^Notification reference$/ })).toHaveCount(0);
+  await expect(authorityRegion.getByRole("term").filter({ hasText: /^Phased update references$/ })).toHaveCount(0);
+
+  const dataSubjectsRegion = page.getByRole("region", { name: "Data subject notification" });
+  await expect(dataSubjectsRegion.getByRole("term").filter({ hasText: /^Notified at$/ })).toBeVisible();
+  await expect(dataSubjectsRegion.getByRole("term").filter({ hasText: /^Notification exemption$/ })).toHaveCount(0);
+
+  const impactRegion = page.getByRole("region", { name: "Affected people, data, and impact" });
+  await expect(impactRegion.getByRole("term").filter({ hasText: /^Data subjects$/ })).toBeVisible();
+  await expect(impactRegion.getByRole("term").filter({ hasText: /^Personal data records$/ })).toBeVisible();
+  await expect(impactRegion.getByRole("term").filter({ hasText: /^DPO or contact point$/ })).toBeVisible();
+  await expect(impactRegion.getByRole("term").filter({ hasText: /^Likely consequences$/ })).toHaveCount(0);
+  await expect(impactRegion.getByRole("term").filter({ hasText: /^Measures taken$/ })).toHaveCount(0);
+
+  // Pure controller with not_required / pending omits Controller informed and Notified at.
+  await page.goto("/incidents/203?tab=breach");
+  await expect(scopeRegion.getByRole("term").filter({ hasText: /^Controller informed$/ })).toHaveCount(0);
+  await expect(authorityRegion.getByRole("term").filter({ hasText: /^Notified at$/ })).toHaveCount(0);
+  await expect(dataSubjectsRegion.getByRole("term").filter({ hasText: /^Notified at$/ })).toHaveCount(0);
+});
+
+test("preserves saved custom or cleared response phase when changing status or reopening", async ({ page }) => {
+  await routeBaseSession(page);
+  let current = makeSecurityDetail({ state: "open", csfFunction: "protect" });
+  const stateBodies: Record<string, unknown>[] = [];
+
+  await page.route(/\/api\/incidents\/201$/, (route) =>
+    route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } }),
+  );
+  await page.route(/\/api\/incidents\/201\/state$/, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    stateBodies.push(body);
+    current = {
+      ...current,
+      state: body.state as IncidentDetail["state"],
+      csfFunction: (body.csfFunction as IncidentDetail["csfFunction"]) ?? null,
+    };
+    return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:01:00Z", settings, incident: current } });
+  });
+
+  // 1. Saved custom phase ("protect") is not overwritten when Status changes to Investigating.
+  await page.goto("/incidents/201");
+  await page.getByRole("button", { name: "More actions for Compromised build token" }).click();
+  await page.getByRole("menuitem", { name: "Change status", exact: true }).click();
+  const statusDialog = page.getByRole("dialog", { name: "Change status", exact: true });
+  await statusDialog.getByRole("combobox", { name: /^Status/ }).click();
+  await page.getByRole("option", { name: "Investigating", exact: true }).click();
+  await statusDialog.getByRole("button", { name: "Save status", exact: true }).click();
+  await expect(toast(page, "Status updated.")).toBeVisible();
+  expect(stateBodies[0]).toMatchObject({ state: "investigating", csfFunction: "protect" });
+
+  // 2. Saved cleared phase (null) is not overwritten when Status changes to Contained.
+  current = makeSecurityDetail({ state: "open", csfFunction: null });
+  await page.goto("/incidents/201?tab=details");
+  await page.getByRole("button", { name: "More actions for Compromised build token" }).click();
+  await page.getByRole("menuitem", { name: "Change status", exact: true }).click();
+  const clearedDialog = page.getByRole("dialog", { name: "Change status", exact: true });
+  await clearedDialog.getByRole("combobox", { name: /^Status/ }).click();
+  await page.getByRole("option", { name: "Contained", exact: true }).click();
+  await clearedDialog.getByRole("button", { name: "Save status", exact: true }).click();
+  await expect(toast(page, "Status updated.")).toBeVisible();
+  expect(stateBodies[1]).toMatchObject({ state: "contained", csfFunction: null });
+
+  // 3. Reopening a closed incident preserves its saved custom phase ("protect").
+  current = makeSecurityDetail({
+    state: "closed",
+    closedAt: "2026-12-06T11:00:00Z",
+    csfFunction: "protect",
+  });
+  await page.goto("/incidents/201");
+  await page.getByRole("button", { name: "Reopen incident", exact: true }).click();
+  const reopenDialog = page.getByRole("dialog", { name: "Reopen incident", exact: true });
+  await reopenDialog.getByRole("textbox", { name: /^Reason/ }).fill("New forensic evidence found.");
+  await reopenDialog.getByRole("button", { name: "Reopen incident", exact: true }).click();
+  await expect(toast(page, "INC-0010 reopened.")).toBeVisible();
+  expect(stateBodies[2]).toMatchObject({ state: "investigating", csfFunction: "protect" });
 });

@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
@@ -10,7 +9,10 @@ import { SHORT_REASON_MAX, TITLE_MAX } from "../shared/limits";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { ContentStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import StatementControlCatalog, { useStatementControlCatalog } from "./StatementControlCatalog";
+import StatementControlCatalog, {
+  useStatementControlCatalog,
+  type StatementControlsTab,
+} from "./StatementControlCatalog";
 import {
   normalizeStatement,
   type DraftEntry, type StatementField, type StatementInput,
@@ -28,6 +30,15 @@ function isValidTitle(raw: string) {
 function isValidRationale(raw: string) {
   const trimmed = trimProgramText(raw);
   return trimmed.length === 0 || isValidText(trimmed, SHORT_REASON_MAX);
+}
+
+function scrollDrawerToTop(node: HTMLElement | null) {
+  let parent = node?.parentElement ?? null;
+  while (parent) {
+    if (parent.scrollTop > 0) parent.scrollTop = 0;
+    if (parent.tagName === "DIALOG") break;
+    parent = parent.parentElement;
+  }
 }
 
 export default function StatementForm({
@@ -48,8 +59,10 @@ export default function StatementForm({
   isOpen?: boolean;
 }) {
   const [step, setStep] = useState<Step>("details");
+  const [controlsTab, setControlsTab] = useState<StatementControlsTab>("controls");
   const [visitedControls, setVisitedControls] = useState(false);
   const [title, setTitle] = useState("");
+  const [titleEdited, setTitleEdited] = useState(false);
   const [titleTouched, setTitleTouched] = useState(false);
   const [selected, setSelected] = useState(() => new Map<string, DraftEntry>());
   const [editingId, setEditingId] = useState<string>();
@@ -59,15 +72,24 @@ export default function StatementForm({
   markEditedRef.current = serverError.edited;
   const catalog = useStatementControlCatalog(access, visitedControls, onAccessError);
   const formRef = useRef<HTMLFormElement>(null);
-  const stepHeading = useRef<HTMLHeadingElement>(null);
+  const stepContainer = useRef<HTMLDivElement>(null);
   const previousStep = useRef<Step>(step);
+  const previousControlsTab = useRef<StatementControlsTab>(controlsTab);
 
   useLayoutEffect(() => {
     if (previousStep.current !== step) {
       previousStep.current = step;
-      stepHeading.current?.focus();
+      scrollDrawerToTop(stepContainer.current);
+      stepContainer.current?.focus();
     }
   }, [step]);
+
+  useLayoutEffect(() => {
+    if (previousControlsTab.current !== controlsTab) {
+      previousControlsTab.current = controlsTab;
+      if (step === "controls") scrollDrawerToTop(stepContainer.current);
+    }
+  }, [controlsTab, step]);
 
   const pin = useCallback((control: Control) => {
     markEditedRef.current();
@@ -140,11 +162,14 @@ export default function StatementForm({
 
   function handleTitleChange(value: string) {
     serverError.edited();
+    setTitleEdited(true);
     setTitle(value);
     if (problem?.field === "title" && isValidTitle(value)) setProblem(null);
   }
 
   function handleTitleBlur() {
+    // Ignore the focus handoff when the drawer mounts on an untouched empty Title input (D4-25).
+    if (!titleEdited && title === "") return;
     setTitleTouched(true);
     if (!isValidTitle(title)) {
       setProblem({ field: "title", message: TITLE_ERROR });
@@ -156,6 +181,7 @@ export default function StatementForm({
   function continueToControls() {
     if (busy) return;
     if (!isValidTitle(title)) {
+      setTitleEdited(true);
       setTitleTouched(true);
       setProblem({ field: "title", message: TITLE_ERROR });
       formRef.current?.querySelector<HTMLElement>("input")?.focus();
@@ -172,6 +198,8 @@ export default function StatementForm({
     if ("error" in result) {
       setProblem(result.error);
       if (result.error.field === "title") {
+        setTitleEdited(true);
+        setTitleTouched(true);
         setStep("details");
         requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>("input")?.focus());
         return;
@@ -179,6 +207,7 @@ export default function StatementForm({
       const rationaleOf = /^rationale:(.+)$/.exec(result.error.field)?.[1];
       if (rationaleOf) {
         setEditingId(rationaleOf);
+        setControlsTab("notes");
         requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>("textarea")?.focus());
       }
       return;
@@ -227,16 +256,12 @@ export default function StatementForm({
       ) : undefined}
     >
       {step === "details" ? (
-        <ContentStack>
-          <Heading level={3} accessibilityLevel={2} ref={stepHeading} tabIndex={-1}>
-            Details
-          </Heading>
+        <ContentStack containerRef={stepContainer} tabIndex={-1}>
           <Text color="secondary">
-            This statement covers the whole workspace. Name it, then choose the controls it covers.
+            Workspace-wide applicability statement shared across your active frameworks.
           </Text>
           <TextInput
             label="Title"
-            description="Up to 160 characters."
             value={title}
             onChange={handleTitleChange}
             onBlur={handleTitleBlur}
@@ -247,18 +272,14 @@ export default function StatementForm({
           />
         </ContentStack>
       ) : (
-        <ContentStack>
-          <Heading level={3} accessibilityLevel={2} ref={stepHeading} tabIndex={-1}>
-            Controls
-          </Heading>
-          <Text color="secondary">
-            Choose the controls included in this statement.
-          </Text>
+        <ContentStack containerRef={stepContainer} tabIndex={-1}>
           <StatementControlCatalog
             access={access}
             catalog={catalog}
             selected={selected}
             editingId={editingId}
+            activeTab={controlsTab}
+            onTabChange={setControlsTab}
             disabled={busy}
             problem={problem}
             onAccessError={onAccessError}
