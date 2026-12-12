@@ -456,7 +456,7 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
     let seed_endpoints = |eps: Vec<Value>| {
         fake_sophos.set_whoami_responses(vec![Page::ok(whoami_body(
             TENANT_ID,
-            &fake_sophos.origin().to_string(),
+            fake_sophos.origin().as_ref(),
         ))]);
         fake_sophos.set_pages(
             ENDPOINTS_FIRST_PAGE,
@@ -616,7 +616,7 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
     // 4. Fixture: Unreadable listing (403 -> missing permission / insufficient_evidence, never a pass).
     fake_sophos.set_whoami_responses(vec![Page::ok(whoami_body(
         TENANT_ID,
-        &fake_sophos.origin().to_string(),
+        fake_sophos.origin().as_ref(),
     ))]);
     fake_sophos.set_pages(
         ENDPOINTS_FIRST_PAGE,
