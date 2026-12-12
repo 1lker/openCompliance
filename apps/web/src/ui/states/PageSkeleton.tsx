@@ -5,9 +5,9 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
 import { useIsNarrow } from "../breakpoints";
-import { Tile, TileGrid } from "../layout/Grids";
-import { Page, type PageType } from "../layout/Page";
-import { useIsInsidePage } from "../layout/PageContext";
+import { Page } from "../layout/Page";
+import { useIsInsidePage, useIsPageHeaderShown, useShellPageContext } from "../layout/PageContext";
+import { SplitView } from "../layout/SplitView";
 import "../ui.css";
 
 function Bar({
@@ -83,32 +83,22 @@ function RegisterFilterSkeleton({ filters, hasSearch }: { filters: number; hasSe
   );
 }
 
-/** Companion skeleton for an overview page (counts + recent rows). */
+/**
+ * Companion skeleton for an overview page: two regions, each a heading row over its rows. No tiles or cards, because
+ * no overview page draws them.
+ */
 function OverviewSkeletonBody() {
   return (
     <VStack gap={6}>
-      <VStack gap={4}>
-        <HStack gap={2} justify="between" vAlign="center">
-          <Bar width="min(75%, 9.5rem)" height={6} />
-          <Bar width="min(60%, 10rem)" height={3} />
-        </HStack>
-        <TileGrid>
-          {[0, 1, 2, 3].map((index) => (
-            <Tile key={index}>
-              <Bar width="min(85%, 6.5rem)" height={3} />
-              <Bar width="var(--spacing-10)" height={8} />
-              <Bar width="min(70%, 5.5rem)" height={3} />
-            </Tile>
-          ))}
-        </TileGrid>
-      </VStack>
-      <VStack gap={4}>
-        <HStack gap={2} justify="between" vAlign="center">
-          <Bar width="min(75%, 10.5rem)" height={6} />
-          <Bar width="min(45%, 7rem)" height={3} />
-        </HStack>
-        <SkeletonRows count={5} />
-      </VStack>
+      {["min(75%, 9.5rem)", "min(75%, 10.5rem)"].map((headingWidth, index) => (
+        <VStack key={index} gap={4}>
+          <HStack gap={2} justify="between" vAlign="center">
+            <Bar width={headingWidth} height={6} />
+            <Bar width="min(45%, 7rem)" height={3} />
+          </HStack>
+          <SkeletonRows count={index === 0 ? 3 : 5} />
+        </VStack>
+      ))}
     </VStack>
   );
 }
@@ -172,15 +162,37 @@ export function ConnectionSkeletonBody() {
   );
 }
 
-/** Companion skeleton for a record page (breadcrumbs, title, facts, tabs, region). */
-export function RecordSkeletonBody() {
+/** The placeholder row of a record's tabs, as wide as a few short tab labels. */
+function TabsSkeleton() {
+  return (
+    <HStack gap={4} vAlign="center" aria-hidden="true">
+      {["4.5rem", "5.5rem", "4rem", "5rem"].map((width, index) => <Bar key={index} width={width} height={5} />)}
+    </HStack>
+  );
+}
+
+/**
+ * Companion skeleton for a record page: title, facts, tabs, region rows. Record pages draw no description, so it has
+ * no description bar. `breadcrumb` and `title` are false when the page around it already draws them (a record page
+ * that keeps its real breadcrumbs while it loads, or a `Page` header), so nothing shows twice.
+ */
+export function RecordSkeletonBody({
+  breadcrumb = true,
+  title = true,
+  tabs = false,
+}: {
+  breadcrumb?: boolean;
+  title?: boolean;
+  tabs?: boolean;
+} = {}) {
   return (
     <VStack gap={6}>
-      <VStack gap={2}>
-        <Bar width="min(40%, 10rem)" height={3} />
-        <Bar width="min(65%, 22rem)" height={7} />
-        <Bar width="min(85%, 32rem)" height={4} />
-      </VStack>
+      {(breadcrumb || title) && (
+        <VStack gap={2}>
+          {breadcrumb && <Bar width="min(40%, 10rem)" height={3} />}
+          {title && <Bar width="min(65%, 22rem)" height={7} />}
+        </VStack>
+      )}
       <HStack gap={6} wrap="wrap">
         {[0, 1, 2, 3, 4].map((index) => (
           <VStack key={index} gap={1}>
@@ -189,6 +201,7 @@ export function RecordSkeletonBody() {
           </VStack>
         ))}
       </HStack>
+      {tabs && <TabsSkeleton />}
       <SkeletonRows count={4} />
     </VStack>
   );
@@ -372,7 +385,8 @@ export function PendingBox({ label, children }: { label: string; children: React
 export type PageSkeletonKind = "register" | "record" | "connection" | "overview" | "split" | "settings" | "form";
 
 /**
- * Full-page companion skeleton (DESIGN 5.1 `PageSkeleton`).
+ * Full-page companion skeleton (DESIGN 5.1 `PageSkeleton`), in the same layout as the page it stands for, so nothing
+ * moves when the data lands.
  * Automatically wraps itself in a `Page` frame when rendered as a top-level route pending state,
  * or renders only its body when already inside a `Page`.
  */
@@ -383,6 +397,7 @@ export function PageSkeleton({
   filters,
   hasSearch = true,
   hideHeader = false,
+  tabs = false,
 }: {
   kind: PageSkeletonKind;
   label: string;
@@ -392,9 +407,40 @@ export function PageSkeleton({
   /** Whether that `FilterBar` starts with a search field. */
   hasSearch?: boolean;
   hideHeader?: boolean;
+  /** For `kind="record"`: the loaded record shows tabs under its facts, so the skeleton holds their row. */
+  tabs?: boolean;
 }) {
   const insidePage = useIsInsidePage();
-  const pageType: PageType = kind === "split" ? "register" : kind;
+  const hostHeaderShown = useIsPageHeaderShown();
+  const shell = useShellPageContext();
+  // The real header is drawn by the `Page` around the skeleton, or by the skeleton's own `Page` from the shell's title;
+  // a record page that hides its header while it loads still draws its real breadcrumbs above the skeleton. The
+  // record body leaves out whatever is already drawn.
+  const headerShown = insidePage ? hostHeaderShown : !hideHeader && shell?.header?.title !== undefined;
+
+  if (kind === "split") {
+    // The list and the reading pane in the same `SplitView` the loaded page uses: side by side from 1024 px, stacked
+    // below it.
+    const split = (
+      <SplitView
+        embedded={insidePage}
+        detailLabel={label}
+        list={(
+          <PendingBox label={label}>
+            <SkeletonRows count={rows} />
+          </PendingBox>
+        )}
+        detail={(
+          <div aria-hidden="true">
+            <CheckDetailSkeletonBody />
+          </div>
+        )}
+      />
+    );
+    if (insidePage) return split;
+    return <Page type="split" hideHeader={hideHeader}>{split}</Page>;
+  }
+
   const body = (
     <PendingBox label={label}>
       {kind === "overview" ? (
@@ -402,15 +448,9 @@ export function PageSkeleton({
       ) : kind === "connection" ? (
         <ConnectionSkeletonBody />
       ) : kind === "record" ? (
-        <RecordSkeletonBody />
+        <RecordSkeletonBody breadcrumb={!insidePage && !headerShown} title={!headerShown} tabs={tabs} />
       ) : kind === "form" ? (
         <FormSkeletonBody />
-      ) : kind === "split" ? (
-        <VStack gap={6}>
-          <SkeletonRows count={4} />
-          <Divider />
-          <CheckDetailSkeletonBody />
-        </VStack>
       ) : (
         <SkeletonRows count={rows} />
       )}
@@ -420,7 +460,7 @@ export function PageSkeleton({
   if (insidePage) return body;
   return (
     <Page
-      type={pageType}
+      type={kind}
       toolbar={kind === "register" && filters !== undefined ? <RegisterFilterSkeleton filters={filters} hasSearch={hasSearch} /> : undefined}
       hideHeader={hideHeader}
     >

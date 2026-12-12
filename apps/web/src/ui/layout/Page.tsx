@@ -13,7 +13,7 @@ import {
 import "../ui.css";
 import "./page.css";
 import { ArrivalBackLink } from "./ArrivalBackLink";
-import { InsidePageContext, useIsInsidePage, useShellPageContext } from "./PageContext";
+import { InsidePageContext, PageHeaderShownContext, useIsInsidePage, useShellPageContext } from "./PageContext";
 import { usePageHostContext } from "./PageHostContext";
 import { WayfindingBreadcrumbs } from "./WayfindingBreadcrumbs";
 
@@ -574,10 +574,12 @@ export function Page({
 
   return (
     <InsidePageContext.Provider value={true}>
-      <HeaderAreasContext.Provider value={areas}>
-        {wrapped}
-        {overlays}
-      </HeaderAreasContext.Provider>
+      <PageHeaderShownContext.Provider value={showHeader}>
+        <HeaderAreasContext.Provider value={areas}>
+          {wrapped}
+          {overlays}
+        </HeaderAreasContext.Provider>
+      </PageHeaderShownContext.Provider>
     </InsidePageContext.Provider>
   );
 }

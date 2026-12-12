@@ -29,3 +29,10 @@ export function useShellPageContext(): ShellPageContextValue | undefined {
 export function useIsInsidePage(): boolean {
   return useContext(InsidePageContext);
 }
+
+/** True inside a `Page` whose header (title and breadcrumbs) is drawn, so a skeleton inside it does not draw them again. */
+export const PageHeaderShownContext = createContext(false);
+
+export function useIsPageHeaderShown(): boolean {
+  return useContext(PageHeaderShownContext);
+}
