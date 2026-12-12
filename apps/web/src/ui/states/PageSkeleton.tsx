@@ -102,7 +102,6 @@ function OverviewSkeletonBody() {
           ))}
         </TileGrid>
       </VStack>
-      <Divider />
       <VStack gap={4}>
         <HStack gap={2} justify="between" vAlign="center">
           <Bar width="min(75%, 10.5rem)" height={6} />
@@ -165,7 +164,6 @@ export function ConnectionSkeletonBody() {
           </VStack>
         ))}
       </HStack>
-      <Divider />
       <VStack gap={4}>
         <Bar width="min(80%, 10rem)" height={6} />
         <SkeletonRows count={4} />
@@ -183,7 +181,6 @@ export function RecordSkeletonBody() {
         <Bar width="min(65%, 22rem)" height={7} />
         <Bar width="min(85%, 32rem)" height={4} />
       </VStack>
-      <Divider />
       <HStack gap={6} wrap="wrap">
         {[0, 1, 2, 3, 4].map((index) => (
           <VStack key={index} gap={1}>
@@ -192,7 +189,6 @@ export function RecordSkeletonBody() {
           </VStack>
         ))}
       </HStack>
-      <Divider />
       <SkeletonRows count={4} />
     </VStack>
   );
