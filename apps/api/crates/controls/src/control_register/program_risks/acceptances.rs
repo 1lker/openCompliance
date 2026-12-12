@@ -16,7 +16,7 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    FIELDS, OWNER_ACCEPTED_FIELDS, ProgramRisk, ProgramRiskResponse, SCOPE_JOIN,
+    FIELDS, OWNER_ACCEPTED_FIELDS, ProgramRisk, ProgramRiskResponse, SCOPE_JOIN, closure,
     revisions::{current_revision, require_risk},
     settle_exceptions,
 };
@@ -533,6 +533,7 @@ pub async fn propose(
         if input.include_owner_sign_off && owner_replay.is_some() {
             return Err(conflict(ErrorCode::RequestIdReused));
         }
+        closure::require_open_risk(&mut tx, &member, id).await?;
         let (current, owner, strategy) =
             sqlx::query_as::<_, (i32, String, Option<super::RiskTreatmentStrategy>)>(
                 "SELECT revision, owner_member_id, treatment_strategy FROM program_risk_snapshots
@@ -717,6 +718,7 @@ pub async fn decide(
             risk,
         }));
     }
+    closure::require_open_risk(&mut tx, &member, id).await?;
     if target.decision.is_some() {
         return Err(conflict(ErrorCode::AcceptanceAlreadyDecided));
     }
@@ -832,6 +834,7 @@ pub async fn withdraw(
             risk,
         }));
     }
+    closure::require_open_risk(&mut tx, &member, id).await?;
     if target.proposed_by_member_id != member.member_id {
         return Err(forbidden(ErrorCode::NotAcceptanceProposer));
     }
@@ -963,6 +966,7 @@ pub async fn accept_by_owner(
             }
             (StatusCode::OK, saved_revision, accepted_at)
         } else {
+            closure::require_open_risk(&mut tx, &member, id).await?;
             let (current, owner, strategy) = sqlx::query_as::<
                 _,
                 (i32, String, Option<super::RiskTreatmentStrategy>),

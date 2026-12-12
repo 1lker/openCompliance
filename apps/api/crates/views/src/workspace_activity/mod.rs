@@ -242,6 +242,10 @@ pub(crate) struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[sqlx(json(nullable))]
     pub(crate) risk_acceptance: Option<ActivityRiskAcceptance>,
+    /// Written reason recorded when closing or reopening a risk.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) risk_lifecycle_reason: Option<String>,
     /// The restore drill recorded by a `restore_drill_recorded` event.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
@@ -683,6 +687,7 @@ fn select_prefix() -> String {
                 a.risk_id::text AS risk_id,
                 resolved.risk_title,
                 {risk_acceptance},
+                risk_lifecycle_event.reason AS risk_lifecycle_reason,
                 {restore_drill},
                 a.retention_due_at,
                 {lifecycle_event},
@@ -808,6 +813,9 @@ fn select_prefix() -> String {
            ON a.kind = 'risk_acceptance_approved'
           AND (risk_decision.workspace_id, risk_decision.risk_id, risk_decision.acceptance_id)
             = (risk_acceptance.workspace_id, risk_acceptance.risk_id, risk_acceptance.id)
+         LEFT JOIN program_risk_lifecycle_events risk_lifecycle_event
+           ON (risk_lifecycle_event.workspace_id, risk_lifecycle_event.risk_id, risk_lifecycle_event.id)
+            = (a.workspace_id, a.risk_id, a.risk_lifecycle_event_id)
          LEFT JOIN restore_drills restore_drill
            ON (restore_drill.workspace_id, restore_drill.id) = (a.workspace_id, a.restore_drill_id)
          LEFT JOIN evidence_lifecycle_event_details led
@@ -841,7 +849,11 @@ fn select_prefix() -> String {
                      THEN (SELECT snapshot.title FROM program_risk_snapshots snapshot
                            WHERE (snapshot.workspace_id, snapshot.risk_id, snapshot.revision)
                                = (risk_acceptance.workspace_id, risk_acceptance.risk_id, risk_acceptance.risk_revision))
-                     WHEN a.kind = 'risk_revised'
+                     WHEN risk_lifecycle_event.risk_id IS NOT NULL
+                     THEN (SELECT snapshot.title FROM program_risk_snapshots snapshot
+                           WHERE (snapshot.workspace_id, snapshot.risk_id, snapshot.revision)
+                               = (risk_lifecycle_event.workspace_id, risk_lifecycle_event.risk_id, risk_lifecycle_event.risk_revision))
+                     WHEN a.kind IN ('risk_revised', 'risk_closed', 'risk_reopened', 'risk_treatment_item_cancelled')
                      THEN (SELECT snapshot.title FROM program_risk_snapshots snapshot
                            WHERE (snapshot.workspace_id, snapshot.risk_id) = (a.workspace_id, a.risk_id)
                            ORDER BY snapshot.revision DESC LIMIT 1)
@@ -889,7 +901,7 @@ fn select_prefix() -> String {
                      THEN (SELECT snap.title FROM program_risk_assessment_snapshots snap
                            WHERE (snap.workspace_id, snap.id) = (a.workspace_id, a.audit_item_id::bigint))
                 END AS risk_snapshot_title,
-                CASE WHEN a.kind IN ('risk_treatment_item_created', 'risk_treatment_item_updated')
+                CASE WHEN a.kind IN ('risk_treatment_item_created', 'risk_treatment_item_updated', 'risk_treatment_item_cancelled')
                       AND a.audit_item_id ~ '^[1-9][0-9]*$'
                      THEN (SELECT item.title FROM program_risk_treatment_items item
                            WHERE (item.workspace_id, item.id) = (a.workspace_id, a.audit_item_id::bigint))
@@ -1212,6 +1224,7 @@ mod tests {
             risk_id: None,
             risk_title: None,
             risk_acceptance: None,
+            risk_lifecycle_reason: None,
             restore_drill: None,
             sign_in_throttle: None,
             incident_id: None,

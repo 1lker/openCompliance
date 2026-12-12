@@ -118,6 +118,22 @@ pub(super) fn routes() -> ApiRoutes {
             ),
         )
         .route(
+            "/program/risks/{id}/close",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::closure::close,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/program/risks/{id}/reopen",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::closure::reopen,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
             "/program/risks/{id}/revisions",
             route_guard::get(
                 Members(MANAGE_PROGRAM),
@@ -304,6 +320,14 @@ pub(super) fn routes() -> ApiRoutes {
                 control_register::program_risks::treatment_items::update,
             )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/program/risks/{id}/treatment-items/{item_id}/cancel",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::treatment_items::cancel,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/program/risks/snapshots",

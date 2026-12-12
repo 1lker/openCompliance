@@ -1,7 +1,6 @@
 import { Text } from "@astryxdesign/core/Text";
-import { personInSentence } from "../program-scope/ScopeRecords";
-import { DateText } from "../ui/DateText";
-import { InlineFact, InlineFacts, TightStack } from "../ui/layout";
+import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
+import { TightStack } from "../ui/layout";
 import { lifecycleEntry, LifecycleText } from "../ui/status/LifecycleText";
 import { riskLevels, treatmentStrategies, type Risk } from "./transport";
 
@@ -32,68 +31,101 @@ export function riskRatingCompact(risk: Pick<Risk, "likelihood" | "impact">): st
   return null;
 }
 
-/** Treatment strategy label, or null when no plan is recorded. */
-export function riskTreatmentLabel(risk: Pick<Risk, "treatment">): string | null {
-  return risk.treatment ? treatmentStrategies[risk.treatment.strategy] : null;
+/** Concise summary of active treatment controls and items when no treatment strategy is selected yet. */
+export function treatmentActivitySummary(
+  risk: Pick<Risk, "treatmentControlCount" | "treatmentItemCounts">,
+): string | null {
+  const controls = risk.treatmentControlCount ?? 0;
+  const items = risk.treatmentItemCounts?.total ?? 0;
+  const parts: string[] = [];
+  if (controls > 0) parts.push(`${controls} ${controls === 1 ? "control" : "controls"}`);
+  if (items > 0) parts.push(`${items} ${items === 1 ? "item" : "items"}`);
+  return parts.length > 0 ? parts.join(", ") : null;
+}
+
+/** Treatment strategy label, or active treatment activity summary when no strategy is recorded yet. */
+export function riskTreatmentLabel(
+  risk: Pick<Risk, "treatment" | "treatmentControlCount" | "treatmentItemCounts">,
+): string | null {
+  if (risk.treatment) return treatmentStrategies[risk.treatment.strategy];
+  return treatmentActivitySummary(risk);
+}
+
+/**
+ * Displays a risk's treatment state without contradicting linked treatment controls or plan items:
+ * shows the chosen strategy when set, active control/item counts with "Strategy not set" when
+ * controls or plan items exist without a strategy, and "Not set" otherwise.
+ */
+export function RiskTreatmentCell({
+  risk,
+}: {
+  risk: Pick<Risk, "treatment" | "treatmentControlCount" | "treatmentItemCounts">;
+}) {
+  if (risk.treatment) {
+    return <Text>{treatmentStrategies[risk.treatment.strategy]}</Text>;
+  }
+  const activity = treatmentActivitySummary(risk);
+  if (activity) {
+    return (
+      <TightStack>
+        <Text>{activity}</Text>
+        <Text type="supporting" color="secondary">Strategy not set</Text>
+      </TightStack>
+    );
+  }
+  return <Text color="secondary">Not set</Text>;
+}
+
+/** Whether a risk's active or review-due acceptance was approved without an independent approver. */
+export function isSelfApprovedAcceptance(acceptance: Risk["acceptance"]): boolean {
+  return Boolean(
+    acceptance
+    && (acceptance.state === "approved" || acceptance.state === "review_due")
+    && acceptance.decision?.singleOperator === true,
+  );
 }
 
 /** Concise summary of acceptance state for peek navigation rows. */
 export function riskAcceptanceSummary(risk: Risk): string | undefined {
   if (risk.treatment?.strategy !== "accept") return undefined;
-  if (risk.acceptance) return lifecycleEntry("risk_acceptance", risk.acceptance.state).label;
+  if (risk.acceptance) {
+    const label = lifecycleEntry("risk_acceptance", risk.acceptance.state).label;
+    return isSelfApprovedAcceptance(risk.acceptance) ? `${label} · ${NO_INDEPENDENT_APPROVER}` : label;
+  }
   if (risk.ownerAcceptance) return "Accepted by owner";
   return "Needs acceptance";
 }
 
 /**
- * Quiet status mark for a risk: uses the acceptance lifecycle when the risk is treated by accepting it
- * (keeping independent governance acceptance and owner residual-risk sign-off explicitly distinguished),
- * and the neutral active record mark otherwise. Never draws a Badge.
+ * Concise, consistent status mark for a risk across the register, peek, and record Facts strip:
+ * shows Closed when closed, the acceptance lifecycle (plus "No independent approver" whenever
+ * self-approved, and concise owner sign-off distinction when awaiting or without governance approval)
+ * when treated by Accept, and Active otherwise. Full approver/owner dates live on Acceptance and History.
  */
-export function RiskStatusCell({ risk, compact = false }: { risk: Risk; compact?: boolean }) {
+export function RiskStatusCell({ risk }: { risk: Risk }) {
+  if (risk.closure) {
+    return <LifecycleText kind="remediation" state="closed" />;
+  }
   if (risk.treatment?.strategy === "accept") {
     const ownerAccepted = risk.ownerAcceptance ?? null;
     if (risk.acceptance) {
-      const { state, decision } = risk.acceptance;
-      if (compact) {
-        return <LifecycleText kind="risk_acceptance" state={state} />;
+      const { state } = risk.acceptance;
+      const singleOperator = isSelfApprovedAcceptance(risk.acceptance);
+      const detail = ownerAccepted && state !== "approved" && state !== "review_due"
+        ? "owner signed off"
+        : undefined;
+      if (singleOperator) {
+        return (
+          <TightStack>
+            <LifecycleText kind="risk_acceptance" state={state} />
+            <Text type="supporting" color="secondary">{NO_INDEPENDENT_APPROVER}</Text>
+          </TightStack>
+        );
       }
-      const decisionLine = (state === "approved" || state === "rejected") && decision ? (
-        <InlineFacts>
-          <InlineFact>
-            {decision.decision === "approved" ? "Approved by" : "Rejected by"}{" "}
-            {personInSentence(decision.decidedBy ?? decision.decidedByMemberId)}
-          </InlineFact>
-          <InlineFact><DateText value={decision.decidedAt} /></InlineFact>
-        </InlineFacts>
-      ) : null;
-      const ownerLine = ownerAccepted ? (
-        <InlineFacts>
-          <InlineFact>Owner sign-off: {personInSentence(ownerAccepted.acceptedBy ?? ownerAccepted.acceptedByMemberId)}</InlineFact>
-          <InlineFact><DateText value={ownerAccepted.acceptedAt} /></InlineFact>
-        </InlineFacts>
-      ) : null;
-      return (
-        <TightStack>
-          <LifecycleText kind="risk_acceptance" state={state} />
-          {decisionLine}
-          {ownerLine}
-        </TightStack>
-      );
+      return <LifecycleText kind="risk_acceptance" state={state} detail={detail} />;
     }
     if (ownerAccepted) {
-      if (compact) {
-        return <LifecycleText kind="risk_acceptance" state="approved" detail="owner sign-off" />;
-      }
-      return (
-        <TightStack>
-          <LifecycleText kind="risk_acceptance" state="approved" detail="owner sign-off" />
-          <InlineFacts>
-            <InlineFact>{personInSentence(ownerAccepted.acceptedBy ?? ownerAccepted.acceptedByMemberId)}</InlineFact>
-            <InlineFact><DateText value={ownerAccepted.acceptedAt} /></InlineFact>
-          </InlineFacts>
-        </TightStack>
-      );
+      return <LifecycleText kind="risk_acceptance" state="approved" detail="owner sign-off" />;
     }
     return <Text color="secondary">Needs acceptance</Text>;
   }
