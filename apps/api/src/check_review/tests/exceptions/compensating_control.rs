@@ -244,8 +244,10 @@ async fn a_retired_control_is_refused_as_a_new_compensating_control() {
         &app,
         &format!("/api/controls/{control_id}/retire"),
         &operator,
-        Some(json!({"workspaceId":workspace,"memberId":"operator","requestId":"retire-compensating",
-            "reason":"Replaced."})),
+        Some(
+            json!({"workspaceId":workspace,"memberId":"operator","requestId":"retire-compensating",
+            "reason":"Replaced."}),
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{retired}");

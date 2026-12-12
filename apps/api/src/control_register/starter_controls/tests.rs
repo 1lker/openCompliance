@@ -1149,8 +1149,10 @@ async fn a_retired_control_is_never_offered_starter_mappings() {
         &app,
         &format!("/api/controls/{retired_id}/retire"),
         Some(&operator),
-        Some(json!({"workspaceId":workspace,"memberId":"operator","requestId":"retire-mapped",
-            "reason":"Replaced by a newer control."})),
+        Some(
+            json!({"workspaceId":workspace,"memberId":"operator","requestId":"retire-mapped",
+            "reason":"Replaced by a newer control."}),
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
@@ -1170,9 +1172,11 @@ async fn a_retired_control_is_never_offered_starter_mappings() {
             &app,
             &format!("/api/starter-controls/controls/{retired_id}/library-update"),
             Some(&operator),
-            Some(json!({"workspaceId":workspace,"memberId":"operator","requestId":"map-retired",
+            Some(
+                json!({"workspaceId":workspace,"memberId":"operator","requestId":"map-retired",
                 "expectedRevision":retired["currentRevision"],"libraryVersion":shipped().version,
-                "fields":[],"requirements":retired["requirements"]})),
+                "fields":[],"requirements":retired["requirements"]})
+            ),
         )
         .await,
         (StatusCode::CONFLICT, json!({"error":"control_retired"}))
