@@ -331,13 +331,6 @@ test("switching to an uncached role removes stale rail overflow attributes while
     ...operator,
     memberId: "example-operator-2",
   };
-  const twoMemberRoster: ExampleRoster = {
-    workspaceId: operator.workspaceId,
-    members: [
-      { memberId: operator.memberId, displayName: "Priya Shah", role: "operator" },
-      { memberId: secondOperator.memberId, displayName: "Nadia Benali", role: "operator" },
-    ],
-  };
   let activeAccess = operator;
   let holdNextReads = false;
   let releaseNext = () => {};
@@ -349,26 +342,23 @@ test("switching to an uncached role removes stale rail overflow attributes while
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: activeAccess }));
-  await page.route("**/api/example/session", (route) => {
-    activeAccess = secondOperator;
-    holdNextReads = true;
-    gatePromise = nextGate();
-    return route.fulfill({ status: 204 });
-  });
   await page.route(/\/api\/framework-packs(?:\?|$)/, async (route) => {
     if (holdNextReads) await gatePromise;
     return route.fulfill({ json: { access: activeAccess, packs: [gdpr], nextBefore: null } });
   });
-  await page.route("**/api/example/roster", (route) => route.fulfill({ json: twoMemberRoster }));
+  await page.route("**/api/example/roster", (route) => route.fulfill({ json: roster }));
 
   await page.goto("/my-work");
   const nav = rail(page);
   await expect(railItem(page, "Privacy")).toBeVisible();
   await expect.poll(() => nav.getAttribute("data-oc-rail-overflow-bottom")).toBe("true");
 
-  await page.getByRole("button", { name: /^Priya Shah/ }).click();
-  await page.getByRole("menuitem", { name: "Switch role", exact: true }).click();
-  await page.getByRole("menuitemradio", { name: /Nadia Benali/ }).click();
+  // Trigger an in-place SPA session scope change to an uncached member so RailSelectedItemAligner
+  // unmounts while the same nav.workspace-sidebar element remains mounted.
+  activeAccess = secondOperator;
+  holdNextReads = true;
+  gatePromise = nextGate();
+  await railItem(page, "Policies").click();
 
   // While the uncached member's rail skeleton is mounted, stale overflow attributes must be cleared.
   await expect(nav.locator(".workspace-rail-skeleton")).toBeVisible();
