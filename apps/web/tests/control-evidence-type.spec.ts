@@ -130,7 +130,7 @@ test("shows the evidence type of every control and, for an automated one, its te
   await page.getByRole("link", { name: twoStep.title }).click();
   if (isNarrow) {
     await expect(page).toHaveURL(/\/controls\/5(?:\?|$)/);
-    await page.getByRole("tab", { name: "Details", exact: true }).click();
+    await page.getByRole("button", { name: "Details", exact: true }).click();
   } else {
     const peek = page.getByRole("dialog", { name: twoStep.title, exact: true });
     await expect(peek.getByText("Evidence type", { exact: true })).toHaveCount(1);

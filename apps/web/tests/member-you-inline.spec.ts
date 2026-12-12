@@ -485,7 +485,7 @@ test(
     expect(selected).toContain("Unknown member");
     expect(selected).toContain("No longer an operator");
     expect(selected).not.toContain("·");
-    await expectAriaReadsFactsOnce(ownerCell, ["Unknown member", "No longer an operator"]);
+    await expectAriaReadsFactsOnce(ownerCell.locator(".oc-facts-line"), ["Unknown member", "No longer an operator"]);
 
     // Stacked MemberPerson in ControlPeek with operator={false} (no person object).
     await row.getByRole("link", { name: control.title }).click();

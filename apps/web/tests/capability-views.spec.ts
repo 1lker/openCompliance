@@ -387,8 +387,8 @@ test("a control owner changes only their own controls and sees no workspace admi
   await page.getByRole("link", { name: otherControl.title }).click();
   if (isNarrow) {
     await expect(page.getByRole("heading", { level: 1, name: otherControl.title })).toBeVisible();
-    await expect(page.getByRole("tab", { name: "History", exact: true })).toBeVisible();
-    await page.getByRole("tab", { name: "Details", exact: true }).click();
+    await expect(page.getByRole("button", { name: "History", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Details", exact: true }).click();
   } else {
     const otherPeek = page.getByRole("dialog", { name: otherControl.title, exact: true });
     await expect(otherPeek.getByRole("link", { name: "History", exact: true })).toBeVisible();
@@ -406,7 +406,7 @@ test("a control owner changes only their own controls and sees no workspace admi
   await page.getByRole("link", { name: ownControl.title }).click();
   if (isNarrow) {
     await expect(page.getByRole("heading", { level: 1, name: ownControl.title })).toBeVisible();
-    await page.getByRole("tab", { name: "Details", exact: true }).click();
+    await page.getByRole("button", { name: "Details", exact: true }).click();
   } else {
     const ownPeek = page.getByRole("dialog", { name: ownControl.title, exact: true });
     await expect(ownPeek.getByRole("button", { name: "Edit control", exact: true })).toBeVisible();
