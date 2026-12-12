@@ -1170,6 +1170,16 @@ a:has(.oc-break-at-separators) {
 }
 
 /*
+ * A split pane's facts are one strip: each fact a label over its value, as wide as it needs, side by side with the
+ * strip spec's room between two facts, and the next fact starts a new line of the strip when the pane is too narrow.
+ * A pane's grid columns had a 280 px floor, so a 520 px detail pane showed one fact per line.
+ */
+.oc-facts[data-oc-facts-strip="true"] > dl {
+  column-gap: var(--spacing-8);
+  row-gap: var(--spacing-3);
+}
+
+/*
  * The pairs: one fact per line, the label column as wide as the longest label so the values share one edge, the
  * same rhythm as the facts below 640 px. The facts keep their elements (each a label over its value), so changing
  * between row and pairs never remounts a value; the subgrid lines the labels and values up across the facts.

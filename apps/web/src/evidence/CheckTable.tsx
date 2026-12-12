@@ -207,10 +207,10 @@ export function CheckTable({
       <ListRow
         key={check.id}
         title={<Text weight="semibold">{check.title}</Text>}
-        status={<CheckResultBadge result={check.status} />}
         meta={(
           <InlineFacts
             items={[
+              <CheckResultBadge key="result" result={check.status} />,
               <bdi key="subject"><BreakAtSeparators value={check.repository} /></bdi>,
               check.selfReported && SELF_REPORTED,
             ]}
