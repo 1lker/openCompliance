@@ -5,11 +5,10 @@ import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useId, useMemo, useRef, type ReactNode } from "react";
 import { personInSentence } from "../program-scope/ScopeRecords";
-import { useIsCompact, useIsNarrow } from "../ui/breakpoints";
+import { useIsNarrow } from "../ui/breakpoints";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ContentStack,
@@ -43,7 +42,7 @@ import {
   type VendorStatus,
 } from "./transport";
 import type { Loaded } from "./useVendors";
-import { CertificateText, ReviewDue, VendorOwner, VendorStatusText } from "./VendorFacts";
+import { CertificateText, ReviewDue, VendorStatusText } from "./VendorFacts";
 
 /**
  * The Vendors register table, filter bar (search, status, tier, owner kept in the URL with count),
@@ -54,12 +53,10 @@ export function VendorList({
   state,
   canManage,
   isReviewer,
-  description,
   primaryAction,
   overlays,
   recentlySavedRowId,
   onRecentlySavedEnd,
-  onAdd,
   onRetry,
   onRoute,
 }: {
@@ -67,17 +64,14 @@ export function VendorList({
   state: Loaded<VendorPage>;
   canManage: boolean;
   isReviewer: boolean;
-  description?: string;
   primaryAction?: ReactNode;
   overlays?: ReactNode;
   recentlySavedRowId?: string | number | null;
   onRecentlySavedEnd?: () => void;
-  onAdd?: () => void;
   onRetry: () => void;
   onRoute: (next: Partial<VendorRoute>, replace?: boolean) => void;
 }) {
   const narrow = useIsNarrow();
-  const compact = useIsCompact();
   const allTabId = useId();
   const subTabId = useId();
   const panelId = useId();
@@ -162,63 +156,42 @@ export function VendorList({
     ),
   }];
 
-  // Below 1024 px (tablet, e.g. 768 px), fold Owner and Tier into Vendor's supporting line so Status,
-  // Next review, and Certificate stay legible with zero horizontal overflow; all proportional columns
-  // set minWidth: 0 so they never force the table wider than its container.
-  const columns: TableColumn<Vendor>[] = compact
-    ? [
-      {
-        key: "vendor",
-        header: "Vendor",
-        width: proportional(2.2, { minWidth: 0 }),
-        renderCell: (vendor) => (
-          <ItemLines
-            lead={rowLead(vendor)}
-            supporting={(
-              <InlineFacts
-                items={[
-                  personInSentence(vendor.owner),
-                  vendor.tier ? `${tierLabels[vendor.tier]} tier` : "No tier",
-                ]}
-              />
-            )}
-          />
-        ),
-      },
-      { key: "status", header: "Status", width: proportional(1, { minWidth: 0 }), renderCell: (vendor) => <VendorStatusText status={vendor.status} /> },
-      { key: "review", header: "Next review", width: proportional(1.4, { minWidth: 0 }), renderCell: (vendor) => <ReviewDue vendor={vendor} /> },
-      { key: "certificate", header: "Certificate", width: proportional(1.4, { minWidth: 0 }), renderCell: (vendor) => <CertificateText vendor={vendor} /> },
-    ]
-    : [
-      {
-        key: "vendor",
-        header: "Vendor",
-        width: proportional(2, { minWidth: 0 }),
-        renderCell: (vendor) => (
-          <ItemLines
-            lead={rowLead(vendor)}
-            supporting={vendor.service}
-          />
-        ),
-      },
-      { key: "owner", header: "Owner", width: proportional(1.1, { minWidth: 0 }), renderCell: (vendor) => <VendorOwner vendor={vendor} /> },
-      { key: "status", header: "Status", width: proportional(1, { minWidth: 0 }), renderCell: (vendor) => <VendorStatusText status={vendor.status} /> },
-      {
-        key: "tier",
-        header: "Tier",
-        width: proportional(0.9, { minWidth: 0 }),
-        renderCell: (vendor) => (
-          <Text color={vendor.tier ? undefined : "secondary"}>{vendor.tier ? tierLabels[vendor.tier] : "No tier"}</Text>
-        ),
-      },
-      { key: "review", header: "Next review", width: proportional(1.35, { minWidth: 0 }), renderCell: (vendor) => <ReviewDue vendor={vendor} /> },
-      { key: "certificate", header: "Certificate", width: proportional(1.45, { minWidth: 0 }), renderCell: (vendor) => <CertificateText vendor={vendor} /> },
-    ];
+  // Owner and tier fold into the vendor's meta line, so every width keeps the four columns that fit the 960 column
+  // without wrapping a value; the vendor's service reads in the peek and on the record.
+  const columns: TableColumn<Vendor>[] = [
+    {
+      key: "vendor",
+      header: "Vendor",
+      width: proportional(2.2, { minWidth: 0 }),
+      renderCell: (vendor) => (
+        <ItemLines
+          lead={rowLead(vendor)}
+          supporting={(
+            <InlineFacts
+              items={[
+                personInSentence(vendor.owner),
+                vendor.tier ? `${tierLabels[vendor.tier]} tier` : "No tier",
+              ]}
+            />
+          )}
+        />
+      ),
+    },
+    { key: "status", header: "Status", width: proportional(1, { minWidth: 0 }), renderCell: (vendor) => <VendorStatusText status={vendor.status} /> },
+    { key: "review", header: "Next review", width: proportional(1.4, { minWidth: 0 }), renderCell: (vendor) => <ReviewDue vendor={vendor} /> },
+    { key: "certificate", header: "Certificate", width: proportional(1.4, { minWidth: 0 }), renderCell: (vendor) => <CertificateText vendor={vendor} /> },
+  ];
 
   const showListChrome = hasFilters
     || Boolean(route.before)
     || Boolean(page && (page.total > 0 || vendors.length > 0));
-  const countText = page ? `${vendors.length} of ${page.total} ${noun} · newest first` : undefined;
+  const singular = route.view === "subprocessors" ? "subprocessor" : "vendor";
+  // The count is a plain number; "of" appears only when this page holds part of what matches.
+  const countText = page
+    ? page.total > vendors.length
+      ? `${vendors.length} of ${page.total} ${noun}`
+      : `${page.total} ${page.total === 1 ? singular : noun}`
+    : undefined;
 
   const tabs = (
     <TabList
@@ -300,7 +273,6 @@ export function VendorList({
   return (
     <Page
       type="register"
-      description={description}
       primaryAction={primaryAction}
       tabs={tabs}
       notice={notice}
@@ -308,11 +280,6 @@ export function VendorList({
     >
       <ContentStack id={panelId} role="tabpanel" aria-labelledby={route.view === "subprocessors" ? subTabId : allTabId}>
         {showListChrome && toolbar}
-        {route.view === "subprocessors" && showListChrome && (
-          <Text color="secondary">
-            Vendors marked as subprocessors that are in use, for publication and the records of processing.
-          </Text>
-        )}
         {!page && state.status === "loading" ? (
           <RegionSkeleton label="Loading vendors" rows={3} />
         ) : vendors.length > 0 ? (
@@ -372,9 +339,6 @@ export function VendorList({
                 : isReviewer
                   ? "Vendors selected in your audit engagements appear here."
                   : "Vendors added to the register appear here."}
-            actions={route.view !== "subprocessors" && canManage && onAdd
-              ? <Button label="Add vendor" variant="secondary" onClick={onAdd} />
-              : undefined}
           />
         )}
       </ContentStack>

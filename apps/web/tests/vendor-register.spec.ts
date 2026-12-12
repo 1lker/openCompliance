@@ -127,7 +127,7 @@ test("ignores malformed URL parameters, filters vendors by search, status, tier 
   const tablist = page.getByRole("tablist", { name: "Vendor lists" });
   await expect(tablist.getByRole("tab", { name: "All vendors", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(tablist.getByRole("tab", { name: "Subprocessors", exact: true })).toHaveAttribute("aria-selected", "false");
-  await expect(page.getByText("4 of 4 vendors", { exact: false })).toBeVisible();
+  await expect(page.getByText("4 vendors", { exact: true })).toBeVisible();
 
   await page.getByRole("combobox", { name: "Status" }).click();
   await page.getByRole("option", { name: "Proposed", exact: true }).click();
@@ -136,7 +136,7 @@ test("ignores malformed URL parameters, filters vendors by search, status, tier 
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/status=proposed(%2C|,)ended/);
   await expect(table.getByRole("row")).toHaveCount(3);
-  await expect(page.getByText("2 of 2 vendors", { exact: false })).toBeVisible();
+  await expect(page.getByText("2 vendors", { exact: true })).toBeVisible();
 
   await page.getByRole("combobox", { name: "Owner" }).click();
   await page.getByRole("option", { name: "Omar Haddad", exact: true }).click();
@@ -144,7 +144,7 @@ test("ignores malformed URL parameters, filters vendors by search, status, tier 
   await expect(page).toHaveURL(/owner=omar/);
   await expect(table.getByRole("row")).toHaveCount(2);
   await expect(table.getByRole("link", { name: "Legacy Fax" })).toBeVisible();
-  await expect(page.getByText("1 of 1 vendors", { exact: false })).toBeVisible();
+  await expect(page.getByText("1 vendor", { exact: true })).toBeVisible();
 
   // Reloading keeps every facet from the URL and re-reads the filtered list.
   await page.reload();

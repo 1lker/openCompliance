@@ -1,6 +1,5 @@
 import { Text } from "@astryxdesign/core/Text";
 import { InlineFacts } from "../ui/layout";
-import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { Vendor, VendorStatus } from "./transport";
@@ -12,12 +11,6 @@ export function person(id: string, name: string | null) {
 
 export function VendorStatusText({ status }: { status: VendorStatus }) {
   return <LifecycleText kind="vendor" state={status} />;
-}
-
-export function VendorOwner({ vendor }: { vendor: Vendor }) {
-  return (
-    <Person person={vendor.owner} />
-  );
 }
 
 /** Next review date with the time state the server computed. */

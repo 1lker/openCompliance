@@ -25,8 +25,6 @@ import { VendorPeek } from "./VendorPeek";
 import { VendorQuestionnairePage } from "./VendorQuestionnairePage";
 import { VendorRecord } from "./VendorRecord";
 
-const VENDORS_DESCRIPTION = "The vendors you depend on, how critical each one is, and when each review is due.";
-
 function todayUtc() {
   return new Date().toISOString().slice(0, 10);
 }
@@ -233,14 +231,12 @@ export default function VendorRegister({
       state={vm.page}
       canManage={canManage}
       isReviewer={access.role === "reviewer"}
-      description={VENDORS_DESCRIPTION}
       primaryAction={canManage
         ? <Button id="add-vendor" label="Add vendor" variant="primary" onClick={() => setTask("add")} />
         : undefined}
       overlays={overlays}
       recentlySavedRowId={recentlySavedRowId}
       onRecentlySavedEnd={clearSaved}
-      onAdd={canManage ? () => setTask("add") : undefined}
       onRetry={vm.reload}
       onRoute={navigate}
     />
