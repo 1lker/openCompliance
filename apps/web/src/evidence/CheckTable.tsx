@@ -49,6 +49,8 @@ export function CheckTable({
   newestHref,
   olderHref,
   selectedLinkRef,
+  returnFocusId,
+  onReturnFocus,
   onSelect,
   onFiltersChange,
 }: {
@@ -62,6 +64,10 @@ export function CheckTable({
   /** The page after this one, shown only while one exists. */
   olderHref?: string;
   selectedLinkRef: Ref<HTMLAnchorElement>;
+  /** The check whose row takes focus once it renders: the check just left by the way back on a narrow screen. */
+  returnFocusId?: string;
+  /** Called once that row has taken focus. */
+  onReturnFocus?: () => void;
   onSelect: (check: CheckSummary) => void;
   onFiltersChange?: (filters: EvidenceFilters, options?: { replace?: boolean }) => void;
 }) {
@@ -197,6 +203,12 @@ export function CheckTable({
     onFiltersChange?.(EMPTY_EVIDENCE_FILTERS);
   }
 
+  function focusReturnRow(node: HTMLAnchorElement | null) {
+    if (!node) return;
+    node.focus();
+    onReturnFocus?.();
+  }
+
   function renderRow(check: CheckSummary) {
     const selected = check.id === selectedId;
     const label = check.selfReported
@@ -219,7 +231,7 @@ export function CheckTable({
         href={hrefForViewSearch(openCheckSearch(pageSearch, check))}
         activateLabel={label}
         isCurrent={selected}
-        triggerRef={selected ? attachSelectedRef : undefined}
+        triggerRef={selected ? attachSelectedRef : check.id === returnFocusId ? focusReturnRow : undefined}
         controls="check-detail"
         onActivate={() => {
           if (debounceTimerRef.current !== null) {
