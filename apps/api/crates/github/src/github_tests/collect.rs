@@ -831,11 +831,7 @@ async fn accounts(
     filter: &str,
 ) -> Source<Vec<Account>> {
     match transport
-        .read_setting_pages_where(
-            token,
-            &["orgs", login, listing],
-            &[("filter", filter)],
-        )
+        .read_setting_pages_where(token, &["orgs", login, listing], &[("filter", filter)])
         .await
     {
         Err(error) => Err(page_gap(error)),

@@ -566,8 +566,7 @@ async fn alert_listing_and_code_security_403_bodies_classify_disabled_and_permis
             );
             let obs = observations_of(&test, entry["checkId"].as_str().unwrap()).await;
             assert!(
-                observation_detail(&obs, "dependabot-alerts")
-                    .contains("Dependabot alerts are off"),
+                observation_detail(&obs, "dependabot-alerts").contains("Dependabot alerts are off"),
                 "{rule_id}: {obs:?}"
             );
         }

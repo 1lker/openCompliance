@@ -1253,20 +1253,13 @@ mod tests {
         );
         assert_eq!(
             transport
-                .read_setting_pages(
-                    "token",
-                    &["repos", "example", "app", "permission-denied"],
-                )
+                .read_setting_pages("token", &["repos", "example", "app", "permission-denied"])
                 .await,
             Err(SettingsPageError::Source(SourceError::ScopeDenied))
         );
         assert_eq!(
             transport
-                .read_setting(
-                    "token",
-                    &["repos", "example", "app", "rate-limited"],
-                    &[],
-                )
+                .read_setting("token", &["repos", "example", "app", "rate-limited"], &[])
                 .await,
             Err(SourceError::RateLimited)
         );
