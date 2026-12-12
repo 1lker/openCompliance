@@ -22,5 +22,5 @@ export async function searchControls(
     || controls.some(({ id, revision }) => !isProgramRecordId(id) || !isRevisionNumber(revision))) {
     throw new ControlScopeError();
   }
-  return { controls, hasMore };
+  return { controls: controls.filter((control) => !control.retirement), hasMore };
 }

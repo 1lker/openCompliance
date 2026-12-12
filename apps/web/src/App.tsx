@@ -7,6 +7,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Outlet, RouterProvider, useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ContentStack, NavigationRoot, Page, PageFailure } from "./ui/layout";
+import { useIsNarrow } from "./ui/breakpoints";
 import { NavigationLinkProvider } from "./ui/layout/NavigationLink";
 import { NoInnerSidebar } from "./ui/layout/RailInnerSidebarContext";
 import { AppearanceMenu, useAppearance } from "./appearance";
@@ -62,6 +63,7 @@ function WorkspaceApp({
   appearanceMenu: ReactNode;
 }) {
   const session = useWorkspaceRoute();
+  const narrow = useIsNarrow();
   const {
     search,
     view,
@@ -336,6 +338,7 @@ function WorkspaceApp({
         ? frameworkHeaderAction(search, {
           onImportPack: () => setPackImportRequested(true),
           onAddStarter: () => setStarterRequested(true),
+          narrow,
         })
         : undefined}
     >
