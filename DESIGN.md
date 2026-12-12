@@ -415,6 +415,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | Logs and run histories (Activity, evidence checks, test runs, delivery history, connector run lists) | `compact` | `sm` | `RegisterTable kind="log"` / `Rows kind="log"` |
 | Settings rows and short selection lists | `spacious` (`List`) | default (`md`) | `Rows kind="settings"` |
 | Page header | — | `sm` (28 px) at a fine pointer from 640 px up; default (`md`) on touch and below 640 px; one size per row | `PageHeader` |
+| Region heading row | — | as the page header: `sm` (28 px) at a fine pointer from 640 px up; default (`md`) on touch and below 640 px | `Region` |
 | Peek and drawer footers | — | default (`md`), one size per row | `Actions` |
 | Pickers and menus | `compact` | `sm` | `RecordPicker`, menus |
 
@@ -688,7 +689,7 @@ Existing and kept as they are: `format.ts`, `DateText`, `DateField`, `Identifier
 | `layout/Rows`, `DividerRows`, `DividerRow` | `List`, `SizeProvider`, `VStack` | `kind?: "records" \| "log" \| "settings"`, `as?: "ul" \| "ol"`, `listStyle?`, `aria-label?`, `aria-labelledby?` | `Panel layout="rows"`, raw `<ul>`/`<li>` lists |
 | `layout/ItemLines`, `InlineFacts`, `InlineRow`, `TokenList` | `VStack`, `HStack`, `Text` | `lead`, `supporting?`, `body?` / `items`, `tone?`, `separator?` / `as?`, `wrap?`, `fill?` | `Fact`, manual metadata lines |
 | `layout/Actions`, `FilterBar`, `SettingsGroup` | `HStack`, `Grid`, `FormLayout` | `align?`, `stretchBelow?` / `search?`, `filters?`, `actions?`, `selection?` / `title`, `description?`, `children` | Per-screen action rows, filter bars, settings layouts |
-| `layout/TileGrid`, `Tile`, `MetricTile`, `SecretCard` | `Grid`, `Card`, `VStack` | `maxColumns?`, `aria-label?`, `children` | Hand-built stat grids, secret boxes |
+| `layout/TileGrid`, `Tile`, `StatTile`, `SecretCard` | `Grid`, `Card`, `ClickableCard`, `ProgressBar`, `VStack`, `InlineFacts` | `maxColumns?`, `aria-label?`, `children` / `href?` + `linkLabel?` / `label`, `value` or `progress`, `facts?` (at most two); with `href` the whole tile is the link | Hand-built stat grids, a link inside a tile, secret boxes |
 | `layout/SplitView` | `Layout`, `LayoutContent`, `LayoutPanel`, `ResizeHandle`, `useResizable`, `Divider` | `list`, `detail?`, `detailLabel`, `resizeLabel?`, `notice?` | All custom split CSS |
 | `layout/TextHelpers` (`MachineText`, `ContentStack`, `TightStack`, `FormRow`, `IndentedRow`, `SelectionToolbarFrame`, `TableRowButton`, `AccentSwatch`, `NavigationRoot`) | `Text`, `VStack`, `HStack`, `FormLayout`, `Button` | Semantic layout/text props only (no spacing/width props) | Raw `<div>`/`<span>`, `VStack`/`HStack` in screens |
 | `RowWithAction` | `HStack`, `VStack`, `Actions`, `useIsNarrow` | `summary`, `action?` | `.oc-row-with-action*` CSS |

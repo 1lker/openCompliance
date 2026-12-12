@@ -148,7 +148,7 @@ test("shows real check totals and links directly to recent evidence", async ({ p
   await page.goto("/");
   await page.getByRole("region", { name: "Check results", exact: true })
     .getByRole("link", { name: "Failed: 2 of 6 checks", exact: true })
-    .click();
+    .press("Enter");
   await expect(page).toHaveURL((url) => url.pathname === evidencePath
     && url.searchParams.get("result") === "failed");
   const filteredChecks = page.getByRole("table", { name: "Checks", exact: true });
