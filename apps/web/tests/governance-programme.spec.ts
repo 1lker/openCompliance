@@ -398,7 +398,7 @@ test("draft management review leads with Edit draft, supports single-topic edits
   ]);
 
   // 3. Decisions & actions tab shows empty state when no decisions exist, and Add decision records one.
-  await page.getByRole("tab", { name: /Decisions & actions/ }).click();
+  await page.getByRole("button", { name: /^Decisions & actions/ }).click();
   await expect(page.getByText("No decisions recorded")).toBeVisible();
   await page.getByRole("button", { name: "Add decision" }).click();
   const decisionDrawer = page.getByRole("dialog", { name: "Add decision" });

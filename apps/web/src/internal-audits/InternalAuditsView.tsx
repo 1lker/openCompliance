@@ -107,7 +107,9 @@ export default function InternalAuditsView({
   const [drawer, setDrawer] = useState<ActiveDrawer | null>(null);
 
   const navigate = (next: Partial<GovernanceRoute>, options?: boolean | NavigateSearchOptions) => {
-    const navOptions: NavigateSearchOptions = typeof options === "boolean" ? { replace: options } : (options ?? {});
+    const navOptions: NavigateSearchOptions = typeof options === "boolean"
+      ? { replace: options, settled: options }
+      : (options ?? {});
     onNavigateSearch(buildGovernanceSearch({ ...route, ...next }), navOptions);
   };
 
