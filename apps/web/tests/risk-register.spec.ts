@@ -1015,7 +1015,7 @@ test("reconciles filtered register caches after create and reassessment without 
   await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText(mitigateRisk.title);
 
   // 1. Filter by Status = Closed (0 rows), create a new open risk -> must NOT inject into Closed list.
-  await (await revealFilterCombobox(page, "Status")).click();
+  await (await revealFilterCombobox(page, /^Status\b/)).click();
   await page.getByRole("option", { name: "Closed", exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("heading", { name: "No risks match" })).toBeVisible();
