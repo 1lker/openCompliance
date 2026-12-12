@@ -55411,6 +55411,108 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/trust-center/documents/{id}": {
+      "put": {
+        "tags": [
+          "trust_center"
+        ],
+        "operationId": "updateTrustCenterDocument",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Published Trust Center document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTrustCenterDocument"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Published document updated in place and recorded in Activity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustCenterDocumentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid document update request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Published document or requested version not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Document is withdrawn, non-public disclosure confirmation is required, target version is tombstoned, or target version is already published",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Document could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/trust-center/documents/{id}/withdraw": {
       "post": {
         "tags": [
@@ -138079,6 +138181,49 @@
           },
           "severity": {
             "$ref": "#/components/schemas/IncidentSeverity"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateTrustCenterDocument": {
+        "type": "object",
+        "description": "Request body to update a published Trust Center document's display metadata or publish a newer\nversion of the same evidence document in place without withdrawing it.",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "confirmNonPublicDisclosure": {
+            "type": "boolean",
+            "description": "Explicit operator acknowledgement required before switching to a different version of an\n`internal`, `confidential`, or `restricted` evidence document."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "publicSummary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional public description, up to 2,000 characters; null or blank clears it, omitted preserves it."
+          },
+          "publicTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public display title, up to 160 characters; omitted preserves the current title."
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Evidence document version of the same document to publish in place; omitted preserves the current version."
+          },
+          "workspaceId": {
+            "type": "string"
           }
         },
         "additionalProperties": false

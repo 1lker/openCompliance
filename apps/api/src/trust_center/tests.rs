@@ -2023,7 +2023,10 @@ async fn update_published_document_edits_metadata_and_bumps_version_in_place_wit
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{cleared_summary}");
-    assert_eq!(cleared_summary["document"]["publicTitle"], "SOC 2 Type II Report");
+    assert_eq!(
+        cleared_summary["document"]["publicTitle"],
+        "SOC 2 Type II Report"
+    );
     assert!(cleared_summary["document"]["publicSummary"].is_null());
 
     // 2. Bumping to version 2 on a non-public document without confirmation returns 409 and keeps v1.
@@ -2048,7 +2051,10 @@ async fn update_published_document_edits_metadata_and_bumps_version_in_place_wit
     );
 
     // Anonymous download still serves v1 bytes until confirmed.
-    let download_url = format!("/api/public/trust-center/{}/documents/{pub_id}/download", fx.workspace);
+    let download_url = format!(
+        "/api/public/trust-center/{}/documents/{pub_id}/download",
+        fx.workspace
+    );
     let (status, _, bytes) = send_raw(&fx.app, Method::GET, &download_url, None, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(bytes, v1_bytes);

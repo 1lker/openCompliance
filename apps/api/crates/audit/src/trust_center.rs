@@ -930,8 +930,10 @@ pub async fn update_document(
     if version_changed {
         let target_version = input.version.unwrap();
 
-        let disclosure =
-            check_disclosure_confirmation(&doc_classification, input.confirm_non_public_disclosure)?;
+        let disclosure = check_disclosure_confirmation(
+            &doc_classification,
+            input.confirm_non_public_disclosure,
+        )?;
         let (confirmed_by, confirmed_classification) = match disclosure {
             DisclosureCheck::ConfirmedNonPublic => (
                 Some(member.member_id.as_str()),

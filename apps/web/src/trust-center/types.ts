@@ -12,14 +12,7 @@ export type PublishTrustCenterDocumentBody = components["schemas"]["PublishTrust
 export type TrustCenterDocumentResponse = components["schemas"]["TrustCenterDocumentResponse"];
 export type WithdrawTrustCenterDocumentBody = components["schemas"]["WithdrawTrustCenterDocument"];
 
-export interface UpdateTrustCenterDocumentBody {
-  workspaceId: string;
-  memberId: string;
-  version?: number;
-  publicTitle?: string;
-  publicSummary?: string | null;
-  confirmNonPublicDisclosure?: boolean;
-}
+export type UpdateTrustCenterDocumentBody = components["schemas"]["UpdateTrustCenterDocument"];
 
 export type TrustCenterDocumentFilter = "all" | "published" | "withdrawn";
 
