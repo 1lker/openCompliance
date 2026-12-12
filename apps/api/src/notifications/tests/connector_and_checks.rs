@@ -2777,7 +2777,14 @@ async fn scheduled_github_run_batches_catch_up_windows_and_settings_without_rewr
         );
     }
 
-    let check_rows: Vec<(Option<String>, Option<DateTime<Utc>>, DbJson<Value>)> = sqlx::query_as(
+    #[derive(sqlx::FromRow)]
+    struct ScheduledEventRow {
+        batch_key: Option<String>,
+        processed_at: Option<DateTime<Utc>>,
+        payload: DbJson<Value>,
+    }
+
+    let check_rows: Vec<ScheduledEventRow> = sqlx::query_as(
         "SELECT batch_key, processed_at, payload
          FROM notification_events
          WHERE workspace_id = $1 AND event_kind = 'check_failed'
@@ -2790,23 +2797,29 @@ async fn scheduled_github_run_batches_catch_up_windows_and_settings_without_rewr
 
     let pr_processed = check_rows
         .iter()
-        .filter(|(_, processed, payload)| {
-            processed.is_some() && payload.0["ruleId"] == "github.change-approval"
+        .filter(|row| {
+            row.processed_at.is_some() && row.payload.0["ruleId"] == "github.change-approval"
         })
         .count();
     let pr_unprocessed = check_rows
         .iter()
-        .filter(|(_, processed, payload)| {
-            processed.is_none() && payload.0["ruleId"] == "github.change-approval"
+        .filter(|row| {
+            row.processed_at.is_none() && row.payload.0["ruleId"] == "github.change-approval"
         })
         .count();
     let settings_count = check_rows
         .iter()
-        .filter(|(_, _, payload)| payload.0["ruleId"] != "github.change-approval")
+        .filter(|row| row.payload.0["ruleId"] != "github.change-approval")
         .count();
 
-    assert!(pr_processed > 0, "Window 1 PR events must be present and processed");
-    assert!(pr_unprocessed > 0, "Window 2 PR events must be present and unprocessed");
+    assert!(
+        pr_processed > 0,
+        "Window 1 PR events must be present and processed"
+    );
+    assert!(
+        pr_unprocessed > 0,
+        "Window 2 PR events must be present and unprocessed"
+    );
     assert!(
         settings_count > 0,
         "scheduled run must also emit GitHub settings check_failed events"
@@ -2814,7 +2827,7 @@ async fn scheduled_github_run_batches_catch_up_windows_and_settings_without_rewr
 
     let all_batches: BTreeSet<&str> = check_rows
         .iter()
-        .map(|(batch, _, _)| batch.as_deref().unwrap())
+        .map(|row| row.batch_key.as_deref().unwrap())
         .collect();
     assert_eq!(
         all_batches,
