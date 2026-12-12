@@ -57,9 +57,10 @@ fn verify_portable(inputs: &Inputs, settings: &Settings, expected: Outcome) {
     );
     let bundle = portable::export("northwind", &check).unwrap();
     let json_bytes = serde_json::to_vec(&bundle).unwrap();
-    let digest = portable::digest(&json_bytes);
-    let verification =
-        portable::verify_judged(json_bytes.as_slice(), &digest, [RULE], &[JUDGE]).unwrap();
+    let verification = serde_json::from_slice::<portable::Bundle>(&json_bytes)
+        .unwrap()
+        .replay_judged([RULE], &[JUDGE])
+        .unwrap();
     assert_eq!(verification.outcome, expected.contract());
 }
 
