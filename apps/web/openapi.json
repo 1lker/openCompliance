@@ -39616,11 +39616,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "channel",
+            "in": "query",
+            "description": "Only deliveries on this channel: email, webhook, slack or teams",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "What the server sends, how each channel is doing and the workspace's delivery log, newest first",
+            "description": "Workspace notification channels, destinations, reminder defaults and delivery log, newest first",
             "content": {
               "application/json": {
                 "schema": {
@@ -39630,7 +39639,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor or status",
+            "description": "Invalid page cursor, status or channel",
             "content": {
               "application/json": {
                 "schema": {
@@ -39650,7 +39659,7 @@
             }
           },
           "403": {
-            "description": "Operator access is required; or the route does not admit the member's role",
+            "description": "Workspace administration access is required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -39683,19 +39692,40 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
-    "/api/notifications/test": {
-      "post": {
+    "/api/notifications/deliveries/{id}": {
+      "get": {
         "tags": [
           "notifications::routes"
         ],
-        "operationId": "sendTestNotification",
+        "operationId": "getNotificationDelivery",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Delivery ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
-          "202": {
-            "description": "A test message is queued to the signed-in operator on every configured channel; the log lists it",
+          "200": {
+            "description": "Delivery detail (event, channel, target, status, attempts, HTTP status, failure code and timestamps)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Notifications"
+                  "$ref": "#/components/schemas/NotificationDeliveryDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid delivery ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -39711,7 +39741,180 @@
             }
           },
           "403": {
-            "description": "Operator access or request origin was refused; or the route does not admit the member's role",
+            "description": "Workspace administration access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Delivery unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The delivery could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/notifications/deliveries/{id}/retry": {
+      "post": {
+        "tags": [
+          "notifications::routes"
+        ],
+        "operationId": "retryNotificationDelivery",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Failed delivery ID to retry",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "A new pending delivery linked to the failed delivery was queued for immediate delivery",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationDeliveryDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid delivery ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administration access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Delivery unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Delivery is not failed, its channel or destination is unavailable, encryption is not configured, or collection is paused; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The retry could not be queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/notifications/destinations": {
+      "post": {
+        "tags": [
+          "notifications::routes"
+        ],
+        "operationId": "createNotificationDestination",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateNotificationDestinationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Notification destination created; custom webhook returns signingSecret once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedNotificationDestination"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid destination name, events or destination URL (including private/metadata addresses or retired Teams webhooks)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administration access or request origin was refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -39731,7 +39934,525 @@
             }
           },
           "409": {
-            "description": "Neither email nor a webhook is configured; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "Server encryption secret is not configured (encryption_not_configured)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The notification destination could not be created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/notifications/destinations/{id}": {
+      "delete": {
+        "tags": [
+          "notifications::routes"
+        ],
+        "operationId": "deleteNotificationDestination",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Destination ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Notification destination removed; historical delivery rows keep their destination name snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovedNotificationDestination"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid destination ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administration access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Destination unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The notification destination could not be removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "patch": {
+        "tags": [
+          "notifications::routes"
+        ],
+        "operationId": "updateNotificationDestination",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Destination ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateNotificationDestinationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Notification destination updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdatedNotificationDestination"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid destination ID, name or replacement URL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administration access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Destination unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Server encryption secret is not configured when updating URL (encryption_not_configured)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The notification destination could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/notifications/destinations/{id}/rotate-secret": {
+      "post": {
+        "tags": [
+          "notifications::routes"
+        ],
+        "operationId": "rotateNotificationDestinationSecret",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Custom webhook destination ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Signing secret replaced immediately and returned once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RotatedNotificationDestinationSecret"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid destination ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administration access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Destination unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Destination is not a custom webhook, or encryption is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The signing secret could not be rotated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/notifications/destinations/{id}/test": {
+      "post": {
+        "tags": [
+          "notifications::routes"
+        ],
+        "operationId": "sendTestNotificationDestination",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Destination ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "A test message was queued for immediate delivery to this destination",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationDeliveryDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid destination ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administration access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Destination unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Server encryption secret is not configured or collection is paused; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The test message could not be queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/notifications/settings": {
+      "put": {
+        "tags": [
+          "notifications::routes"
+        ],
+        "operationId": "putWorkspaceNotificationSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWorkspaceNotificationSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Workspace reminder defaults saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotificationSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid digest hour, weekly day or due-soon window",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administration access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Workspace notification settings could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/notifications/test": {
+      "post": {
+        "tags": [
+          "notifications::routes"
+        ],
+        "operationId": "sendTestNotification",
+        "responses": {
+          "202": {
+            "description": "A test message is queued to the signed-in operator on every server-configured channel; the log lists it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notifications"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administration access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Neither server email nor a server webhook is configured, or collection is paused; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -70178,7 +70899,7 @@
       },
       "ChannelHealth": {
         "type": "object",
-        "description": "How a channel is doing, judged from the newest message attempted on it in the whole log.",
+        "description": "How a server-level channel is doing, judged from the newest message attempted on it in the\nwhole log.",
         "required": [
           "channel",
           "health",
@@ -75567,6 +76288,36 @@
         },
         "additionalProperties": false
       },
+      "CreateNotificationDestinationRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "url",
+          "events"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationCategory"
+            }
+          },
+          "kind": {
+            "$ref": "#/components/schemas/NotificationDestinationKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CreatePolicy": {
         "type": "object",
         "required": [
@@ -76453,6 +77204,29 @@
           },
           "slug": {
             "type": "string"
+          }
+        }
+      },
+      "CreatedNotificationDestination": {
+        "type": "object",
+        "required": [
+          "access",
+          "destination",
+          "signingSecret"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/NotificationDestination"
+          },
+          "signingSecret": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One-time HMAC-SHA256 signing secret for custom `webhook` destinations (`null` for Slack\nand Microsoft Teams). Returned once on creation and never again."
           }
         }
       },
@@ -79389,15 +80163,29 @@
           },
           "channel": {
             "type": "string",
-            "description": "`email` or `webhook`."
+            "description": "`email`, `webhook`, `slack` or `teams`."
           },
           "createdAt": {
             "type": "string",
             "format": "date-time"
           },
+          "destinationId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Workspace destination ID when delivered to a UI-configured destination; null for server\nenvironment channels or after the destination is removed."
+          },
+          "destinationName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Current or historical name of the targeted workspace destination."
+          },
           "event": {
             "type": "string",
-            "description": "`work_digest`, `collection_incomplete` or `test`."
+            "description": "`work_digest`, `collection_incomplete`, `policy_acknowledgement_reminder` or `test`."
           },
           "failure": {
             "type": [
@@ -79412,6 +80200,14 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "httpStatus": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Numeric HTTP status code returned by the remote destination on the newest attempt."
           },
           "id": {
             "type": "integer",
@@ -79437,6 +80233,14 @@
               "null"
             ],
             "description": "The recipient's display name, when they have one."
+          },
+          "retriedFromDeliveryId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Original failed delivery ID when this row was queued by a manual retry."
           },
           "status": {
             "type": "string",
@@ -86009,6 +86813,7 @@
           "emergency_approval_required",
           "emergency_type_permanent",
           "empty_csv",
+          "encryption_not_configured",
           "encryption_secret_required",
           "engagement_closed",
           "engagement_completed",
@@ -86281,6 +87086,8 @@
           "not_found",
           "not_risk_owner",
           "note_required",
+          "notification_delivery_not_failed",
+          "notification_destination_not_webhook",
           "notifications_not_configured",
           "okta_run_in_progress",
           "onepassword_run_in_progress",
@@ -86378,6 +87185,7 @@
           "retention_run_in_progress",
           "retest_already_linked",
           "retest_precedes_prior_assessment",
+          "retired_teams_webhook",
           "retirement_before_in_scope_from",
           "review_date_in_future",
           "review_evidence_required",
@@ -110765,12 +111573,129 @@
           }
         }
       },
+      "NotificationCategory": {
+        "type": "string",
+        "description": "Canonical notification category shared across `notification_events`, `in_app_notifications`,\n`member_notification_preferences`, and `notification_destinations.events`.",
+        "enum": [
+          "auditor_follow_ups",
+          "assignments",
+          "approvals",
+          "due_reminders",
+          "failed_checks",
+          "connector_health",
+          "engagement_access",
+          "work_digest"
+        ]
+      },
       "NotificationDecision": {
         "type": "string",
         "enum": [
           "pending",
           "notify",
           "not_required"
+        ]
+      },
+      "NotificationDeliveryDetail": {
+        "type": "object",
+        "required": [
+          "access",
+          "delivery"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "delivery": {
+            "$ref": "#/components/schemas/Delivery"
+          }
+        }
+      },
+      "NotificationDestination": {
+        "type": "object",
+        "description": "Masked view of one workspace notification destination. Secret URLs and signing secrets are\nnever included.",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "targetHint",
+          "hasSigningSecret",
+          "events",
+          "enabled",
+          "health",
+          "lastStatus",
+          "lastFailure",
+          "lastAttemptAt",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationCategory"
+            },
+            "description": "Workspace event categories routed to this destination."
+          },
+          "hasSigningSecret": {
+            "type": "boolean",
+            "description": "True for custom signed webhooks whose HMAC-SHA256 signing secret is stored sealed."
+          },
+          "health": {
+            "type": "string",
+            "description": "`paused` when disabled, `delivery_failed` when the newest attempted message failed,\n`needs_attention` when it is still retrying, otherwise `connected`."
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/NotificationDestinationKind"
+          },
+          "lastAttemptAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastFailure": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "targetHint": {
+            "type": "string",
+            "description": "Redacted target string safe to display in Settings."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "NotificationDestinationKind": {
+        "type": "string",
+        "description": "Outbound workspace destination kind published in OpenAPI.",
+        "enum": [
+          "slack",
+          "teams",
+          "webhook"
         ]
       },
       "NotificationSettings": {
@@ -110838,7 +111763,7 @@
             "items": {
               "$ref": "#/components/schemas/ChannelHealth"
             },
-            "description": "Email, then webhook."
+            "description": "Server-level channels: email, then webhook."
           },
           "deliveries": {
             "type": "array",
@@ -110846,6 +111771,17 @@
               "$ref": "#/components/schemas/Delivery"
             },
             "description": "Up to 30 deliveries, newest first."
+          },
+          "destinations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationDestination"
+            },
+            "description": "Workspace-configured Slack, Microsoft Teams Workflows, and custom webhook destinations."
+          },
+          "encryptionConfigured": {
+            "type": "boolean",
+            "description": "True when `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` is configured on this server so\nworkspace destination secrets can be sealed."
           },
           "nextAfter": {
             "type": [
@@ -110861,9 +111797,13 @@
               },
               {
                 "$ref": "#/components/schemas/NotificationSettings",
-                "description": "Null when neither email nor a webhook is configured on the server."
+                "description": "Null when neither server email nor a server webhook is configured."
               }
             ]
+          },
+          "workspaceSettings": {
+            "$ref": "#/components/schemas/WorkspaceNotificationSettings",
+            "description": "Effective workspace reminder defaults (schedule and due-soon window)."
           }
         }
       },
@@ -124196,6 +125136,21 @@
           }
         }
       },
+      "RemovedNotificationDestination": {
+        "type": "object",
+        "required": [
+          "access",
+          "removedId"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "removedId": {
+            "type": "string"
+          }
+        }
+      },
       "RenderAuditLogEntry": {
         "type": "object",
         "required": [
@@ -130334,6 +131289,26 @@
           },
           "role": {
             "$ref": "#/components/schemas/Role"
+          }
+        }
+      },
+      "RotatedNotificationDestinationSecret": {
+        "type": "object",
+        "required": [
+          "access",
+          "destination",
+          "signingSecret"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/NotificationDestination"
+          },
+          "signingSecret": {
+            "type": "string",
+            "description": "Replacement HMAC-SHA256 signing secret taking effect immediately. Returned once and never\nagain."
           }
         }
       },
@@ -138312,6 +139287,40 @@
         },
         "additionalProperties": false
       },
+      "UpdateNotificationDestinationRequest": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "events": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/NotificationCategory"
+            }
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional replacement URL. Omitting or passing null preserves the existing sealed URL."
+          }
+        },
+        "additionalProperties": false
+      },
       "UpdatePolicyDistributionSettings": {
         "type": "object",
         "required": [
@@ -138716,6 +139725,52 @@
           }
         },
         "additionalProperties": false
+      },
+      "UpdateWorkspaceNotificationSettingsRequest": {
+        "type": "object",
+        "required": [
+          "digestHourUtc",
+          "weeklyDigestDay"
+        ],
+        "properties": {
+          "digestHourUtc": {
+            "type": "integer",
+            "format": "int32",
+            "description": "UTC hour (`0..=23`) from which daily digests are prepared.",
+            "minimum": 0
+          },
+          "dueSoonDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Days ahead counted as due soon (`1..=32767`), or null for overdue-only digests.",
+            "minimum": 0
+          },
+          "weeklyDigestDay": {
+            "type": "integer",
+            "format": "int32",
+            "description": "ISO weekday (`1` = Monday .. `7` = Sunday) for weekly digests.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdatedNotificationDestination": {
+        "type": "object",
+        "required": [
+          "access",
+          "destination"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/NotificationDestination"
+          }
+        }
       },
       "UploadedEvidence": {
         "type": "object",
@@ -142122,6 +143177,76 @@
           "waiting",
           "no_date"
         ]
+      },
+      "WorkspaceNotificationSettings": {
+        "type": "object",
+        "description": "Workspace reminder defaults (digest schedule, weekly digest day, due-soon window, and server\nretry policy).",
+        "required": [
+          "digestHourUtc",
+          "weeklyDigestDay",
+          "dueSoonDays",
+          "maxAttempts",
+          "retrySeconds",
+          "updatedAt"
+        ],
+        "properties": {
+          "digestHourUtc": {
+            "type": "integer",
+            "format": "int32",
+            "description": "UTC hour (`0..=23`) from which daily digests are prepared.",
+            "minimum": 0
+          },
+          "dueSoonDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Days ahead counted as due soon; null lists only overdue work.",
+            "minimum": 0
+          },
+          "maxAttempts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Server-owned automatic delivery attempts per message (default 3).",
+            "minimum": 0
+          },
+          "retrySeconds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Server-owned retry wait in seconds (default 300).",
+            "minimum": 0
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When workspace defaults were last saved; null when inheriting server defaults."
+          },
+          "weeklyDigestDay": {
+            "type": "integer",
+            "format": "int32",
+            "description": "ISO weekday (`1` = Monday .. `7` = Sunday) for weekly digests.",
+            "minimum": 0
+          }
+        }
+      },
+      "WorkspaceNotificationSettingsResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "settings"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/WorkspaceNotificationSettings"
+          }
+        }
       },
       "WorkspaceStatus": {
         "type": "object",

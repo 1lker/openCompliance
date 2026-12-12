@@ -12,8 +12,7 @@ use crate::{
     connector_contract, control_register, evidence_documents,
     evidence_store::EvidenceStore,
     github_inventory, github_routes, handoff_package, installation_identity, my_work,
-    notifications, oidc_routes,
-    ops_metrics, platform_migration,
+    notifications, oidc_routes, ops_metrics, platform_migration,
     route_guard_app::app,
     runtime_config::{
         DEFAULT_BIND, RuntimeAccess, environment_evidence_store, runtime_access_configuration,

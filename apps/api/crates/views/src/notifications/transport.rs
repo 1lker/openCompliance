@@ -303,9 +303,7 @@ fn build_destination_post(
     url: url::Url,
     send: DestinationSend<'_>,
 ) -> Result<reqwest::RequestBuilder, Failure> {
-    let mut request = client
-        .post(url)
-        .header(CONTENT_TYPE, "application/json");
+    let mut request = client.post(url).header(CONTENT_TYPE, "application/json");
     if send.kind == DestinationKind::Webhook {
         let secret = send.signing_secret.ok_or(Failure::NotConfigured)?;
         let signature = sign(secret, send.timestamp, &send.body);

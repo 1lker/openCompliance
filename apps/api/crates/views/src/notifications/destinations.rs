@@ -95,12 +95,7 @@ impl NotificationSeal {
         Self::from_secret(EncryptionSecret::from_bytes(secret))
     }
 
-    pub fn seal_url(
-        &self,
-        workspace: &str,
-        id: i64,
-        url: &str,
-    ) -> Result<Vec<u8>, AppError> {
+    pub fn seal_url(&self, workspace: &str, id: i64, url: &str) -> Result<Vec<u8>, AppError> {
         let aad = url_aad(workspace, id);
         self.secret
             .seal_for(Purpose::NotificationDestinationUrl, &aad, url.as_bytes())
@@ -126,11 +121,7 @@ impl NotificationSeal {
     ) -> Result<Vec<u8>, AppError> {
         let aad = signing_secret_aad(workspace, id);
         self.secret
-            .seal_for(
-                Purpose::NotificationWebhookSecret,
-                &aad,
-                secret.as_bytes(),
-            )
+            .seal_for(Purpose::NotificationWebhookSecret, &aad, secret.as_bytes())
             .map_err(|_| AppError::internal(ErrorCode::SealFailed))
     }
 
@@ -717,7 +708,9 @@ pub(crate) async fn rotate_secret(
     let kind = DestinationKind::parse(&raw_kind)
         .ok_or_else(|| AppError::internal(ErrorCode::AccessUnavailable))?;
     if kind != DestinationKind::Webhook {
-        return Err(errors::conflict(ErrorCode::NotificationDestinationNotWebhook));
+        return Err(errors::conflict(
+            ErrorCode::NotificationDestinationNotWebhook,
+        ));
     }
 
     let fresh_secret = generate_signing_secret()?;
@@ -855,8 +848,9 @@ mod tests {
 
     #[test]
     fn redact_target_hint_masks_slack_teams_and_webhook_query_secrets() {
-        let slack = Url::parse("https://hooks.slack.com/services/T01234567/B89ABCDEF/secretTokenX9a2")
-            .unwrap();
+        let slack =
+            Url::parse("https://hooks.slack.com/services/T01234567/B89ABCDEF/secretTokenX9a2")
+                .unwrap();
         let slack_hint = redact_target_hint(DestinationKind::Slack, &slack);
         assert_eq!(slack_hint, "hooks.slack.com/…/X9a2");
         assert!(!slack_hint.contains("T01234567"));
@@ -913,7 +907,10 @@ mod tests {
         let sealed_sec = seal
             .seal_signing_secret("northwind", 17, &generated)
             .unwrap();
-        assert_eq!(signing_secret_aad("northwind", 17), b"northwind\0whsec\x0017");
+        assert_eq!(
+            signing_secret_aad("northwind", 17),
+            b"northwind\0whsec\x0017"
+        );
         assert!(secret.can_open(
             Purpose::NotificationWebhookSecret,
             b"northwind\0whsec\x0017",
@@ -923,7 +920,10 @@ mod tests {
             .open_signing_secret("northwind", 17, &sealed_sec)
             .unwrap();
         assert_eq!(opened_sec.as_slice(), generated.as_bytes());
-        assert!(seal.open_signing_secret("northwind", 18, &sealed_sec).is_none());
+        assert!(
+            seal.open_signing_secret("northwind", 18, &sealed_sec)
+                .is_none()
+        );
     }
 
     #[test]

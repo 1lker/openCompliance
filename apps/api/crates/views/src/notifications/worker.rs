@@ -240,8 +240,7 @@ async fn prepare_page(
         };
         let github_installation =
             github_inventory::current_installation(state, &member.workspace_id);
-        let work =
-            my_work::due_work(&mut tx, &member, due_soon_days, github_installation).await?;
+        let work = my_work::due_work(&mut tx, &member, due_soon_days, github_installation).await?;
         if let Some(message) = Message::digest(work) {
             let key = format!("work_digest:{day}");
             let _ = queue_for(
@@ -347,7 +346,8 @@ pub async fn prepare_collection_alerts(pool: &PgPool, config: &Config) -> Result
                 let Some(channel) = channel_str_for_kind(&dest.kind) else {
                     continue;
                 };
-                let suppressed = (alert.raised_at < dest.created_at).then_some(Failure::BeforeSetup);
+                let suppressed =
+                    (alert.raised_at < dest.created_at).then_some(Failure::BeforeSetup);
                 let _ = store::enqueue(
                     &mut tx,
                     NewDelivery {
@@ -531,8 +531,14 @@ async fn attempt(
                 claimed.id,
                 claimed.recipient_member_id.as_deref(),
             );
-            transport::send_webhook(webhook, claimed.id, message.event(), claimed.now_epoch, body)
-                .await
+            transport::send_webhook(
+                webhook,
+                claimed.id,
+                message.event(),
+                claimed.now_epoch,
+                body,
+            )
+            .await
         }
         _ => AttemptOutcome::err(Failure::NotConfigured, None),
     }

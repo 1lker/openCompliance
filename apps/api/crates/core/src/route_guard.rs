@@ -1248,8 +1248,12 @@ mod tests {
 
         let routes = ApiRoutes::new().route(
             "/items/{id}",
-            patch(Requirement::Members(ADMINISTER), || async { StatusCode::OK })
-                .delete(Requirement::Members(ADMINISTER), || async { StatusCode::OK }),
+            patch(Requirement::Members(ADMINISTER), || async {
+                StatusCode::OK
+            })
+            .delete(Requirement::Members(ADMINISTER), || async {
+                StatusCode::OK
+            }),
         );
         assert_eq!(routes.declared().len(), 2);
         assert_eq!(routes.declared()[0].method, Method::PATCH);

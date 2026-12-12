@@ -714,7 +714,8 @@ pub async fn create_destination(
     let kind: DestinationKind = input.kind.into();
     let hooks = test_hooks.map(|Extension(hooks)| hooks);
     // Validate and resolve DNS with no database transaction open (AGENTS.md Guard rule).
-    let validated = destinations::validate_and_resolve_url(kind, &input.url, hooks.as_ref()).await?;
+    let validated =
+        destinations::validate_and_resolve_url(kind, &input.url, hooks.as_ref()).await?;
 
     let mut tx = state
         .pool
@@ -742,7 +743,9 @@ pub async fn create_destination(
     .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
 
-    let signing_secret = plain_secret.as_ref().map(|secret| secret.as_str().to_owned());
+    let signing_secret = plain_secret
+        .as_ref()
+        .map(|secret| secret.as_str().to_owned());
     Ok((
         StatusCode::CREATED,
         Json(CreatedNotificationDestination {

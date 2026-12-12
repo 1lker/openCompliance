@@ -550,8 +550,7 @@ pub(crate) async fn upsert_workspace_settings(
     weekly_digest_day: u8,
     due_soon_days: Option<u16>,
 ) -> Result<WorkspaceSettingsRow, sqlx::Error> {
-    let due_soon_i16 = due_soon_days
-        .map(|days| i16::try_from(days).unwrap_or(i16::MAX));
+    let due_soon_i16 = due_soon_days.map(|days| i16::try_from(days).unwrap_or(i16::MAX));
     let row: WorkspaceSettingsRow = sqlx::query_as(
         "INSERT INTO workspace_notification_settings (
              workspace_id, digest_hour_utc, weekly_digest_day, due_soon_days,

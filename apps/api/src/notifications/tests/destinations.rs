@@ -26,7 +26,7 @@ use tower::ServiceExt;
 use url::Url;
 
 use super::{
-    NOTIFICATIONS, ORIGIN, config, deliveries, deliver, fake_smtp, member, pool, received_by,
+    NOTIFICATIONS, ORIGIN, config, deliver, deliveries, fake_smtp, member, pool, received_by,
     today, unique, with_isolated_pool,
 };
 use crate::{
@@ -45,8 +45,7 @@ const DESTINATIONS: &str = "/api/notifications/destinations";
 const SETTINGS: &str = "/api/notifications/settings";
 const DELIVERIES: &str = "/api/notifications/deliveries";
 
-const SLACK_URL: &str =
-    "https://hooks.slack.com/services/T01234567/B89ABCDEF/secretSlackToken99a2";
+const SLACK_URL: &str = "https://hooks.slack.com/services/T01234567/B89ABCDEF/secretSlackToken99a2";
 const TEAMS_URL: &str = "https://prod-01.westus.logic.azure.com/workflows/secret-workflow-id/triggers/manual/paths/invoke?api-version=2016-06-01&sig=SUPERSECRETSAS";
 const CUSTOM_WEBHOOK_URL: &str =
     "https://alerts.northwind.example/hooks/compliance?token=query-secret-value";
@@ -195,10 +194,15 @@ async fn wait_for_captured(captured: &Arc<Mutex<Vec<CapturedHttp>>>, expected: u
 async fn destination_crud_masking_one_time_secret_and_recovery_aad() {
     let pool = pool().await;
     let secret = EncryptionSecret::from_bytes(&SEAL_BYTES);
-    let seal = Arc::new(NotificationSeal::from_secret(
-        EncryptionSecret::from_bytes(&SEAL_BYTES),
-    ));
-    let app = app_with_destinations(&pool, None, Some(seal.clone()), Some(public_dns_hooks(None)));
+    let seal = Arc::new(NotificationSeal::from_secret(EncryptionSecret::from_bytes(
+        &SEAL_BYTES,
+    )));
+    let app = app_with_destinations(
+        &pool,
+        None,
+        Some(seal.clone()),
+        Some(public_dns_hooks(None)),
+    );
     let workspace = unique("dest-crud");
     let admin = sign_in(&pool, &app, &workspace, "ada", Role::Operator).await;
 
@@ -220,13 +224,19 @@ async fn destination_crud_masking_one_time_secret_and_recovery_aad() {
     assert_eq!(status, StatusCode::CREATED, "{slack_created}");
     assert_eq!(slack_created["signingSecret"], Value::Null);
     assert_eq!(slack_created["destination"]["kind"], "slack");
-    assert_eq!(slack_created["destination"]["targetHint"], "hooks.slack.com/…/99a2");
+    assert_eq!(
+        slack_created["destination"]["targetHint"],
+        "hooks.slack.com/…/99a2"
+    );
     assert_eq!(slack_created["destination"]["hasSigningSecret"], false);
     assert_eq!(
         slack_created["destination"]["events"],
         json!(["failed_checks", "connector_health"])
     );
-    let slack_id = slack_created["destination"]["id"].as_str().unwrap().to_owned();
+    let slack_id = slack_created["destination"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (status, teams_created) = call_method(
         &app,
@@ -247,7 +257,10 @@ async fn destination_crud_masking_one_time_secret_and_recovery_aad() {
         teams_created["destination"]["targetHint"],
         "prod-01.westus.logic.azure.com/…"
     );
-    let teams_id = teams_created["destination"]["id"].as_str().unwrap().to_owned();
+    let teams_id = teams_created["destination"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (status, webhook_created) = call_method(
         &app,
@@ -274,7 +287,10 @@ async fn destination_crud_masking_one_time_secret_and_recovery_aad() {
         webhook_created["destination"]["targetHint"],
         "alerts.northwind.example/hooks/compliance"
     );
-    let webhook_id = webhook_created["destination"]["id"].as_str().unwrap().to_owned();
+    let webhook_id = webhook_created["destination"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     // 2. Verify sealed columns in Postgres match verify-recovery AAD format byte for byte.
     let webhook_id_num: i64 = webhook_id.parse().unwrap();
@@ -367,7 +383,11 @@ async fn destination_crud_masking_one_time_secret_and_recovery_aad() {
         url_updated["destination"]["targetHint"],
         "alerts.northwind.example/v2/events"
     );
-    assert!(!serde_json::to_string(&url_updated).unwrap().contains("newsecret"));
+    assert!(
+        !serde_json::to_string(&url_updated)
+            .unwrap()
+            .contains("newsecret")
+    );
 
     // 5. Rotate secret works on webhook only; refused on Slack and Teams.
     let (status, rotated) = call_method(
@@ -439,13 +459,12 @@ async fn destination_crud_masking_one_time_secret_and_recovery_aad() {
     assert_eq!(status, StatusCode::OK, "{deleted}");
     assert_eq!(deleted["removedId"], teams_id);
 
-    let audit_kinds: Vec<String> = sqlx::query_scalar(
-        "SELECT kind FROM access_events WHERE workspace_id = $1 ORDER BY id",
-    )
-    .bind(&workspace)
-    .fetch_all(&pool)
-    .await
-    .unwrap();
+    let audit_kinds: Vec<String> =
+        sqlx::query_scalar("SELECT kind FROM access_events WHERE workspace_id = $1 ORDER BY id")
+            .bind(&workspace)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
     for expected in [
         "notification_destination_created",
         "notification_destination_updated",
@@ -470,19 +489,51 @@ async fn ssrf_guard_blocks_private_metadata_and_retired_urls_at_save_and_at_send
     let admin = sign_in(&pool, &prod_app, &workspace, "ada", Role::Operator).await;
 
     for (kind, bad_url, expected_error) in [
-        ("webhook", "http://alerts.example.com/hook", "invalid_endpoint_url"),
+        (
+            "webhook",
+            "http://alerts.example.com/hook",
+            "invalid_endpoint_url",
+        ),
         ("webhook", "https://127.0.0.1/hook", "invalid_endpoint_url"),
         ("webhook", "https://10.0.0.1/hook", "invalid_endpoint_url"),
-        ("webhook", "https://169.254.169.254/latest/meta-data/", "invalid_endpoint_url"),
+        (
+            "webhook",
+            "https://169.254.169.254/latest/meta-data/",
+            "invalid_endpoint_url",
+        ),
         ("webhook", "https://100.64.0.1/hook", "invalid_endpoint_url"),
         ("webhook", "https://[::1]/hook", "invalid_endpoint_url"),
         ("webhook", "https://[fc00::1]/hook", "invalid_endpoint_url"),
-        ("webhook", "https://[::ffff:169.254.169.254]/hook", "invalid_endpoint_url"),
-        ("webhook", "https://alerts.local/hook", "invalid_endpoint_url"),
-        ("webhook", "https://user:pass@alerts.example.com/hook", "invalid_endpoint_url"),
-        ("slack", "https://evil.example.com/services/T/B/S", "invalid_endpoint_url"),
-        ("teams", "https://acme.webhook.office.com/webhookb2/abc", "retired_teams_webhook"),
-        ("teams", "https://evil.example.com/workflows/abc", "invalid_endpoint_url"),
+        (
+            "webhook",
+            "https://[::ffff:169.254.169.254]/hook",
+            "invalid_endpoint_url",
+        ),
+        (
+            "webhook",
+            "https://alerts.local/hook",
+            "invalid_endpoint_url",
+        ),
+        (
+            "webhook",
+            "https://user:pass@alerts.example.com/hook",
+            "invalid_endpoint_url",
+        ),
+        (
+            "slack",
+            "https://evil.example.com/services/T/B/S",
+            "invalid_endpoint_url",
+        ),
+        (
+            "teams",
+            "https://acme.webhook.office.com/webhookb2/abc",
+            "retired_teams_webhook",
+        ),
+        (
+            "teams",
+            "https://evil.example.com/workflows/abc",
+            "invalid_endpoint_url",
+        ),
     ] {
         let (status, err) = call_method(
             &prod_app,
@@ -548,7 +599,11 @@ async fn ssrf_guard_blocks_private_metadata_and_retired_urls_at_save_and_at_send
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
-    let dest_id: i64 = created["destination"]["id"].as_str().unwrap().parse().unwrap();
+    let dest_id: i64 = created["destination"]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
 
     // Queue a test delivery directly and deliver under rebound DNS pointing at 169.254.169.254.
     sqlx::query(
@@ -590,7 +645,11 @@ async fn ssrf_guard_blocks_private_metadata_and_retired_urls_at_save_and_at_send
 
     // Send-time refusal on real production path (no test hooks) when a sealed DB URL is private.
     let sealed_private = seal
-        .seal_url(&workspace, dest_id, "https://169.254.169.254/latest/meta-data/")
+        .seal_url(
+            &workspace,
+            dest_id,
+            "https://169.254.169.254/latest/meta-data/",
+        )
         .unwrap();
     sqlx::query(
         "UPDATE notification_destinations SET sealed_url = $3
@@ -699,7 +758,12 @@ async fn slack_teams_webhook_test_delivery_signature_rotation_and_redirect_refus
     let slack_req = captured.lock().unwrap()[0].clone();
     assert!(slack_req.headers.get(SIGNATURE_HEADER).is_none());
     let slack_body: Value = serde_json::from_slice(&slack_req.body).unwrap();
-    assert!(slack_body["text"].as_str().unwrap().contains("test message"));
+    assert!(
+        slack_body["text"]
+            .as_str()
+            .unwrap()
+            .contains("test message")
+    );
     assert_eq!(slack_body["blocks"][0]["type"], "header");
     assert_eq!(slack_body["blocks"][1]["type"], "section");
     assert_eq!(slack_body["blocks"][2]["type"], "context");
@@ -1083,7 +1147,13 @@ async fn manual_retry_requeues_failed_delivery_preserves_history_and_respects_pa
     wait_for_captured(&captured, 1).await;
     let mut failed_seen = false;
     for _ in 0..40 {
-        let (_, detail) = call(&app, &format!("{DELIVERIES}/{failed_id}"), Some(&admin), None).await;
+        let (_, detail) = call(
+            &app,
+            &format!("{DELIVERIES}/{failed_id}"),
+            Some(&admin),
+            None,
+        )
+        .await;
         if detail["delivery"]["status"] == "failed" {
             assert_eq!(detail["delivery"]["httpStatus"], 500);
             assert_eq!(detail["delivery"]["failure"], "rejected");
@@ -1103,7 +1173,13 @@ async fn manual_retry_requeues_failed_delivery_preserves_history_and_respects_pa
     )
     .await;
     assert_eq!(only_webhook["deliveries"].as_array().unwrap().len(), 1);
-    let (_, only_slack) = call(&app, &format!("{NOTIFICATIONS}?channel=slack"), Some(&admin), None).await;
+    let (_, only_slack) = call(
+        &app,
+        &format!("{NOTIFICATIONS}?channel=slack"),
+        Some(&admin),
+        None,
+    )
+    .await;
     assert_eq!(only_slack["deliveries"].as_array().unwrap().len(), 0);
 
     // Recover receiver to 204 and manually retry.
@@ -1124,7 +1200,13 @@ async fn manual_retry_requeues_failed_delivery_preserves_history_and_respects_pa
 
     let mut retry_sent = false;
     for _ in 0..40 {
-        let (_, detail) = call(&app, &format!("{DELIVERIES}/{retry_id}"), Some(&admin), None).await;
+        let (_, detail) = call(
+            &app,
+            &format!("{DELIVERIES}/{retry_id}"),
+            Some(&admin),
+            None,
+        )
+        .await;
         if detail["delivery"]["status"] == "sent" {
             assert_eq!(detail["delivery"]["httpStatus"], 204);
             assert_eq!(detail["delivery"]["retriedFromDeliveryId"], failed_id);
@@ -1136,7 +1218,13 @@ async fn manual_retry_requeues_failed_delivery_preserves_history_and_respects_pa
     assert!(retry_sent, "manual retry should deliver cleanly");
 
     // Original failed row remains untouched, and retrying a sent row is refused with 409.
-    let (_, original) = call(&app, &format!("{DELIVERIES}/{failed_id}"), Some(&admin), None).await;
+    let (_, original) = call(
+        &app,
+        &format!("{DELIVERIES}/{failed_id}"),
+        Some(&admin),
+        None,
+    )
+    .await;
     assert_eq!(original["delivery"]["status"], "failed");
     let (status, err) = call_method(
         &app,
@@ -1159,7 +1247,13 @@ async fn manual_retry_requeues_failed_delivery_preserves_history_and_respects_pa
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    let (_, after_delete) = call(&app, &format!("{DELIVERIES}/{failed_id}"), Some(&admin), None).await;
+    let (_, after_delete) = call(
+        &app,
+        &format!("{DELIVERIES}/{failed_id}"),
+        Some(&admin),
+        None,
+    )
+    .await;
     assert_eq!(after_delete["delivery"]["destinationId"], Value::Null);
     assert_eq!(after_delete["delivery"]["destinationName"], "Flaky Hook");
     let (status, err) = call_method(
@@ -1399,7 +1493,11 @@ async fn non_administrators_are_refused_and_cross_workspace_ids_return_identical
 
     let routes: Vec<(Method, String, Option<Value>)> = vec![
         (Method::GET, format!("{DELIVERIES}/{delivery_id}"), None),
-        (Method::POST, format!("{DELIVERIES}/{delivery_id}/retry"), None),
+        (
+            Method::POST,
+            format!("{DELIVERIES}/{delivery_id}/retry"),
+            None,
+        ),
         (
             Method::PUT,
             SETTINGS.to_owned(),
@@ -1435,7 +1533,11 @@ async fn non_administrators_are_refused_and_cross_workspace_ids_return_identical
         for (who, cookie) in &non_admins {
             let (status, err) =
                 call_method(&app, method.clone(), path, Some(cookie), body.clone()).await;
-            assert_eq!(status, StatusCode::FORBIDDEN, "{who} {method} {path}: {err}");
+            assert_eq!(
+                status,
+                StatusCode::FORBIDDEN,
+                "{who} {method} {path}: {err}"
+            );
             assert_eq!(err["error"], "role_not_allowed", "{who} {method} {path}");
         }
     }
@@ -1480,13 +1582,22 @@ async fn non_administrators_are_refused_and_cross_workspace_ids_return_identical
             None,
         ),
     ] {
-        let (s_foreign, b_foreign) =
-            send_method(&app, method.clone(), &foreign_path, Some(&admin_b), body.clone()).await;
+        let (s_foreign, b_foreign) = send_method(
+            &app,
+            method.clone(),
+            &foreign_path,
+            Some(&admin_b),
+            body.clone(),
+        )
+        .await;
         let (s_missing, b_missing) =
             send_method(&app, method.clone(), &missing_path, Some(&admin_b), body).await;
         assert_eq!(s_foreign, StatusCode::NOT_FOUND, "{method} {foreign_path}");
         assert_eq!(s_missing, StatusCode::NOT_FOUND, "{method} {missing_path}");
-        assert_eq!(b_foreign, b_missing, "cross-workspace 404 body must match missing");
+        assert_eq!(
+            b_foreign, b_missing,
+            "cross-workspace 404 body must match missing"
+        );
     }
 }
 
