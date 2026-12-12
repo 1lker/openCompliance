@@ -2357,10 +2357,8 @@ impl google_cloud::source::Fetch for PartialOrgGcpFetch {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn multi_target_azure_email_domain_and_google_cloud_runs_share_one_batch_key() {
+async fn azure_multi_subscription_run_shares_one_batch_key() {
     let pool = connect().await;
-
-    // 1. Azure multi-subscription run: 2 subscriptions must emit under one shared batch_key.
     let ws_azure = new_workspace(&pool).await;
     let sub_1 = "11111111-1111-4111-8111-111111111111";
     let sub_2 = "22222222-2222-4222-8222-222222222222";
@@ -2403,8 +2401,12 @@ async fn multi_target_azure_email_domain_and_google_cloud_runs_share_one_batch_k
         1,
         "all Azure checks from one multi-subscription run must share one batch_key: {azure_batches:?}"
     );
+}
 
-    // 2. Email domains multi-domain run: 2 domains must emit under one shared batch_key.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn email_domain_multi_domain_run_shares_one_batch_key() {
+    let pool = connect().await;
     let ws_email = new_workspace(&pool).await;
     let resolver: Arc<dyn DnsResolver> = Arc::new(FailingMultiDomainDns);
     let email_app = test_app(&pool).layer(Extension(resolver));
@@ -2470,8 +2472,12 @@ async fn multi_target_azure_email_domain_and_google_cloud_runs_share_one_batch_k
         1,
         "all Email domain checks from one sweep must share one batch_key: {email_batches:?}"
     );
+}
 
-    // 3. Google Cloud partial organization run: read project + unread project must share one batch_key.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn google_cloud_partial_org_run_shares_one_batch_key() {
+    let pool = connect().await;
     let ws_gcp = new_workspace(&pool).await;
     let seed_time = Utc::now() - Duration::hours(2);
     let prior_unread_project = CheckResult::new(
