@@ -947,9 +947,8 @@ async fn workspace_alert_delivers_once_per_destination_never_once_per_member() {
         .unwrap();
         sqlx::query(
             "INSERT INTO collection_alerts
-                 (workspace_id, source, kind, run_id, incomplete_runs, reason, raised_at, updated_at)
-             VALUES ($1, 'github', 'consecutive_incomplete_runs', 9, 2, 'source_timeout',
-                     statement_timestamp(), statement_timestamp())",
+                 (workspace_id, source, kind, run_id, incomplete_runs, reason)
+             VALUES ($1, 'github', 'consecutive_incomplete_runs', 9, 2, 'source_timeout')",
         )
         .bind(&workspace)
         .execute(&pool)
@@ -1011,9 +1010,8 @@ async fn workspace_alert_delivers_once_per_destination_never_once_per_member() {
         assert!(!envless_cfg.has_channel());
         sqlx::query(
             "INSERT INTO collection_alerts
-                 (workspace_id, source, kind, run_id, incomplete_runs, reason, raised_at, updated_at)
-             VALUES ($1, 'github', 'consecutive_incomplete_runs', 10, 3, 'source_timeout',
-                     statement_timestamp(), statement_timestamp())",
+                 (workspace_id, source, kind, run_id, incomplete_runs, reason)
+             VALUES ($1, 'github', 'consecutive_incomplete_runs', 10, 3, 'source_timeout')",
         )
         .bind(&workspace)
         .execute(&pool)
@@ -1525,11 +1523,10 @@ async fn email_delivery_sanitizes_header_injection_in_policy_title() {
     deliver(&pool, &cfg, &workspace).await;
     let msgs = received_by(&received, &address);
     assert_eq!(msgs.len(), 1);
-    let header_block = msgs[0]
-        .split("\r\n\r\n")
-        .next()
-        .or_else(|| msgs[0].split("\n\n").next())
-        .unwrap();
+    let (header_block, _) = msgs[0]
+        .split_once("\r\n\r\n")
+        .or_else(|| msgs[0].split_once("\n\n"))
+        .expect("SMTP message must contain header/body separator");
     assert!(
         header_block
             .lines()
