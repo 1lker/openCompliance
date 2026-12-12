@@ -63,10 +63,25 @@ export type EmptyStateProps = EmptyStateBase & (
  * by its caller instead of drawn empty.
  */
 export function EmptyState(props: EmptyStateProps) {
-  const { variant, placement = "page", action } = props;
-  const line = props.variant === "no-results" ? props.children ?? NO_RESULTS_LINE : props.children;
-  const hint = props.variant === "first-use" || props.variant === "not-found" ? props.hint : undefined;
-  const lineTag = props.variant === "not-found" ? (props.headingLevel === 3 ? "h3" : "h2") : undefined;
+  return (
+    <StateLine
+      variant={props.variant}
+      placement={props.placement}
+      action={props.action}
+      line={props.variant === "no-results" ? props.children ?? NO_RESULTS_LINE : props.children}
+      hint={props.variant === "first-use" || props.variant === "not-found" ? props.hint : undefined}
+      lineTag={props.variant === "not-found" ? (props.headingLevel === 3 ? "h3" : "h2") : undefined}
+    />
+  );
+}
+
+/** The line, its optional muted second line and its one action, as `EmptyState` and `NotFound` draw them. */
+function StateLine({ variant, placement = "page", action, line, hint, lineTag }: EmptyStateBase & {
+  variant: EmptyStateProps["variant"];
+  line: ReactNode;
+  hint?: ReactNode;
+  lineTag?: "h2" | "h3";
+}) {
   return (
     <HStack gap={3} vAlign="center" wrap="wrap" data-oc-empty-state={variant}>
       <VStack gap={0} role="status">
@@ -95,5 +110,7 @@ export type NotFoundProps = {
  * the record would start; a peek keeps its title and Close. Never a denied or failure `Notice`, never a hidden header.
  */
 export function NotFound({ children, hint, headingLevel, action }: NotFoundProps) {
-  return <EmptyState variant="not-found" hint={hint} headingLevel={headingLevel} action={action}>{children}</EmptyState>;
+  return (
+    <StateLine variant="not-found" action={action} line={children} hint={hint} lineTag={headingLevel === 3 ? "h3" : "h2"} />
+  );
 }

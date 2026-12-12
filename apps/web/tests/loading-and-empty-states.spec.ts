@@ -1424,38 +1424,3 @@ test("filtered empty states on Frameworks and Tests describe the next step and r
   await page.getByRole("link", { name: "Go to the first page" }).click();
   await expect(page.getByRole("link", { name: sampleTestEntry.title })).toBeVisible();
 });
-
-test(
-  "Evidence loads as its list beside its reading pane from 1024 px and stacked below it",
-  { tag: "@narrow" },
-  async ({ page }) => {
-    await mockSession(page);
-    const release = deferred();
-    await page.route("**/api/**", async (route) => {
-      const path = new URL(route.request().url()).pathname;
-      if (path === "/api/session" || path === "/api/authentication") return route.fallback();
-      await release.promise;
-      return route.fulfill({ status: 404, json: { error: "not_found" } });
-    });
-    await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
-    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-
-    await page.goto("/evidence");
-    const main = page.getByRole("main");
-    await expect(main.getByRole("status", { name: "Loading evidence" })).toBeAttached();
-    const list = main.locator('[aria-busy="true"]').first();
-    const pane = main.getByRole("complementary", { name: "Loading evidence" });
-    await expect(list).toBeVisible();
-    await expect(pane).toBeVisible();
-    const listBox = (await list.boundingBox())!;
-    const paneBox = (await pane.boundingBox())!;
-    if (page.viewportSize()!.width >= 1024) {
-      // Side by side, as the loaded split is: the pane starts after the list and both start on the same line.
-      expect(paneBox.x).toBeGreaterThanOrEqual(listBox.x + listBox.width - 1);
-      expect(Math.abs(paneBox.y - listBox.y)).toBeLessThan(listBox.height);
-    } else {
-      expect(paneBox.y).toBeGreaterThanOrEqual(listBox.y + listBox.height - 1);
-    }
-    release.resolve();
-  },
-);

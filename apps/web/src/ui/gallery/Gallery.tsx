@@ -270,7 +270,7 @@ export default function Gallery() {
             <EmptyState variant="no-results" action={<Button label="Clear filters" variant="ghost" />}>No vendors match.</EmptyState>
           </Specimen>
           <Specimen id="empty-not-found" label="Not found">
-            <EmptyState variant="not-found" action={<Button label="Back to vendors" variant="ghost" />}>
+            <EmptyState variant="not-found" headingLevel={2} action={<Button label="Back to vendors" variant="ghost" />}>
               This vendor does not exist or is not shared with you.
             </EmptyState>
           </Specimen>
