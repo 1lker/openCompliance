@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
@@ -129,6 +129,43 @@ const catalog: components["schemas"]["TestCatalog"] = {
   ],
   unknown: [],
 };
+
+const retiredLine = "Retired 12 Dec 2026 by Priya Shah. Reason: Replaced by automated IAM audit.";
+
+const missingAccessReviewItem = {
+  id: "161",
+  libraryItemId: null,
+  revision: 1,
+  name: "Access review sign-off",
+  description: "The reviewer's signed list of accounts kept and removed.",
+  type: "document",
+  cadence: "periodic",
+  interval: "quarterly",
+  providingRole: "Security",
+  need: "required",
+  requiredWhen: null,
+  rule: null,
+  status: "active",
+  notApplicableReason: null,
+  revisedAt: "2026-12-01T09:00:00Z",
+  revisedByMemberId: "priya-shah",
+  revisedBy: priya,
+  state: "missing",
+  dueOn: "2026-12-14",
+  latestDocument: null,
+  documentCount: 0,
+  latestCheck: null,
+  checkCount: 0,
+  failedCheckCount: 0,
+  latestFailedCheckAt: null,
+  insufficientCheckCount: 0,
+};
+
+/** The open menu's rows in order, a divider read as "—". */
+async function menuOrder(page: Page): Promise<string[]> {
+  return page.getByRole("menu").locator('[role="menuitem"], [role="separator"]').evaluateAll((nodes) =>
+    nodes.map((node) => (node.getAttribute("role") === "separator" ? "—" : (node.textContent ?? "").trim())));
+}
 
 test("failing control shows Check failed across register, peek, header and item row; retiring a control removes it from active register and logs history and server-filtered activity", async ({ page }) => {
   let activeControls: Control[] = [failingControl, overdueNeedsWorkControl];
@@ -264,7 +301,7 @@ test("failing control shows Check failed across register, peek, header and item 
     if (route.request().url().includes("library-changes")) {
       return route.fulfill({ json: { access: operator, version: 1, changes: [] } });
     }
-    return route.fulfill({ json: { access: operator, items: [], nextAfter: null } });
+    return route.fulfill({ json: { access: operator, items: [missingAccessReviewItem], nextAfter: null } });
   });
   await page.route("**/api/controls/*/evidence-periods*", (route) =>
     route.fulfill({ json: { access: operator, revision: 1, periods: [], nextBefore: null } }),
@@ -406,9 +443,12 @@ test("failing control shows Check failed across register, peek, header and item 
   await addItemDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(addItemDrawer).toHaveCount(0);
   await page.getByRole("button", { name: "More control actions", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Pin document", exact: true })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "Link check", exact: true })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "Record manual evidence", exact: true })).toBeVisible();
+  // The other ways to add evidence, then the control actions, then Retire alone and last, each group after a divider (595-33).
+  expect(await menuOrder(page)).toEqual([
+    "Pin document", "Link check", "Record manual evidence", "—",
+    "Edit control", "Record review", "Change review interval", "—",
+    "Retire control",
+  ]);
   await page.keyboard.press("Escape");
 
   // An item row is its title, its status and one meta line: the check receipt lives only under Linked checks (595-23).
@@ -421,6 +461,9 @@ test("failing control shows Check failed across register, peek, header and item 
   await expect(itemRow).not.toContainText("Change approval #21");
   await expect(itemRow).not.toContainText("Insufficient evidence");
   await expect(itemRow).not.toContainText("Automated pull request review verification.");
+  await itemRow.getByRole("button", { name: "More actions for Change approval test result", exact: true }).click();
+  expect((await menuOrder(page)).slice(-2)).toEqual(["—", "Retire"]);
+  await page.keyboard.press("Escape");
   // A periodic item with no interval on it or its control leaves the cadence out rather than saying it is unset (595-27).
   const unsetIntervalRow = itemsRegion.getByRole("listitem").filter({ hasText: "Change sample review" });
   await expect(unsetIntervalRow).toContainText("Engineering");
@@ -464,9 +507,10 @@ test("failing control shows Check failed across register, peek, header and item 
   expect(retireCalls).toEqual([
     expect.objectContaining({ reason: "Replaced by automated IAM audit." }),
   ]);
-  await expect(page.getByText("Retired control", { exact: true })).toBeVisible();
-  await expect(page.getByText(/Replaced by automated IAM audit\./)).toBeVisible();
-  await expect(overdueFacts).toContainText("Retired");
+  // One line of fact; the facts strip does not repeat the retirement as a Health value (595-34).
+  await expect(page.getByText(retiredLine, { exact: true })).toBeVisible();
+  await expect(page.getByText(/Excluded from active readiness/)).toHaveCount(0);
+  await expect(overdueFacts).not.toContainText("Health");
   await expect(page.getByRole("button", { name: "More control actions", exact: true })).toHaveCount(0);
   // Retired control omits empty Evidence requests region (595-19), hides Prowler attachment controls (595-3),
   // and drops 1-item More menus on evidence items (595-18).
@@ -475,10 +519,15 @@ test("failing control shows Check failed across register, peek, header and item 
   await expect(page.getByRole("button", { name: "Request evidence", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Attach Prowler report", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^More actions for / })).toHaveCount(0);
+  // Nothing can be added to a retired control, so its items carry no state that asks for action (595-34).
+  const retiredItem = page.getByRole("region", { name: "Evidence items", exact: true })
+    .getByRole("listitem").filter({ hasText: missingAccessReviewItem.name });
+  await expect(retiredItem).toBeVisible();
+  await expect(retiredItem).not.toContainText("Missing");
 
   // Opening a retired control via an older ?revision= query folds the note into the single retirement banner (595-22).
   await page.goto("/controls/16?revision=1");
-  await expect(page.getByText("Retired control", { exact: true })).toBeVisible();
+  await expect(page.getByText(retiredLine, { exact: true })).toBeVisible();
   await expect(page.getByText(/Opened from revision 1; showing final revision 2\./)).toBeVisible();
   await expect(page.getByText("The control revision changed.", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Evidence requests", exact: true })).toHaveCount(0);
@@ -639,4 +688,101 @@ test("non-admin never sees connector setup links (595-6), and manual evidence re
   const autoRule = page.getByRole("region", { name: "Automated test", exact: true });
   await expect(autoRule).toContainText("Not connected");
   await expect(autoRule.getByRole("link", { name: "Open GitHub connection", exact: true })).toHaveCount(0);
+});
+
+/** Routes one control's record page for `access`, with `items` as its evidence items. */
+async function routeControlRecord(page: Page, access: WorkspaceAccess, control: Control, items: unknown[]) {
+  const empty = (body: Record<string, unknown>) => ({ json: { access, ...body } });
+  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/test-catalog", (route) => route.fulfill({ json: { ...catalog, access } }));
+  await page.route("**/api/workspace/members*", (route) =>
+    route.fulfill(empty({ memberIds: ["priya-shah"], people: [priya], nextAfter: null })));
+  await page.route(new RegExp(`/api/controls/${control.id}/revisions(?:\\?|$)`), (route) =>
+    route.fulfill(empty({ revisions: [control], nextBefore: null })));
+  await page.route(`**/api/controls/${control.id}/evidence-items*`, (route) =>
+    route.fulfill(route.request().url().includes("library-changes")
+      ? empty({ version: 1, changes: [] })
+      : empty({ items, nextAfter: null })));
+  await page.route(`**/api/controls/${control.id}/evidence-items/*/revisions*`, (route) =>
+    route.fulfill(empty({ revisions: [], nextBefore: null })));
+  await page.route("**/api/controls/*/evidence-periods*", (route) =>
+    route.fulfill(empty({ revision: 1, periods: [], nextBefore: null })));
+  await page.route("**/api/controls/*/evidence-links*", (route) => route.fulfill(empty({ links: [], nextBefore: null })));
+  await page.route("**/api/controls/*/evidence-requests*", (route) => route.fulfill(empty({ requests: [], nextBefore: null })));
+  await page.route("**/api/controls/*/manual-evidence*", (route) => route.fulfill(empty({ evidence: [], nextBefore: null })));
+  await page.route("**/api/controls/*/document-pins*", (route) => route.fulfill(empty({ pins: [], nextBefore: null })));
+  await page.route("**/api/controls/*/prowler-evidence*", (route) =>
+    route.fulfill(empty({ configuredAccountId: null, evidence: [], nextBefore: null })));
+  await page.route("**/api/controls/*/prowler-findings*", (route) =>
+    route.fulfill(empty({
+      controlId: control.id,
+      catalogRuleIds: [],
+      summary: { passingCount: 0, failingCount: 0, exceptedCount: 0, insufficientEvidenceCount: 0, notAssessedCount: 0, hasPassingEvidence: false },
+      scopeAssessments: [],
+      findings: [],
+      nextAfter: null,
+    })));
+  await page.route("**/api/controls/*/policies*", (route) => route.fulfill(empty({ links: [], nextBefore: null })));
+  await page.route("**/api/controls/*/reviews*", (route) =>
+    route.fulfill(empty({
+      schedule: { intervalMonths: 6, dueOn: "2027-06-01", state: "upcoming", revision: 1, intervalMonthsMax: 95_676 },
+      reviews: [],
+      nextBefore: null,
+    })));
+  await page.route("**/api/controls/*/framework-references*", (route) => route.fulfill(empty({ references: [], nextBefore: null })));
+  await page.route("**/api/framework-packs/controls/*/requirements*", (route) => route.fulfill(empty({ requirements: [] })));
+  await page.route("**/api/controls/*/scope*", (route) => route.fulfill(empty({ links: [], nextBefore: null })));
+  await page.route("**/api/workspace/activity*", (route) => route.fulfill(empty({ events: [], nextBefore: null })));
+}
+
+const conditionalItem = {
+  ...missingAccessReviewItem,
+  id: "211",
+  name: "Branch protection export",
+  description: "An export of the branch protection rules on every production repository.",
+  requiredWhen: "the repository deploys to production",
+};
+
+test("the control header menu keeps Retire last behind a divider and fully on screen @narrow", async ({ page }) => {
+  await routeControlRecord(page, operator, failingControl, [conditionalItem]);
+  await page.goto("/controls/21");
+  await expect(page.getByRole("heading", { level: 1, name: failingControl.title })).toBeVisible();
+  await page.getByRole("button", { name: "More control actions", exact: true }).click();
+  const retire = page.getByRole("menuitem", { name: "Retire control", exact: true });
+  await expect(retire).toBeVisible();
+  // Retire is reachable without scrolling the menu, at 360 as at 1440 (595-33).
+  await expect(retire).toBeInViewport({ ratio: 1 });
+  expect((await menuOrder(page)).slice(-2)).toEqual(["—", "Retire control"]);
+  await page.keyboard.press("Escape");
+
+  // On one line, Next review joins its date and interval with a dot, as the other facts do (595-36).
+  if ((page.viewportSize()?.width ?? 1440) < 640) {
+    const nextReview = page.getByLabel("Control facts").locator(".oc-facts-line").filter({ hasText: "Every 6 months" });
+    await expect(nextReview.locator(":scope > .oc-fact")).toHaveCount(2);
+    await expect(nextReview.locator(":scope > .oc-fact").first()).toContainText("1 Jun 2027");
+  }
+});
+
+test("a member who only reads a control reads an evidence item's description and condition from its row", async ({ page }) => {
+  const reader: WorkspaceAccess = {
+    workspaceId: "northwind",
+    memberId: "omar",
+    role: "operator",
+    presets: ["control_owner"],
+    capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  };
+  await routeControlRecord(page, reader, failingControl, [conditionalItem]);
+  await page.goto("/controls/21?tab=evidence");
+  const row = page.getByRole("region", { name: "Evidence items", exact: true })
+    .getByRole("listitem").filter({ hasText: conditionalItem.name });
+  await expect(row).toBeVisible();
+  // The row stays a title, a status and one meta line (595-23); its description lives one click away (595-32).
+  await expect(row).not.toContainText(conditionalItem.description);
+  await expect(row.getByRole("button", { name: /^More actions for / })).toHaveCount(0);
+  await row.getByRole("button", { name: new RegExp(conditionalItem.name) }).click();
+  const history = page.getByRole("dialog", { name: "Item history" });
+  await expect(history).toBeVisible();
+  await expect(history).toContainText(conditionalItem.description);
+  await expect(history).toContainText(`Required when ${conditionalItem.requiredWhen}`);
 });
