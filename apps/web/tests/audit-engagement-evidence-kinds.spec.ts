@@ -1025,6 +1025,7 @@ test("Reviewer journey inspects from follow-up with Back, steps with arrows and 
     disposition: null,
     message: "Please confirm branch protection was active on release day.",
     authorMemberId: reviewer.memberId,
+    authorDisplayName: "Daniel Okafor",
     author: person(reviewer.memberId, "Daniel Okafor"),
     authorRole: "reviewer",
     recordedAt: "2026-02-05T10:00:00Z",
@@ -1037,6 +1038,7 @@ test("Reviewer journey inspects from follow-up with Back, steps with arrows and 
     disposition: null,
     message: "Confirm who signed off quarterly access recertification.",
     authorMemberId: reviewer.memberId,
+    authorDisplayName: "Daniel Okafor",
     author: person(reviewer.memberId, "Daniel Okafor"),
     authorRole: "reviewer",
     recordedAt: "2026-02-05T11:00:00Z",
@@ -1133,6 +1135,7 @@ test("Reviewer journey inspects from follow-up with Back, steps with arrows and 
       disposition: body.disposition ?? null,
       message: body.rationale ?? body.prompt ?? null,
       authorMemberId: reviewer.memberId,
+      authorDisplayName: "Daniel Okafor",
       author: person(reviewer.memberId, "Daniel Okafor"),
       authorRole: "reviewer",
       recordedAt: "2026-02-06T12:00:00Z",
@@ -1418,15 +1421,11 @@ test("Overview keeps lifecycle states authoritative, counts missing document red
     },
   };
 
-  let sessionReads = 0;
-  let rejectExportsAuth: (() => void) | null = null;
+  const exportsGate: { release: (() => void) | null } = { release: null };
   let exportsReady: Promise<void> | null = null;
   let failExportsAuthForId: string | null = null;
 
-  await page.route("**/api/session", (route) => {
-    sessionReads += 1;
-    return route.fulfill({ json: operator });
-  });
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/workspace/members*", (route) => route.fulfill({
     json: {
       access: operator,
@@ -1493,16 +1492,15 @@ test("Overview keeps lifecycle states authoritative, counts missing document red
   await overview.getByRole("link", { name: "1 item waiting for review", exact: true }).click();
   await expect(page).toHaveURL(/section=governance/);
 
-  // 7. A 401 from the background signing-status probe triggers session revalidation.
+  // 7. A 401 from the background signing-status probe triggers sign-in recovery instead of staying signed in.
   exportsReady = new Promise<void>((resolve) => {
-    rejectExportsAuth = resolve;
+    exportsGate.release = resolve;
   });
   failExportsAuthForId = "eng-completed";
   await page.goto("/?view=engagements&engagement=eng-completed");
   await expect(overview).toContainText("Engagement completed");
-  const readsAfterBoot = sessionReads;
-  rejectExportsAuth?.();
-  await expect.poll(() => sessionReads).toBeGreaterThan(readsAfterBoot);
+  exportsGate.release?.();
+  await expect(page.getByRole("heading", { level: 1, name: "Sign in to view audit engagements", exact: true })).toBeVisible();
 });
 
 test("Reviewer defaults to first inspectable pinned selection and keeps stepping reachable from withdrawn deep links", async ({ page }) => {
