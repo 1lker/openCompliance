@@ -10,6 +10,8 @@ export type WayfindingBreadcrumbsProps = {
   areaBreadcrumbs?: readonly BreadcrumbSegment[];
   screenBreadcrumbs?: ReactNode;
   breadcrumbSuffix?: string;
+  /** True when the page renders sibling area tabs directly below its title (top-level tabbed area). */
+  hasAreaTabs?: boolean;
 };
 
 type BreadcrumbsElementProps = {
@@ -82,6 +84,7 @@ export function WayfindingBreadcrumbs({
   areaBreadcrumbs,
   screenBreadcrumbs,
   breadcrumbSuffix,
+  hasAreaTabs = false,
 }: WayfindingBreadcrumbsProps): ReactNode {
   const trimmedSuffix = breadcrumbSuffix?.trim() ?? "";
 
@@ -188,7 +191,11 @@ export function WayfindingBreadcrumbs({
     }
   }
 
-  if (segments.length < 2) return null;
+  // R3: No breadcrumb on a top-level page; breadcrumbs only on pages below one (a record, a
+  // connector page, or a settings/audit section with a navigable ancestor).
+  const hasNavigableAncestor = segments.slice(0, -1).some((segment) => Boolean(segment.href));
+  if (segments.length < 2 || !hasNavigableAncestor) return null;
+  if (hasAreaTabs && trimmedSuffix.length === 0 && segments.length < 3) return null;
 
   return (
     <Breadcrumbs label={label}>

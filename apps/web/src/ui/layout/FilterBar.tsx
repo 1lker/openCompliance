@@ -3,6 +3,7 @@ import {
   type MultiSelectorProps,
   type MultiSelectorSelectedItem,
 } from "@astryxdesign/core/MultiSelector";
+import { Selector, type SelectorProps } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { Children, cloneElement, Fragment, isValidElement, type ReactElement, type ReactNode } from "react";
 import "../ui.css";
@@ -22,12 +23,25 @@ function enhanceFilterChildren(nodes: ReactNode): ReactNode {
       const fragmentProps = child.props as { children?: ReactNode };
       return cloneElement(child, undefined, enhanceFilterChildren(fragmentProps.children));
     }
+    if (child.type === Selector) {
+      const props = child.props as SelectorProps;
+      if (props.variant === undefined) {
+        return cloneElement(child as ReactElement<SelectorProps>, {
+          variant: "ghost",
+        });
+      }
+    }
     if (child.type === MultiSelector) {
       const props = child.props as MultiSelectorProps;
+      const patch: Partial<MultiSelectorProps> = {};
+      if (props.variant === undefined) {
+        patch.variant = "ghost";
+      }
       if (props.formatValue === undefined && (props.triggerDisplay === undefined || props.triggerDisplay === "count")) {
-        return cloneElement(child as ReactElement<MultiSelectorProps>, {
-          formatValue: formatMultiFilterValue,
-        });
+        patch.formatValue = formatMultiFilterValue;
+      }
+      if (Object.keys(patch).length > 0) {
+        return cloneElement(child as ReactElement<MultiSelectorProps>, patch);
       }
     }
     return child;

@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
@@ -205,7 +204,8 @@ export default function ProcessingActivityPeek({
           <PeekBlock title="Record sections">
             <Rows aria-label="Record sections">
               <ListItem
-                label={<Link href={fullRecordHref}>Details</Link>}
+                href={fullRecordHref}
+                label="Details"
                 endContent={(
                   <Text type="supporting" color="secondary" hasTabularNumbers>
                     {activity.processors.length + activity.securityMeasures.length + activity.systems.length} linked
@@ -213,7 +213,8 @@ export default function ProcessingActivityPeek({
                 )}
               />
               <ListItem
-                label={<Link href={dpiaTabHref}>DPIA</Link>}
+                href={dpiaTabHref}
+                label="DPIA"
                 endContent={(
                   <Text type="supporting" color="secondary">
                     {currentDpia
@@ -223,7 +224,8 @@ export default function ProcessingActivityPeek({
                 )}
               />
               <ListItem
-                label={<Link href={revisionsTabHref}>Revisions</Link>}
+                href={revisionsTabHref}
+                label="Revisions"
                 endContent={(
                   <Text type="supporting" color="secondary" hasTabularNumbers>
                     {activity.revision}
@@ -231,7 +233,8 @@ export default function ProcessingActivityPeek({
                 )}
               />
               <ListItem
-                label={<Link href={activityTabHref}>Activity</Link>}
+                href={activityTabHref}
+                label="Activity"
                 endContent={<Text type="supporting" color="secondary">History</Text>}
               />
             </Rows>

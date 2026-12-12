@@ -1,8 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
 import { ContentStack, Facts, PageFailure, Rows } from "../ui/layout";
@@ -18,14 +16,6 @@ import { evidenceLabel } from "./evidenceType";
 import { CONTROL_TAB_LABELS, CONTROL_TABS, controlRecordHref, type ControlTab } from "./links";
 import type { Control } from "./transport";
 import type { PeekedControlState } from "./useControlRegister";
-
-const TAB_SUMMARIES: Record<ControlTab, string> = {
-  evidence: "Evidence items, periods, linked checks, requests and manual records",
-  details: "Definition, automated test and periodic reviews",
-  mappings: "Framework requirements, policies and program scope",
-  history: "Saved revisions and what changed in each",
-  activity: "Recorded workspace activity for this control",
-};
 
 export default function ControlPeek({
   access,
@@ -190,12 +180,8 @@ export default function ControlPeek({
                 {CONTROL_TABS.map((tab) => (
                   <ListItem
                     key={tab}
-                    label={
-                      <Link href={controlRecordHref(control.id, { tab, from, revision })} hasUnderline>
-                        {CONTROL_TAB_LABELS[tab]}
-                      </Link>
-                    }
-                    description={<Text type="supporting" color="secondary">{TAB_SUMMARIES[tab]}</Text>}
+                    href={controlRecordHref(control.id, { tab, from, revision })}
+                    label={CONTROL_TAB_LABELS[tab]}
                   />
                 ))}
               </Rows>
