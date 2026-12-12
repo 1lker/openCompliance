@@ -2,9 +2,11 @@ import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Pagination } from "@astryxdesign/core/Pagination";
+import { Popover } from "@astryxdesign/core/Popover";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -370,16 +372,13 @@ export default function VulnerabilitiesView({
 
   const foundDateCount = [route.filters.foundFrom, route.filters.foundTo].filter(Boolean).length;
   const foundDateFilter = (
-    <Collapsible
-      defaultIsOpen={foundDateCount > 0}
-      trigger={(
-        <Text as="span" color="secondary">
-          {foundDateCount > 0 ? `Found date (${foundDateCount})` : "Found date"}
-        </Text>
-      )}
-    >
-      {foundDateInputs}
-    </Collapsible>
+    <Popover label="Found date" alignment="start" content={foundDateInputs}>
+      <Button
+        label={foundDateCount > 0 ? `Found date (${foundDateCount})` : "Found date"}
+        variant="ghost"
+        endContent={<Icon icon="chevronDown" size="sm" color="secondary" />}
+      />
+    </Popover>
   );
 
   const countText = pageData && (currentData || rows.length > 0)
