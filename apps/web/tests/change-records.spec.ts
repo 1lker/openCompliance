@@ -7,7 +7,7 @@ import type {
   ChangeRecord,
   ChangeSettings,
 } from "../src/change-records/types";
-import { revealFilterButton, revealFilterCombobox } from "./support/filterBar";
+import { openOverflowFilters, revealFilterCombobox, revealFilterField } from "./support/filterBar";
 import { person } from "./support/people";
 import { settleReads } from "./support/settledReads";
 
@@ -313,15 +313,14 @@ test("persists period and facet filters in the URL across reload and clears them
   await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
 
   await page.getByLabel("Search changes").fill("firewall");
-  await (await revealFilterButton(page, "Any period")).click();
-  const fromInput = page.getByLabel("Period from (UTC)", { exact: true });
+  const fromInput = await revealFilterField(page, "Period from (UTC)");
   const toInput = page.getByLabel("Period to (UTC)", { exact: true });
   await fromInput.click();
   await fromInput.fill("2026-12-01");
   await expect(page).toHaveURL((url) => url.searchParams.get("from") === "2026-12-01");
-  // Editing the first period date keeps the collapsible mounted and preserves focus on the input.
+  // Editing the first period date preserves focus on the input.
   await expect(fromInput).toBeFocused();
-  // Clearing the only active period date leaves the period panel open for continued editing.
+  // Clearing the only active period date leaves both date fields in place for continued editing.
   await page.getByRole("button", { name: "Clear Period from (UTC)", exact: true }).click();
   await expect(page).toHaveURL((url) => !url.searchParams.has("from") && !url.searchParams.has("to"));
   await expect(fromInput).toBeVisible();
@@ -357,8 +356,8 @@ test("persists period and facet filters in the URL across reload and clears them
   await page.reload();
   await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
   await expect(page.getByRole("link", { name: awaitingApprovalOtherRequester.title })).toHaveCount(0);
-  // Reloading a URL with active period params marks the period trigger and restores both dates in its popover.
-  await (await revealFilterButton(page, "Period (active)")).click();
+  // Reloading a URL with active period params restores both dates in the toolbar's date fields.
+  await openOverflowFilters(page);
   await expect(page.getByLabel("Period from (UTC)", { exact: true })).toHaveValue("1 Dec 2026");
   await expect(page.getByLabel("Period to (UTC)", { exact: true })).toHaveValue("31 Dec 2026");
   await page.keyboard.press("Escape");
@@ -374,6 +373,19 @@ test("persists period and facet filters in the URL across reload and clears them
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
   await expect(page).toHaveURL("/changes");
   await expect(page.getByRole("link", { name: awaitingApprovalOtherRequester.title })).toBeVisible();
+});
+
+test("an active period date counts toward the toolbar's Filters button", async ({ page }) => {
+  await mockSession(page, operator);
+  await mockChangeRoutes(page, operator, {
+    pages: () => ({ changes: [unapprovedNormalChange], total: 1, nextAfter: null }),
+  });
+
+  await page.goto("/changes?from=2026-12-01");
+  await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
+  await expect(
+    page.getByRole("search", { name: "Filter changes" }).getByRole("button", { name: "Filters (1)", exact: true }),
+  ).toBeVisible();
 });
 
 test("pages forward and backward through cursor pagination and keeps loaded rows under a warning banner on refresh failure", async ({ page }) => {

@@ -2,10 +2,8 @@ import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { Popover } from "@astryxdesign/core/Popover";
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -22,7 +20,6 @@ import {
   FilterBar,
   InlineFact,
   InlineFacts,
-  InlineRow,
   ItemLines,
   Page,
   PageFailure,
@@ -448,8 +445,6 @@ export default function ChangeRegisterView({
   }));
   const sourceOptions = CHANGE_SOURCES.map((source) => ({ value: source, label: CHANGE_SOURCE_LABELS[source] }));
 
-  const hasPeriodFilter = Boolean(route.from || route.to);
-  const [periodOpen, setPeriodOpen] = useState(false);
   const activeSecondaryFilterCount = [
     route.from,
     route.to,
@@ -519,12 +514,16 @@ export default function ChangeRegisterView({
     <>
       <DateField
         label="Period from (UTC)"
+        isLabelHidden
+        placeholder="Period from (UTC)"
         hasClear
         value={dateValue(route.from)}
         onChange={(value) => updateFilters({ from: value ?? "" })}
       />
       <DateField
         label="Period to (UTC)"
+        isLabelHidden
+        placeholder="Period to (UTC)"
         hasClear
         value={dateValue(route.to)}
         onChange={(value) => updateFilters({ to: value ?? "" })}
@@ -680,28 +679,6 @@ export default function ChangeRegisterView({
     </>
   ) : undefined;
 
-  const periodTrigger = (
-    <Popover
-      label="Filter by period"
-      placement="below"
-      alignment="start"
-      isOpen={periodOpen}
-      onOpenChange={setPeriodOpen}
-      isModal={false}
-      content={(
-        <InlineRow vAlign="end">
-          {periodFilters}
-        </InlineRow>
-      )}
-    >
-      <Button
-        label={hasPeriodFilter ? "Period (active)" : "Any period"}
-        variant="ghost"
-        endContent={<Icon icon="chevronDown" size="sm" />}
-      />
-    </Popover>
-  );
-
   const registerToolbar = showFilters ? (
     narrow ? (
       <FilterBar label="Filter changes" count={countText} endContent={toolbarEndContent}>
@@ -724,7 +701,7 @@ export default function ChangeRegisterView({
       <FilterBar label="Filter changes" count={countText} endContent={toolbarEndContent}>
         {searchInput}
         {facetSelectors}
-        {periodTrigger}
+        {periodFilters}
       </FilterBar>
     )
   ) : undefined;
