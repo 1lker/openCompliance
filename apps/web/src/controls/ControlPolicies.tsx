@@ -164,7 +164,7 @@ export default function ControlPolicies({ access, controlId, controlTitle, isRet
               title={<Text as="span" dir="auto">{link.policy.title}</Text>}
               status={<PolicyStatus state={link.policy.state} revision={link.policy.currentRevision} size="supporting" />}
               href={canOpenPolicies ? policyRecordHref(link.policy.policyId) : undefined}
-              body={<InForceNote policy={link.policy} />}
+              meta={link.policy.state === "in_force" ? undefined : <InForceNote policy={link.policy} />}
               menu={canManage ? (
                 <Button
                   label="Unlink"

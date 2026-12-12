@@ -203,9 +203,6 @@ export default function ControlScopeAssignments({
                 metaTitle={metaText}
                 href={canOpenProgramScope ? scopeHref({ filter: "active", entryId: link.scopeEntry.id }) : undefined}
                 onActivate={() => setInspected(link)}
-                body={link.scopeEntry.description ? (
-                  <Text type="supporting" color="secondary">{link.scopeEntry.description}</Text>
-                ) : undefined}
                 menu={canManage && !needsReload ? (
                   <Button
                     label="Unassign"

@@ -1,5 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { DropdownMenu, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -300,15 +301,20 @@ export default function ControlFrameworkReferences({
       level={sectionLevel}
       headingId="framework-references-heading"
       actions={canManage ? (
-        <>
-          {canAdd && (
-            <Button
-              label="Add external reference"
-              variant="ghost"
-              isDisabled={mappingBusy || mapOpen || vm.formOpen || listBusy}
-              onClick={vm.openForm}
-            />
-          )}
+        canAdd ? (
+          <DropdownMenu
+            button={{
+              ref: mapButton,
+              label: "Add mapping",
+              variant: "secondary",
+              isDisabled: mappingBusy || mapOpen || vm.formOpen,
+            }}
+            alignment="end"
+          >
+            <DropdownMenuItem label="Map requirement" onClick={() => setMapOpen(true)} />
+            <DropdownMenuItem label="Add external reference" isDisabled={listBusy} onClick={vm.openForm} />
+          </DropdownMenu>
+        ) : (
           <Button
             ref={mapButton}
             label="Map requirement"
@@ -316,7 +322,7 @@ export default function ControlFrameworkReferences({
             isDisabled={mappingBusy || mapOpen || vm.formOpen}
             onClick={() => setMapOpen(true)}
           />
-        </>
+        )
       ) : undefined}
     >
       <OverlayPresence value={canManage && mapOpen}>
