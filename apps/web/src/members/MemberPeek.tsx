@@ -1,6 +1,4 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
@@ -9,7 +7,7 @@ import { memberLabel } from "../people/personRecord";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { Facts, Rows } from "../ui/layout";
+import { Facts, ListRow, Rows } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -245,10 +243,7 @@ function MemberPeekBody({
         <PeekBlock title="Records and activity">
           <Rows aria-label="Member records and activity">
             {recordLinks.map((item) => (
-              <ListItem
-                key={item.label}
-                label={<Link href={item.href} hasUnderline>{item.label}</Link>}
-              />
+              <ListRow key={item.label} title={item.label} href={item.href} />
             ))}
           </Rows>
         </PeekBlock>

@@ -211,7 +211,6 @@ export function ActivityExportDialog({
     <FormDialog
       isOpen={isOpen}
       title="Export activity"
-      subtitle="Downloads every event matching your current filters, newest first."
       onClose={onClose}
       onSubmit={() => {
         if (showDonePrimary) {

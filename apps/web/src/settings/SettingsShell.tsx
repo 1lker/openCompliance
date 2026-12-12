@@ -9,8 +9,6 @@ import {
   type SettingsSectionView,
 } from "./sections";
 
-const WORKSPACE_DESCRIPTION = "Workspace identity, setup check, handoff signing, and restore drills.";
-
 export type SettingsShellProps = {
   view: SettingsSectionView;
   children: ReactNode;
@@ -65,8 +63,6 @@ export default function SettingsShell({ view, children }: SettingsShellProps): R
     return undefined;
   }, [isImportSubRoute, view]);
 
-  const descriptionOverride = view === "setup-check" ? WORKSPACE_DESCRIPTION : undefined;
-
   const areaBreadcrumbs = useMemo<readonly BreadcrumbSegment[]>(
     () => [
       { label: "Settings", href: "/settings" },
@@ -88,7 +84,6 @@ export default function SettingsShell({ view, children }: SettingsShellProps): R
       <PageHostProvider
         pageType="settings"
         title={titleOverride}
-        description={descriptionOverride}
         areaBreadcrumbs={areaBreadcrumbs}
       >
         {children}
