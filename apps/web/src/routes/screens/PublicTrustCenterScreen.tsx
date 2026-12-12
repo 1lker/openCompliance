@@ -1,7 +1,7 @@
 import { useParams } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { PublicTrustCenterPage } from "../../trust-center/public/PublicTrustCenterPage";
 import { usePublicTrustCenter } from "../../trust-center/public/queries";
-import { useDocumentTitle } from "../../ui/documentTitle";
 import { usePublicAppearanceMenu } from "../publicAppearance";
 
 /** Anonymous public Trust Center route screen mounted at `/trust/$slug` outside WorkspaceShell. */
@@ -10,7 +10,16 @@ export default function PublicTrustCenterScreen() {
   const slug = typeof params.slug === "string" ? params.slug : "";
   const state = usePublicTrustCenter(slug);
   const appearanceMenu = usePublicAppearanceMenu();
-  useDocumentTitle(state.kind === "ready" ? state.data.title : "Trust Center");
+
+  const pageTitle = state.kind === "ready"
+    ? state.data.title
+    : state.kind === "not_found"
+      ? "Trust Center not found"
+      : "Trust Center";
+
+  useEffect(() => {
+    document.title = pageTitle;
+  }, [pageTitle]);
 
   return <PublicTrustCenterPage state={state} appearanceMenu={appearanceMenu} />;
 }

@@ -1,4 +1,4 @@
-use crate::people::person_sql;
+use crate::people::{person_sql, profile_display_name_sql};
 
 /// SQL condition under which the audit team may work in the engagement aliased `$e`: the
 /// operator released it, it is neither revoked nor completed, and the database's UTC date is
@@ -384,12 +384,18 @@ const ENGAGEMENT_FIELDS: &str = concat!(
     (SELECT count(*) FROM (",
     latest_available_dispositions_sql!(),
     ") latest WHERE latest.disposition IN ('follow_up_requested', 'exception_noted')) AS flagged_items,
-    (SELECT p.display_name FROM audit_engagement_reviewers r
+    (SELECT ",
+    profile_display_name_sql!("p"),
+    " FROM audit_engagement_reviewers r
      JOIN workspace_member_profiles p ON (p.workspace_id, p.member_id) = (r.workspace_id, r.invited_by_member_id)
      WHERE r.workspace_id = e.workspace_id AND r.engagement_id = e.id AND r.member_id = $3) AS invited_by_display_name,
-    (SELECT p.display_name FROM workspace_member_profiles p
+    (SELECT ",
+    profile_display_name_sql!("p"),
+    " FROM workspace_member_profiles p
      WHERE p.workspace_id = e.workspace_id AND p.member_id = e.created_by_member_id) AS created_by_display_name,
-    (SELECT p.display_name FROM workspace_member_profiles p
+    (SELECT ",
+    profile_display_name_sql!("p"),
+    " FROM workspace_member_profiles p
      WHERE p.workspace_id = e.workspace_id AND p.member_id = e.revoked_by_member_id) AS revoked_by_display_name,
     ",
     engagement_state_sql!(),

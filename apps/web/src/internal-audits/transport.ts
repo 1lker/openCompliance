@@ -254,6 +254,19 @@ export function decodeInternalAudit(value: unknown): InternalAudit {
         : Array.isArray(value.findings)
           ? value.findings.length
           : 0,
+    auditedControlIds: Array.isArray(value.auditedControlIds)
+      ? value.auditedControlIds.filter(isString)
+      : Array.isArray(value.auditedControls)
+        ? value.auditedControls
+          .filter(isRecord)
+          .map((entry) => (isString(entry.id) ? entry.id : isString(entry.controlId) ? entry.controlId : null))
+          .filter(isString)
+        : null,
+    scopeEntryIds: Array.isArray(value.scopeEntryIds)
+      ? value.scopeEntryIds.filter(isString)
+      : Array.isArray(value.scopeEntries)
+        ? value.scopeEntries.filter(isRecord).map((entry) => entry.id).filter(isString)
+        : null,
   };
 }
 
@@ -400,6 +413,27 @@ export function decodeManagementReview(value: unknown): ManagementReview {
   const createdByMemberId = isString(value.createdByMemberId) ? value.createdByMemberId : "";
   const revisedByMemberId = isString(value.revisedByMemberId) ? value.revisedByMemberId : createdByMemberId;
   const completedByMemberId = nullableString(value.completedByMemberId);
+  const rawActions = Array.isArray(value.actions) ? value.actions : null;
+  const actionsCount = isNonNegativeSafeInteger(value.actionsCount)
+    ? value.actionsCount
+    : rawActions
+      ? rawActions.length
+      : null;
+  const openActionsCount = isNonNegativeSafeInteger(value.openActionsCount)
+    ? value.openActionsCount
+    : rawActions
+      ? rawActions.filter((entry) => isRecord(entry) && entry.status === "open").length
+      : null;
+  const internalAuditIds = Array.isArray(value.internalAuditIds)
+    ? value.internalAuditIds.filter(isString)
+    : Array.isArray(value.linkedAudits)
+      ? value.linkedAudits.filter(isRecord).map((entry) => entry.id).filter(isString)
+      : null;
+  const nonconformityIds = Array.isArray(value.nonconformityIds)
+    ? value.nonconformityIds.filter(isString)
+    : Array.isArray(value.linkedNonconformities)
+      ? value.linkedNonconformities.filter(isRecord).map((entry) => entry.id).filter(isString)
+      : null;
   return {
     id: value.id,
     revision: typeof value.revision === "number" ? value.revision : 1,
@@ -423,6 +457,10 @@ export function decodeManagementReview(value: unknown): ManagementReview {
     revisedByMemberId,
     revisedBy: decodePersonFor(value.revisedBy, revisedByMemberId || null),
     revisedAt: isString(value.revisedAt) ? value.revisedAt : "",
+    actionsCount,
+    openActionsCount,
+    internalAuditIds,
+    nonconformityIds,
   };
 }
 
@@ -551,6 +589,11 @@ export function decodeNonconformity(value: unknown): Nonconformity {
     revisedByMemberId,
     revisedBy: decodePersonFor(value.revisedBy, revisedByMemberId || null),
     revisedAt: isString(value.revisedAt) ? value.revisedAt : "",
+    effectivenessReviewsCount: isNonNegativeSafeInteger(value.effectivenessReviewsCount)
+      ? value.effectivenessReviewsCount
+      : Array.isArray(value.effectivenessReviews)
+        ? value.effectivenessReviews.length
+        : null,
   };
 }
 
@@ -709,11 +752,18 @@ function decodeAuditDetailResponse(
     : typeof payload.revisionCount === "number"
       ? payload.revisionCount
       : fallbackRevisions;
+  const auditedControls = Array.isArray(auditedControlsRaw) ? auditedControlsRaw.map(decodeAuditedControl) : [];
+  const scopeEntries = Array.isArray(scopeEntriesRaw) ? scopeEntriesRaw.map(decodeScopeEntryRef) : [];
+  const decodedAudit = decodeInternalAudit(raw);
   return {
     access,
-    audit: decodeInternalAudit(raw),
-    auditedControls: Array.isArray(auditedControlsRaw) ? auditedControlsRaw.map(decodeAuditedControl) : [],
-    scopeEntries: Array.isArray(scopeEntriesRaw) ? scopeEntriesRaw.map(decodeScopeEntryRef) : [],
+    audit: {
+      ...decodedAudit,
+      auditedControlIds: decodedAudit.auditedControlIds ?? auditedControls.map((control) => control.id),
+      scopeEntryIds: decodedAudit.scopeEntryIds ?? scopeEntries.map((entry) => entry.id),
+    },
+    auditedControls,
+    scopeEntries,
     findings: Array.isArray(findingsRaw) ? findingsRaw.map(decodeFinding) : [],
     revisionCount,
   };
@@ -859,14 +909,24 @@ function decodeReviewDetailResponse(
     : typeof payload.revisionCount === "number"
       ? payload.revisionCount
       : fallbackRevisions;
+  const actions = Array.isArray(actionsRaw) ? actionsRaw.map(decodeReviewAction) : [];
+  const linkedAudits = Array.isArray(linkedAuditsRaw) ? linkedAuditsRaw.map(decodeLinkedAudit) : [];
+  const linkedNonconformities = Array.isArray(linkedNonconformitiesRaw)
+    ? linkedNonconformitiesRaw.map(decodeLinkedNonconformity)
+    : [];
+  const decodedReview = decodeManagementReview(raw);
   return {
     access,
-    review: decodeManagementReview(raw),
-    actions: Array.isArray(actionsRaw) ? actionsRaw.map(decodeReviewAction) : [],
-    linkedAudits: Array.isArray(linkedAuditsRaw) ? linkedAuditsRaw.map(decodeLinkedAudit) : [],
-    linkedNonconformities: Array.isArray(linkedNonconformitiesRaw)
-      ? linkedNonconformitiesRaw.map(decodeLinkedNonconformity)
-      : [],
+    review: {
+      ...decodedReview,
+      actionsCount: decodedReview.actionsCount ?? actions.length,
+      openActionsCount: decodedReview.openActionsCount ?? actions.filter((action) => action.status === "open").length,
+      internalAuditIds: decodedReview.internalAuditIds ?? linkedAudits.map((audit) => audit.id),
+      nonconformityIds: decodedReview.nonconformityIds ?? linkedNonconformities.map((nc) => nc.id),
+    },
+    actions,
+    linkedAudits,
+    linkedNonconformities,
     revisionCount,
   };
 }
@@ -1091,11 +1151,16 @@ function decodeNonconformityDetail(payload: Record<string, unknown>, access: Wor
     : typeof payload.revisionCount === "number"
       ? payload.revisionCount
       : 1;
+  const effectivenessReviews = Array.isArray(effRaw) ? effRaw.map(decodeEffectivenessReview) : [];
+  const decoded = decodeNonconformity(raw);
   return {
     access,
-    nonconformity: decodeNonconformity(raw),
+    nonconformity: {
+      ...decoded,
+      effectivenessReviewsCount: decoded.effectivenessReviewsCount ?? effectivenessReviews.length,
+    },
     ...sources,
-    effectivenessReviews: Array.isArray(effRaw) ? effRaw.map(decodeEffectivenessReview) : [],
+    effectivenessReviews,
     revisionCount,
   };
 }

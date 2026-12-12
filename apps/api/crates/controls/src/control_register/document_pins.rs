@@ -19,19 +19,24 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     errors::{self, conflict, forbidden, invalid, not_found},
+    people::profile_display_name_sql,
     valid_id,
     validation::positive_id,
 };
 
 /// Columns of one pin, its document and the document's newest version. Alias `p` is the pin.
-pub(crate) const PIN_FIELDS: &str = "p.id::text AS id, p.control_id::text AS control_id,
+pub(crate) const PIN_FIELDS: &str = concat!(
+    "p.id::text AS id, p.control_id::text AS control_id,
     p.control_revision, p.document_id::text AS document_id, d.title AS document_title,
     p.document_version AS version, 'sha256:' || p.content_digest AS digest, v.file_name,
     v.content_type, v.size_bytes, v.uploaded_at, p.evidence_on, p.pinned_by_member_id,
-    pinned_by.display_name AS pinned_by_name, p.pinned_at, latest.version AS latest_version,
+    ",
+    profile_display_name_sql!("pinned_by"),
+    " AS pinned_by_name, p.pinned_at, latest.version AS latest_version,
     latest.version > p.document_version AS newer_version_exists,
     (SELECT token.name FROM api_tokens token
-     WHERE (token.workspace_id, token.id) = (v.workspace_id, v.api_token_id)) AS uploaded_through";
+     WHERE (token.workspace_id, token.id) = (v.workspace_id, v.api_token_id)) AS uploaded_through"
+);
 
 /// Joins for `PIN_FIELDS`.
 pub(crate) const PIN_JOINS: &str = "JOIN evidence_documents d

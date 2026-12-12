@@ -36,16 +36,22 @@ export default function JumpcloudConnectDrawer({
   }));
   const [orgId, setOrgId] = useState(initial.orgId);
   const [providerId, setProviderId] = useState(initial.providerId);
+  const [touchedOrgId, setTouchedOrgId] = useState(false);
+  const [touchedProviderId, setTouchedProviderId] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
 
   const trimmedOrgId = orgId.trim();
   const trimmedProviderId = providerId.trim();
   const orgIdInvalid = trimmedOrgId.length > 0 && !isValidJumpcloudId(trimmedOrgId);
   const providerIdInvalid = trimmedProviderId.length > 0 && !isValidJumpcloudId(trimmedProviderId);
-  const disabledReason = orgIdInvalid || providerIdInvalid ? ID_RULE : undefined;
+  const showOrgIdError = (submitted || touchedOrgId) && orgIdInvalid;
+  const showProviderIdError = (submitted || touchedProviderId) && providerIdInvalid;
   const isDirty = trimmedOrgId !== initial.orgId || trimmedProviderId !== initial.providerId;
 
   function submit() {
-    if (busy || disabledReason) return;
+    if (busy) return;
+    setSubmitted(true);
+    if (orgIdInvalid || providerIdInvalid) return;
     const request: JumpcloudConnectRequest = {
       ...(trimmedOrgId ? { orgId: trimmedOrgId } : {}),
       ...(trimmedProviderId ? { providerId: trimmedProviderId } : {}),
@@ -59,12 +65,11 @@ export default function JumpcloudConnectDrawer({
   return (
     <FormDrawer
       isOpen
-      title={mode === "update" ? "Update JumpCloud connection" : "Connect JumpCloud"}
-      subtitle="Reads the server-managed API key and seals it at rest. Single-organization administrators can leave both IDs empty."
+      title={mode === "update" ? "Edit JumpCloud connection" : "Connect JumpCloud"}
+      subtitle="Uses the JumpCloud API key configured on this server. Single-organization administrators can leave both IDs empty."
       submitLabel={mode === "update" ? "Save connection" : "Connect JumpCloud"}
       isSubmitting={busy}
       isDirty={isDirty}
-      disabledReason={disabledReason}
       error={error || undefined}
       onSubmit={submit}
       onClose={onClose}
@@ -72,24 +77,26 @@ export default function JumpcloudConnectDrawer({
       <TextInput
         label="Organization ID"
         isOptional
-        description="Multi-tenant (MSP) administrators only: sent in the x-org-id header. Leave empty for a single-organization administrator."
+        description="Multi-tenant (MSP) accounts only. Leave empty for a single-organization account."
         value={orgId}
         onChange={setOrgId}
+        onBlur={() => setTouchedOrgId(true)}
         isDisabled={busy}
         autoComplete="off"
         hasSpellCheck={false}
-        status={orgIdInvalid ? { type: "error", message: ID_RULE } : undefined}
+        status={showOrgIdError ? { type: "error", message: ID_RULE } : undefined}
       />
       <TextInput
         label="Provider ID"
         isOptional
-        description="Provider (MSP) tenants only: lets the administrator MFA check list every provider administrator."
+        description="Provider (MSP) tenants only, so the administrator MFA check can list every provider administrator."
         value={providerId}
         onChange={setProviderId}
+        onBlur={() => setTouchedProviderId(true)}
         isDisabled={busy}
         autoComplete="off"
         hasSpellCheck={false}
-        status={providerIdInvalid ? { type: "error", message: ID_RULE } : undefined}
+        status={showProviderIdError ? { type: "error", message: ID_RULE } : undefined}
       />
     </FormDrawer>
   );

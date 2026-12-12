@@ -616,11 +616,12 @@ test("cadences start unset and can be configured from the page header menu", asy
   });
   await page.route(/\/api\/internal-audits(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, audits: [], total: 0, nextBefore: null } }));
+  await page.route(/\/api\/management-reviews(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, reviews: [], total: 0, nextBefore: null } }));
 
   await page.goto("/internal-audits");
   const cadenceList = page.getByLabel("Governance review cadences");
-  await expect(cadenceList).toBeVisible();
-  await expect(cadenceList).toContainText("Not set");
+  await expect(cadenceList).toHaveCount(0);
 
   await page.getByRole("button", { name: "More internal audit actions" }).click();
   await page.getByRole("menuitem", { name: "Set review cadences" }).click();
@@ -641,7 +642,9 @@ test("cadences start unset and can be configured from the page header menu", asy
     effectivenessCheckDays: 30,
   })]);
   await expect(cadenceList).toContainText("Every 6 months");
-  await expect(cadenceList).toContainText("Every 12 months");
+  await expect(cadenceList).not.toContainText("Every 12 months");
+  await page.goto("/internal-audits?section=reviews");
+  await expect(page.getByLabel("Governance review cadences")).toContainText("Every 12 months");
 });
 
 test("a rejected typed cadence date is never saved, and the stored date stays until a real date replaces it", async ({ page }) => {
@@ -1543,7 +1546,7 @@ test("converts a prior-day auditor exception using the exception date default an
   await expect(page.getByRole("heading", { level: 1, name: editableNc.title })).toBeVisible();
   await page.getByRole("button", { name: "Edit details" }).click();
 
-  const editDrawer = page.getByRole("dialog", { name: "Edit nonconformity and corrective action" });
+  const editDrawer = page.getByRole("dialog", { name: "Edit corrective action" });
   await editDrawer.getByLabel("Due date (UTC)").fill("2026-12-24");
 
   const dueReasonInput = editDrawer.getByLabel("Reason for due date override");
@@ -1833,8 +1836,8 @@ test("governance drawers use FormDrawer with accurate clean and dirty close guar
 
   // 3. Seeded nonconformity drawer opens clean, and changing audited controls marks revise-audit dirty.
   await page.goto("/internal-audits?audit=11&tab=findings");
-  await page.getByRole("button", { name: "Raise nonconformity" }).click();
-  const seededNcDrawer = page.getByRole("dialog", { name: "Record nonconformity" });
+  await page.getByRole("button", { name: "Raise corrective action" }).click();
+  const seededNcDrawer = page.getByRole("dialog", { name: "New corrective action" });
   await seededNcDrawer.getByRole("button", { name: "Cancel" }).click();
   await expect(seededNcDrawer).toHaveCount(0);
 
@@ -2098,7 +2101,7 @@ test("contributors edit their assigned corrective actions without requesting pro
   await expect(page.getByRole("button", { name: "Record effectiveness review" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Edit details" }).click();
-  const editDrawer = page.getByRole("dialog", { name: "Edit nonconformity and corrective action" });
+  const editDrawer = page.getByRole("dialog", { name: "Edit corrective action" });
   await editDrawer.getByLabel("Corrective action plan").fill("Automated contractor revocation deployed and verified in staging.");
   await editDrawer.getByRole("button", { name: "Save revision", exact: true }).click();
 
@@ -2259,14 +2262,14 @@ test("raising and updating a nonconformity linked to an internal audit invalidat
 
   // Raise a linked nonconformity directly from the mounted audit record; detail payload has NO flat internalAuditId.
   await page.goto("/internal-audits?audit=11&tab=findings");
-  await expect(page.getByRole("button", { name: "Raise nonconformity" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Raise corrective action" })).toBeVisible();
   expect(auditDetailReads).toBe(1);
 
-  await page.getByRole("button", { name: "Raise nonconformity" }).click();
-  const createDrawer = page.getByRole("dialog", { name: "Record nonconformity" });
+  await page.getByRole("button", { name: "Raise corrective action" }).click();
+  const createDrawer = page.getByRole("dialog", { name: "New corrective action" });
   await createDrawer.getByRole("combobox", { name: /^Owner/ }).click();
   await page.getByRole("option", { name: /^Lena Fischer/ }).click();
-  await createDrawer.getByRole("button", { name: "Record nonconformity", exact: true }).click();
+  await createDrawer.getByRole("button", { name: "Create corrective action", exact: true }).click();
 
   await expect(createDrawer).toHaveCount(0);
   expect(currentNc).not.toBeNull();
@@ -2279,7 +2282,7 @@ test("raising and updating a nonconformity linked to an internal audit invalidat
   await viewActionLink.click();
   await expect(page.getByRole("heading", { level: 1, name: finding.title })).toBeVisible();
   await page.getByRole("button", { name: "Edit details" }).click();
-  const editDrawer = page.getByRole("dialog", { name: "Edit nonconformity and corrective action" });
+  const editDrawer = page.getByRole("dialog", { name: "Edit corrective action" });
   await editDrawer.getByLabel("Corrective action plan").fill("Enforced automated quarterly break-glass key attestation.");
   await editDrawer.getByRole("button", { name: "Save revision", exact: true }).click();
   await expect(editDrawer).toHaveCount(0);
@@ -2491,7 +2494,7 @@ test("assigned owner saves edits to a corrective action that already has a due r
   await expect(page.getByRole("heading", { level: 1, name: assignedNc.title })).toBeVisible();
 
   await page.getByRole("button", { name: "Edit details" }).click();
-  const editDrawer = page.getByRole("dialog", { name: "Edit nonconformity and corrective action" });
+  const editDrawer = page.getByRole("dialog", { name: "Edit corrective action" });
   await editDrawer.getByLabel("Root cause").fill("Offboarding webhook skipped contractor accounts without employee IDs.");
   await editDrawer.getByRole("button", { name: "Save revision", exact: true }).click();
 

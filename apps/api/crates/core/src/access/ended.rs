@@ -7,7 +7,7 @@ use serde::Serialize;
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
-use crate::{AppError, ErrorCode, access};
+use crate::{AppError, ErrorCode, access, people::profile_display_name_sql};
 
 /// A reviewer's access has ended when they were on at least one audit team, none of those
 /// engagements is still current for them, and they hold no other review grant. An engagement
@@ -119,6 +119,7 @@ pub(crate) async fn explanation(
     workspace: &str,
     member: &str,
 ) -> Result<Option<AccessEnded>, sqlx::Error> {
+    let inviter_name = profile_display_name_sql!("inviter");
     sqlx::query_as::<_, AccessEnded>(&format!(
         "SELECT CASE WHEN e.released_at IS NOT NULL AND r.removed_at IS NULL THEN e.title END AS engagement_title,
                 CASE WHEN r.removed_at IS NOT NULL THEN 'removed'
@@ -131,7 +132,7 @@ pub(crate) async fn explanation(
                     (e.revoked_at AT TIME ZONE 'UTC')::date,
                     e.access_ends_on
                 ) AS ended_on,
-                inviter.display_name AS invited_by_display_name
+                {inviter_name} AS invited_by_display_name
          FROM workspace_members m
          JOIN audit_engagement_reviewers r ON (r.workspace_id, r.member_id) = (m.workspace_id, m.member_id)
          JOIN audit_engagements e ON (e.workspace_id, e.id) = (r.workspace_id, r.engagement_id)

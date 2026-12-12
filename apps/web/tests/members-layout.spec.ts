@@ -78,6 +78,10 @@ test("at 1024 px beside the Settings sidebar, the member table switches to its n
   await openMembers(page, 1280);
   const settingsNav = page.getByRole("navigation", { name: "Settings sections", exact: true });
   await expect(settingsNav).toBeVisible();
+  // The rail auto-collapses beside the Settings sidebar; expand it so shrinking to 1024 px crosses < 640 px.
+  await page.getByRole("navigation", { name: "Workspace navigation", exact: true })
+    .getByRole("button", { name: "Expand sidebar", exact: true })
+    .click();
 
   const table = page.getByRole("table", { name: "Workspace members" });
   const headers = table.getByRole("columnheader");

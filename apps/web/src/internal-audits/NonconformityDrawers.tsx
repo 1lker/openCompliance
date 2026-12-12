@@ -24,6 +24,7 @@ import {
   GOVERNANCE_TEXT_MAX,
   GOVERNANCE_TITLE_MAX,
   NONCONFORMITY_SOURCE_LABELS,
+  NONCONFORMITY_STATUS_LABELS,
   REMEDIATION_DEFAULT_DAYS,
   SEVERITY_LABELS,
   todayUtcDate,
@@ -53,12 +54,12 @@ const SOURCE_OPTIONS = (Object.keys(NONCONFORMITY_SOURCE_LABELS) as Nonconformit
 
 const SEVERITY_OPTIONS = (Object.keys(SEVERITY_LABELS) as Severity[]).map((value) => ({
   value,
-  label: `${SEVERITY_LABELS[value]} (${REMEDIATION_DEFAULT_DAYS[value]} days default)`,
+  label: SEVERITY_LABELS[value],
 }));
 
 const EDIT_STATUS_OPTIONS = [
-  { value: "open", label: "Open" },
-  { value: "action_completed", label: "Action completed (ready for effectiveness review)" },
+  { value: "open", label: NONCONFORMITY_STATUS_LABELS.open },
+  { value: "action_completed", label: NONCONFORMITY_STATUS_LABELS.action_completed },
 ];
 
 export type NonconformitySeed = {
@@ -198,7 +199,7 @@ export function NonconformityFormDrawer({
   const missing = (() => {
     if (!title.trim()) return "Enter a title.";
     if (titleTooLong) return `Keep the title within ${GOVERNANCE_TITLE_MAX} characters.`;
-    if (!description.trim()) return "Describe the nonconformity.";
+    if (!description.trim()) return "Describe the corrective action.";
     if (!ownerMemberId) return "Choose an owner.";
     if (!ISO_DATE.test(dueOn)) return "Choose a due date.";
     if (canManageProgram && needsDueReason && !dueReason.trim()) {
@@ -273,7 +274,7 @@ export function NonconformityFormDrawer({
           );
       if (controller.signal.aborted) return;
       requestIdRef.current = createRequestId("nc");
-      onSaved(saved, existing ? "Corrective action updated." : "Nonconformity recorded.");
+      onSaved(saved, existing ? "Corrective action updated." : "Corrective action recorded.");
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
@@ -294,7 +295,7 @@ export function NonconformityFormDrawer({
           return;
         }
       }
-      setError("Could not save the nonconformity. Try again.");
+      setError("Could not save the corrective action. Try again.");
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }
@@ -302,17 +303,17 @@ export function NonconformityFormDrawer({
 
   return (
     <FormDrawer
-      title={existing ? "Edit nonconformity and corrective action" : "Record nonconformity"}
+      title={existing ? "Edit corrective action" : "New corrective action"}
       subtitle={existing && nc
         ? `Saves revision ${nc.revision + 1} of NC-${nc.id}`
         : seed?.sourceLabel
           ? `Linked to ${seed.sourceLabel}`
-          : "Record the nonconformity, immediate containment, root cause, and corrective action."}
+          : "Record the issue, containment, root cause, and corrective action."}
       size="wide"
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel={existing ? "Save revision" : "Record nonconformity"}
+      submitLabel={existing ? "Save revision" : "Create corrective action"}
       isSubmitting={busy}
       isDirty={isDirty}
       disabledReason={missing ?? undefined}
@@ -345,7 +346,7 @@ export function NonconformityFormDrawer({
         isDisabled={busy}
       />
       <TextArea
-        label="Nonconformity description"
+        label="Description"
         value={description}
         onChange={setDescription}
         rows={3}
@@ -355,7 +356,6 @@ export function NonconformityFormDrawer({
       {existing ? (
         <Selector
           label="Status"
-          description="Closing requires a separate effectiveness review by someone other than the owner."
           options={EDIT_STATUS_OPTIONS}
           value={status}
           onChange={(value) => {
@@ -367,7 +367,6 @@ export function NonconformityFormDrawer({
         <>
           <Selector
             label="Severity"
-            description={`Sets the default due date (${REMEDIATION_DEFAULT_DAYS[severity]} days from discovery: ${formatDate(computedDefaultDue)}).`}
             options={SEVERITY_OPTIONS}
             value={severity}
             onChange={(value) => {
@@ -391,7 +390,7 @@ export function NonconformityFormDrawer({
             access={access}
             role="operator"
             label="Owner"
-            description="Responsible for carrying out the corrective action. A different person must verify effectiveness."
+            description="Carries out the corrective action. Another member must review effectiveness."
             value={ownerMemberId}
             onChange={setOwnerMemberId}
             knownPeople={knownPeople}
@@ -401,7 +400,7 @@ export function NonconformityFormDrawer({
           />
           <DateField
             label="Due date (UTC)"
-            description={`Default for ${SEVERITY_LABELS[severity].toLowerCase()} severity is ${formatDate(computedDefaultDue)}.`}
+            description={`Default for ${SEVERITY_LABELS[severity].toLowerCase()} severity: ${formatDate(computedDefaultDue)} (${REMEDIATION_DEFAULT_DAYS[severity]} days).`}
             value={toDateValue(dueOn)}
             onChange={(value) => {
               setDueCustomized(true);
@@ -456,7 +455,7 @@ export function NonconformityFormDrawer({
       />
       <TextArea
         label="Root cause analysis"
-        description="Why the nonconformity happened, not just the symptom."
+        description="Why the issue happened, not just the symptom."
         value={rootCause}
         onChange={setRootCause}
         rows={3}
@@ -509,11 +508,11 @@ export function EffectivenessReviewDrawer({
 
   const missingCorrectiveAction = outcome === "effective" && !(nc.correctiveAction ?? "").trim();
   const missing = isSameAsOwner
-    ? "Someone other than the corrective action owner must record the effectiveness review."
+    ? "Another member must review effectiveness."
     : !ISO_DATE.test(reviewedOn)
       ? "Choose the review date."
       : missingCorrectiveAction
-        ? "Record a corrective action plan on this nonconformity before closing it as effective."
+        ? "Record a corrective action plan before closing it as effective."
         : !notes.trim()
           ? "Describe the evidence verified during this effectiveness review."
           : null;
@@ -556,7 +555,7 @@ export function EffectivenessReviewDrawer({
           return;
         }
         if (failure.code === "corrective_action_required") {
-          setError("Record a corrective action plan before marking this nonconformity effective and closed.");
+          setError("Record a corrective action plan before closing this corrective action as effective.");
           return;
         }
         if (failure.code === "nonconformity_already_closed") {
@@ -589,7 +588,7 @@ export function EffectivenessReviewDrawer({
           status="warning"
           role="alert"
           title="Independent reviewer required"
-          description="You are the current owner of this corrective action. Someone other than the owner must review effectiveness before it can be closed."
+          description="You own this corrective action. Another member must review effectiveness before it can be closed."
         />
       )}
       <DateField
@@ -619,9 +618,6 @@ export function EffectivenessReviewDrawer({
         maxLength={GOVERNANCE_TEXT_MAX}
         isDisabled={busy || isSameAsOwner}
       />
-      <Text color="secondary">
-        Records a new corrective action revision (revision {nc.revision + 1}) with your name and review date.
-      </Text>
     </FormDrawer>
   );
 }

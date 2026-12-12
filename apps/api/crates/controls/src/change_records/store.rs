@@ -128,9 +128,21 @@ const CHANGE_SELECT_PREFIX: &str = concat!(
         c.rollback_plan,
         c.linked_ticket_ref,
         ARRAY[
-            COALESCE(c.checklist_steps[1], false),
-            COALESCE(c.checklist_steps[2], false),
-            COALESCE(c.checklist_steps[3], false),
+            (btrim(c.title) <> '' AND btrim(c.description) <> ''
+                AND (c.system_scope_entry_id IS NOT NULL
+                    OR NOT EXISTS (
+                        SELECT 1
+                        FROM program_scope_current_entries entry
+                        WHERE entry.workspace_id = c.workspace_id
+                          AND program_scope_entry_in_scope(
+                              entry.workspace_id,
+                              entry.id,
+                              program_scope_today(),
+                              'infinity'
+                          )
+                    ))),
+            (btrim(c.risk_impact_note) <> ''),
+            (btrim(c.testing_note) <> '' AND btrim(c.rollback_plan) <> ''),
             (c.approved_at IS NOT NULL
                 OR (c.change_type = 'standard' AND c.state IN ('approved', 'implemented', 'closed'))),
             (c.implemented_at IS NOT NULL),
@@ -177,6 +189,7 @@ const CHANGE_SELECT_PREFIX: &str = concat!(
                     WHEN c.approved_at > c.emergency_approval_due_at THEN 'approved_late'
                     ELSE 'approved_on_time'
                 END
+            WHEN c.state = 'closed' THEN 'not_applicable'
             WHEN c.emergency_approval_due_at IS NULL THEN 'pending'
             WHEN statement_timestamp() > c.emergency_approval_due_at THEN 'overdue'
             ELSE 'pending'
@@ -255,7 +268,6 @@ pub struct LockedChangeForEdit {
     pub testing_note: String,
     pub rollback_plan: String,
     pub linked_ticket_ref: Option<String>,
-    pub checklist_steps: Vec<bool>,
 }
 
 pub(crate) async fn fetch_change(
@@ -376,7 +388,7 @@ pub(crate) async fn lock_change_for_edit(
 ) -> Result<LockedChangeForEdit, AppError> {
     const EDIT_COLUMNS: &str = "id, title, description, system_scope_entry_id, category,
         change_type, state, planned_at, risk_impact_note, testing_note, rollback_plan,
-        linked_ticket_ref, checklist_steps";
+        linked_ticket_ref";
     let row = match viewer_scope(member) {
         ViewerScope::Workspace => sqlx::query_as::<_, LockedChangeForEdit>(&format!(
             "SELECT {EDIT_COLUMNS}
@@ -762,6 +774,30 @@ pub(crate) fn parse_path_change_id(raw: &str) -> Result<i64, AppError> {
 
 pub(crate) fn parse_cursor_id(raw: &str) -> Result<i64, AppError> {
     positive_id(raw)
+}
+
+/// Returns true when the workspace has at least one active member other than `requester_member_id`
+/// who holds workspace approval rights (`APPROVE`), so independent review of an emergency change is
+/// possible without deadlocking a sole-operator workspace.
+pub(crate) async fn has_other_active_approver(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    requester_member_id: &str,
+) -> Result<bool, AppError> {
+    let eligible = crate::route_guard::APPROVE.member_sql("m");
+    sqlx::query_scalar::<_, bool>(&format!(
+        "SELECT EXISTS (
+             SELECT 1 FROM workspace_members m
+             WHERE m.workspace_id = $1
+               AND m.member_id <> $2
+               AND {eligible}
+         )"
+    ))
+    .bind(workspace_id)
+    .bind(requester_member_id)
+    .fetch_one(connection)
+    .await
+    .map_err(database_unavailable)
 }
 
 pub(crate) fn self_approval_refused() -> AppError {

@@ -19,18 +19,21 @@ use crate::{
     access::Member,
     checks::reviewer_guard::deny_audit_record_access,
     errors::{self, conflict, invalid, not_found},
-    people::person_sql,
+    people::{person_sql, profile_display_name_sql},
     validation::positive_id,
 };
 
 /// The columns of a feedback event, without its author by name.
 macro_rules! event_columns {
     () => {
-        "
+        concat!(
+            "
     id::text AS id, follow_up_id::text AS follow_up_id, kind, disposition, message,
     source_reference,
     author_member_id, author_role, recorded_at,
-    (SELECT p.display_name FROM workspace_member_profiles p
+    (SELECT ",
+            profile_display_name_sql!("p"),
+            " FROM workspace_member_profiles p
      WHERE p.workspace_id = audit_engagement_feedback.workspace_id
        AND p.member_id = audit_engagement_feedback.author_member_id) AS author_display_name,
     CASE WHEN check_id IS NOT NULL THEN
@@ -64,6 +67,7 @@ macro_rules! event_columns {
             'controlRevision', prowler_control_revision
         )
     END AS selection"
+        )
     };
 }
 macro_rules! attachment_column_sql {

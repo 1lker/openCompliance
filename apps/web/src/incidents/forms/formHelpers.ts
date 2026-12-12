@@ -4,7 +4,45 @@ import { codePointLength, isValidText, trimProgramText } from "../../shared/deco
 import { SELECTION_LIST_MAX, TEXT_MAX, TITLE_MAX } from "../../shared/limits";
 import { createRequestId } from "../../shared/requestId";
 import { DEFAULT_SEVERITY_TIERS } from "../display";
-import type { IncidentSettings, SeverityTierSetting } from "../types";
+import type { CsfFunction, IncidentSettings, IncidentState, SeverityTierSetting, TimelineEntryKind } from "../types";
+
+export const RESPONSE_PHASE_HELPER = "Optional lifecycle stage for reporting and audit timelines.";
+
+/** Maps an active incident status to its default response phase so the two pickers stay aligned. */
+export function defaultCsfFunctionForState(state: Exclude<IncidentState, "closed">): CsfFunction {
+  switch (state) {
+    case "open":
+      return "detect";
+    case "investigating":
+    case "contained":
+      return "respond";
+    case "resolved":
+      return "recover";
+  }
+}
+
+/** Maps a manual timeline entry kind to its default response phase. */
+export function defaultCsfFunctionForTimelineKind(kind: TimelineEntryKind): CsfFunction | null {
+  switch (kind) {
+    case "detection":
+    case "triage":
+      return "detect";
+    case "investigation":
+    case "containment":
+    case "breach_assessment":
+    case "notification":
+    case "eradication":
+    case "communication":
+      return "respond";
+    case "recovery":
+      return "recover";
+    case "correction":
+    case "note":
+    case "state_change":
+    case "closure":
+      return null;
+  }
+}
 
 export const MAX_TITLE_CHARS = TITLE_MAX;
 export const MAX_TEXT_CHARS = TEXT_MAX;

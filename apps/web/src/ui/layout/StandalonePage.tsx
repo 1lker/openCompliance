@@ -7,6 +7,28 @@ import { InsidePageContext } from "./PageContext";
 import "../ui.css";
 
 /**
+ * Minimal full-height canvas frame used while the initial `/api/session` check is in flight
+ * so signed-in full loads do not flash the public sign-in banner or Appearance menu.
+ */
+export function EntryPendingFrame({ children }: { children: ReactNode }) {
+  return (
+    <InsidePageContext.Provider value={true}>
+      <Layout
+        height="fill"
+        contentWidth={640}
+        content={(
+          <LayoutContent role="main" padding={6}>
+            <VStack gap={6} className="oc-sign-in-content">
+              {children}
+            </VStack>
+          </LayoutContent>
+        )}
+      />
+    </InsidePageContext.Provider>
+  );
+}
+
+/**
  * Standalone sign-in and session-check frame (LAYOUT-SPEC §2 form column capped at 640 px,
  * with a minimal top bar holding the product name and appearance menu).
  */

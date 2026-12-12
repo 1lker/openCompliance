@@ -48,6 +48,7 @@ use crate::{
         routes::{active_failure, not_configured},
         signing::{self, SigningError, SigningSecret},
     },
+    people::profile_display_name_sql,
     validation::positive_id,
 };
 
@@ -1372,16 +1373,19 @@ pub async fn export(
             }
         }
     }
-    let (exported_at, display_name) = sqlx::query_as::<_, (DateTime<Utc>, Option<String>)>(
-        "SELECT statement_timestamp(),
-                (SELECT display_name FROM workspace_member_profiles
-                 WHERE workspace_id = $1 AND member_id = $2)",
-    )
-    .bind(&member.workspace_id)
-    .bind(&member.member_id)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?;
+    let (exported_at, display_name) =
+        sqlx::query_as::<_, (DateTime<Utc>, Option<String>)>(concat!(
+            "SELECT statement_timestamp(),
+                (SELECT ",
+            profile_display_name_sql!(),
+            " FROM workspace_member_profiles
+                 WHERE workspace_id = $1 AND member_id = $2)"
+        ))
+        .bind(&member.workspace_id)
+        .bind(&member.member_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
     let key = signing::active(&mut tx, &secret, &member.workspace_id)
         .await
         .map_err(active_failure)?;

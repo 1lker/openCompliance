@@ -94,6 +94,7 @@ export interface VulnerabilityFormDrawerProps {
   access: WorkspaceAccess;
   vulnerability: Vulnerability | null;
   policy?: VulnerabilityPolicy | null;
+  initialSection?: "details" | "references";
   isOpen: boolean;
   onClose: () => void;
   onSaved: (vulnerability: Vulnerability, mode: "create" | "edit") => void;
@@ -107,7 +108,6 @@ export type VulnerabilityClosureAction =
   | { kind: "decide_acceptance"; vulnerability: Vulnerability; acceptance: VulnerabilityAcceptance }
   | { kind: "propose_false_positive"; vulnerability: Vulnerability }
   | { kind: "decide_false_positive"; vulnerability: Vulnerability; proposal: FalsePositiveProposal }
-  | { kind: "change_status"; vulnerability: Vulnerability; nextStatus: VulnerabilityEditableStatus }
   | { kind: "reviewer_selection"; vulnerability: Vulnerability; selections: readonly VulnerabilityReviewerSelection[] };
 
 export interface VulnerabilityClosureDrawersProps {

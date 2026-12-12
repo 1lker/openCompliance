@@ -1191,6 +1191,27 @@ async fn activity_returns_sign_in_throttling_oidc_and_trust_center_event_details
         .unwrap();
     assert_eq!(settings_res.status(), StatusCode::OK);
 
+    let update_res = app
+        .clone()
+        .oneshot(
+            Request::put(format!("/api/trust-center/documents/{pub_id}"))
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::COOKIE, &owner)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "workspaceId": workspace,
+                        "memberId": "owner",
+                        "publicSummary": "Updated public summary"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(update_res.status(), StatusCode::OK);
+
     let withdraw_res = app
         .clone()
         .oneshot(
@@ -1225,11 +1246,11 @@ async fn activity_returns_sign_in_throttling_oidc_and_trust_center_event_details
     .await
     .unwrap();
 
-    let kinds = "sign_in_throttled,oidc_policy_invalidated,trust_center_document_published,trust_center_document_withdrawn,trust_center_settings_updated";
+    let kinds = "sign_in_throttled,oidc_policy_invalidated,trust_center_document_published,trust_center_document_updated,trust_center_document_withdrawn,trust_center_settings_updated";
     let (status, page) = get(&app, &format!("{ACTIVITY}?kind={kinds}"), Some(&owner)).await;
     assert_eq!(status, StatusCode::OK, "{page}");
     let events = page["events"].as_array().unwrap();
-    assert_eq!(events.len(), 6);
+    assert_eq!(events.len(), 7);
 
     let throttle = events
         .iter()
@@ -1266,6 +1287,19 @@ async fn activity_returns_sign_in_throttling_oidc_and_trust_center_event_details
         published_with_doc["disclosureAcknowledgement"]["classification"],
         "internal"
     );
+
+    let updated = events
+        .iter()
+        .find(|e| e["kind"] == "trust_center_document_updated")
+        .unwrap();
+    assert_eq!(updated["documentId"], doc_id.to_string());
+    assert_eq!(updated["documentVersion"], 1);
+    assert_eq!(updated["documentTitle"], "SOC 2 Type II Summary");
+    assert_eq!(
+        updated["trustCenterDocumentUpdate"],
+        json!({ "changedFields": ["summary"] })
+    );
+    assert!(updated.get("disclosureAcknowledgement").is_none());
 
     let withdrawn = events
         .iter()

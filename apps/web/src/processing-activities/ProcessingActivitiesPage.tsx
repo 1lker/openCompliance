@@ -2,6 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
+import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -9,7 +10,7 @@ import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table"
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { createRequestId } from "../shared/requestId";
 import { useIsCompact } from "../ui/breakpoints";
@@ -41,7 +42,11 @@ import DpiaScreeningDrawer from "./DpiaScreeningDrawer";
 import ProcessingActivityExportDialog from "./ProcessingActivityExportDialog";
 import ProcessingActivityFormDrawer from "./ProcessingActivityFormDrawer";
 import ProcessingActivityPeek, { type PeekAction } from "./ProcessingActivityPeek";
-import { ActivityReviewText, DpiaStatusText } from "./ProcessingActivityStatus";
+import {
+  ActivityReviewText,
+  DpiaStatusText,
+  MissingLegalBasisText,
+} from "./ProcessingActivityStatus";
 import {
   useChangeActivityStatusMutation,
   useHasRetiredProcessingActivitiesQuery,
@@ -115,14 +120,16 @@ function activityCountText(
   return `${base} · newest first`;
 }
 
-function activitySupportingFacts(activity: ProcessingActivity, includeRoleAndOwner: boolean): string[] {
-  const parts: string[] = [];
+function activitySupportingFacts(activity: ProcessingActivity, includeRoleAndOwner: boolean): ReactNode[] {
+  const parts: ReactNode[] = [];
   if (includeRoleAndOwner) {
     parts.push(processingRoleLabels[activity.role]);
     parts.push(activity.ownerActive ? personName(activity.owner) : NO_OWNER_LABEL);
   }
   if (activity.legalBasis) parts.push(legalBasisLabels[activity.legalBasis]);
-  else if (activity.role === "controller") parts.push("No legal basis");
+  else if (activity.role === "controller") {
+    parts.push(<MissingLegalBasisText key="missing-legal-basis" size="supporting" />);
+  }
   if (activity.specialCategories) parts.push("Sensitive data");
   if (activity.largeScale) parts.push("Large scale");
   if (activity.status === "retired") parts.push("Retired");
@@ -321,6 +328,11 @@ export default function ProcessingActivitiesPage({
             items={[
               processingRoleLabels[activity.role],
               activity.ownerActive ? personName(activity.owner) : NO_OWNER_LABEL,
+              activity.legalBasis
+                ? legalBasisLabels[activity.legalBasis]
+                : activity.role === "controller"
+                  ? <MissingLegalBasisText key="missing-legal-basis" size="supporting" />
+                  : null,
               activity.status === "retired" ? "Retired" : null,
             ]}
           />
@@ -451,8 +463,24 @@ export default function ProcessingActivitiesPage({
       ? "Processing activities unavailable"
       : "Loading processing activities";
 
+  const missingDetailValues = useMemo(() => {
+    const selected: string[] = [];
+    if (route.missingLegalBasis) selected.push("legal_basis");
+    if (route.missingRetention) selected.push("retention");
+    return selected;
+  }, [route.missingLegalBasis, route.missingRetention]);
+
+  const showFilteredEmptyState =
+    hasLoaded && !route.before && isFiltered && activities.length === 0;
+
   const toolbar = (
-    <FilterBar label="Filter processing activities" count={countStatus}>
+    <FilterBar
+      label="Filter processing activities"
+      count={countStatus}
+      endContent={isFiltered && !showFilteredEmptyState ? (
+        <Button label="Clear filters" variant="ghost" onClick={clearFilters} />
+      ) : undefined}
+    >
       <TextInput
         label="Search processing activities"
         isLabelHidden
@@ -503,6 +531,29 @@ export default function ProcessingActivitiesPage({
         onChange={(value) =>
           updateFilters({
             dpiaStatus: value ? (value as DpiaStatus) : undefined,
+          })}
+      />
+
+      <MultiSelector
+        label="Missing details"
+        isLabelHidden
+        placeholder="Missing details"
+        triggerDisplay="labels"
+        formatValue={(items) =>
+          items.length === 1
+            ? items[0]!.label
+            : `Missing ${items.map((item) => item.label.replace(/^Missing\s+/i, "")).join(", ")}`
+        }
+        hasClear
+        value={missingDetailValues}
+        options={[
+          { value: "legal_basis", label: "Missing legal basis" },
+          { value: "retention", label: "Missing retention" },
+        ]}
+        onChange={(values) =>
+          updateFilters({
+            missingLegalBasis: values.includes("legal_basis"),
+            missingRetention: values.includes("retention"),
           })}
       />
 
@@ -691,16 +742,16 @@ export default function ProcessingActivitiesPage({
   return (
     <Page
       type="register"
-      actions={(
-        <>
-          <Button label="Export register" variant="secondary" onClick={() => setExportOpen(true)} />
-          <Button
-            label="New processing activity"
-            variant="primary"
-            onClick={() => setOverlay({ kind: "create" })}
-          />
-        </>
+      primaryAction={(
+        <Button
+          label="New processing activity"
+          variant="primary"
+          onClick={() => setOverlay({ kind: "create" })}
+        />
       )}
+      secondaryActions={showToolbar ? (
+        <Button label="Export register" variant="secondary" onClick={() => setExportOpen(true)} />
+      ) : undefined}
       toolbar={showToolbar ? toolbar : undefined}
       notice={query.status === "error" ? (
         <PageFailure
@@ -776,6 +827,13 @@ export default function ProcessingActivitiesPage({
           headingLevel={2}
           title="No processing activities yet"
           description="Add your first processing activity to start the GDPR Article 30 register."
+          actions={(
+            <Button
+              label="New processing activity"
+              variant="secondary"
+              onClick={() => setOverlay({ kind: "create" })}
+            />
+          )}
         />
       ) : hasLoaded ? (
         <EmptyState

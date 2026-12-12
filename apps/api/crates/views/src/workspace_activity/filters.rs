@@ -5,7 +5,8 @@ use chrono::{DateTime, Datelike, NaiveDate, TimeZone, Utc};
 use open_compliance_audit::evidence_retention::SYSTEM_RETENTION_ACTOR;
 use open_compliance_controls::custom_rules::valid_rule_id;
 use open_compliance_core::{
-    AppError, errors::invalid, limits::TITLE_MAX, valid_id, validation::positive_id,
+    AppError, errors::invalid, limits::TITLE_MAX, people::profile_display_name_sql, valid_id,
+    validation::positive_id,
 };
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, QueryBuilder};
@@ -512,7 +513,7 @@ impl ParsedActivityFilters {
             for &expr in SEARCH_TEXT_EXPRESSIONS {
                 push_search_contains(qb, expr);
             }
-            qb.push(
+            qb.push(concat!(
                 " OR EXISTS (
                     SELECT 1 FROM workspace_member_profiles p
                     WHERE p.workspace_id = a.workspace_id
@@ -521,8 +522,10 @@ impl ParsedActivityFilters {
                           OR (a.kind IN ('audit_reviewer_invited', 'audit_reviewer_removed')
                               AND p.member_id = a.audit_item_id)
                       )
-                      AND strpos(lower(p.display_name), search_term.q) > 0))",
-            );
+                      AND strpos(lower(",
+                profile_display_name_sql!("p"),
+                "), search_term.q) > 0))",
+            ));
         }
     }
 }
@@ -576,6 +579,7 @@ const SEARCH_TEXT_EXPRESSIONS: &[&str] = &[
     "COALESCE(change.reason, assurance_change.reason)",
     "due_change.reason",
     "scope_correction.reason",
+    "risk_lifecycle_event.reason",
     "COALESCE(exception_decision.reason, proposed_exception.reason)",
     "COALESCE(exception_proposal.reason_code, proposed_exception.reason_code, risk_acceptance.reason_code)",
     "COALESCE(google_account.primary_email, roster_decision.user_id)",
@@ -872,7 +876,7 @@ mod tests {
             actor: Some("system,priya"),
             record_type: Some("control"),
             record_id: Some("42"),
-            kind: Some("sign_in_throttled,oidc_policy_invalidated,trust_center_document_published,trust_center_document_withdrawn,trust_center_settings_updated"),
+            kind: Some("sign_in_throttled,oidc_policy_invalidated,trust_center_document_published,trust_center_document_updated,trust_center_document_withdrawn,trust_center_settings_updated"),
             from: Some("2026-12-01"),
             to: Some("2026-12-31"),
             reads: Some(ActivityReadFilter::Include),
@@ -880,7 +884,7 @@ mod tests {
         })
         .expect("valid filters");
         assert_eq!(parsed.actors, vec!["priya", "system"]);
-        assert_eq!(parsed.kinds.len(), 5);
+        assert_eq!(parsed.kinds.len(), 6);
         assert_eq!(
             parsed.record_id,
             Some((ActivityRecordType::Control, RecordIdFilter::BigInt(42)))

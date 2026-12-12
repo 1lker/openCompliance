@@ -80,15 +80,50 @@ impl Gap {
 
 pub type Source<T> = Result<T, Gap>;
 
+/// Classic branch protection on the default branch, when GitHub answered.
+#[derive(Clone, Debug, PartialEq)]
+pub enum BranchProtection {
+    /// GitHub returned classic branch protection settings (HTTP 200).
+    Protected(Value),
+    /// GitHub reported the branch as not protected (HTTP 404).
+    Unprotected,
+    /// GitHub answered 403 that branch protection is not available on this plan for private
+    /// repositories.
+    UnavailableOnPlan,
+}
+
+/// Active rulesets on the default branch, when GitHub answered.
+#[derive(Clone, Debug, PartialEq)]
+pub enum BranchRules {
+    /// GitHub listed the active rules for the default branch (HTTP 200).
+    Rules(Vec<Value>),
+    /// GitHub answered 403 that rulesets are not available on this plan for private repositories.
+    UnavailableOnPlan,
+}
+
+/// What GitHub answered for a code scanning source on the repository.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CodeScanningState {
+    /// Default setup is configured, or at least one analysis of the default branch exists.
+    On,
+    /// Default setup is not configured, or no analysis of the default branch exists.
+    Off,
+    /// GitHub answered 403 that code scanning is not enabled for this repository.
+    Disabled,
+    /// GitHub answered 403 that GitHub Advanced Security must be enabled for this repository to
+    /// use code scanning.
+    AdvancedSecurityDisabled,
+}
+
 /// What was read about one repository's default branch and settings.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RepositoryFacts {
     pub default_branch: String,
-    /// Classic branch protection; `None` when GitHub reports the branch as not protected.
-    pub protection: Source<Option<Value>>,
+    /// Classic branch protection on the default branch.
+    pub protection: Source<BranchProtection>,
     /// Every active rule that applies to the default branch, from repository and
     /// organization rulesets.
-    pub rules: Source<Vec<Value>>,
+    pub rules: Source<BranchRules>,
     /// Whether a CODEOWNERS file exists in .github/, the root or docs/.
     pub code_owners_file: Source<bool>,
     /// Whether Dependabot alerts are enabled.
@@ -115,11 +150,11 @@ pub struct RepositoryFacts {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CodeScanning {
     /// Whether default setup is configured, read with Administration (read).
-    pub default_setup: Source<bool>,
+    pub default_setup: Source<CodeScanningState>,
     /// Whether any analysis of the default branch exists, as advanced setup uploads them, listed
     /// with Code scanning alerts (read). `None` when default setup already shows code scanning
     /// on, so the analyses were not listed.
-    pub analyses: Option<Source<bool>>,
+    pub analyses: Option<Source<CodeScanningState>>,
 }
 
 /// One GitHub account as an organization listing names it.
@@ -271,12 +306,15 @@ fn listed(value: &Value, pointer: &str) -> usize {
         .map_or(0, Vec::len)
 }
 
-/// A classic protection finding: unprotected reads as off.
+/// A classic protection finding: unprotected or unavailable on the plan reads as off.
 fn classic(facts: &RepositoryFacts, test: impl Fn(&Value) -> bool) -> Finding {
     facts
         .protection
         .as_ref()
-        .map(|protection| protection.as_ref().is_some_and(&test))
+        .map(|protection| match protection {
+            BranchProtection::Protected(value) => test(value),
+            BranchProtection::Unprotected | BranchProtection::UnavailableOnPlan => false,
+        })
         .map_err(|gap| *gap)
 }
 
@@ -285,7 +323,10 @@ fn ruled(facts: &RepositoryFacts, kind: &str, test: impl Fn(&Value) -> bool) -> 
     facts
         .rules
         .as_ref()
-        .map(|rules| rules_of(rules, kind).any(&test))
+        .map(|rules| match rules {
+            BranchRules::Rules(rules) => rules_of(rules, kind).any(&test),
+            BranchRules::UnavailableOnPlan => false,
+        })
         .map_err(|gap| *gap)
 }
 
@@ -315,13 +356,18 @@ fn fact(key: &str, label: &str, detail: String) -> (String, String, String) {
 fn protection_facts(facts: &RepositoryFacts) -> Vec<(String, String, String)> {
     let branch = &facts.default_branch;
     let classic = match &facts.protection {
-        Ok(Some(_)) => format!("Branch protection is on for {branch}."),
-        Ok(None) => format!("GitHub reports {branch} as not protected."),
+        Ok(BranchProtection::Protected(_)) => format!("Branch protection is on for {branch}."),
+        Ok(BranchProtection::Unprotected) => format!("GitHub reports {branch} as not protected."),
+        Ok(BranchProtection::UnavailableOnPlan) => {
+            "Branch protection is not available on this GitHub plan for private repositories. Upgrade the plan or make the repository public to enable it.".to_owned()
+        }
         Err(gap) => unread(gap),
     };
     let rules = match &facts.rules {
-        Ok(rules) if rules.is_empty() => format!("No active rule applies to {branch}."),
-        Ok(rules) => {
+        Ok(BranchRules::Rules(rules)) if rules.is_empty() => {
+            format!("No active rule applies to {branch}.")
+        }
+        Ok(BranchRules::Rules(rules)) => {
             let mut kinds: Vec<&str> = rules
                 .iter()
                 .filter_map(|rule| rule.get("type").and_then(Value::as_str))
@@ -333,6 +379,9 @@ fn protection_facts(facts: &RepositoryFacts) -> Vec<(String, String, String)> {
                 rules.len(),
                 kinds.join(", ")
             )
+        }
+        Ok(BranchRules::UnavailableOnPlan) => {
+            "Rulesets are not available on this GitHub plan for private repositories. Upgrade the plan or make the repository public to enable them.".to_owned()
         }
         Err(gap) => unread(gap),
     };
@@ -347,31 +396,35 @@ pub fn branch_protected(facts: &RepositoryFacts) -> Evaluation {
         facts
             .protection
             .as_ref()
-            .map(Option::is_some)
+            .map(|protection| matches!(protection, BranchProtection::Protected(_)))
             .map_err(|gap| *gap),
         facts
             .rules
             .as_ref()
-            .map(|rules| !rules.is_empty())
+            .map(|rules| matches!(rules, BranchRules::Rules(rules) if !rules.is_empty()))
             .map_err(|gap| *gap),
     ];
     decide(any_on(&findings), &findings, protection_facts(facts))
 }
 
 pub fn approving_reviews(facts: &RepositoryFacts) -> Evaluation {
-    let classic_count = facts.protection.as_ref().ok().and_then(|protection| {
-        protection.as_ref().map(|protection| {
-            count(
+    let classic_count = facts
+        .protection
+        .as_ref()
+        .ok()
+        .and_then(|protection| match protection {
+            BranchProtection::Protected(protection) => Some(count(
                 protection,
                 "/required_pull_request_reviews/required_approving_review_count",
-            )
-        })
-    });
-    let rule_count = facts.rules.as_ref().ok().map(|rules| {
-        rules_of(rules, "pull_request")
+            )),
+            BranchProtection::Unprotected | BranchProtection::UnavailableOnPlan => None,
+        });
+    let rule_count = facts.rules.as_ref().ok().map(|rules| match rules {
+        BranchRules::Rules(rules) => rules_of(rules, "pull_request")
             .map(|rule| count(rule, "/parameters/required_approving_review_count"))
             .max()
-            .unwrap_or(0)
+            .unwrap_or(0),
+        BranchRules::UnavailableOnPlan => 0,
     });
     let findings = [
         classic(facts, |protection| {
@@ -593,28 +646,43 @@ pub fn code_scanning(facts: &RepositoryFacts) -> Evaluation {
         analyses,
     } = facts.code_scanning;
     let branch = &facts.default_branch;
-    let findings: Vec<Finding> = [Some(default_setup), analyses]
+    let to_finding = |source: Source<CodeScanningState>| -> Finding {
+        source.map(|s| s == CodeScanningState::On)
+    };
+    let findings: Vec<Finding> = [Some(to_finding(default_setup)), analyses.map(to_finding)]
         .into_iter()
         .flatten()
         .collect();
     let mut detail = vec![fact(
         "code-scanning-default-setup",
         "Code scanning default setup",
-        describe(
-            &default_setup,
-            "Default setup is configured.",
-            "Default setup is not configured.",
-        ),
+        match default_setup {
+            Ok(CodeScanningState::On) => "Default setup is configured.".to_owned(),
+            Ok(CodeScanningState::Off) => "Default setup is not configured.".to_owned(),
+            Ok(CodeScanningState::Disabled) => "Code scanning is off.".to_owned(),
+            Ok(CodeScanningState::AdvancedSecurityDisabled) => {
+                "Code scanning is off: GitHub Advanced Security is not enabled for this repository."
+                    .to_owned()
+            }
+            Err(gap) => unread(&gap),
+        },
     )];
     if let Some(analyses) = analyses {
         detail.push(fact(
             "code-scanning-analyses",
             "Code scanning analyses",
-            describe(
-                &analyses,
-                &format!("Code scanning analyses of {branch} exist."),
-                &format!("No code scanning analysis of {branch} exists."),
-            ),
+            match analyses {
+                Ok(CodeScanningState::On) => format!("Code scanning analyses of {branch} exist."),
+                Ok(CodeScanningState::Off) => {
+                    format!("No code scanning analysis of {branch} exists.")
+                }
+                Ok(CodeScanningState::Disabled) => "Code scanning is off.".to_owned(),
+                Ok(CodeScanningState::AdvancedSecurityDisabled) => {
+                    "Code scanning is off: GitHub Advanced Security is not enabled for this repository."
+                        .to_owned()
+                }
+                Err(gap) => unread(&gap),
+            },
         ));
     }
     decide(any_on(&findings), &findings, detail)

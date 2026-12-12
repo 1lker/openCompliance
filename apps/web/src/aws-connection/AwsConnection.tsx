@@ -13,6 +13,7 @@ import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { evidenceHref } from "../overview-workflow/workflowState";
+import { workspaceHref } from "../routes/paths";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { testHref } from "../test-catalog/display";
 import { testRecordHref } from "../test-catalog/route";
@@ -41,6 +42,7 @@ import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
+import { isRoleRestricted } from "../workspace-session/selectors";
 import { ISM_1660_POLICY_NAME, ISM_1660_RULE_ID, ISM_1660_SCOPED_POLICY } from "./ism1660Policy";
 import { awsConnectionKeys, awsRunRefetchInterval } from "./queries";
 import {
@@ -283,7 +285,11 @@ function IdentityCenterScopeRegion() {
         <Link href={views.okta.href} hasUnderline>{views.okta.label}</Link>,{" "}
         <Link href={views.entra.href} hasUnderline>{views.entra.label}</Link>, or{" "}
         <Link href={views["google-workspace"].href} hasUnderline>{views["google-workspace"].label}</Link>{" "}
-        if federated, or upload manual console evidence.
+        if federated, or{" "}
+        <Link href={workspaceHref("evidence", { section: "documents" })} hasUnderline>
+          upload manual console evidence
+        </Link>
+        .
       </Text>
     </Region>
   );
@@ -495,14 +501,28 @@ export default function AwsConnection({ access }: {
 
   const { connection } = load;
   if (!connection.configured) {
+    const canOpenProwler = access.workspaceId !== "demo" && !isRoleRestricted(access, "prowler-scans");
     return (
       <Page type="connection" mark={AWS_MARK} headingId={headingId} actions={null}>
         <NotSetUp
           capability="AWS"
           labelledBy={headingId}
           access={access}
-          consequence="AWS tests cannot run until the server administrator connects an account through a read-only role. The Prowler report import stays available meanwhile."
+          consequence="AWS tests cannot run until an account is connected through a read-only role."
         />
+        {canOpenProwler && (
+          <Region
+            level={2}
+            title="Prowler AWS report import"
+            description="Import AWS security scan reports from Prowler (open-source AWS scanner) while the AWS connector is not set up."
+          >
+            <InlineRow>
+              <Link href={views["prowler-scans"].href} hasUnderline>
+                Open Prowler scans
+              </Link>
+            </InlineRow>
+          </Region>
+        )}
         <IdentityCenterScopeRegion />
         <OptionalAppControlPolicyRegion roleName={connection.roleName} />
       </Page>

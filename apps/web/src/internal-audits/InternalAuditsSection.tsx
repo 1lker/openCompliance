@@ -21,6 +21,7 @@ import {
   InlineFacts,
   InlineRow,
   ItemLines,
+  Page,
   PageFailure,
   RegisterTable,
   TightStack,
@@ -35,6 +36,7 @@ import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
+import type { GovernanceRegisterShellProps } from "./InternalAuditsView";
 import { AUDIT_STATUS_LABELS } from "./constants";
 import { governanceKeys, internalAuditDetailQuery, useGovernancePagedList } from "./queries";
 import { governanceHref, internalAuditHref, type GovernanceRoute } from "./route";
@@ -134,17 +136,25 @@ function AuditPeek({
                 {audit.auditor ? <Person person={audit.auditor} inline /> : <Text>{audit.auditorName}</Text>}
               </MetadataListItem>
               <MetadataListItem label="Planned date">
-                <DueText
-                  date={audit.plannedDate}
-                  state={audit.status !== "completed" && audit.overdue ? "overdue" : "none"}
-                />
+                {audit.status === "completed" ? (
+                  <DateText value={audit.plannedDate} />
+                ) : (
+                  <DueText
+                    date={audit.plannedDate}
+                    state={audit.overdue ? "overdue" : "none"}
+                  />
+                )}
               </MetadataListItem>
-              <MetadataListItem label="Audit date">
-                {audit.auditDate ? <DateText value={audit.auditDate} /> : <Text color="secondary">Not recorded</Text>}
-              </MetadataListItem>
-              <MetadataListItem label="Findings">
-                <Text hasTabularNumbers>{detail.findings.length}</Text>
-              </MetadataListItem>
+              {(audit.status !== "planned" || Boolean(audit.auditDate)) && (
+                <MetadataListItem label="Audit date">
+                  {audit.auditDate ? <DateText value={audit.auditDate} /> : <Text color="secondary">Not recorded</Text>}
+                </MetadataListItem>
+              )}
+              {(audit.status !== "planned" || detail.findings.length > 0) && (
+                <MetadataListItem label="Findings">
+                  <Text hasTabularNumbers>{detail.findings.length}</Text>
+                </MetadataListItem>
+              )}
               <MetadataListItem label="Audited controls">
                 <Text hasTabularNumbers>{detail.auditedControls.length}</Text>
               </MetadataListItem>
@@ -166,7 +176,7 @@ function AuditPeek({
                   onOpenFull(audit.id);
                 }}
               >
-                Overview · {detail.auditedControls.length} controls
+                Overview · {detail.auditedControls.length} {detail.auditedControls.length === 1 ? "control" : "controls"}
               </Link>
               <Link href={internalAuditHref(audit.id, "findings")}>
                 Findings · {detail.findings.length}
@@ -187,6 +197,7 @@ export default function InternalAuditsSection({
   access,
   route,
   operator,
+  shell,
   hasOpenDrawer,
   recentlySavedRowId,
   onRecentlySavedEnd,
@@ -197,6 +208,7 @@ export default function InternalAuditsSection({
   access: WorkspaceAccess;
   route: GovernanceRoute;
   operator: boolean;
+  shell: GovernanceRegisterShellProps;
   hasOpenDrawer: boolean;
   recentlySavedRowId?: string | number | null;
   onRecentlySavedEnd?: () => void;
@@ -205,15 +217,24 @@ export default function InternalAuditsSection({
   onReviseAudit: (id: string) => void;
 }) {
   const narrow = useIsNarrow();
-  const queryKey = useMemo(() => governanceKeys.auditList(access, route.status), [access, route.status]);
+  const serverStatus = route.status.length === 1 ? (route.status[0] ?? "") : "";
+  const statusFilterSet = useMemo(() => new Set(route.status), [route.status]);
+  const filterByStatus = useCallback(
+    (audit: InternalAudit) => statusFilterSet.has(audit.status),
+    [statusFilterSet],
+  );
+  const queryKey = useMemo(
+    () => governanceKeys.auditList(access, serverStatus ? [serverStatus] : []),
+    [access, serverStatus],
+  );
   const readPage = useCallback(
     (before: string | null, signal: AbortSignal) =>
-      listInternalAudits(access, { status: route.status, before }, signal).then((page) => ({
+      listInternalAudits(access, { status: serverStatus, before }, signal).then((page) => ({
         items: page.audits,
         nextBefore: page.nextBefore,
         total: page.total,
       })),
-    [access, route.status],
+    [access, serverStatus],
   );
   const list = useGovernancePagedList({
     queryKey,
@@ -221,6 +242,8 @@ export default function InternalAuditsSection({
     pageNumber: route.page,
     searchTerm: route.q,
     matches: matchesAudit,
+    isClientFiltered: route.status.length > 1,
+    filterItem: filterByStatus,
   });
 
   const peekId = route.peek?.kind === "audit" ? route.peek.id : null;
@@ -277,7 +300,9 @@ export default function InternalAuditsSection({
           supporting={(
             <InlineFacts>
               <InlineFact>IA-{audit.id}</InlineFact>
-              <InlineFact>{audit.findingCount} {audit.findingCount === 1 ? "finding" : "findings"}</InlineFact>
+              {(audit.status !== "planned" || audit.findingCount > 0) && (
+                <InlineFact>{audit.findingCount} {audit.findingCount === 1 ? "finding" : "findings"}</InlineFact>
+              )}
               {audit.independenceConflictControlIds.length > 0 && <InlineFact>Independence acknowledged</InlineFact>}
             </InlineFacts>
           )}
@@ -341,7 +366,9 @@ export default function InternalAuditsSection({
             <InlineFacts>
               <InlineFact>IA-{audit.id}</InlineFact>
               <InlineFact>{audit.auditor ? personName(audit.auditor) : audit.auditorName}</InlineFact>
-              <InlineFact>{audit.findingCount} {audit.findingCount === 1 ? "finding" : "findings"}</InlineFact>
+              {(audit.status !== "planned" || audit.findingCount > 0) && (
+                <InlineFact>{audit.findingCount} {audit.findingCount === 1 ? "finding" : "findings"}</InlineFact>
+              )}
             </InlineFacts>
           )}
           body={(
@@ -365,7 +392,7 @@ export default function InternalAuditsSection({
     },
   ];
 
-  const hasFilters = Boolean(route.status || route.q.trim());
+  const hasFilters = route.status.length > 0 || Boolean(route.q.trim());
   const statusSummary = !list.loaded
     ? "Loading internal audits"
     : list.isDraining
@@ -374,27 +401,40 @@ export default function InternalAuditsSection({
         ? `Showing ${list.rangeStart}–${list.rangeEnd} of ${list.totalCount} audits · newest first`
         : `Showing ${list.totalCount} ${list.totalCount === 1 ? "audit" : "audits"} · newest first`;
 
+  const filterBar = (
+    <FilterBar count={statusSummary}>
+      <TextInput
+        label="Search internal audits"
+        isLabelHidden
+        placeholder="Search audits"
+        type="search"
+        value={route.q}
+        onChange={(q) => onNavigate({ q, page: 1, before: null }, true)}
+      />
+      <MultiSelector
+        label="Status"
+        isLabelHidden
+        placeholder="Any status"
+        hasClear
+        options={STATUS_OPTIONS}
+        value={route.status}
+        onChange={(values) => onNavigate({ status: values, page: 1, before: null }, true)}
+      />
+    </FilterBar>
+  );
+
   return (
-    <ContentStack>
-      <FilterBar count={statusSummary}>
-        <TextInput
-          label="Search internal audits"
-          isLabelHidden
-          placeholder="Search audits"
-          type="search"
-          value={route.q}
-          onChange={(q) => onNavigate({ q, page: 1, before: null }, true)}
-        />
-        <MultiSelector
-          label="Status"
-          isLabelHidden
-          placeholder="Any status"
-          hasClear
-          options={STATUS_OPTIONS}
-          value={route.status ? [route.status] : []}
-          onChange={(values) => onNavigate({ status: values[values.length - 1] ?? "", page: 1, before: null }, true)}
-        />
-      </FilterBar>
+    <Page
+      type="register"
+      title={shell.title}
+      description={shell.description}
+      primaryAction={shell.primaryAction}
+      secondaryActions={shell.secondaryActions}
+      toolbar={filterBar}
+      facts={shell.facts}
+      overlays={shell.overlays}
+    >
+      <ContentStack>
 
       {list.status === "unavailable" ? (
         <PageFailure
@@ -454,7 +494,7 @@ export default function InternalAuditsSection({
                 <Button
                   label="Clear filters"
                   variant="secondary"
-                  onClick={() => onNavigate({ status: "", q: "", page: 1, before: null }, true)}
+                  onClick={() => onNavigate({ status: [], q: "", page: 1, before: null }, true)}
                 />
               }
             />
@@ -496,6 +536,7 @@ export default function InternalAuditsSection({
           );
         }}
       </OverlayPresence>
-    </ContentStack>
+      </ContentStack>
+    </Page>
   );
 }

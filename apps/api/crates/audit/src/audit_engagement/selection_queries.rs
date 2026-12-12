@@ -13,7 +13,7 @@ use crate::{
     errors::{self, not_found},
     evidence_retention::redactions,
     external_findings::{RECORDED_BY, REPORT_COLUMNS, Report},
-    people::{PersonRef, person_sql},
+    people::{PersonRef, person_sql, profile_display_name_sql},
 };
 
 #[derive(sqlx::FromRow)]
@@ -67,7 +67,9 @@ pub(super) async fn named_selections(
                 receipt.tombstoned_at,
                 pin.redaction_id,
                 pin.withdrawn_by_member_id,
-                withdrawn_by.display_name AS withdrawn_by_name, ",
+                ",
+        profile_display_name_sql!("withdrawn_by"),
+        " AS withdrawn_by_name, ",
         person_sql!("pin.workspace_id", "pin.withdrawn_by_member_id"),
         " AS withdrawn_by,
                 pin.withdrawn_at,
@@ -92,7 +94,9 @@ pub(super) async fn named_selections(
     let reports: Vec<NamedReportRow> = sqlx::query_as(concat!(
         "SELECT pin.finding_id, pin.report_id, finding.title, report.revision_number,
                 pin.withdrawn_by_member_id,
-                withdrawn_by.display_name AS withdrawn_by_name, ",
+                ",
+        profile_display_name_sql!("withdrawn_by"),
+        " AS withdrawn_by_name, ",
         person_sql!("pin.workspace_id", "pin.withdrawn_by_member_id"),
         " AS withdrawn_by,
                 pin.withdrawn_at,
@@ -311,16 +315,18 @@ pub(super) async fn selected_check_meta(
     check_id: &str,
     digest: &str,
 ) -> Result<SelectedCheckMeta, AppError> {
-    sqlx::query_as(
-        "SELECT c.withdrawn_by_member_id, p.display_name AS withdrawn_by_name,
+    sqlx::query_as(concat!(
+        "SELECT c.withdrawn_by_member_id, ",
+        profile_display_name_sql!("p"),
+        " AS withdrawn_by_name,
                 c.withdrawn_at, c.withdrawn_reason, c.redaction_id
          FROM audit_engagement_checks c
          LEFT JOIN workspace_member_profiles p
            ON (p.workspace_id, p.member_id) = (c.workspace_id, c.withdrawn_by_member_id)
          WHERE c.workspace_id = $1 AND c.engagement_id = $2
            AND c.check_id = $3 AND c.evidence_revision_digest = $4
-           AND ($5::date IS NULL OR c.effective_on >= $5) AND c.effective_on < $6",
-    )
+           AND ($5::date IS NULL OR c.effective_on >= $5) AND c.effective_on < $6"
+    ))
     .bind(&member.workspace_id)
     .bind(&engagement.id)
     .bind(check_id)
@@ -340,9 +346,11 @@ pub(super) async fn selected_report_withdrawal(
     finding_id: &str,
     report_id: &str,
 ) -> Result<WithdrawnMeta, AppError> {
-    sqlx::query_as(
+    sqlx::query_as(concat!(
         "SELECT selection.withdrawn_by_member_id,
-                p.display_name AS withdrawn_by_name,
+                ",
+        profile_display_name_sql!("p"),
+        " AS withdrawn_by_name,
                 selection.withdrawn_at,
                 selection.withdrawn_reason
          FROM audit_engagement_reports selection
@@ -352,8 +360,8 @@ pub(super) async fn selected_report_withdrawal(
            ON (p.workspace_id, p.member_id) = (selection.workspace_id, selection.withdrawn_by_member_id)
          WHERE selection.workspace_id = $1 AND selection.engagement_id = $2
            AND selection.finding_id = $3 AND selection.report_id = $4
-           AND ($5::date IS NULL OR r.assessed_on >= $5) AND r.assessed_on < $6",
-    )
+           AND ($5::date IS NULL OR r.assessed_on >= $5) AND r.assessed_on < $6"
+    ))
     .bind(&member.workspace_id)
     .bind(&engagement.id)
     .bind(finding_id)

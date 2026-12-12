@@ -54,7 +54,10 @@ export function useQuerySessionScope(sessionKey: string | undefined, onAccessCha
     };
     const stopQueries = queryClient.getQueryCache().subscribe((event) => {
       if (event.type === "updated" && event.action.type === "error") {
-        if (event.query.meta?.shellBackground === true) return;
+        const isBackgroundOnly = event.query.observers.length > 0
+          ? event.query.observers.every((observer) => observer.options.meta?.shellBackground === true)
+          : event.query.meta?.shellBackground === true;
+        if (isBackgroundOnly) return;
         expire(event.action.error);
       }
     });
