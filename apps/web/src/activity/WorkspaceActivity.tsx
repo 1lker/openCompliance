@@ -3,6 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
@@ -124,6 +125,54 @@ function renderActivityActor(
   return renderPerson(actor);
 }
 
+/** The event's action, in the row's ink with no underline; the whole row opens the same peek. */
+function ActivityActionLink({
+  event,
+  href,
+  isSelected,
+  onOpenPeek,
+}: {
+  event: ActivityEvent;
+  href: string;
+  isSelected: boolean;
+  onOpenPeek: () => void;
+}) {
+  return (
+    <Link
+      href={href}
+      color="inherit"
+      aria-current={isSelected ? "true" : undefined}
+      onClick={(ev) => {
+        if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
+        ev.preventDefault();
+        onOpenPeek();
+      }}
+    >
+      {actionLabel(event)}
+    </Link>
+  );
+}
+
+/** Who did it and when, as one muted line under the action. The full timestamp stays on hover. */
+function ActivityWhoAndWhen({
+  event,
+  renderPerson,
+}: {
+  event: ActivityEvent;
+  renderPerson: InlinePersonRenderer;
+}) {
+  return (
+    <InlineRow>
+      {renderActivityActor(event, renderPerson)}
+      <Tooltip content={event.recordedAt}>
+        <Text type="supporting" color="secondary" hasTabularNumbers>
+          <DateText value={event.recordedAt} timeOnly />
+        </Text>
+      </Tooltip>
+    </InlineRow>
+  );
+}
+
 function NarrowActivityRow({
   event,
   peekHref,
@@ -141,26 +190,13 @@ function NarrowActivityRow({
 }) {
   return (
     <ItemLines>
-      <Link
+      <ActivityActionLink
+        event={event}
         href={peekHref}
-        hasUnderline
-        aria-current={isSelected ? "true" : undefined}
-        onClick={(ev) => {
-          if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
-          ev.preventDefault();
-          onOpenPeek();
-        }}
-      >
-        <Text weight="semibold">{actionLabel(event)}</Text>
-      </Link>
-      <InlineRow>
-        {renderActivityActor(event, renderPerson)}
-        <Tooltip content={event.recordedAt}>
-          <Text type="supporting" color="secondary" hasTabularNumbers>
-            <DateText value={event.recordedAt} timeOnly />
-          </Text>
-        </Tooltip>
-      </InlineRow>
+        isSelected={isSelected}
+        onOpenPeek={onOpenPeek}
+      />
+      <ActivityWhoAndWhen event={event} renderPerson={renderPerson} />
       <ActivityRecordDetails
         event={event}
         renderPerson={renderPerson}
@@ -413,7 +449,8 @@ export default function WorkspaceActivity({
   }
 
   const filtered = hasActiveActivityFilters(queryFilters);
-  const secondaryCount = countSecondaryActivityFilters(queryFilters);
+  // On a phone the read-events switch sits inside the Filters disclosure, so a changed switch counts as an active filter.
+  const narrowFilterCount = countSecondaryActivityFilters(queryFilters) + (parsed.reads === "exclude" ? 0 : 1);
   const showRecordPicker = parsed.recordType !== null
     && recordTypeSupportsRecordPicker(parsed.recordType)
     && canReadRecordChoices(access, parsed.recordType);
@@ -550,22 +587,27 @@ export default function WorkspaceActivity({
       label="Filter activity"
       count={activity.data ? countEventsText(events.length, activity.hasMore) : undefined}
     >
-      {readsControl}
       {searchInput}
       {narrow ? (
         <Collapsible
           defaultIsOpen={false}
           trigger={(
             <Text as="span" type="label">
-              {secondaryCount > 0 ? `Filters (${secondaryCount})` : "Filters"}
+              {narrowFilterCount > 0 ? `Filters (${narrowFilterCount})` : "Filters"}
             </Text>
           )}
         >
           <FilterBar>
+            {readsControl}
             {secondaryFilterControls}
           </FilterBar>
         </Collapsible>
-      ) : secondaryFilterControls}
+      ) : (
+        <>
+          {secondaryFilterControls}
+          {readsControl}
+        </>
+      )}
       {filtered && !showFilteredEmpty && (
         <Button label="Clear filters" variant="ghost" onClick={clearFilters} />
       )}
@@ -578,19 +620,27 @@ export default function WorkspaceActivity({
       ? "No matching events to export."
       : undefined;
 
-  const exportButton = (
+  const requestExport = () => {
+    if (debounceTimerRef.current !== null) {
+      cancelPendingSearch();
+      commitSearch(searchDraft);
+    }
+    setExportOpen(true);
+  };
+
+  const exportAction = narrow ? (
+    <MoreMenu
+      label="More actions"
+      alignment="end"
+      items={[{ label: "Export", isDisabled: Boolean(exportDisabledReason), onClick: requestExport }]}
+    />
+  ) : (
     <Button
       label="Export"
       variant="secondary"
       isDisabled={Boolean(exportDisabledReason)}
       tooltip={exportDisabledReason}
-      onClick={() => {
-        if (debounceTimerRef.current !== null) {
-          cancelPendingSearch();
-          commitSearch(searchDraft);
-        }
-        setExportOpen(true);
-      }}
+      onClick={requestExport}
     />
   );
 
@@ -606,46 +656,27 @@ export default function WorkspaceActivity({
 
   const columns: TableColumn<ActivityEvent>[] = [
     {
-      key: "time",
-      header: "Time",
-      width: proportional(2),
+      key: "event",
+      header: "Activity",
+      width: proportional(2, { minWidth: 0 }),
       renderCell: (event) => (
-        <Tooltip content={event.recordedAt}>
-          <Text hasTabularNumbers>
-            <DateText value={event.recordedAt} timeOnly />
-          </Text>
-        </Tooltip>
-      ),
-    },
-    {
-      key: "actor",
-      header: "Actor",
-      width: proportional(3),
-      renderCell: (event) => renderActivityActor(event, renderPerson),
-    },
-    {
-      key: "action",
-      header: "Action",
-      width: proportional(3),
-      renderCell: (event) => (
-        <Link
-          href={activityHref({ ...parsed, peekId: event.id })}
-          hasUnderline
-          aria-current={parsed.peekId === event.id ? "true" : undefined}
-          onClick={(ev) => {
-            if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
-            ev.preventDefault();
-            openPeek(event.id);
-          }}
-        >
-          <Text weight="semibold">{actionLabel(event)}</Text>
-        </Link>
+        <ItemLines
+          lead={(
+            <ActivityActionLink
+              event={event}
+              href={activityHref({ ...parsed, peekId: event.id })}
+              isSelected={parsed.peekId === event.id}
+              onOpenPeek={() => openPeek(event.id)}
+            />
+          )}
+          supporting={<ActivityWhoAndWhen event={event} renderPerson={renderPerson} />}
+        />
       ),
     },
     {
       key: "record",
       header: "Record",
-      width: proportional(4),
+      width: proportional(3, { minWidth: 0 }),
       renderCell: (event) => (
         <ActivityRecordDetails
           event={event}
@@ -779,7 +810,7 @@ export default function WorkspaceActivity({
   return (
     <Page
       type="register"
-      secondaryActions={exportButton}
+      secondaryActions={exportAction}
       toolbar={toolbar}
       notice={notice}
       overlays={overlays}
@@ -818,7 +849,9 @@ export default function WorkspaceActivity({
                     key={`${group.isoDay}-${index}`}
                     level={2}
                     title={group.label}
-                    meta={group.events.length === 1 ? "1 event" : `${group.events.length} events`}
+                    meta={dayGroups.length > 1
+                      ? group.events.length === 1 ? "1 event" : `${group.events.length} events`
+                      : undefined}
                   >
                     <RegisterTable
                       kind="log"

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import {
   activityEvent,
@@ -14,6 +14,16 @@ import { person } from "./support/people";
 
 const exportPath = /\/api\/workspace\/activity\/export(?:\?|$)/;
 const systemActor = person("system", "", false);
+
+/** Opens the peek's "Filter the log" menu; its items render in a portal outside the peek dialog. */
+async function openFilterMenu(peek: Locator) {
+  await peek.getByRole("button", { name: "Filter the log", exact: true }).click();
+}
+
+async function chooseFilter(page: Page, peek: Locator, name: string) {
+  await openFilterMenu(peek);
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}
 
 function deferred() {
   let resolve!: () => void;
@@ -187,7 +197,7 @@ test("filters activity by read mode, actor, record type, custom rule slug, event
   await expect(recordedTime).toBeVisible();
   await expect(recordedTime).toContainText("6 Dec 2026, 08:00 UTC");
   await expect(peek.getByText("2026-12-06T08:00:00Z")).not.toBeVisible();
-  await expect(peek.getByRole("button", { name: "Filter by this actor" })).toBeVisible();
+  await expect(peek.getByRole("button", { name: "Filter the log", exact: true })).toBeVisible();
   await page.clock.runFor(500);
   expect(sessionRequests).toBe(sessionsAfterLoad);
   await page.keyboard.press("Escape");
@@ -1148,7 +1158,7 @@ for (const [name, list, close] of [
     const peek = page.getByRole("dialog", { name: "Trust Center settings updated" });
     await expect(peek).toBeVisible();
     if (close === null) await page.keyboard.press("Escape");
-    else await peek.getByRole("button", { name: close, exact: true }).click();
+    else await chooseFilter(page, peek, close);
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page).not.toHaveURL(/peek=/);
     await page.goBack();
@@ -1271,10 +1281,13 @@ test("supports J/K peek stepping, Browser Back, peek links and quick filters, an
     "href",
     "/vendors?vendor=12",
   );
-  const vendorFilterLog = vendorPeek.getByRole("region", { name: "Filter log" });
-  await expect(vendorFilterLog.getByRole("button", { name: "Filter by this actor" })).toBeVisible();
-  await expect(vendorFilterLog.getByRole("button", { name: "Filter by this vendor" })).toBeVisible();
-  await expect(vendorFilterLog.getByRole("button", { name: "Filter by this audit engagement" })).toBeVisible();
+  await openFilterMenu(vendorPeek);
+  await expect(page.getByRole("menuitem", { name: "Filter by this actor" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Filter by this vendor" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Filter by this audit engagement" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(vendorPeek).toBeVisible();
 
   // Step forward with J to Trust Center: footer link only, type-only quick filter uses plural copy, keeps `before=400`.
   await page.keyboard.press("j");
@@ -1288,10 +1301,13 @@ test("supports J/K peek stepping, Browser Back, peek links and quick filters, an
     "href",
     "/trust-center",
   );
-  const trustCenterFilterLog = trustCenterPeek.getByRole("region", { name: "Filter log" });
-  await expect(trustCenterFilterLog.getByRole("link", { name: "Open Trust Center" })).toHaveCount(0);
-  await expect(trustCenterFilterLog.getByRole("button", { name: "Filter by Trust Center", exact: true })).toBeVisible();
-  await expect(trustCenterFilterLog.getByRole("button", { name: "Filter by this Trust Center" })).toHaveCount(0);
+  await openFilterMenu(trustCenterPeek);
+  await expect(page.getByRole("menuitem", { name: "Open Trust Center" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Filter by Trust Center", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Filter by this Trust Center" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(trustCenterPeek).toBeVisible();
 
   // Step forward with J (`replace: true`) through Custom rule, Nonconformity, Sign-in throttling, Restore drill, and API token while keeping `before=400`.
   await page.keyboard.press("j");
@@ -1346,9 +1362,12 @@ test("supports J/K peek stepping, Browser Back, peek links and quick filters, an
   const tokenPeek = page.getByRole("dialog", { name: "API token created" });
   await expect(tokenPeek).toBeVisible();
   await page.clock.runFor(250);
-  const tokenFilterLog = tokenPeek.getByRole("region", { name: "Filter log" });
-  await expect(tokenFilterLog.getByRole("button", { name: "Filter by API tokens", exact: true })).toBeVisible();
-  await expect(tokenFilterLog.getByRole("button", { name: "Filter by this API token" })).toHaveCount(0);
+  await openFilterMenu(tokenPeek);
+  await expect(page.getByRole("menuitem", { name: "Filter by API tokens", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Filter by this API token" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(tokenPeek).toBeVisible();
 
   // Step back with K to Restore drill (zero extra /api/session calls), then single-step Browser Back closes peek while keeping `before=400`.
   await page.keyboard.press("k");
@@ -1367,7 +1386,7 @@ test("supports J/K peek stepping, Browser Back, peek links and quick filters, an
   // Quick-filter actions update URL filters and close the peek.
   await table.getByRole("link", { name: "API token created" }).click();
   await expect(tokenPeek).toBeVisible();
-  await tokenPeek.getByRole("button", { name: "Filter by API tokens", exact: true }).click();
+  await chooseFilter(page, tokenPeek, "Filter by API tokens");
   await expect(page).toHaveURL(/recordType=api_token/);
   await expect(page).not.toHaveURL(/recordId=/);
   await expect(page).not.toHaveURL(/before=/);
@@ -1375,14 +1394,14 @@ test("supports J/K peek stepping, Browser Back, peek links and quick filters, an
 
   await table.getByRole("link", { name: "Vendor viewed" }).click();
   await expect(vendorPeek).toBeVisible();
-  await vendorPeek.getByRole("button", { name: "Filter by this audit engagement" }).click();
+  await chooseFilter(page, vendorPeek, "Filter by this audit engagement");
   await expect(page).toHaveURL(/recordType=engagement/);
   await expect(page).toHaveURL(/recordId=eng-soc2/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   await table.getByRole("link", { name: "Vendor viewed" }).click();
   await expect(vendorPeek).toBeVisible();
-  await vendorPeek.getByRole("button", { name: "Filter by this vendor" }).click();
+  await chooseFilter(page, vendorPeek, "Filter by this vendor");
   await expect(page).toHaveURL(/recordType=vendor/);
   await expect(page).toHaveURL(/recordId=12/);
   await expect(page.getByRole("dialog")).toHaveCount(0);

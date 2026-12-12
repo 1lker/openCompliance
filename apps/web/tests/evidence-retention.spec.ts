@@ -2609,7 +2609,8 @@ test("Activity filters by system:retention-scheduler (Retention scheduler) from 
   await table.getByRole("link", { name: "Evidence retention run completed" }).click();
   const peek = page.getByRole("dialog", { name: "Evidence retention run completed" });
   await expect(peek).toBeVisible();
-  await peek.getByRole("button", { name: "Filter by this actor" }).click();
+  await peek.getByRole("button", { name: "Filter the log", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Filter by this actor", exact: true }).click();
 
   await expect(page).toHaveURL(/actor=system%3Aretention-scheduler/);
   await expect.poll(() => requestedActors.includes("system:retention-scheduler")).toBe(true);
