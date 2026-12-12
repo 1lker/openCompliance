@@ -239,27 +239,36 @@
 }
 
 /*
- * Shared ListRow inside Rows (IAN-857 R5 + Addendum 1): valid <li> block row with zero dead
- * padding around the click target, full-width body on narrow viewports with the "⋯" menu on the
- * title line, single-line truncating metadata line preserving "·" separators, and ink-coloured
- * non-underlined row links.
+ * Shared ListRow inside Rows (IAN-857 R5 + Addendum 1; list-row spec): valid <li> block row with zero
+ * dead padding around the click target, a one-line title, the end slot (status on the title line,
+ * date on the metadata line), the "⋯" menu last on the title line, a metadata line that wraps rather
+ * than cutting a fact off, and ink-coloured non-underlined row links.
+ * Two-line rows have no dividers. Hover and the selected row fill the row with rounded ends; the fill
+ * reaches `--spacing-3` past the text on both sides, so the text stays on the content line. Log rows
+ * keep their dividers and no fill reach.
  */
 .oc-list-row-item {
   list-style: none;
   padding-block: var(--spacing-3);
-  border-block-end: 1px solid var(--color-border);
+  padding-inline: var(--spacing-3);
+  margin-inline: calc(var(--spacing-3) * -1);
+  border-radius: var(--radius-container);
 }
 
 .oc-list-row-item[data-rows-kind="log"] {
   padding-block: var(--spacing-2);
+  padding-inline: 0;
+  margin-inline: 0;
+  border-radius: 0;
+  border-block-end: 1px solid var(--color-border);
+}
+
+.oc-list-row-item[data-rows-kind="log"]:last-child {
+  border-block-end: 0;
 }
 
 .oc-list-row-item[data-rows-kind="settings"] {
   padding-block: var(--spacing-4);
-}
-
-.oc-list-row-item:last-child {
-  border-block-end: 0;
 }
 
 .oc-list-row-item[data-interactive="true"] {
@@ -271,7 +280,8 @@
   background-color: var(--color-overlay-hover);
 }
 
-.oc-list-row-item[data-current="true"] {
+.oc-list-row-item[data-current="true"],
+.oc-list-row-item[data-current="true"]:is(:hover, :focus-within) {
   background-color: var(--color-overlay-pressed);
 }
 
@@ -283,48 +293,80 @@
   min-inline-size: 0;
 }
 
-.oc-list-row-head {
+.oc-list-row-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-0-5);
+  min-inline-size: 0;
+}
+
+.oc-list-row-head,
+.oc-list-row-meta-line {
   display: flex;
   flex-direction: row;
   align-items: center;
-  justify-content: space-between;
   gap: var(--spacing-2);
   inline-size: 100%;
   min-inline-size: 0;
 }
 
-/* A row whose action is a text button, not the "..." menu, lets it drop below a long title on a narrow screen, where it is always visible. */
-@media (width < 40rem) {
-  .oc-list-row-head:has(.oc-list-row-menu button:not([aria-haspopup])) {
-    flex-wrap: wrap;
-  }
+.oc-list-row-meta-line {
+  align-items: baseline;
 }
 
-.oc-list-row-title-group {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: var(--spacing-2);
-  row-gap: var(--spacing-1);
+.oc-list-row-title {
   flex: 1 1 auto;
   min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The title is plain ink at the body weight; rows rank by ink, not weight. */
+.oc-list-row-head > .oc-list-row-title * {
+  font-weight: inherit;
+}
+
+/*
+ * On a narrow screen the title may take a second line instead of being cut, and a long title puts
+ * the status and the row's action on the line under it.
+ */
+@media (width < 40rem) {
+  .oc-list-row-head {
+    flex-wrap: wrap;
+    row-gap: var(--spacing-0-5);
+  }
+
+  .oc-list-row-title {
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+
+  .oc-list-row-menu {
+    margin-inline-start: auto;
+  }
 }
 
 .oc-list-row-lead,
 .oc-list-row-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-1);
-  min-inline-size: 0;
-  max-inline-size: 100%;
+  display: inline;
   color: var(--color-text-primary);
   text-decoration: none;
   text-align: start;
 }
 
+.oc-list-row-trigger:is(:hover, :focus-visible) {
+  text-decoration: none;
+}
+
 button.oc-list-row-trigger {
   appearance: none;
+  display: inline-block;
+  vertical-align: top;
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: inherit;
   background: transparent;
   border: 0;
   padding: 0;
@@ -332,18 +374,25 @@ button.oc-list-row-trigger {
   font: inherit;
   cursor: pointer;
   min-block-size: var(--spacing-6);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-inner);
+}
+
+/* The focused title link rings the whole row; the one-line title box would clip a ring drawn on the link. */
+.oc-list-row-item:has(.oc-list-row-trigger:focus-visible) {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: calc(var(--focus-outline-width) * -1);
 }
 
 .oc-list-row-trigger:focus-visible {
-  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: none;
 }
 
-.oc-list-row-status {
+.oc-list-row-status,
+.oc-list-row-date {
   display: inline-flex;
   align-items: center;
-  flex-shrink: 0;
+  flex: none;
   white-space: nowrap;
 }
 
@@ -355,59 +404,10 @@ button.oc-list-row-trigger {
 }
 
 .oc-list-row-meta {
-  display: flex;
-  align-items: center;
-  min-inline-size: 0;
-  max-inline-size: 100%;
-  overflow: hidden;
-}
-
-.oc-list-row-meta > * {
-  min-inline-size: 0;
-  max-inline-size: 100%;
-}
-
-.oc-list-row-meta .oc-person {
   flex: 1 1 auto;
   min-inline-size: 0;
   max-inline-size: 100%;
-}
-
-.oc-list-row-meta > span,
-.oc-list-row-meta .oc-facts-line,
-.oc-list-row-meta .oc-person-text {
-  display: block;
-  flex: 1 1 auto;
-  min-inline-size: 0;
-  max-inline-size: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.oc-list-row-meta .oc-person-lead,
-.oc-list-row-meta .oc-person-name {
-  display: inline;
-  white-space: nowrap;
-}
-
-.oc-list-row-meta .oc-facts-line .oc-fact {
-  display: inline;
-  position: static;
-  margin-inline-start: 0;
-  padding-inline-start: 0;
-  white-space: nowrap;
-}
-
-.oc-list-row-meta .oc-facts-line .oc-fact:not(:has(> .oc-fact-mark))::before {
-  content: "· ";
-  content: "· " / "";
-  position: static;
-  inline-size: auto;
-}
-
-.oc-list-row-meta .oc-facts-line:not(.oc-person-inline) > .oc-fact:first-child:not(:has(> .oc-fact-mark))::before {
-  content: none;
+  overflow-wrap: break-word;
 }
 
 .oc-list-row-body {
@@ -427,7 +427,7 @@ button.oc-list-row-trigger {
   --_astryx-text-overflow-wrap: normal;
 }
 
-.oc-list-row a[href]:hover {
+.oc-list-row a[href]:not(.oc-list-row-trigger):hover {
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }

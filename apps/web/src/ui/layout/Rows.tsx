@@ -2,8 +2,9 @@ import { Link } from "@astryxdesign/core/Link";
 import { List } from "@astryxdesign/core/List";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { SizeProvider } from "@astryxdesign/core/SizeContext";
+import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Children, createContext, isValidElement, useContext, type MouseEvent, type ReactNode } from "react";
+import { Children, createContext, isValidElement, useContext, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { isPlainLinkClick } from "../plainLinkClick";
 import "../ui.css";
 import "./page.css";
@@ -135,15 +136,28 @@ export function RowHoverActions({ children }: { children?: ReactNode }) {
   return <div className="oc-row-hover-actions">{children}</div>;
 }
 
+/** A title cut to one line shows its whole text on hover. */
+function showTruncatedTitle(event: PointerEvent<HTMLDivElement>) {
+  const box = event.currentTarget;
+  const lead = box.firstElementChild;
+  const text = box.textContent?.trim() ?? "";
+  const cut = box.scrollWidth > box.clientWidth
+    || (lead instanceof HTMLElement && lead.scrollWidth > lead.clientWidth);
+  if (cut && text) box.title = text;
+  else box.removeAttribute("title");
+}
+
 export type ListRowProps = {
-  /** Primary row lead (title, kind, or status). When `onActivate` or `href` is set, rendered as the primary row trigger. */
+  /** Primary row lead (title, kind, or status) on one line. When `onActivate` or `href` is set, rendered as the primary row trigger. */
   title: ReactNode;
-  /** Optional status or turn-state placed inline beside the title (never taking a narrow side column). */
+  /** Optional status mark in the end slot of the title line, so status marks share one x down a list. */
   status?: ReactNode;
-  /** Single-line muted metadata line (`role · timestamp · selection`); truncates on one line with full text on hover. */
+  /** Muted metadata line: pass the facts as `<InlineFacts items={[...]} />`, which renders the separators. It wraps instead of cutting a fact off. */
   meta?: ReactNode;
-  /** Plain-text string shown on hover over the truncated metadata line. */
+  /** Plain-text string shown on hover over the metadata line. */
   metaTitle?: string;
+  /** Optional date (`DateText`) in the end slot of the metadata line. */
+  date?: ReactNode;
   /** Full-width body content below the metadata line (written text, attachments, secondary links). */
   body?: ReactNode;
   /** Optional trailing control on the title line: a `MoreMenu` for several actions, or one quiet button for a single action; shown on hover and focus. Never a repeated text button on every row. */
@@ -165,9 +179,12 @@ export type ListRowProps = {
  * - Whole-row click activates the row's single main target (`href` or `onActivate`) with no repeated
  *   text button in `endContent`. The trigger takes focus first (Safari and Firefox on Mac do not
  *   focus a clicked button), so a drawer or peek opened from the row returns focus to it.
- * - Overflow `menu` (`MoreMenu`) sits on the title line instead of a fixed side column so narrow
- *   screens keep full content width.
- * - `meta` stays on one line and truncates with ellipsis, revealing `metaTitle` on hover.
+ * - The title takes one line (two on a narrow screen); the end slot holds the `status` mark on the
+ *   title line and the `date` on the metadata line. The overflow `menu` (`MoreMenu`) sits last on the
+ *   title line instead of a fixed side column so narrow screens keep full content width.
+ * - `meta` wraps onto a second line rather than cutting a fact off, and never starts a line with "·".
+ * - Rows have no dividers; hover and the selected row fill the row with rounded ends that reach past
+ *   the text on both sides, so the text stays on the content line.
  * - Links inside `body` use primary ink with hover-only underline and clean word wrapping.
  */
 export function ListRow({
@@ -175,6 +192,7 @@ export function ListRow({
   status,
   meta,
   metaTitle,
+  date,
   body,
   menu,
   onActivate,
@@ -244,22 +262,31 @@ export function ListRow({
       onClick={interactive ? handleRowClick : undefined}
     >
       <div className="oc-list-row">
-        <div className="oc-list-row-head">
-          <div className="oc-list-row-title-group">
-            {lead}
+        <div className="oc-list-row-summary">
+          <div className="oc-list-row-head">
+            <div className="oc-list-row-title" onPointerEnter={showTruncatedTitle}>{lead}</div>
             {status && <span className="oc-list-row-status">{status}</span>}
+            {menu && (
+              <div className="oc-list-row-menu">
+                <RowHoverActions>{menu}</RowHoverActions>
+              </div>
+            )}
           </div>
-          {menu && (
-            <div className="oc-list-row-menu">
-              <RowHoverActions>{menu}</RowHoverActions>
+          {(meta || date) && (
+            <div className="oc-list-row-meta-line">
+              {meta && (
+                <div className="oc-list-row-meta" title={metaTitle}>
+                  {meta}
+                </div>
+              )}
+              {date && (
+                <span className="oc-list-row-date">
+                  <Text type="supporting" color="secondary">{date}</Text>
+                </span>
+              )}
             </div>
           )}
         </div>
-        {meta && (
-          <div className="oc-list-row-meta" title={metaTitle}>
-            {meta}
-          </div>
-        )}
         {body && <div className="oc-list-row-body">{body}</div>}
       </div>
     </li>
