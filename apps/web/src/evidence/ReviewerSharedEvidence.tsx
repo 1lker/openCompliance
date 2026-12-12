@@ -594,7 +594,7 @@ export default function ReviewerSharedEvidence({
                       section: "feedback",
                       followUpId: fu.id,
                     })}
-                    activateLabel="Open thread"
+                    activateHint="Open thread"
                     body={fu.prompt ? <WrittenText>{fu.prompt}</WrittenText> : undefined}
                   />
                 ))}

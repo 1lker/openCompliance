@@ -667,7 +667,7 @@ test(
       await completeDialog.getByRole("button", { name: "Cancel", exact: true }).click();
       await expect(completeDialog).toHaveCount(0);
 
-      await ledger.getByRole("button", { name: `View thread for ${sharedCheck.title}`, exact: true }).click();
+      await ledger.getByRole("button", { name: `View thread for ${sharedCheck.title}` }).click();
       const threadRegion = opPage.getByRole("region", { name: "Follow-up thread", exact: true });
       await expect(threadRegion).toContainText("Waiting on operator");
 
@@ -703,7 +703,7 @@ test(
       await revPage.goto("/audits/engagements?engagement=eng-live-1&section=feedback");
       const revLedger = revPage.getByRole("region", { name: "Reviewer feedback", exact: true });
       await expect(revLedger).toContainText("Waiting on reviewer");
-      await revLedger.getByRole("button", { name: `View thread for ${sharedCheck.title}`, exact: true }).first().click();
+      await revLedger.getByRole("button", { name: `View thread for ${sharedCheck.title}` }).first().click();
 
       const revThread = revPage.getByRole("region", { name: "Follow-up thread", exact: true });
       await expect(revThread).toContainText("Waiting on reviewer");
@@ -750,7 +750,7 @@ test(
       await expect(revThread).toHaveCount(0);
 
       // A real session 403 (role_not_allowed) on Resolve follow-up still routes through onAuthFailure -> View unavailable.
-      await revLedger.getByRole("button", { name: `View thread for ${sharedCheck.title}`, exact: true }).first().click();
+      await revLedger.getByRole("button", { name: `View thread for ${sharedCheck.title}` }).first().click();
       await expect(revThread).toBeVisible();
       world.resolutionErrorCode = "role_not_allowed";
       const revSessionsBeforeRoleResolve = world.reviewerSessionChecks;

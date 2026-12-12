@@ -307,7 +307,7 @@ export default function PolicyInspectDrawer({
                       metaTitle={metaTitle}
                       body={item.prompt ? <WrittenText>{item.prompt}</WrittenText> : undefined}
                       onActivate={() => onViewFollowUpThread(item.id)}
-                      activateLabel={canRespond && !item.resolved ? "Respond" : "Open thread"}
+                      activateHint={canRespond && !item.resolved ? "Respond" : "Open thread"}
                     />
                   );
                 })}

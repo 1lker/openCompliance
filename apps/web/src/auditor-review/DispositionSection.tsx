@@ -205,7 +205,7 @@ export function DispositionSection({
                                 section: "feedback",
                                 followUpId: followUp.id,
                               })}
-                              activateLabel={followUp.turnState === "waiting_on_operator" ? "Respond in engagement" : "Open thread"}
+                              activateHint={followUp.turnState === "waiting_on_operator" ? "Respond in engagement" : "Open thread"}
                               meta={(
                                 <InlineFacts
                                   items={[

@@ -104,7 +104,7 @@ export function EngagementFeedbackSection({
                   title={<FeedbackKindText kind={entry.kind} disposition={entry.disposition} />}
                   status={turnState ? <FollowUpTurnStateText state={turnState} /> : undefined}
                   onActivate={targetThreadId ? () => onOpenFollowUp(targetThreadId) : undefined}
-                  activateLabel={targetThreadId ? `View thread for ${selectionLabel}` : undefined}
+                  activateHint={targetThreadId ? `View thread for ${selectionLabel}` : undefined}
                   menu={(
                     <MoreMenu
                       label={`Actions for ${summary} on ${selectionLabel}`}

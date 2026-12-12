@@ -227,7 +227,7 @@ export default function PinnedProwlerEvidence({
                     checkId: selection.checkId,
                     evidenceRevisionDigest: selection.evidenceRevisionDigest,
                   }) : undefined}
-                  activateLabel={onInspectCheck ? "Inspect" : undefined}
+                  activateLabel={onInspectCheck ? `Inspect ${selection.title}` : undefined}
                   isCurrent={isSelected}
                   body={
                     state.kind === "loading" ? (

@@ -1,5 +1,6 @@
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Children, isValidElement, type MouseEvent, type ReactNode } from "react";
@@ -155,8 +156,10 @@ export type ListRowProps = {
   onActivate?: () => void;
   /** Navigation target when the row's single main action is a link. */
   href?: string;
-  /** Accessible name for the row's primary trigger when `onActivate` or `href` is set. */
+  /** Full accessible name for the row's primary trigger (must contain the visible `title` per WCAG 2.5.3). */
   activateLabel?: string;
+  /** Supplementary accessible action hint appended to the visible `title` (keeps WCAG 2.5.3 Label in Name). */
+  activateHint?: string;
   /** Marks the currently selected or inspected row (`aria-current="true"`). */
   isCurrent?: boolean;
 };
@@ -180,6 +183,7 @@ export function ListRow({
   onActivate,
   href,
   activateLabel,
+  activateHint,
   isCurrent,
 }: ListRowProps) {
   const interactive = Boolean(href || onActivate);
@@ -197,6 +201,13 @@ export function ListRow({
     if (trigger) trigger.click();
   };
 
+  const triggerContent = activateHint ? (
+    <>
+      {title}
+      <VisuallyHidden>{` — ${activateHint}`}</VisuallyHidden>
+    </>
+  ) : title;
+
   const lead = href ? (
     <Link
       href={href}
@@ -210,7 +221,7 @@ export function ListRow({
         onActivate();
       } : undefined}
     >
-      {title}
+      {triggerContent}
     </Link>
   ) : onActivate ? (
     <button
@@ -220,7 +231,7 @@ export function ListRow({
       aria-current={isCurrent ? "true" : undefined}
       onClick={onActivate}
     >
-      {title}
+      {triggerContent}
     </button>
   ) : (
     <span className="oc-list-row-lead">{title}</span>
