@@ -1,3 +1,5 @@
+import { Text } from "@astryxdesign/core/Text";
+import { TightStack } from "../ui/layout";
 import { DueText } from "../ui/status/DueText";
 import { ControlHealthMark, ControlLatestCheck } from "./ControlHealthMark";
 import type { Control } from "./transport";
@@ -27,15 +29,18 @@ export function NextReview({ control, showInterval = false }: { control: Control
       ? "due_soon"
       : "none";
   const interval = showInterval ? formatReviewInterval(control.reviewIntervalMonths) : null;
+  if (!interval) {
+    return <DueText date={date} state={state} noDateText="No review date" />;
+  }
   return (
-    <>
+    <TightStack>
       <DueText date={date} state={state} noDateText="No review date" />
-      {interval && ` · ${interval}`}
-    </>
+      <Text type="supporting" color="secondary">{interval}</Text>
+    </TightStack>
   );
 }
 
 /** Shared server-computed control health shown identically in register, peek, and record header. */
-export function ControlEvidenceState({ control }: { control: Control }) {
-  return <ControlHealthMark control={control} />;
+export function ControlEvidenceState({ control, stacked = false }: { control: Control; stacked?: boolean }) {
+  return <ControlHealthMark control={control} stacked={stacked} />;
 }

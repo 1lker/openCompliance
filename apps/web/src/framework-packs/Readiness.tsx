@@ -413,7 +413,17 @@ export function MissingList({ pack, part, readiness, onClose }: {
               </Text>
             ),
           },
-          { key: "state", header: "Readiness", renderCell: (row, isNarrow) => <ReadinessText state={row.state} size={isNarrow ? "supporting" : undefined} /> },
+          {
+            key: "state",
+            header: "Readiness",
+            renderCell: (row, isNarrow) => {
+              const retired = row.retiredControlCount ?? 0;
+              const detail = retired > 0
+                ? (retired === 1 ? "mapped control retired" : `${retired} mapped controls retired`)
+                : undefined;
+              return <ReadinessText state={row.state} detail={detail} size={isNarrow ? "supporting" : undefined} />;
+            },
+          },
         ];
         return (
           <RegisterTable<RequirementRow>

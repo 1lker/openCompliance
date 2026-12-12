@@ -116,6 +116,9 @@ export function isEvidenceItem(value: unknown): value is EvidenceItem {
     && isNonNegativeSafeInteger(item.checkCount)
     && (item.failedCheckCount === undefined || isNonNegativeSafeInteger(item.failedCheckCount))
     && (item.insufficientCheckCount === undefined || isNonNegativeSafeInteger(item.insufficientCheckCount))
+    && (item.linkedCheckIds === undefined
+      || (Array.isArray(item.linkedCheckIds)
+        && item.linkedCheckIds.every((id) => typeof id === "string" && id.length > 0 && !id.includes("\0"))))
     && isPerson(item.revisedBy) && isTimestamp(item.revisedAt);
 }
 

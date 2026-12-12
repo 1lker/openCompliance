@@ -1,11 +1,10 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
+import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useEffect, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ControlReviews, { type ControlSchedule } from "../control-reviews/ControlReviews";
 import ControlEvidenceItems from "../evidence-items/ControlEvidenceItems";
@@ -70,7 +69,10 @@ export function useStaleControlPins(): StaleControlPins {
   return { manual, prowler, requests, framework, scope, markManual, markProwler, markRequests, markFramework, markScope };
 }
 
-export function ControlFactsStrip({ control }: { control: Control }) {
+export type EvidenceAddKind = "add_item" | "pin_doc" | "link_check" | "record_manual";
+
+export function ControlFactsStrip({ access, control }: { access: WorkspaceAccess; control: Control }) {
+  const sourceNotice = !control.retirement ? disconnectedSourceNotice(control.health, access) : null;
   return (
     <Facts aria-label="Control facts">
       <MetadataListItem label="Owner">
@@ -83,7 +85,20 @@ export function ControlFactsStrip({ control }: { control: Control }) {
       )}
       <MetadataListItem label="Health">
         {control.health || control.freshness ? (
-          <ControlHealthMark control={control} />
+          <TightStack>
+            <ControlHealthMark control={control} stacked />
+            {sourceNotice && control.health?.state !== "source_disconnected" && (
+              <Text type="supporting" color="secondary">
+                {sourceNotice.title}
+                {sourceNotice.actionHref && (
+                  <>{" "}<Link href={sourceNotice.actionHref} type="inherit" color="primary">Open connection</Link></>
+                )}
+              </Text>
+            )}
+            {sourceNotice && control.health?.state === "source_disconnected" && sourceNotice.actionHref && (
+              <Link href={sourceNotice.actionHref} type="supporting" color="primary">Open connection</Link>
+            )}
+          </TightStack>
         ) : (
           <Text as="span" color={control.evidenceCadence ? undefined : "secondary"}>
             {evidenceTypeLabel(control.evidenceCadence)}
@@ -92,7 +107,7 @@ export function ControlFactsStrip({ control }: { control: Control }) {
       </MetadataListItem>
       {control.health?.latestCheckResult && (
         <MetadataListItem label="Latest check">
-          <ControlLatestCheck control={control} />
+          <ControlLatestCheck control={control} stacked />
         </MetadataListItem>
       )}
       {!control.retirement && (
@@ -101,9 +116,10 @@ export function ControlFactsStrip({ control }: { control: Control }) {
         </MetadataListItem>
       )}
       <MetadataListItem label="Revision">
-        <Text as="span" hasTabularNumbers>
-          Revision {control.revision} · <MemberPerson person={control.revisedBy} inline /> · <DateText value={control.revisedAt} />
-        </Text>
+        <TightStack>
+          <Text as="span" hasTabularNumbers>Revision {control.revision}</Text>
+          <Text type="supporting" color="secondary"><DateText value={control.revisedAt} /></Text>
+        </TightStack>
       </MetadataListItem>
     </Facts>
   );
@@ -154,8 +170,11 @@ export default function ControlDetailSection({
   openedFromRevision,
   activeTab,
   onTabChange,
-  openReviewSignal = 0,
-  openAddEvidenceSignal = 0,
+  pendingReviewOpen = false,
+  onReviewOpenHandled,
+  pendingEvidenceAction = null,
+  onEvidenceActionHandled,
+  evidenceAddInHeader = false,
   headingRef,
   titleInPageHeader = false,
   tabsInPageHeader = false,
@@ -172,8 +191,11 @@ export default function ControlDetailSection({
   openedFromRevision?: number;
   activeTab?: ControlTab;
   onTabChange?: (tab: ControlTab) => void;
-  openReviewSignal?: number;
-  openAddEvidenceSignal?: number;
+  pendingReviewOpen?: boolean;
+  onReviewOpenHandled?: () => void;
+  pendingEvidenceAction?: EvidenceAddKind | null;
+  onEvidenceActionHandled?: () => void;
+  evidenceAddInHeader?: boolean;
   headingRef?: RefObject<HTMLHeadingElement | null>;
   titleInPageHeader?: boolean;
   tabsInPageHeader?: boolean;
@@ -192,24 +214,22 @@ export default function ControlDetailSection({
   const [linkedChecksGeneration, setLinkedChecksGeneration] = useState(0);
   const [requestsGeneration, setRequestsGeneration] = useState(0);
   const [evidenceGeneration, setEvidenceGeneration] = useState(0);
+  const [addItemSignal, setAddItemSignal] = useState(0);
   const [pinDocSignal, setPinDocSignal] = useState(0);
   const [linkCheckSignal, setLinkCheckSignal] = useState(0);
   const [recordManualSignal, setRecordManualSignal] = useState(0);
-  const handledAddEvidenceSignal = useRef(0);
   const tab = activeTab ?? localTab;
   const selectTab = onTabChange ?? setLocalTab;
   const canChange = !control.retirement && changesControl(access, control);
 
   useEffect(() => {
-    if (openAddEvidenceSignal > handledAddEvidenceSignal.current && canChange) {
-      handledAddEvidenceSignal.current = openAddEvidenceSignal;
-      if (control.evidenceCadence === "continuous_automated") {
-        setLinkCheckSignal((n) => n + 1);
-      } else {
-        setPinDocSignal((n) => n + 1);
-      }
-    }
-  }, [openAddEvidenceSignal, canChange, control.evidenceCadence]);
+    if (!pendingEvidenceAction || tab !== "evidence" || !canChange) return;
+    if (pendingEvidenceAction === "add_item") setAddItemSignal((n) => n + 1);
+    else if (pendingEvidenceAction === "pin_doc") setPinDocSignal((n) => n + 1);
+    else if (pendingEvidenceAction === "link_check") setLinkCheckSignal((n) => n + 1);
+    else setRecordManualSignal((n) => n + 1);
+    onEvidenceActionHandled?.();
+  }, [pendingEvidenceAction, tab, canChange, onEvidenceActionHandled]);
 
   const pin = `${control.id}:${control.revision}`;
   const { markProwler } = stalePins;
@@ -233,34 +253,24 @@ export default function ControlDetailSection({
     handleEvidenceChanged();
   }, [access, control.id, handleEvidenceChanged, queryClient]);
 
-  const extraAddActions = useMemo(() => (canChange ? [
+  const extraAddActions = useMemo(() => (canChange && !evidenceAddInHeader ? [
     { label: "Pin document", onClick: () => setPinDocSignal((n) => n + 1) },
     { label: "Link check", onClick: () => setLinkCheckSignal((n) => n + 1) },
     { label: "Record manual evidence", onClick: () => setRecordManualSignal((n) => n + 1) },
-  ] : undefined), [canChange]);
-
-  const sourceNotice = !control.retirement ? disconnectedSourceNotice(control.health) : null;
+  ] : undefined), [canChange, evidenceAddInHeader]);
 
   const tabRegions = (
     <>
       {tab === "evidence" && (
         <>
-          {sourceNotice && (
-            <Banner
-              status="warning"
-              title={sourceNotice.title}
-              description={sourceNotice.description}
-              endContent={sourceNotice.actionHref && sourceNotice.actionLabel ? (
-                <Button label={sourceNotice.actionLabel} variant="secondary" href={sourceNotice.actionHref} />
-              ) : undefined}
-            />
-          )}
           <ControlEvidenceItems
             key={`evidence-items:${control.id}`}
             access={access}
             controlId={control.id}
             controlInterval={control.evidenceInterval}
             canChange={canChange}
+            hideAddMenu={evidenceAddInHeader}
+            openAddItemSignal={addItemSignal}
             extraAddActions={extraAddActions}
             onAccessError={onAccessError}
             onEvidenceChange={handleItemEvidenceChange}
@@ -350,7 +360,8 @@ export default function ControlDetailSection({
             access={access}
             control={control}
             canChange={canChange}
-            openReviewSignal={openReviewSignal}
+            pendingReviewOpen={pendingReviewOpen}
+            onReviewOpenHandled={onReviewOpenHandled}
             onAccessError={onAccessError}
             onReloadControl={onReloadControl}
             onControlChange={onControlChange}
@@ -424,7 +435,7 @@ export default function ControlDetailSection({
         </TightStack>
       )}
       {banner}
-      {!factsInPageHeader && <ControlFactsStrip control={control} />}
+      {!factsInPageHeader && <ControlFactsStrip access={access} control={control} />}
       {!tabsInPageHeader && (
         <TabList
           value={tab}

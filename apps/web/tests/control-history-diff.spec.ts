@@ -407,9 +407,9 @@ test("opens Request evidence, Record manual evidence, Attach Prowler report in F
   await prowlerDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(prowlerDrawer).toHaveCount(0);
 
-  // Inspect receipt opens the receipt peek InfoDrawer with shortened Identifiers and full-value copy buttons.
+  // Clicking a linked check row opens the receipt peek InfoDrawer with shortened Identifiers and full-value copy buttons.
   const linkedRegion = page.getByRole("region", { name: "Linked checks", exact: true });
-  const inspectButton = linkedRegion.getByRole("button", { name: "Inspect receipt", exact: true });
+  const inspectButton = linkedRegion.getByRole("button", { name: /Inspect receipt/ });
   await inspectButton.click();
 
   const receiptPeek = page.getByRole("dialog", { name: "Pinned evidence receipt", exact: true });

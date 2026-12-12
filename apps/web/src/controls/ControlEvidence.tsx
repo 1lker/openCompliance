@@ -1,25 +1,24 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { SELF_REPORTED } from "../evidence/CheckSourceFacts";
 import { DateText } from "../ui/DateText";
+import { formatDateTime } from "../ui/format";
 import {
   Actions,
-  DividerRows,
-  InlineFacts,
-  InlineRow,
+  ListRow,
   PageFailure,
   Region,
-  RowWithAction,
-  TightStack,
+  Rows,
 } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { changesControl } from "../workspace-session/capabilities";
 import { CheckLinkDrawer } from "./CheckLinkDrawer";
+import type { CheckSummary } from "./evidenceTransport";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 import PinnedEvidenceReceiptReader from "./PinnedEvidenceReceiptReader";
 import type { Control } from "./transport";
@@ -63,10 +62,12 @@ export default function ControlEvidence({
     }
   }, [openLinkSignal, canChange, vm]);
 
-  const linkedCheckIds = useMemo(
-    () => new Set((vm.page?.links ?? []).map((link) => link.checkId)),
-    [vm.page?.links],
-  );
+  const isCheckLinked = useCallback((check: CheckSummary) => (
+    (vm.page?.links ?? []).some((link) =>
+      link.controlRevision === control.revision
+      && link.checkId === check.id
+      && link.checkedAt === check.checkedAt)
+  ), [vm.page?.links, control.revision]);
 
   const latestControlRevision = Math.max(
     currentControlRevision ?? control.revision,
@@ -83,7 +84,7 @@ export default function ControlEvidence({
           stage={vm.stage === "closed" ? "choose" : vm.stage}
           choices={vm.choices}
           preview={vm.preview}
-          linkedCheckIds={linkedCheckIds}
+          isCheckLinked={isCheckLinked}
           busy={vm.busy}
           loading={vm.busy}
           error={vm.error || undefined}
@@ -133,41 +134,36 @@ export default function ControlEvidence({
         />
       )}
       {vm.page?.links.length ? (
-        <DividerRows aria-label="Evidence linked to this control">
+        <Rows aria-label="Evidence linked to this control">
           {vm.page.links.map((link) => {
-            const linkCaptionId = `control-evidence-link-${link.id}`;
+            const metaText = [
+              `Checked ${formatDateTime(link.checkedAt)}`,
+              ...(link.controlRevision < latestControlRevision
+                ? [`Revision ${link.controlRevision} (current ${latestControlRevision})`]
+                : []),
+              ...(link.selfReported ? [SELF_REPORTED] : []),
+            ].join(" · ");
             return (
-              <RowWithAction
+              <ListRow
                 key={link.id}
-                summary={(
-                  <TightStack>
-                    <InlineRow>
-                      <Text id={linkCaptionId} weight="semibold">
-                        {link.checkTitle}
-                      </Text>
-                      <CheckResultBadge result={link.result} />
-                    </InlineRow>
-                    <InlineFacts
-                      items={[
-                        <>Checked <DateText value={link.checkedAt} withTime /></>,
-                        link.controlRevision < latestControlRevision && `Revision ${link.controlRevision} (current ${latestControlRevision})`,
-                        link.selfReported && SELF_REPORTED,
-                      ]}
-                    />
-                  </TightStack>
+                title={<Text as="span" weight="semibold">{link.checkTitle}</Text>}
+                status={<CheckResultBadge result={link.result} />}
+                meta={(
+                  <Text type="supporting" color="secondary">
+                    Checked <DateText value={link.checkedAt} withTime />
+                    {link.controlRevision < latestControlRevision
+                      ? ` · Revision ${link.controlRevision} (current ${latestControlRevision})`
+                      : ""}
+                    {link.selfReported ? ` · ${SELF_REPORTED}` : ""}
+                  </Text>
                 )}
-                action={(
-                  <Button
-                    label="Inspect receipt"
-                    aria-describedby={linkCaptionId}
-                    variant="ghost"
-                    onClick={() => void receipt.openReceipt(link)}
-                  />
-                )}
+                metaTitle={metaText}
+                activateHint="Inspect receipt"
+                onActivate={() => void receipt.openReceipt(link)}
               />
             );
           })}
-        </DividerRows>
+        </Rows>
       ) : vm.page && (
         <EmptyState
           isCompact

@@ -144,7 +144,8 @@ function isDocumentGap(value: unknown) {
 }
 
 function isRequirementGap(value: unknown) {
-  return isRecord(value) && isText(value.identifier) && isText(value.title) && isText(value.state);
+  return isRecord(value) && isText(value.identifier) && isText(value.title) && isText(value.state)
+    && (value.retiredControlCount === undefined || isCount(value.retiredControlCount));
 }
 
 function isAuditPeriod(value: unknown): value is AuditPeriod {

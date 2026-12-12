@@ -4,7 +4,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { setupGuideHref } from "../connector-coverage/display";
-import { providerDisplay } from "../connectors/providerDisplay";
+import { canOpenProviderSetup, providerDisplay } from "../connectors/providerDisplay";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { testHref, versionLabel } from "../test-catalog/display";
 import { readCatalog, type TestCatalogEntry } from "../test-catalog/transport";
@@ -39,6 +39,7 @@ export default function ControlAutomatedRule({ access, rule, hasLinkedChecks = f
   const loading = catalog.status === "loading" && !catalog.data;
   const notConnected = entry?.connectorHealth === "not_configured";
   const setup = entry ? providerDisplay[entry.provider].setup : undefined;
+  const canOpenSetup = entry ? canOpenProviderSetup(access, entry.provider) : false;
 
   return (
     <Region title="Automated test" level={sectionLevel} headingId="control-automated-rule-heading">
@@ -54,7 +55,7 @@ export default function ControlAutomatedRule({ access, rule, hasLinkedChecks = f
           {entry ? (
             <TightStack>
               <Mark kind="connector" id={entry.provider}>
-                <Link href={testHref(entry.ruleId)} hasUnderline>{entry.title}</Link>
+                <Link href={testHref(entry.ruleId)} color="primary">{entry.title}</Link>
               </Mark>
               <Text type="supporting" color="secondary">{versionLabel(rule)}</Text>
             </TightStack>
@@ -77,16 +78,18 @@ export default function ControlAutomatedRule({ access, rule, hasLinkedChecks = f
                 <ConnectorHealthText state={entry.connectorHealth} />
                 {notConnected && setup && (
                   setup.href !== null ? (
-                    <Text color="secondary">
+                    <Text type="supporting" color="secondary">
                       {hasLinkedChecks
-                        ? "Historical checks remain on this control; new checks cannot run until it is connected."
-                        : "Connect this source to run automated checks."}{" "}
-                      <Link href={setup.href} hasUnderline>{setup.label}</Link>
+                        ? "Past checks stay readable; new checks need a connection."
+                        : "Connect this source to run automated checks."}
+                      {canOpenSetup && (
+                        <>{" "}<Link href={setup.href} type="inherit" color="primary">{setup.label}</Link></>
+                      )}
                     </Text>
                   ) : (
-                    <Text color="secondary">
-                      Connect an HR system and import screening or training records to run this test.{" "}
-                      <Link href={setupGuideHref(entry.provider)} isExternalLink hasUnderline>Open setup guide</Link>
+                    <Text type="supporting" color="secondary">
+                      Connect an HR system and import records to run this test.{" "}
+                      <Link href={setupGuideHref(entry.provider)} isExternalLink type="inherit" color="primary">Open setup guide</Link>
                     </Text>
                   )
                 )}

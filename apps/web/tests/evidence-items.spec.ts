@@ -77,7 +77,7 @@ test("not applicable needs a reason, and a document version is linked to one ite
   });
 
   const required = section.getByRole("listitem").filter({ hasText: evidenceItems[3].name });
-  await required.getByRole("button", { name: "Link document", exact: true }).click();
+  await required.getByRole("button", { name: new RegExp(evidenceItems[3].name) }).click();
   const link = page.getByRole("dialog", { name: "Link document" });
   await link.getByRole("combobox", { name: "Document" }).click();
   await page.getByRole("option", { name: "Q3 removals log" }).click();
@@ -166,7 +166,7 @@ const requiredItem = evidenceItems[3];
 
 async function openLinkDrawer(page: Page, section: Locator, name: string) {
   await section.getByRole("listitem").filter({ hasText: name })
-    .getByRole("button", { name: "Link document", exact: true }).click();
+    .getByRole("button", { name: new RegExp(name) }).click();
   const link = page.getByRole("dialog", { name: "Link document" });
   await link.getByRole("combobox", { name: "Document" }).click();
   await page.getByRole("option", { name: "Q3 removals log" }).click();
@@ -615,7 +615,7 @@ test("Link document shows Version loading and blocks Link version until the chos
 
   const section = await openControl(page);
   const required = section.getByRole("listitem").filter({ hasText: evidenceItems[3].name });
-  await required.getByRole("button", { name: "Link document", exact: true }).click();
+  await required.getByRole("button", { name: new RegExp(evidenceItems[3].name) }).click();
   const link = page.getByRole("dialog", { name: "Link document" });
   await expect(link).toBeVisible();
 

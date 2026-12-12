@@ -113,10 +113,12 @@ export function ItemCheckLinkDrawer({
     () => (choices ? { ...choices, checks: choices.checks.filter((check) => check.status !== "not_applicable") } : undefined),
     [choices],
   );
-  const linkedCheckIds = useMemo(
-    () => (item.latestCheck ? new Set([item.latestCheck.checkId]) : undefined),
-    [item.latestCheck],
-  );
+  const linkedCheckIds = useMemo(() => {
+    const ids = item.linkedCheckIds?.length
+      ? item.linkedCheckIds
+      : (item.latestCheck ? [item.latestCheck.checkId] : []);
+    return ids.length > 0 ? new Set(ids) : undefined;
+  }, [item.linkedCheckIds, item.latestCheck]);
 
   return (
     <CheckLinkDrawer

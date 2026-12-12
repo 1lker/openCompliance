@@ -9,16 +9,16 @@ import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
+import { formatDate } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
 import {
   Actions,
-  DividerRows,
   Facts,
-  InlineFacts,
-  InlineRow,
+  ListRow,
+  MachineText,
   PageFailure,
   Region,
-  RowWithAction,
+  Rows,
   TightStack,
 } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -130,6 +130,19 @@ export default function ControlManualEvidence({
               <MetadataListItem label="SHA-256">
                 <Identifier value={item.documentDigest} label="SHA-256 hash" />
               </MetadataListItem>
+              {item.document && (
+                <>
+                  <MetadataListItem label="Stored file">
+                    <EvidenceFile file={item.document} canDownload />
+                  </MetadataListItem>
+                  <MetadataListItem label="Content type">
+                    <MachineText as="span">{item.document.contentType}</MachineText>
+                  </MetadataListItem>
+                  <MetadataListItem label="Stored file SHA-256">
+                    <Identifier value={item.document.digest} label="Stored file SHA-256 hash" />
+                  </MetadataListItem>
+                </>
+              )}
             </Facts>
             {item.acceptance && <EvidenceAcceptanceText acceptance={item.acceptance} />}
           </InfoDrawer>
@@ -175,45 +188,43 @@ export default function ControlManualEvidence({
         />
       )}
       {vm.page?.evidence.length ? (
-        <DividerRows aria-label="Manual evidence records">
+        <Rows aria-label="Manual evidence records">
           {vm.page.evidence.map((item) => {
-            const captionId = `manual-evidence-${item.id}`;
+            const submitterName = item.submittedBy?.displayName ?? item.submittedByMemberId;
+            const metaText = [
+              submitterName,
+              `Evidence date ${formatDate(item.evidenceOn)}`,
+              ...(item.coversFrom && item.coversTo
+                ? [`Covers ${formatDate(item.coversFrom)} – ${formatDate(item.coversTo)}`]
+                : []),
+              ...(item.validUntil ? [`Valid until ${formatDate(item.validUntil)}`] : []),
+            ].join(" · ");
             return (
-              <RowWithAction
+              <ListRow
                 key={item.id}
-                summary={(
+                title={<Text as="span" weight="semibold">{item.title}</Text>}
+                meta={(
+                  <Text type="supporting" color="secondary">
+                    {submitterName} · Evidence date <DateText value={item.evidenceOn} />
+                    {item.coversFrom && item.coversTo && (
+                      <> · Covers <DateText value={item.coversFrom} /> – <DateText value={item.coversTo} /></>
+                    )}
+                    {item.validUntil && <> · Valid until <DateText value={item.validUntil} /></>}
+                  </Text>
+                )}
+                metaTitle={metaText}
+                activateHint="Inspect details"
+                onActivate={() => setInspected(item)}
+                body={(
                   <TightStack>
-                    <InlineRow>
-                      <Text id={captionId} weight="semibold">{item.title}</Text>
-                      <EvidenceFile file={item.document} canDownload />
-                    </InlineRow>
-                    <InlineRow>
-                      <MemberPerson person={item.submittedBy} inline />
-                      <InlineFacts
-                        items={[
-                          <>Evidence date <DateText value={item.evidenceOn} /></>,
-                          item.coversFrom && item.coversTo && (
-                            <>Covers <DateText value={item.coversFrom} /> – <DateText value={item.coversTo} /></>
-                          ),
-                          item.validUntil && <>Valid until <DateText value={item.validUntil} /></>,
-                        ]}
-                      />
-                    </InlineRow>
+                    <EvidenceFile file={item.document} canDownload />
                     {item.acceptance && <EvidenceAcceptanceText acceptance={item.acceptance} />}
                   </TightStack>
-                )}
-                action={(
-                  <Button
-                    label="Inspect details"
-                    aria-describedby={captionId}
-                    variant="ghost"
-                    onClick={() => setInspected(item)}
-                  />
                 )}
               />
             );
           })}
-        </DividerRows>
+        </Rows>
       ) : vm.page && (
         <EmptyState
           isCompact

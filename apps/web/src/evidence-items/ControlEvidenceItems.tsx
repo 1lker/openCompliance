@@ -26,12 +26,12 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   Actions,
-  DividerRows,
   IndentedRow,
   InlineRow,
+  ListRow,
   PageFailure,
   Region,
-  RowWithAction,
+  Rows,
   TightStack,
 } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
@@ -152,27 +152,68 @@ function ItemRow({ item, controlInterval, busy, canChange, linkedPolicies, canOp
   const captionId = `evidence-item-${item.id}`;
   const isAutomated = item.type === "automated";
   const hasProof = Boolean(item.latestCheck || item.latestDocument || linkedPolicies.length > 0);
-  const metaParts = [
+  const metaText = [
     ITEM_TYPE_LABELS[item.type],
     cadenceText(item, controlInterval),
     item.providingRole,
     ...(item.need === "required" ? [ITEM_NEED_LABELS.required] : []),
+  ].join(" · ");
+
+  const hasBody = item.status === "not_applicable"
+    || (!hasProof && Boolean(item.description || item.requiredWhen))
+    || Boolean(item.latestCheck)
+    || Boolean(item.latestDocument)
+    || linkedPolicies.length > 0;
+
+  const primaryTask: Task = canChange && applicable
+    ? { kind: isAutomated ? "link_check" : "link", item }
+    : { kind: "history", item };
+  const primaryHint = canChange && applicable
+    ? (isAutomated ? "Link check" : "Link document")
+    : "View history";
+
+  const menuItems = canChange ? [
+    ...(applicable
+      ? (isAutomated
+        ? [
+          { label: "Link check", onClick: () => onTask({ kind: "link_check", item }) },
+          { label: "Link document", onClick: () => onTask({ kind: "link", item }) },
+        ]
+        : [
+          { label: "Link document", onClick: () => onTask({ kind: "link", item }) },
+          { label: "Link check", onClick: () => onTask({ kind: "link_check", item }) },
+        ])
+      : []),
+    { label: "Edit", onClick: () => onTask({ kind: "edit", item }) },
+    { label: "View history", onClick: () => onTask({ kind: "history", item }) },
+    applicable
+      ? { label: "Mark not applicable", onClick: () => onTask({ kind: "not_applicable", item }) }
+      : { label: "Mark applicable", onClick: () => onTask({ kind: "applicable", item }) },
+    { label: "Retire", variant: "destructive" as const, onClick: () => onTask({ kind: "retire", item }) },
+  ] : [
+    { label: "View history", onClick: () => onTask({ kind: "history", item }) },
   ];
+
   return (
-    <RowWithAction
-      summary={(
+    <ListRow
+      title={<Text id={captionId} as="span" weight="semibold" dir="auto">{item.name}</Text>}
+      status={<ItemHealthState item={item} />}
+      meta={<Text type="supporting" color="secondary">{metaText}</Text>}
+      metaTitle={metaText}
+      onActivate={busy ? undefined : () => onTask(primaryTask)}
+      activateHint={primaryHint}
+      menu={(
+        <MoreMenu
+          label={`More actions for ${item.name}`}
+          isDisabled={busy}
+          items={menuItems}
+        />
+      )}
+      body={hasBody ? (
         <TightStack>
-          <InlineRow>
-            <Text id={captionId} as="span" weight="semibold" dir="auto">{item.name}</Text>
-            <ItemHealthState item={item} />
-          </InlineRow>
-          <Text type="supporting" color="secondary">
-            {metaParts.join(" · ")}
-          </Text>
           {item.status === "not_applicable" ? (
             <InlineRow>
               <Text type="supporting" dir="auto">Reason: {item.notApplicableReason}</Text>
-              <Text as="span" type="supporting" color="secondary" aria-hidden>·</Text>
               <Person person={item.revisedBy} inline />
               <Text type="supporting" color="secondary">
                 <DateText value={item.revisedAt} />
@@ -188,7 +229,7 @@ function ItemRow({ item, controlInterval, busy, canChange, linkedPolicies, canOp
             <IndentedRow>
               <InlineRow>
                 <Text type="supporting" dir="auto">{item.latestCheck.checkTitle}</Text>
-                <CheckResultBadge result={item.latestCheck.result} />
+                <CheckResultBadge result={item.latestCheck.result} size="supporting" />
                 <Text type="supporting" color="secondary">
                   Checked <DateText value={item.latestCheck.checkedAt} withTime />
                   {item.latestCheck.selfReported ? ` · ${SELF_REPORTED}` : ""}
@@ -217,7 +258,7 @@ function ItemRow({ item, controlInterval, busy, canChange, linkedPolicies, canOp
                 <IndentedRow key={link.id}>
                   <InlineRow>
                     {canOpenPolicies ? (
-                      <Link href={policyRecordHref(link.policy.policyId)} hasUnderline>
+                      <Link href={policyRecordHref(link.policy.policyId)} color="inherit">
                         {link.policy.title}
                       </Link>
                     ) : (
@@ -228,52 +269,13 @@ function ItemRow({ item, controlInterval, busy, canChange, linkedPolicies, canOp
                       revision={link.policy.inForceRevision ?? undefined}
                       size="supporting"
                     />
-                    <Text type="supporting" color="secondary">· Linked policy</Text>
                   </InlineRow>
                 </IndentedRow>
               ))}
             </TightStack>
           )}
         </TightStack>
-      )}
-      action={(
-        <InlineRow>
-          {canChange && applicable && (
-            isAutomated ? (
-              <Button
-                label="Link check"
-                aria-describedby={captionId}
-                variant="ghost"
-                isDisabled={busy}
-                onClick={() => onTask({ kind: "link_check", item })}
-              />
-            ) : (
-              <Button
-                label="Link document"
-                aria-describedby={captionId}
-                variant="ghost"
-                isDisabled={busy}
-                onClick={() => onTask({ kind: "link", item })}
-              />
-            )
-          )}
-          <MoreMenu label={`More actions for ${item.name}`} isDisabled={busy} items={canChange ? [
-            ...(applicable && isAutomated
-              ? [{ label: "Link document", onClick: () => onTask({ kind: "link", item }) }]
-              : applicable
-                ? [{ label: "Link check", onClick: () => onTask({ kind: "link_check", item }) }]
-                : []),
-            { label: "Edit", onClick: () => onTask({ kind: "edit", item }) },
-            { label: "View history", onClick: () => onTask({ kind: "history", item }) },
-            applicable
-              ? { label: "Mark not applicable", onClick: () => onTask({ kind: "not_applicable", item }) }
-              : { label: "Mark applicable", onClick: () => onTask({ kind: "applicable", item }) },
-            { label: "Retire", variant: "destructive", onClick: () => onTask({ kind: "retire", item }) },
-          ] : [
-            { label: "View history", onClick: () => onTask({ kind: "history", item }) },
-          ]} />
-        </InlineRow>
-      )}
+      ) : undefined}
     />
   );
 }
@@ -288,6 +290,8 @@ export default function ControlEvidenceItems({
   controlId,
   controlInterval,
   canChange,
+  hideAddMenu = false,
+  openAddItemSignal = 0,
   extraAddActions,
   onAccessError,
   onEvidenceChange,
@@ -296,6 +300,8 @@ export default function ControlEvidenceItems({
   controlId: string;
   controlInterval?: EvidenceInterval | null;
   canChange: boolean;
+  hideAddMenu?: boolean;
+  openAddItemSignal?: number;
   extraAddActions?: readonly { label: string; onClick: () => void }[];
   onAccessError: (failure: unknown) => boolean;
   onEvidenceChange?: (source: "document" | "check") => void;
@@ -349,6 +355,16 @@ export default function ControlEvidenceItems({
   const { getRequestId, rotateRequestId } = useStableRequestId(payloadKey);
   const requestIds = useRef(getRequestId);
   requestIds.current = getRequestId;
+  const handledAddItemSignal = useRef(openAddItemSignal);
+
+  useEffect(() => {
+    if (openAddItemSignal > handledAddItemSignal.current && canChange) {
+      handledAddItemSignal.current = openAddItemSignal;
+      setError("");
+      toast.clearFailures();
+      setTask({ kind: "add" });
+    }
+  }, [openAddItemSignal, canChange, toast]);
 
   const mutation = useMutation({
     mutationFn: ({ send, requestId }: { send: Submission["send"]; requestId: string } & Pick<Submission, "revises" | "changesOffer" | "evidenceSource">) => send(requestId),
@@ -433,29 +449,34 @@ export default function ControlEvidenceItems({
     });
   };
 
+  const hasLibraryOffer = Boolean(offered.data && offered.data.changes.length > 0);
+  const regionActions = canChange && (hasLibraryOffer || !hideAddMenu) ? (
+    <>
+      {hasLibraryOffer && (
+        <Button label="Review items" variant="secondary" isDisabled={busy} onClick={() => open({ kind: "library" })} />
+      )}
+      {!hideAddMenu && (
+        extraAddActions && extraAddActions.length > 0 ? (
+          <DropdownMenu
+            button={{ label: "Add evidence", variant: "secondary", isDisabled: busy }}
+            alignment="end"
+          >
+            <DropdownMenuItem label="Add item" onClick={() => open({ kind: "add" })} />
+            {extraAddActions.map((action) => (
+              <DropdownMenuItem key={action.label} label={action.label} onClick={action.onClick} />
+            ))}
+          </DropdownMenu>
+        ) : (
+          <Button label="Add item" variant="secondary" isDisabled={busy} onClick={() => open({ kind: "add" })} />
+        )
+      )}
+    </>
+  ) : undefined;
+
   return (
     <Region title="Evidence items" level={sectionLevel} headingId="control-evidence-items-heading"
-      description={canChange && offered.data && offered.data.changes.length > 0 ? offerText(offered.data.changes) : undefined}
-      actions={canChange ? (
-        <>
-          {offered.data && offered.data.changes.length > 0 && (
-            <Button label="Review items" variant="secondary" isDisabled={busy} onClick={() => open({ kind: "library" })} />
-          )}
-          {extraAddActions && extraAddActions.length > 0 ? (
-            <DropdownMenu
-              button={{ label: "Add evidence", variant: "secondary", isDisabled: busy }}
-              alignment="end"
-            >
-              <DropdownMenuItem label="Add item" onClick={() => open({ kind: "add" })} />
-              {extraAddActions.map((action) => (
-                <DropdownMenuItem key={action.label} label={action.label} onClick={action.onClick} />
-              ))}
-            </DropdownMenu>
-          ) : (
-            <Button label="Add item" variant="secondary" isDisabled={busy} onClick={() => open({ kind: "add" })} />
-          )}
-        </>
-      ) : undefined}>
+      description={canChange && hasLibraryOffer && offered.data ? offerText(offered.data.changes) : undefined}
+      actions={regionActions}>
       {list.status === "loading" && !list.page && (
         <RegionSkeleton label="Loading evidence items" rows={3} />
       )}
@@ -477,7 +498,7 @@ export default function ControlEvidenceItems({
         />
       )}
       {items.length > 0 && (
-        <DividerRows aria-label="Evidence items">
+        <Rows aria-label="Evidence items">
           {items.map((item) => (
             <ItemRow
               key={item.id}
@@ -490,7 +511,7 @@ export default function ControlEvidenceItems({
               onTask={open}
             />
           ))}
-        </DividerRows>
+        </Rows>
       )}
       {list.page?.nextBefore && (
         <Actions>

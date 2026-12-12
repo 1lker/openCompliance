@@ -167,7 +167,7 @@ test("records only document metadata in a FormDrawer with a stable retry and ret
   await expect(record.locator(`time[datetime="${metadata.evidenceOn}"]`)).toBeVisible();
   await expect(record.getByRole("link")).toHaveCount(0);
   await expect(record.getByText("Passed", { exact: true })).toHaveCount(0);
-  await record.getByRole("button", { name: "Inspect details", exact: true }).click();
+  await record.getByRole("button", { name: new RegExp(metadata.title) }).click();
   const detailDrawer = page.getByRole("dialog", { name: metadata.title });
   await expect(detailDrawer.getByText("Revision 2")).toBeVisible();
   await expect(detailDrawer.getByText(metadata.documentReference, { exact: true })).toBeVisible();

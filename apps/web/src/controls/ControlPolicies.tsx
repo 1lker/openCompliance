@@ -1,7 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -16,7 +14,7 @@ import { isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
-import { PageFailure, Region, Rows, TightStack } from "../ui/layout";
+import { ListRow, PageFailure, Region, Rows } from "../ui/layout";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { lacksViewCapability, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
@@ -162,22 +160,13 @@ export default function ControlPolicies({ access, controlId, controlTitle, isRet
       {current.length > 0 && (
         <Rows aria-label="Linked policies">
           {current.map((link) => (
-            <ListItem
+            <ListRow
               key={link.id}
-              label={canOpenPolicies ? (
-                <Link href={policyRecordHref(link.policy.policyId)} hasUnderline>
-                  {link.policy.title}
-                </Link>
-              ) : (
-                <Text as="span" weight="semibold" dir="auto">{link.policy.title}</Text>
-              )}
-              description={(
-                <TightStack>
-                  <PolicyStatus state={link.policy.state} revision={link.policy.currentRevision} />
-                  <InForceNote policy={link.policy} />
-                </TightStack>
-              )}
-              endContent={canManage ? (
+              title={<Text as="span" weight="semibold" dir="auto">{link.policy.title}</Text>}
+              status={<PolicyStatus state={link.policy.state} revision={link.policy.currentRevision} size="supporting" />}
+              href={canOpenPolicies ? policyRecordHref(link.policy.policyId) : undefined}
+              body={<InForceNote policy={link.policy} />}
+              menu={canManage ? (
                 <MoreMenu
                   label={`More actions for ${link.policy.title}`}
                   isDisabled={busy || linking}

@@ -207,9 +207,13 @@ function MappedControls({ requirement, onMap }: {
         data={rows}
         idKey="controlId"
         emptyState={<EmptyState title="No control mapped" isCompact headingLevel={3}
-          description={requirement.notAdopted.length > 0
-            ? `Not adopted from the starter set: ${requirement.notAdopted.map((entry) => entry.title).join(", ")}. Map a control to cover this requirement.`
-            : "Map a control to cover this requirement."} />}
+          description={(requirement.retiredControlCount ?? 0) > 0
+            ? ((requirement.retiredControlCount ?? 0) === 1
+              ? "The previously mapped control was retired. Map an active control to cover this requirement."
+              : `All ${requirement.retiredControlCount} previously mapped controls were retired. Map an active control to cover this requirement.`)
+            : requirement.notAdopted.length > 0
+              ? `Not adopted from the starter set: ${requirement.notAdopted.map((entry) => entry.title).join(", ")}. Map a control to cover this requirement.`
+              : "Map a control to cover this requirement."} />}
         columns={[
           {
             key: "title", header: "Control",

@@ -27,6 +27,7 @@ export function CheckLinkDrawer({
   choices,
   preview,
   linkedCheckIds,
+  isCheckLinked,
   busy,
   loading,
   error,
@@ -45,6 +46,7 @@ export function CheckLinkDrawer({
   choices?: { checks: CheckSummary[]; nextCursor: CheckCursor | null };
   preview?: EvidencePreview;
   linkedCheckIds?: ReadonlySet<string>;
+  isCheckLinked?: (check: CheckSummary) => boolean;
   busy: boolean;
   loading?: boolean;
   error?: string;
@@ -91,7 +93,9 @@ export function CheckLinkDrawer({
           {choices?.checks.length ? (
             <Rows aria-label="Available checks">
               {choices.checks.map((check) => {
-                const alreadyLinked = linkedCheckIds?.has(check.id) ?? false;
+                const alreadyLinked = isCheckLinked
+                  ? isCheckLinked(check)
+                  : (linkedCheckIds?.has(check.id) ?? false);
                 return (
                   <ListItem
                     key={check.id}

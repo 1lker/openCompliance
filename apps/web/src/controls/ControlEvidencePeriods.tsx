@@ -9,7 +9,7 @@ import type { WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
-import { Actions, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
+import { Actions, PageFailure, Region, RegisterTable, RowHoverActions, TightStack } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person, personName } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -205,7 +205,10 @@ export default function ControlEvidencePeriods({
         header: "Actions",
         width: proportional(0.9),
         align: "end",
-        renderCell: (period) => renderAction(period, `evidence-period-${period.start}`),
+        renderCell: (period) => {
+          const action = renderAction(period, `evidence-period-${period.start}`);
+          return action ? <RowHoverActions>{action}</RowHoverActions> : null;
+        },
       });
     }
 

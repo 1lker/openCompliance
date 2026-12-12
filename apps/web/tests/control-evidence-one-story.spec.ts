@@ -284,10 +284,10 @@ test("automated evidence items covered by linked checks are not missing and expo
   await expect(coveredRow.locator('time[datetime="2026-12-10T10:00:00Z"]')).toBeVisible();
   await expect(coveredRow.getByText("Missing", { exact: true })).toHaveCount(0);
 
-  // Uncovered automated item exposes a direct visible Link check button without opening an overflow menu.
-  const linkCheckBtn = uncoveredRow.getByRole("button", { name: "Link check", exact: true });
-  await expect(linkCheckBtn).toBeVisible();
-  await linkCheckBtn.click();
+  // Clicking the uncovered automated row opens Link check directly (and MoreMenu carries it too).
+  const linkCheckTrigger = uncoveredRow.getByRole("button", { name: /Branch protection settings/ });
+  await expect(linkCheckTrigger).toBeVisible();
+  await linkCheckTrigger.click();
 
   const drawer = page.getByRole("dialog", { name: "Link check", exact: true });
   await expect(drawer).toBeVisible();
@@ -429,10 +429,10 @@ test("an evidence item covered by a pinned document is not missing, exposes a di
   await expect(facts.locator('time[datetime="2026-12-10"]')).toHaveCount(0);
   await expect(periodsRegion.getByText("Not covered yet")).toBeVisible();
 
-  // Visible Link document button directly on the row without opening MoreMenu.
-  const linkDocBtn = row.getByRole("button", { name: "Link document", exact: true });
-  await expect(linkDocBtn).toBeVisible();
-  await linkDocBtn.click();
+  // Clicking the row opens Link document directly without stacked per-row buttons.
+  const linkDocTrigger = row.getByRole("button", { name: /Completed user access review/ });
+  await expect(linkDocTrigger).toBeVisible();
+  await linkDocTrigger.click();
 
   const drawer = page.getByRole("dialog", { name: "Link document", exact: true });
   await drawer.getByRole("combobox", { name: "Document" }).click();
@@ -451,7 +451,7 @@ test("an evidence item covered by a pinned document is not missing, exposes a di
   // A 401 on the quiet control refresh after an evidence write routes through session expiry.
   revisionsStatus = 401;
   sessionStatus = 401;
-  await linkDocBtn.click();
+  await linkDocTrigger.click();
   const secondDrawer = page.getByRole("dialog", { name: "Link document", exact: true });
   await secondDrawer.getByRole("combobox", { name: "Document" }).click();
   await page.getByRole("option", { name: "Access review register" }).click();
@@ -714,7 +714,7 @@ test("uploads a file in place from Evidence items, Pin document, and Evidence pe
   // 1. Evidence items -> Link document -> Upload a file in place.
   const itemsRegion = page.getByRole("region", { name: "Evidence items", exact: true });
   const itemRow = itemsRegion.getByRole("listitem").filter({ hasText: "Completed user access review" });
-  await itemRow.getByRole("button", { name: "Link document", exact: true }).click();
+  await itemRow.getByRole("button", { name: /Completed user access review/ }).click();
   const linkDrawer = page.getByRole("dialog", { name: "Link document", exact: true });
   await expect(linkDrawer).toBeVisible();
   const uploadRadio = linkDrawer.getByRole("radio", { name: "Upload a file" });

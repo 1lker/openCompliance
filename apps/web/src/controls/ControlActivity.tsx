@@ -1,5 +1,5 @@
+import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -13,7 +13,7 @@ import { workspaceHref } from "../routes/paths";
 import { sessionScopeKey } from "../shared/access";
 import { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
-import { InlineRow, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
+import { InlineFacts, InlineRow, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
@@ -28,6 +28,7 @@ const eventLabels = new Map([
   ["control_evidence_submission_reviewed", "Evidence submission reviewed"],
   ["framework_requirement_mapped", "Framework requirement mapped"],
   ["framework_requirement_unmapped", "Framework requirement unmapped"],
+  ["control_scope_unlinked", "Scope assignment removed"],
   ["policy_control_linked", "Policy linked"],
   ["policy_control_unlinked", "Policy unlinked"],
 ]);
@@ -61,7 +62,7 @@ function ActionCell({ event }: { event: ActivityEvent }) {
   return (
     <TightStack>
       <Text>{label}</Text>
-      {parts.length > 0 && <Text type="supporting" color="secondary">{parts.join(" · ")}</Text>}
+      {parts.length > 0 && <InlineFacts items={parts} />}
       {event.kind === dueDateChanged && event.previousDueOn !== null && event.dueOn !== null && (
         <Text type="supporting" color="secondary">
           Due <DateText value={event.previousDueOn} />, now <DateText value={event.dueOn} />
@@ -187,12 +188,11 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
       level={sectionLevel}
       headingId="control-activity-heading"
       actions={(
-        <Link
+        <Button
+          label="All workspace activity"
+          variant="ghost"
           href={workspaceHref("activity", new URLSearchParams({ recordType: "control", recordId: controlId }))}
-          hasUnderline
-        >
-          All workspace activity
-        </Link>
+        />
       )}
     >
       {state.kind === "loading" && (

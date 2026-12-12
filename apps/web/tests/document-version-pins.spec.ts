@@ -131,13 +131,13 @@ test("a control keeps its pinned version, notes the newer one and token provenan
   await expect(item.locator(`time[datetime="${pin.evidenceOn}"]`)).toBeVisible();
   await expect(item.getByText(digestOne)).toHaveCount(0);
   await expect(item).not.toContainText(/API token/);
-  await item.getByRole("button", { name: "Inspect details", exact: true }).click();
+  await item.getByRole("button", { name: new RegExp(pin.documentTitle) }).click();
   const detailDrawer = page.getByRole("dialog", { name: pin.documentTitle });
   await expect(detailDrawer.locator(`time[datetime="${pin.uploadedAt}"]`)).toBeVisible();
   await expect(detailDrawer.getByText("Priya Shah", { exact: true })).toBeVisible();
   await detailDrawer.getByRole("button", { name: "Close" }).click();
   const tokenItem = section.getByRole("listitem").filter({ hasText: tokenPin.documentTitle });
-  await tokenItem.getByRole("button", { name: "Inspect details", exact: true }).click();
+  await tokenItem.getByRole("button", { name: new RegExp(tokenPin.documentTitle) }).click();
   const tokenDrawer = page.getByRole("dialog", { name: tokenPin.documentTitle });
   await expect(tokenDrawer).toContainText(throughToken);
   await tokenDrawer.getByRole("button", { name: "Close" }).click();

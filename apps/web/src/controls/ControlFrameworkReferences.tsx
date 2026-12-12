@@ -1,13 +1,11 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useQueryClient } from "@tanstack/react-query";
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { packHref } from "../framework-packs/pack-display";
 import { invalidatePackReads } from "../framework-packs/queries";
@@ -17,7 +15,8 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Actions, ContentStack, Facts, InlineFacts, InlineRow, MachineText, PageFailure, Region, Rows, TightStack } from "../ui/layout";
+import { formatDate } from "../ui/format";
+import { Actions, ContentStack, Facts, InlineRow, ListRow, MachineText, PageFailure, Region, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -39,10 +38,6 @@ const frameworkMarkIds: Record<FrameworkCitation["framework"], string> = {
   nist_csf: "nist-csf",
   cis_controls: "cis-controls",
 };
-
-function isPlainClick(event: MouseEvent) {
-  return !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0;
-}
 
 type RequirementGroup = {
   key: string;
@@ -89,37 +84,30 @@ function RequirementRow({
 }) {
   const { origin, framework, edition, packActive, requirementIdentifier, requirementTitle } = requirement;
   const href = packHref({ origin, framework, edition }, requirementIdentifier);
+  const metaText = [
+    ...(origin === "custom" ? ["Custom pack"] : []),
+    ...(!packActive ? ["Pack not active"] : []),
+    `Mapped ${formatDate(requirement.mappedAt)}`,
+  ].join(" · ");
   return (
-    <ListItem
-      label={packActive ? (
-        <Link
-          href={href}
-          hasUnderline
-          onClick={(event) => {
-            if (!isPlainClick(event)) return;
-            event.preventDefault();
-            onInspect(requirement);
-          }}
-        >
+    <ListRow
+      title={(
+        <>
           <MachineText as="span">{requirementIdentifier}</MachineText>{" "}
-          {requirementTitle}
-        </Link>
-      ) : (
-        <InlineRow>
-          <MachineText as="span">{requirementIdentifier}</MachineText>
-          <Text>{requirementTitle}</Text>
-        </InlineRow>
+          <Text as="span">{requirementTitle}</Text>
+        </>
       )}
-      description={(
-        <InlineFacts
-          items={[
-            origin === "custom" ? "Custom pack" : false,
-            !packActive ? "Pack not active" : false,
-            <Fragment key="mapped">Mapped <DateText value={requirement.mappedAt} /></Fragment>,
-          ]}
-        />
+      meta={(
+        <Text type="supporting" color="secondary">
+          {origin === "custom" ? "Custom pack · " : ""}
+          {!packActive ? "Pack not active · " : ""}
+          Mapped <DateText value={requirement.mappedAt} />
+        </Text>
       )}
-      endContent={canUnmap && packActive ? (
+      metaTitle={metaText}
+      href={packActive ? href : undefined}
+      onActivate={packActive ? () => onInspect(requirement) : undefined}
+      menu={canUnmap && packActive ? (
         <MoreMenu
           label={`More actions for ${requirementIdentifier}`}
           isDisabled={busy}
@@ -145,9 +133,10 @@ function CitationRow({
   busy: boolean;
   onRemove: (reference: FrameworkReference) => void;
 }) {
+  const metaText = `Edition ${reference.edition} · Recorded ${formatDate(reference.mappedAt)}`;
   return (
-    <ListItem
-      label={(
+    <ListRow
+      title={(
         <InlineRow>
           <Mark kind="framework" id={frameworkMarkIds[reference.framework]} inline>
             {frameworkLabels[reference.framework]}
@@ -155,15 +144,13 @@ function CitationRow({
           <MachineText as="span">{reference.referenceCode}</MachineText>
         </InlineRow>
       )}
-      description={(
-        <InlineFacts
-          items={[
-            `Edition ${reference.edition}`,
-            <Fragment key="mapped">Recorded <DateText value={reference.mappedAt} /></Fragment>,
-          ]}
-        />
+      meta={(
+        <Text type="supporting" color="secondary">
+          Edition {reference.edition} · Recorded <DateText value={reference.mappedAt} />
+        </Text>
       )}
-      endContent={canRemove ? (
+      metaTitle={metaText}
+      menu={canRemove ? (
         <MoreMenu
           label={`More actions for ${reference.referenceCode}`}
           isDisabled={busy}

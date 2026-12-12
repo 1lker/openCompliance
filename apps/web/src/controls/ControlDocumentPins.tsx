@@ -8,16 +8,17 @@ import type { WorkspaceAccess } from "../api";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
+import { formatDate } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
 import {
   Actions,
-  DividerRows,
   Facts,
   InlineFacts,
   InlineRow,
+  ListRow,
   PageFailure,
   Region,
-  RowWithAction,
+  Rows,
   TightStack,
 } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -208,30 +209,33 @@ export default function ControlDocumentPins({
         />
       )}
       {page?.pins.length ? (
-        <DividerRows aria-label="Pinned document versions">
+        <Rows aria-label="Pinned document versions">
           {page.pins.map((item) => {
-            const captionId = `pinned-doc-${item.id}`;
+            const metaText = `Version ${item.version} · ${item.fileName} · Evidence date ${formatDate(item.evidenceOn)}`;
             return (
-              <RowWithAction
+              <ListRow
                 key={item.id}
-                summary={(
-                  <TightStack>
-                    <Text id={captionId} weight="semibold">{item.documentTitle}</Text>
-                    <PinnedDocumentFacts pin={item} />
-                  </TightStack>
+                title={<Text as="span" weight="semibold">{item.documentTitle}</Text>}
+                meta={(
+                  <Text type="supporting" color="secondary">
+                    Version {item.version} · {item.fileName} · Evidence date <DateText value={item.evidenceOn} />
+                  </Text>
                 )}
-                action={(
-                  <Button
-                    label="Inspect details"
-                    aria-describedby={captionId}
-                    variant="ghost"
-                    onClick={() => setInspected(item)}
-                  />
-                )}
+                metaTitle={metaText}
+                activateHint="Inspect details"
+                onActivate={() => setInspected(item)}
+                body={item.newerVersionExists ? (
+                  <InlineRow wrap="nowrap" fill="end">
+                    <Icon icon="info" size="sm" color="secondary" />
+                    <Text type="supporting" color="secondary">
+                      Version {item.latestVersion} is newer; this pin stays on version {item.version}.
+                    </Text>
+                  </InlineRow>
+                ) : undefined}
               />
             );
           })}
-        </DividerRows>
+        </Rows>
       ) : page && (
         <EmptyState
           isCompact

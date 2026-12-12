@@ -125,7 +125,8 @@ export default function ControlReviews({
   access,
   control,
   canChange,
-  openReviewSignal = 0,
+  pendingReviewOpen = false,
+  onReviewOpenHandled,
   onAccessError,
   onReloadControl,
   onControlChange,
@@ -134,8 +135,10 @@ export default function ControlReviews({
   access: WorkspaceAccess; control: Control;
   /** Whether the member may change this control: only then do they record reviews or set the interval. */
   canChange: boolean;
-  /** Incremented by the control page header to open the Record review drawer directly. */
-  openReviewSignal?: number;
+  /** One-shot flag from the control page header to open the Record review drawer once. */
+  pendingReviewOpen?: boolean;
+  /** Consumes `pendingReviewOpen` so revisiting Details never reopens the drawer automatically. */
+  onReviewOpenHandled?: () => void;
   onAccessError: (failure: unknown) => boolean;
   /** Reads the control's current revision and shows it; resolves to it, or to nothing when the read ended the page's view of the control. */
   onReloadControl: (signal: AbortSignal) => Promise<Control | undefined>;
@@ -164,7 +167,6 @@ export default function ControlReviews({
   const [error, setError] = useState("");
   const request = useRef<{ key: string; id: string } | null>(null);
   const recordButton = useRef<HTMLButtonElement>(null);
-  const handledReviewSignal = useRef(0);
   const closeFocusCleanup = useRef<(() => void) | null>(null);
   useEffect(() => () => {
     closeFocusCleanup.current?.();
@@ -204,15 +206,15 @@ export default function ControlReviews({
   const effectiveCanChange = canChange && !control.retirement;
 
   useEffect(() => {
-    if (openReviewSignal > handledReviewSignal.current && schedule && effectiveCanChange) {
-      handledReviewSignal.current = openReviewSignal;
+    if (pendingReviewOpen && schedule && effectiveCanChange) {
+      onReviewOpenHandled?.();
       closeFocusCleanup.current?.();
       closeFocusCleanup.current = null;
       request.current = null;
       setError("");
       setTask("review");
     }
-  }, [openReviewSignal, schedule, effectiveCanChange]);
+  }, [pendingReviewOpen, onReviewOpenHandled, schedule, effectiveCanChange]);
 
   function open(next: "review" | "interval") {
     closeFocusCleanup.current?.();

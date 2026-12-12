@@ -165,7 +165,7 @@ test("failing control shows Check failed across register, peek, header and item 
     }),
   );
   await page.route("**/api/controls/16/retire", async (route) => {
-    const body = route.request().postDataJSON();
+    const body = route.request().postDataJSON() as { reason?: string | null };
     retireCalls.push(body);
     retiredControl = {
       ...overdueNeedsWorkControl,
@@ -177,7 +177,7 @@ test("failing control shows Check failed across register, peek, header and item 
         retiredAt: "2026-12-12T11:30:00Z",
         retiredByMemberId: "priya-shah",
         retiredBy: priya,
-        reason: null,
+        reason: body.reason ?? null,
       },
     };
     activeControls = [failingControl];
@@ -338,7 +338,7 @@ test("failing control shows Check failed across register, peek, header and item 
   await expect(peek).toContainText("Failed");
   await expect(peek).not.toContainText("Applicability");
 
-  // 3. Full record header, item row, and Details tab agree on health & disconnected history.
+  // 3. Full record header, item row, and Details tab agree on health, single Add evidence entry point, and admin setup link.
   await peek.getByRole("link", { name: "Open full record", exact: true }).click();
   await expect(page).toHaveURL(/\/controls\/21/);
   const facts = page.getByLabel("Control facts");
@@ -347,7 +347,15 @@ test("failing control shows Check failed across register, peek, header and item 
   await expect(facts).toContainText("Failed");
   await expect(facts).toContainText("Priya Shah");
   await expect(facts).not.toContainText("Applicability");
-  await expect(page.getByRole("button", { name: "Add evidence", exact: true }).first()).toBeVisible();
+  // Single Add evidence entry point (595-5): page primary opens the unified 4-choice menu, with no duplicate button below.
+  const addEvidenceButtons = page.getByRole("button", { name: "Add evidence", exact: true });
+  await expect(addEvidenceButtons).toHaveCount(1);
+  await addEvidenceButtons.click();
+  await expect(page.getByRole("menuitem", { name: "Add item", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Pin document", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Link check", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Record manual evidence", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
 
   const itemRow = page.getByRole("region", { name: "Evidence items", exact: true })
     .getByRole("listitem")
@@ -357,33 +365,49 @@ test("failing control shows Check failed across register, peek, header and item 
 
   await page.getByRole("button", { name: "Details", exact: true }).click();
   const autoRule = page.getByRole("region", { name: "Automated test", exact: true });
-  await expect(autoRule).toContainText("Historical checks remain on this control; new checks cannot run until it is connected.");
+  await expect(autoRule.getByRole("link", { name: "Open GitHub connection", exact: true })).toBeVisible();
   await expect(autoRule.getByRole("link", { name: /What GitHub would test/ })).toHaveCount(0);
 
-  // 4. Overdue control promotes Record review, shows inline interval, and retires cleanly via confirmation dialog.
+  // 4. Overdue control promotes Record review without reopening drawer on revisit (595-8), and retires with optional reason (595-11).
   await page.goto("/controls/16");
   const overdueFacts = page.getByLabel("Control facts");
   await expect(overdueFacts).toContainText("Needs work");
   await expect(overdueFacts).toContainText("Every 3 months");
-  await expect(page.getByRole("button", { name: "Record review", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Record review", exact: true }).click();
+  const reviewDrawer = page.getByRole("dialog", { name: "Record review" });
+  await expect(reviewDrawer).toBeVisible();
+  await reviewDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(reviewDrawer).toHaveCount(0);
+  await page.getByRole("button", { name: "Evidence", exact: true }).click();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Record review" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "More control actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Retire control", exact: true }).click();
-  const confirm = page.getByRole("alertdialog", { name: `Retire ${overdueNeedsWorkControl.title}?` });
-  await expect(confirm).toBeVisible();
-  await confirm.getByRole("button", { name: "Retire control", exact: true }).click();
+  const retireDialog = page.getByRole("dialog", { name: `Retire ${overdueNeedsWorkControl.title}?` });
+  await expect(retireDialog).toBeVisible();
+  await retireDialog.getByLabel("Reason").fill("Replaced by automated IAM audit.");
+  await retireDialog.getByRole("button", { name: "Retire control", exact: true }).click();
 
   await expect(notifications(page).getByText("Control retired.")).toBeVisible();
-  expect(retireCalls).toHaveLength(1);
+  expect(retireCalls).toEqual([
+    expect.objectContaining({ reason: "Replaced by automated IAM audit." }),
+  ]);
   await expect(page.getByText("Retired control", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Replaced by automated IAM audit\./)).toBeVisible();
   await expect(overdueFacts).toContainText("Retired");
   await expect(page.getByRole("button", { name: "More control actions", exact: true })).toHaveCount(0);
+  // Retired control hides Evidence request creation and Prowler attachment controls (595-3).
+  await page.getByRole("button", { name: "Evidence", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Request evidence", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Attach Prowler report", exact: true })).toHaveCount(0);
 
-  // 5. History records retirement and Activity queries the server with recordType=control&recordId=16.
+  // 5. History records retirement with reason and Activity queries the server with recordType=control&recordId=16.
   await page.getByRole("button", { name: "History", exact: true }).click();
   const historyList = page.getByRole("region", { name: "Revision history", exact: true })
     .getByRole("list", { name: "Control revisions", exact: true });
   await expect(historyList.getByRole("listitem").first()).toContainText("Retired");
+  await expect(historyList.getByRole("listitem").first()).toContainText("Replaced by automated IAM audit.");
 
   await page.getByRole("button", { name: "Activity", exact: true }).click();
   const activity = page.getByRole("region", { name: "Activity", exact: true });
@@ -394,4 +418,142 @@ test("failing control shows Check failed across register, peek, header and item 
   await page.getByRole("navigation", { name: "Control navigation" }).getByRole("link", { name: "Controls", exact: true }).click();
   await expect(page.getByRole("row", { name: /Production change approval/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /Quarterly access review/ })).toHaveCount(0);
+});
+
+test("non-admin never sees connector setup links (595-6), and manual evidence receipt drawer shows stored-file custody metadata (595-12)", async ({ page }) => {
+  const nonAdmin: WorkspaceAccess = {
+    workspaceId: "northwind",
+    memberId: "priya-shah",
+    role: "operator",
+    capabilities: [
+      { capability: "program_management", reach: "workspace" },
+      { capability: "contribution", reach: "workspace" },
+    ],
+  };
+  const disconnectedControl: Control = {
+    ...failingControl,
+    health: {
+      ...failingControl.health!,
+      state: "source_disconnected",
+      latestCheckResult: null,
+      latestCheckAt: null,
+      failedChecks: 0,
+      sourceProvider: "github",
+      sourceDisconnected: true,
+      sourceExplicitlyDisconnected: false,
+    },
+  };
+  const storedDigest = `sha256:${"e".repeat(64)}`;
+
+  await page.route("**/api/session", (route) => route.fulfill({ json: nonAdmin }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/test-catalog", (route) => route.fulfill({ json: catalog }));
+  await page.route("**/api/workspace/members*", (route) =>
+    route.fulfill({ json: { access: nonAdmin, memberIds: ["priya-shah"], people: [priya], nextAfter: null } }),
+  );
+  await page.route(/\/api\/controls\/21\/revisions(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: nonAdmin, revisions: [disconnectedControl], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/21/evidence-items*", (route) => {
+    if (route.request().url().includes("library-changes")) {
+      return route.fulfill({ json: { access: nonAdmin, version: 1, changes: [] } });
+    }
+    return route.fulfill({ json: { access: nonAdmin, items: [], nextAfter: null } });
+  });
+  await page.route("**/api/controls/21/evidence-links*", (route) =>
+    route.fulfill({ json: { access: nonAdmin, links: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/21/evidence-requests*", (route) =>
+    route.fulfill({ json: { access: nonAdmin, requests: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/21/manual-evidence*", (route) =>
+    route.fulfill({
+      json: {
+        access: nonAdmin,
+        evidence: [
+          {
+            id: "88",
+            controlRevision: 1,
+            title: "Q4 Signed Access Review",
+            documentReference: "q4-access-review.pdf",
+            documentDigest: `sha256:${"d".repeat(64)}`,
+            evidenceOn: "2026-12-10",
+            coversFrom: null,
+            coversTo: null,
+            validUntil: null,
+            recordedAt: "2026-12-10T15:00:00Z",
+            submittedByMemberId: "priya-shah",
+            submittedBy: priya,
+            acceptance: null,
+            document: {
+              documentId: "77",
+              version: 2,
+              digest: storedDigest,
+              fileName: "q4-access-review-v2.pdf",
+              contentType: "application/pdf",
+              sizeBytes: 2048,
+              uploadedThrough: "CI Evidence Bot",
+            },
+          },
+        ],
+        nextBefore: null,
+      },
+    }),
+  );
+  await page.route("**/api/controls/21/document-pins*", (route) =>
+    route.fulfill({ json: { access: nonAdmin, pins: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/21/prowler-evidence*", (route) =>
+    route.fulfill({ json: { access: nonAdmin, configuredAccountId: null, evidence: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/21/prowler-findings*", (route) =>
+    route.fulfill({
+      json: {
+        access: nonAdmin,
+        controlId: "21",
+        catalogRuleIds: [],
+        summary: { passingCount: 0, failingCount: 0, exceptedCount: 0, insufficientEvidenceCount: 0, notAssessedCount: 0, hasPassingEvidence: false },
+        scopeAssessments: [],
+        findings: [],
+        nextAfter: null,
+      },
+    }),
+  );
+  await page.route("**/api/controls/21/policies*", (route) =>
+    route.fulfill({ json: { access: nonAdmin, links: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/21/reviews*", (route) =>
+    route.fulfill({
+      json: {
+        access: nonAdmin,
+        schedule: { intervalMonths: 6, dueOn: "2027-06-01", state: "upcoming", revision: 1, intervalMonthsMax: 95_676 },
+        reviews: [],
+        nextBefore: null,
+      },
+    }),
+  );
+
+  await page.goto("/controls/21");
+  const facts = page.getByLabel("Control facts");
+  await expect(facts).toContainText("GitHub not connected");
+  await expect(page.getByRole("link", { name: "Connect GitHub", exact: true })).toHaveCount(0);
+  await expect(facts.getByRole("link", { name: "Open connection", exact: true })).toHaveCount(0);
+
+  // Manual evidence row click opens receipt InfoDrawer with stored-file custody metadata (595-12).
+  const manualSection = page.getByRole("region", { name: "Manual evidence", exact: true });
+  await manualSection.getByRole("button", { name: /Q4 Signed Access Review/ }).click();
+  const receipt = page.getByRole("dialog", { name: "Q4 Signed Access Review" });
+  await expect(receipt).toBeVisible();
+  await expect(receipt).toContainText("q4-access-review-v2.pdf");
+  await expect(receipt).toContainText("application/pdf");
+  await expect(receipt).toContainText("2.0 KB");
+  await expect(receipt).toContainText("CI Evidence Bot");
+  await expect(receipt.getByRole("button", { name: "Copy Stored file SHA-256 hash", exact: true })).toBeVisible();
+  await receipt.getByRole("button", { name: "Close" }).click();
+
+  // Details > Automated test also withholds Open GitHub connection for non-admins.
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  const autoRule = page.getByRole("region", { name: "Automated test", exact: true });
+  await expect(autoRule).toContainText("Not configured");
+  await expect(autoRule.getByRole("link", { name: "Open GitHub connection", exact: true })).toHaveCount(0);
 });

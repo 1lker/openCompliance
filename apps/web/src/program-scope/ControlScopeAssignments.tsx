@@ -1,12 +1,10 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
-import { Fragment, useCallback, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useControlSectionLevel, useControlSubsectionLevel } from "../controls/outline";
 import type { Control } from "../controls/transport";
@@ -14,7 +12,8 @@ import { ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Facts, InlineFacts, Region, Rows, TightStack } from "../ui/layout";
+import { formatDate } from "../ui/format";
+import { Facts, ListRow, Region, Rows } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { WrittenText } from "../ui/WrittenText";
@@ -31,10 +30,6 @@ import {
   type ScopeEntry,
 } from "./transport";
 import { useScopeRecords } from "./useScopeRecords";
-
-function isPlainClick(event: MouseEvent) {
-  return !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0;
-}
 
 export default function ControlScopeAssignments({
   access, control, needsReload, onAccessError, onStaleControl, onReloadControl,
@@ -192,46 +187,37 @@ export default function ControlScopeAssignments({
       </OverlayPresence>
       {records.page?.items.length ? (
         <Rows aria-label="Control scope assignments">
-          {records.page.items.map((link) => (
-            <ListItem
-              key={link.id}
-              label={(
-                <Link
-                  href={scopeHref({ filter: "active", entryId: link.scopeEntry.id })}
-                  hasUnderline
-                  onClick={(event) => {
-                    if (!isPlainClick(event)) return;
-                    event.preventDefault();
-                    setInspected(link);
-                  }}
-                >
-                  {link.scopeEntry.name}
-                </Link>
-              )}
-              description={(
-                <TightStack>
-                  <InlineFacts
-                    items={[
-                      scopeKinds[link.scopeEntry.kind],
-                      <Fragment key="assigned">Assigned <DateText value={link.linkedAt} /></Fragment>,
-                    ]}
+          {records.page.items.map((link) => {
+            const metaText = `${scopeKinds[link.scopeEntry.kind]} · Assigned ${formatDate(link.linkedAt)}`;
+            return (
+              <ListRow
+                key={link.id}
+                title={<Text as="span" weight="semibold">{link.scopeEntry.name}</Text>}
+                meta={(
+                  <Text type="supporting" color="secondary">
+                    {scopeKinds[link.scopeEntry.kind]} · Assigned <DateText value={link.linkedAt} />
+                  </Text>
+                )}
+                metaTitle={metaText}
+                href={canOpenProgramScope ? scopeHref({ filter: "active", entryId: link.scopeEntry.id }) : undefined}
+                onActivate={() => setInspected(link)}
+                body={link.scopeEntry.description ? (
+                  <Text type="supporting" color="secondary">{link.scopeEntry.description}</Text>
+                ) : undefined}
+                menu={canManage && !needsReload ? (
+                  <MoreMenu
+                    label={`More actions for ${link.scopeEntry.name}`}
+                    isDisabled={busy || formOpen}
+                    items={[{
+                      label: "Unassign",
+                      variant: "destructive",
+                      onClick: () => unassign(link),
+                    }]}
                   />
-                  <Text as="p" color="secondary">{link.scopeEntry.description}</Text>
-                </TightStack>
-              )}
-              endContent={canManage && !needsReload ? (
-                <MoreMenu
-                  label={`More actions for ${link.scopeEntry.name}`}
-                  isDisabled={busy || formOpen}
-                  items={[{
-                    label: "Unassign",
-                    variant: "destructive",
-                    onClick: () => unassign(link),
-                  }]}
-                />
-              ) : undefined}
-            />
-          ))}
+                ) : undefined}
+              />
+            );
+          })}
         </Rows>
       ) : records.page && (
         <EmptyState

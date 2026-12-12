@@ -20,6 +20,7 @@ import {
   ContentStack,
   DividerRows,
   Facts,
+  InlineFacts,
   InlineRow,
   MachineText,
   PageFailure,
@@ -369,13 +370,12 @@ function RetirementEntry({ retirement }: { retirement: ControlRetirement }) {
     <ContentStack>
       <TightStack>
         <Text weight="semibold">Retired</Text>
-        <InlineRow>
-          <MemberPerson person={retirement.retiredBy} inline />
-          <Text as="span" type="supporting" color="secondary" aria-hidden>·</Text>
-          <Text type="supporting" color="secondary">
-            <DateText value={retirement.retiredAt} withTime />
-          </Text>
-        </InlineRow>
+        <InlineFacts
+          items={[
+            <MemberPerson key="by" person={retirement.retiredBy} inline />,
+            <DateText key="at" value={retirement.retiredAt} withTime />,
+          ]}
+        />
       </TightStack>
       {retirement.reason && (
         <WrittenText as="p">{retirement.reason}</WrittenText>
@@ -402,13 +402,12 @@ function RevisionEntry({
           Revision {revision.revision}
           {revision.revision === 1 ? " · Created" : ""}
         </Text>
-        <InlineRow>
-          <MemberPerson person={revision.revisedBy} inline />
-          <Text as="span" type="supporting" color="secondary" aria-hidden>·</Text>
-          <Text type="supporting" color="secondary">
-            <DateText value={revision.revisedAt} withTime />
-          </Text>
-        </InlineRow>
+        <InlineFacts
+          items={[
+            <MemberPerson key="by" person={revision.revisedBy} inline />,
+            <DateText key="at" value={revision.revisedAt} withTime />,
+          ]}
+        />
       </TightStack>
       {changes.length > 0 && (
         <Facts placement="stack" aria-label="Changed fields">

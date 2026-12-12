@@ -181,6 +181,27 @@ test("Link evidence and pinned evidence receipts distinguish self-reported check
   await expect(choice).toContainText("Linked");
   await expect(drawer.getByRole("listitem").filter({ hasText: connector.title })).not.toContainText("Self-reported");
   await expect(drawer.getByRole("button", { name: new RegExp(scripted.title) })).toHaveCount(0);
+  await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  // On a newer control revision (revision 2), a check previously linked at revision 1 can be selected again
+  // and Step 2 preview shows self-reported Subject and token (595-9).
+  const revisedControl: Control = { ...control, revision: 2 };
+  await page.route(/\/api\/controls\/12\/revisions(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, revisions: [revisedControl, control], nextBefore: null },
+  }));
+  await page.goto(`/controls/${control.id}`);
+  await page.getByRole("region", { name: "Evidence items", exact: true })
+    .getByRole("button", { name: "Add evidence", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Link check", exact: true }).click();
+  const rev2Drawer = page.getByRole("dialog", { name: "Link check", exact: true });
+  const rev2Choice = rev2Drawer.getByRole("button", { name: new RegExp(scripted.title) });
+  await expect(rev2Choice).toBeVisible();
+  await rev2Choice.click();
+  await expect(rev2Drawer.getByText("Not applicable", { exact: true })).toBeVisible();
+  await expect(rev2Drawer.getByText("Subject", { exact: true })).toBeVisible();
+  await expect(rev2Drawer.getByText("billing-db")).toBeVisible();
+  await expect(rev2Drawer.getByText("Backup script", { exact: true })).toBeVisible();
+  await expect(rev2Drawer.getByText("Repository", { exact: true })).toHaveCount(0);
 });
 
 test("a reviewer reads a self-reported check that was not applicable in the review and in a prior snapshot", async ({ page }) => {

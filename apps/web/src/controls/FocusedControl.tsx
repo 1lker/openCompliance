@@ -1,6 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
+import { DropdownMenu, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
@@ -17,11 +18,15 @@ import { formatDate } from "../ui/format";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, Page, PageFailure, PageHeaderMenu } from "../ui/layout";
-import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { ReasonDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { changesControl, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import ControlDefinitionForm from "./ControlDefinitionForm";
-import ControlDetailSection, { ControlFactsStrip, useStaleControlPins } from "./ControlDetailSection";
+import ControlDetailSection, {
+  ControlFactsStrip,
+  useStaleControlPins,
+  type EvidenceAddKind,
+} from "./ControlDetailSection";
 import { controlNextAction } from "./ControlHealthMark";
 import { ControlRecordSkeleton } from "./ControlRecordSkeleton";
 import {
@@ -162,11 +167,12 @@ export default function FocusedControl({
   const stalePins = useStaleControlPins();
   const [editing, setEditing] = useState<Control>();
   const [retiring, setRetiring] = useState<Control>();
+  const [retireReason, setRetireReason] = useState("");
   const [retireBusy, setRetireBusy] = useState(false);
   const [retireError, setRetireError] = useState("");
-  const [openReviewSignal, setOpenReviewSignal] = useState(0);
-  const [openAddEvidenceSignal, setOpenAddEvidenceSignal] = useState(0);
-  const retireRequestId = useRef<string | null>(null);
+  const [pendingReviewOpen, setPendingReviewOpen] = useState(false);
+  const [pendingEvidenceAction, setPendingEvidenceAction] = useState<EvidenceAddKind | null>(null);
+  const retireRequest = useRef<{ key: string; id: string } | null>(null);
   const [receiptRefresh, setReceiptRefresh] = useState<{ kind: "loading" | "error"; receipt: Control }>();
   const queryClient = useQueryClient();
   const toast = useActionToast();
@@ -344,9 +350,14 @@ export default function FocusedControl({
   }
 
   function selectTab(nextTab: ControlTab) {
+    if (nextTab !== "details") setPendingReviewOpen(false);
+    if (nextTab !== "evidence") setPendingEvidenceAction(null);
     if (!controlId || (nextTab === activeTab && focus?.hasExplicitTab)) return;
     navigateRecord({ tab: nextTab, revision: expectedRevision });
   }
+
+  const handleReviewOpenHandled = useCallback(() => setPendingReviewOpen(false), []);
+  const handleEvidenceActionHandled = useCallback(() => setPendingEvidenceAction(null), []);
 
   function showSaved(saved: Control) {
     setControl(saved);
@@ -379,16 +390,23 @@ export default function FocusedControl({
     const target = retiring;
     const signal = lifetime.current?.signal;
     if (!signal || signal.aborted) return;
-    const requestId = retireRequestId.current ?? (retireRequestId.current = createRequestId());
+    const trimmedReason = retireReason.trim();
+    const reason = trimmedReason.length > 0 ? trimmedReason : null;
+    const key = JSON.stringify({ id: target.id, reason });
+    if (retireRequest.current?.key !== key) {
+      retireRequest.current = { key, id: createRequestId() };
+    }
+    const requestId = retireRequest.current.id;
     setRetireBusy(true);
     setRetireError("");
     try {
-      const { control: retired } = await retireControl(access, target.id, requestId, null, withRequestTimeout(signal));
+      const { control: retired } = await retireControl(access, target.id, requestId, reason, withRequestTimeout(signal));
       if (signal.aborted) return;
       invalidateControlData(queryClient, access);
       setControl(retired);
       setRetiring(undefined);
-      retireRequestId.current = null;
+      setRetireReason("");
+      retireRequest.current = null;
       toast.done("Control retired.");
       pendingFocus.current = true;
     } catch (failure) {
@@ -399,6 +417,8 @@ export default function FocusedControl({
       }
       if (failure instanceof ApiError && failure.code === "control_retired") {
         setRetiring(undefined);
+        setRetireReason("");
+        retireRequest.current = null;
         void refreshControlQuietly();
         toast.done("Control is already retired.");
         return;
@@ -491,24 +511,37 @@ export default function FocusedControl({
 
   const canChange = !control.retirement && changesControl(access, control);
   const canRetire = !control.retirement && meets(access, MANAGE_CONTROL_REQUIRES);
-  const nextAction = canChange ? controlNextAction(control) : null;
+  const nextAction = canChange ? controlNextAction(control, access) : null;
   const headerBusy = Boolean(editing) || retireBusy;
+  const evidenceAddInHeader = nextAction?.kind === "evidence";
 
   const openRecordReview = () => {
-    selectTab("details");
-    setOpenReviewSignal((n) => n + 1);
+    setPendingReviewOpen(true);
+    if (activeTab !== "details" || !focus?.hasExplicitTab) {
+      navigateRecord({ tab: "details", revision: expectedRevision });
+    }
   };
-  const openAddEvidence = () => {
-    selectTab("evidence");
-    setOpenAddEvidenceSignal((n) => n + 1);
+  const openEvidenceAction = (kind: EvidenceAddKind) => {
+    setPendingEvidenceAction(kind);
+    if (activeTab !== "evidence" || !focus?.hasExplicitTab) {
+      navigateRecord({ tab: "evidence", revision: expectedRevision });
+    }
   };
 
   const primaryAction = nextAction?.kind === "review" ? (
     <Button label="Record review" variant="primary" isDisabled={headerBusy} onClick={openRecordReview} />
   ) : nextAction?.kind === "connect" ? (
     <Button label={nextAction.label} variant="primary" isDisabled={headerBusy} href={nextAction.href} />
-  ) : nextAction?.kind === "evidence" ? (
-    <Button label="Add evidence" variant="primary" isDisabled={headerBusy} onClick={openAddEvidence} />
+  ) : evidenceAddInHeader ? (
+    <DropdownMenu
+      button={{ label: "Add evidence", variant: "primary", isDisabled: headerBusy }}
+      alignment="end"
+    >
+      <DropdownMenuItem label="Add item" onClick={() => openEvidenceAction("add_item")} />
+      <DropdownMenuItem label="Pin document" onClick={() => openEvidenceAction("pin_doc")} />
+      <DropdownMenuItem label="Link check" onClick={() => openEvidenceAction("link_check")} />
+      <DropdownMenuItem label="Record manual evidence" onClick={() => openEvidenceAction("record_manual")} />
+    </DropdownMenu>
   ) : nextAction?.kind === "edit" ? (
     <Button label="Edit control" variant="primary" isDisabled={headerBusy} onClick={() => setEditing(control)} />
   ) : undefined;
@@ -526,7 +559,8 @@ export default function FocusedControl({
         variant: "destructive" as const,
         isDisabled: headerBusy,
         onClick: () => {
-          retireRequestId.current = null;
+          retireRequest.current = null;
+          setRetireReason("");
           setRetireError("");
           setRetiring(control);
         },
@@ -539,8 +573,8 @@ export default function FocusedControl({
       status="info"
       title="Retired control"
       description={[
-        `Retired on ${formatDate(control.retirement.retiredAt)} by ${control.retirement.retiredBy?.displayName ?? control.retirement.retiredByMemberId}.`,
-        "Excluded from active readiness and recurring evidence requests; history and evidence stay readable.",
+        `Retired ${formatDate(control.retirement.retiredAt)} by ${control.retirement.retiredBy?.displayName ?? control.retirement.retiredByMemberId}.`,
+        "Excluded from active readiness and recurring requests; history and evidence stay readable.",
         control.retirement.reason ? `Reason: ${control.retirement.reason}` : null,
       ].filter(Boolean).join(" ")}
     />
@@ -572,7 +606,7 @@ export default function FocusedControl({
         <PageHeaderMenu label="More control actions" items={menuItems} />
       ) : undefined}
       tabs={tabs}
-      facts={<ControlFactsStrip control={control} />}
+      facts={<ControlFactsStrip access={access} control={control} />}
       notice={notice}
       overlays={(
         <>
@@ -596,16 +630,21 @@ export default function FocusedControl({
           </OverlayPresence>
           <OverlayPresence value={retiring ?? null}>
             {(target) => (
-              <ConfirmDialog
+              <ReasonDialog
                 title={`Retire ${target.title}?`}
-                description="This control leaves the active register, readiness counts, and recurring evidence requests. Its revision history, reviews, and evidence stay readable."
+                consequence="This control leaves active readiness, work queues, and recurring evidence requests. Its history and evidence stay readable."
+                reasonLabel="Reason"
+                reasonPlaceholder="Optional note for history and audit trail"
+                reasonValue={retireReason}
+                onReasonChange={setRetireReason}
+                isReasonOptional
                 actionLabel="Retire control"
                 actionVariant="destructive"
-                isBusy={retireBusy}
+                isSubmitting={retireBusy}
                 error={retireError || undefined}
                 returnFocusFallbackRef={detailHeading}
                 onClose={() => { if (!retireBusy) setRetiring(undefined); }}
-                onConfirm={() => void confirmRetire()}
+                onSubmit={() => void confirmRetire()}
               />
             )}
           </OverlayPresence>
@@ -619,8 +658,11 @@ export default function FocusedControl({
           openedFromRevision={openedFrom}
           activeTab={activeTab}
           onTabChange={selectTab}
-          openReviewSignal={openReviewSignal}
-          openAddEvidenceSignal={openAddEvidenceSignal}
+          pendingReviewOpen={pendingReviewOpen}
+          onReviewOpenHandled={handleReviewOpenHandled}
+          pendingEvidenceAction={pendingEvidenceAction}
+          onEvidenceActionHandled={handleEvidenceActionHandled}
+          evidenceAddInHeader={evidenceAddInHeader}
           titleInPageHeader
           tabsInPageHeader
           factsInPageHeader

@@ -156,6 +156,7 @@ function isControlHealth(value: unknown): value is ControlHealth {
     && (value.evidenceDate === null || isControlDate(value.evidenceDate))
     && (value.latestCheckResult === null || (typeof value.latestCheckResult === "string" && CHECK_RESULTS.has(value.latestCheckResult)))
     && (value.latestCheckAt === null || isTimestamp(value.latestCheckAt))
+    && (value.latestFailedCheckAt === undefined || value.latestFailedCheckAt === null || isTimestamp(value.latestFailedCheckAt))
     && isNonNegativeSafeInteger(value.failedChecks)
     && isNonNegativeSafeInteger(value.insufficientChecks)
     && isNonNegativeSafeInteger(value.notReportedChecks)

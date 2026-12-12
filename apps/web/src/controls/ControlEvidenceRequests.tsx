@@ -395,11 +395,12 @@ export default function ControlEvidenceRequests({
   }
 
   function renderRequest(request: EvidenceRequest) {
+    const isRetired = Boolean(control.retirement);
     const selected = action?.kind !== "create" && action?.id === request.id ? action : undefined;
     const waiting = awaitsSubmission(request);
-    const canSubmit = waiting && request.assigneeActive && request.assigneeMemberId === access.memberId;
-    const canReassign = waiting && meets(access, MANAGE_CONTROL_REQUIRES);
-    const canReview = changesControl(access, control);
+    const canSubmit = !isRetired && waiting && request.assigneeActive && request.assigneeMemberId === access.memberId;
+    const canReassign = !isRetired && waiting && meets(access, MANAGE_CONTROL_REQUIRES);
+    const canReview = !isRetired && changesControl(access, control);
     const subject = selected?.kind === "review" && reviewSubject?.id === request.id ? reviewSubject : undefined;
     const caption = `evidence-request-${request.id}`;
     const onAuthFailure = (failure?: ApiError) => void records.rejectScope(failure ?? new ControlScopeError());
@@ -535,7 +536,7 @@ export default function ControlEvidenceRequests({
       level={sectionLevel}
       headingId="evidence-requests-heading"
       isFocusTarget
-      actions={!linked && !needsReload && action?.kind !== "create" && changesControl(access, control) ? (
+      actions={!control.retirement && !linked && !needsReload && action?.kind !== "create" && changesControl(access, control) ? (
         <Button ref={createButton} label="Request evidence" variant="secondary" isDisabled={!canAct || Boolean(action)}
           onClick={() => open({ kind: "create" })} />
       ) : undefined}
