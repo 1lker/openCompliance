@@ -20,7 +20,6 @@ import {
   InlineFacts,
   InlineRow,
   MachineText,
-  Region,
   TightStack,
 } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -371,7 +370,7 @@ export default function RiskHistory({ current, access, onAccessError }: {
   }, [cursor, data]);
 
   return (
-    <Region title="Risk history" headingId="risk-history-heading">
+    <>
       {timeline.length > 0 ? (
         <DividerRows aria-label="Risk revisions">
           {timeline.map((entry) => (
@@ -387,7 +386,7 @@ export default function RiskHistory({ current, access, onAccessError }: {
           ))}
         </DividerRows>
       ) : data && revisions.length === 0 && (
-        <EmptyState isCompact headingLevel={3} title="No risk revisions recorded"
+        <EmptyState isCompact headingLevel={2} title="No risk revisions recorded"
           description="Reassessing this risk records each revision here." />
       )}
       <ScopePageActions
@@ -399,6 +398,6 @@ export default function RiskHistory({ current, access, onAccessError }: {
           readByHand(() => (cursor === null ? query.refetch() : query.fetchNextPage()));
         }}
       />
-    </Region>
+    </>
   );
 }

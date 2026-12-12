@@ -565,7 +565,7 @@ test("prefills existing choices in Reassess FormDrawer, reloads a stale risk and
 
   // Open History tab and verify preserved revisions and paging.
   await page.getByRole("button", { name: /^History/ }).click();
-  const history = page.getByRole("region", { name: "Risk history" });
+  const history = page.getByRole("main");
   const revisions = history.getByRole("list", { name: "Risk revisions" });
   await expect(revisions.getByRole("listitem").filter({ hasText: /Revision 3/ })).toContainText("Reassessed by Unknown member");
   await history.getByRole("button", { name: "Load older risk revisions", exact: true }).click();
