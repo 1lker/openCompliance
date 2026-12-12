@@ -277,7 +277,7 @@ export function PinnedEvidencePanel({
         {redaction && <RedactionDetailsBlock redaction={redaction} />}
 
         {parsedProwler ? (
-          <Facts placement="page">
+          <Facts placement="pane">
             <MetadataListItem label="Resource">
               <MachineText>
                 <bdi>
@@ -299,7 +299,7 @@ export function PinnedEvidencePanel({
             </MetadataListItem>
           </Facts>
         ) : (
-          <Facts placement="page">
+          <Facts placement="pane">
             {parsedCheck.selfReported ? (
               <SelfReportedSubject subject={parsedCheck.repository} source={parsedCheck.selfReported} />
             ) : (
@@ -363,7 +363,7 @@ export function PinnedEvidencePanel({
         {parsedProwler ? (
           <TightStack>
             <Heading level={3}>Details</Heading>
-            <Facts placement="page" aria-label="Pinned Prowler verification identifiers">
+            <Facts placement="pane" aria-label="Pinned Prowler verification identifiers">
               <MetadataListItem label="Evidence revision">
                 <Identifier
                   value={checkEvidence.evidenceRevisionDigest}
@@ -412,7 +412,7 @@ export function PinnedEvidencePanel({
           {headerNavigation}
         </TightStack>
 
-        <Facts placement="page">
+        <Facts placement="pane">
           <MetadataListItem label="Assessed on (UTC)">
             <DateText value={report.assessedOn} />
           </MetadataListItem>
