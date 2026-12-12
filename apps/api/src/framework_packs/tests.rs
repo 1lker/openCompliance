@@ -2114,3 +2114,118 @@ async fn unmapping_a_control_updates_readiness_preserves_closed_period_and_resto
     assert_eq!(after_undo_events[0]["controlId"], control);
     assert_eq!(after_undo_events[0]["controlRevision"], 2);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn inactive_framework_requirements_preview_without_activating() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let foreign = sign_in(&pool, &app, &foreign_workspace, "operator", Role::Operator).await;
+
+    // Default /requirements on an inactive shipped pack still refuses with 409 pack_inactive.
+    assert_eq!(
+        call(&app, &format!("{ISO}/requirements"), Some(&operator), None).await,
+        (StatusCode::CONFLICT, json!({"error": "pack_inactive"}))
+    );
+
+    // ?preview=true returns the shipped pack's requirement tree without activating it.
+    let (status, preview) = call(
+        &app,
+        &format!("{ISO}/requirements?preview=true"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["pack"]["active"], false);
+    assert!(preview["pack"]["readiness"].is_null());
+    assert!(preview["counts"]["noControl"].as_u64().unwrap() > 0);
+    assert_eq!(preview["counts"]["mapped"], 0);
+    let a515 = requirement(&preview, "A.5.15");
+    assert_eq!(a515["state"], "no_control");
+    assert!(a515["readiness"].is_null());
+    assert_eq!(a515["controls"], json!([]));
+
+    // The pack remains inactive in the workspace catalogue.
+    let (status, list) = call(&app, PACKS, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    let iso_entry = list["packs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["framework"] == "iso-iec-27001")
+        .unwrap();
+    assert_eq!(iso_entry["active"], false);
+
+    // A deactivated custom pack previews in its own workspace, and stays 404 in another workspace.
+    let (status, imported) = call(
+        &app,
+        &format!("{PACKS}/imports"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "import-preview-custom",
+            "format": "csv",
+            "content": "identifier,title,parent\nS1,Section one,\nR1,First requirement,S1\n",
+            "framework": "preview-custom",
+            "edition": "2026",
+            "name": "Preview Custom",
+            "sourceNote": "Internal",
+            "licenceNote": "Internal"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{imported}");
+    let custom_path = "/api/framework-packs/custom/preview-custom/2026";
+    let (status, _) = call(
+        &app,
+        &format!("{custom_path}/activation"),
+        Some(&operator),
+        Some(activation(&workspace, "deactivate-preview-custom", false)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        call(&app, &format!("{custom_path}/requirements"), Some(&operator), None)
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+    let (status, custom_preview) = call(
+        &app,
+        &format!("{custom_path}/requirements?preview=true"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{custom_preview}");
+    assert_eq!(custom_preview["pack"]["active"], false);
+    assert_eq!(requirement(&custom_preview, "R1")["title"], "First requirement");
+    assert_eq!(
+        call(
+            &app,
+            &format!("{custom_path}/requirements?preview=true"),
+            Some(&foreign),
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+}

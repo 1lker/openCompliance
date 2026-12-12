@@ -252,7 +252,14 @@ impl From<SummaryRow> for PackSummary {
     }
 }
 
-fn unrecorded(pack: &ValidPack) -> PackSummary {
+/// A pack resolved for a read-only preview request, even when inactive or unrecorded.
+pub(super) enum PackTargetBase {
+    Active(ActivePackBase),
+    InactiveRecorded { id: i64, summary: PackSummary },
+    InactiveShipped(&'static ValidPack),
+}
+
+pub(super) fn unrecorded(pack: &ValidPack) -> PackSummary {
     PackSummary {
         id: None,
         origin: Origin::Shipped,
@@ -285,14 +292,15 @@ pub(super) async fn summary(
     Ok(pack)
 }
 
-/// Reads an active pack's row ID, legacy-framework flag, and summary metadata without running
-/// requirement or mapping count subqueries. Matches [`super::active_pack`]'s errors when the
-/// pack is inactive or unavailable.
-pub(super) async fn active_summary_base(
+/// Resolves a pack for [`super::gaps::requirements`]: active packs always resolve, and when
+/// `allow_preview` is true an inactive recorded pack or an unrecorded shipped pack resolves for a
+/// read-only preview instead of returning `409 pack_inactive`.
+pub(super) async fn requirements_target(
     connection: &mut PgConnection,
     member: &Member,
     path: &PackPath,
-) -> Result<ActivePackBase, AppError> {
+    allow_preview: bool,
+) -> Result<PackTargetBase, AppError> {
     let row = sqlx::query_as::<_, ActiveSummaryRow>(
         "SELECT p.id, p.origin, p.framework, p.edition, p.source_edition, p.name, p.source_note,
                 p.licence_note, p.recorded_by_member_id, p.recorded_at,
@@ -319,37 +327,51 @@ pub(super) async fn active_summary_base(
         Some(row) if row.activation_active == Some(true) => {
             let id = row.id;
             let has_legacy_framework = row.has_legacy_framework;
-            let summary = PackSummary::from(SummaryRow {
-                id: row.id,
-                origin: row.origin,
-                framework: row.framework,
-                edition: row.edition,
-                source_edition: row.source_edition,
-                name: row.name,
-                source_note: row.source_note,
-                licence_note: row.licence_note,
-                recorded_by_member_id: row.recorded_by_member_id,
-                recorded_at: row.recorded_at,
-                requirement_count: 0,
-                mapped_requirement_count: 0,
-                activation_active: row.activation_active,
-                activation_member_id: row.activation_member_id,
-                activation_recorded_at: row.activation_recorded_at,
-            });
-            Ok(ActivePackBase {
+            let summary = summary_from_active_row(row);
+            Ok(PackTargetBase::Active(ActivePackBase {
                 id,
                 has_legacy_framework,
                 summary,
-            })
+            }))
+        }
+        Some(row) if allow_preview => {
+            let id = row.id;
+            let summary = summary_from_active_row(row);
+            Ok(PackTargetBase::InactiveRecorded { id, summary })
         }
         Some(_) => Err(conflict(ErrorCode::PackInactive)),
-        None if path.origin == Origin::Shipped
-            && catalogue::find(&path.framework, &path.edition).is_some() =>
-        {
-            Err(conflict(ErrorCode::PackInactive))
+        None if path.origin == Origin::Shipped => {
+            let Some(pack) = catalogue::find(&path.framework, &path.edition) else {
+                return Err(not_found());
+            };
+            if allow_preview {
+                Ok(PackTargetBase::InactiveShipped(pack))
+            } else {
+                Err(conflict(ErrorCode::PackInactive))
+            }
         }
         None => Err(not_found()),
     }
+}
+
+fn summary_from_active_row(row: ActiveSummaryRow) -> PackSummary {
+    PackSummary::from(SummaryRow {
+        id: row.id,
+        origin: row.origin,
+        framework: row.framework,
+        edition: row.edition,
+        source_edition: row.source_edition,
+        name: row.name,
+        source_note: row.source_note,
+        licence_note: row.licence_note,
+        recorded_by_member_id: row.recorded_by_member_id,
+        recorded_at: row.recorded_at,
+        requirement_count: 0,
+        mapped_requirement_count: 0,
+        activation_active: row.activation_active,
+        activation_member_id: row.activation_member_id,
+        activation_recorded_at: row.activation_recorded_at,
+    })
 }
 
 /// The pack's summary without its readiness figure, for a caller that judged readiness itself.
