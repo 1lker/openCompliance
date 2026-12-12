@@ -1,33 +1,23 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, Rows } from "../ui/layout";
-import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { ContentStack, Facts, InlineFacts } from "../ui/layout";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { OwnerField } from "../ui/people/OwnerField";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PolicyDate } from "./dates";
 import { usePolicyOwnerSave } from "./ownerSave";
-import { policyRecordHref, type PolicyRecordTab } from "./policyRoute";
+import { policyRecordHref } from "./policyRoute";
 import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
 import type { Policy } from "./transport";
 
-const SECTIONS: readonly { tab: PolicyRecordTab; label: string; description: string }[] = [
-  { tab: "revision", label: "Revision", description: "Current policy text, approval and changes" },
-  { tab: "acknowledgements", label: "Acknowledgements", description: "Distribution rounds and recipient status" },
-  { tab: "controls", label: "Controls", description: "Controls this policy supports" },
-  { tab: "history", label: "History", description: "Saved revisions, point-in-time lookup and rosters" },
-];
-
 /**
  * Heavy-record side peek for a policy (DESIGN.md 1.2 & 1.3): status, inline owner, effective and
- * next review dates, links to record tabs, and footer with Open full record.
+ * next review dates, and footer with Open full record.
  */
 export default function PolicyPeek({
   access,
@@ -52,7 +42,7 @@ export default function PolicyPeek({
   onPrevious?: () => void;
   onNext?: () => void;
   hasNavigation?: boolean;
-  onOpenFullRecord: (policy: Policy, tab?: PolicyRecordTab) => void;
+  onOpenFullRecord: (policy: Policy) => void;
   onOwnerChanged: () => void;
   onAuthFailure: (failure: unknown) => void;
 }) {
@@ -116,15 +106,14 @@ export default function PolicyPeek({
             )}
           </MetadataListItem>
           <MetadataListItem label="Next review">
-            <>
-              <PolicyNextReview policy={policy} />
-              {policy.reviewIntervalMonths !== null && (
-                <Text as="span" type="supporting" color="secondary">
-                  {" "}
-                  · every {policy.reviewIntervalMonths} {policy.reviewIntervalMonths === 1 ? "month" : "months"}
-                </Text>
-              )}
-            </>
+            <InlineFacts
+              tone="body"
+              items={[
+                <PolicyNextReview key="date" policy={policy} />,
+                policy.reviewIntervalMonths !== null
+                  && `every ${policy.reviewIntervalMonths} ${policy.reviewIntervalMonths === 1 ? "month" : "months"}`,
+              ]}
+            />
           </MetadataListItem>
           <MetadataListItem label="Created">
             <Text as="span" hasTabularNumbers>
@@ -133,28 +122,6 @@ export default function PolicyPeek({
             </Text>
           </MetadataListItem>
         </Facts>
-        <PeekBlock title="Sections">
-          <Rows aria-label="Policy sections">
-            {SECTIONS.map((section) => (
-              <ListItem
-                key={section.tab}
-                label={(
-                  <Link
-                    href={policyRecordHref(policy.id, { tab: section.tab })}
-                    onClick={(event) => {
-                      if (!isPlainLinkClick(event)) return;
-                      event.preventDefault();
-                      onOpenFullRecord(policy, section.tab);
-                    }}
-                  >
-                    {section.label}
-                  </Link>
-                )}
-                description={section.description}
-              />
-            ))}
-          </Rows>
-        </PeekBlock>
       </ContentStack>
     </PeekPanel>
   );

@@ -3,10 +3,8 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { pixel, proportional, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useId, type KeyboardEvent, type ReactNode, type Ref } from "react";
-import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { useIsNarrow } from "../ui/breakpoints";
 import {
@@ -118,15 +116,60 @@ function PolicyTitleLink({
   );
 }
 
-/** The revision number shown beside the state when it is not already the one the In force column names. */
+/** The revision number shown beside the state when it is not already the in-force revision named under the title. */
 function stateRevision(policy: Policy): number | undefined {
   return policy.currentState === "in_force" && policy.inForceRevision === policy.currentRevision
     ? undefined
     : policy.currentRevision;
 }
 
+/** Which revision is in force, beside the owner: the in-force revision alone when the state already says so. */
 function inForceText(policy: Policy) {
-  return policy.inForceRevision === null ? "Nothing in force" : `Revision ${policy.inForceRevision}`;
+  if (policy.inForceRevision === null) return "Nothing in force";
+  return policy.currentState === "in_force"
+    ? `Revision ${policy.inForceRevision}`
+    : `Revision ${policy.inForceRevision} in force`;
+}
+
+/** Wide row: the title link over one muted line with the owner and the in-force revision. */
+function WidePolicyRow({
+  policy,
+  disabled,
+  isCurrent,
+  onSelect,
+  linkRef,
+}: {
+  policy: Policy;
+  disabled: boolean;
+  isCurrent: boolean;
+  onSelect: (policy: Policy) => void;
+  linkRef: Ref<HTMLAnchorElement>;
+}) {
+  const factsId = useId();
+  return (
+    <ItemLines
+      lead={(
+        <PolicyTitleLink
+          policy={policy}
+          disabled={disabled}
+          isCurrent={isCurrent}
+          onSelect={onSelect}
+          linkRef={linkRef}
+          ariaDescribedBy={factsId}
+        />
+      )}
+      supporting={(
+        <TightStack as="span" id={factsId}>
+          <InlineFacts
+            items={[
+              <bdi key="owner">{personInSentence(policy.owner ?? policy.ownerMemberId)}</bdi>,
+              inForceText(policy),
+            ]}
+          />
+        </TightStack>
+      )}
+    />
+  );
 }
 
 /** Which earlier revision is in force when the current revision is not the one in force. */
@@ -156,7 +199,6 @@ function StackedPolicyRow({
   const factsId = useId();
   const priorInForce = priorInForceText(policy);
   const hasReviewDate = policy.inForceRevision !== null && policy.nextReviewOn !== null;
-  const missingReviewDate = policy.inForceRevision !== null && policy.nextReviewOn === null;
   return (
     <ItemLines
       lead={(
@@ -175,7 +217,6 @@ function StackedPolicyRow({
             items={[
               <bdi key="owner">{personInSentence(policy.owner ?? policy.ownerMemberId)}</bdi>,
               priorInForce,
-              missingReviewDate ? "No review date" : false,
             ]}
           />
         </TightStack>
@@ -224,7 +265,7 @@ export default function PolicyRegister({
 }: Props) {
   const narrow = useIsNarrow();
   const openWide = (policy: Policy) => (
-    <PolicyTitleLink
+    <WidePolicyRow
       policy={policy}
       disabled={!canOpen}
       isCurrent={peekId === policy.id}
@@ -234,24 +275,15 @@ export default function PolicyRegister({
   );
 
   // Next review keeps a fixed 152 px so an overdue date (icon + unwrapped date inside balanced cell padding)
-  // never clips from 640 px up; the other columns share what remains with minWidth 0 so all five fit without
-  // sideways scroll.
+  // never clips from 640 px up; the title column takes what remains with minWidth 0 so all three fit the column.
   const wide: TableColumn<Policy>[] = [
     { key: "title", header: "Policy", width: proportional(2.8, { minWidth: 0 }), renderCell: openWide },
     {
       key: "state", header: "State", width: proportional(2.1, { minWidth: 0 }),
       renderCell: (policy) => <PolicyStatus state={policy.currentState} revision={stateRevision(policy)} />,
     },
-    {
-      key: "inForce", header: "In force", width: proportional(1.8, { minWidth: 0 }),
-      renderCell: (policy) => (
-        <Text as="span" color={policy.inForceRevision === null ? "secondary" : undefined}>{inForceText(policy)}</Text>
-      ),
-    },
-    { key: "owner", header: "Owner", width: proportional(1.8, { minWidth: 0 }),
-      renderCell: (policy) => <MemberPerson person={policy.owner} /> },
     { key: "nextReview", header: "Next review", width: pixel(152),
-      renderCell: (policy) => <PolicyNextReview policy={policy} /> },
+      renderCell: (policy) => (policy.inForceRevision !== null && policy.nextReviewOn !== null ? <PolicyNextReview policy={policy} /> : null) },
   ];
   const stacked: TableColumn<Policy>[] = [
     {
