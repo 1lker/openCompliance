@@ -197,7 +197,8 @@ test("submits a past request with an exact historical custody record and recogni
   await expect(panel.getByRole("button", { name: "Submit evidence", exact: true })).toBeFocused();
   await panel.getByRole("button", { name: "Submit evidence", exact: true }).press("Enter");
   await section.getByRole("radio", { name: "Use evidence already on this control" }).check();
-  await expect(section).toContainText("No evidence for this revision in the loaded records.");
+  await expect(section).toContainText("No evidence for this revision on this page. Load older records to check earlier entries.");
+  await expect(section.getByRole("button", { name: "Submit evidence", exact: true })).toBeDisabled();
   await expect(section.getByRole("button", { name: `Choose evidence ${currentEvidence.id}`, exact: true })).toHaveCount(0);
   await section.getByRole("button", { name: "Load older existing evidence", exact: true }).click();
   await expect(section.getByRole("list", { name: "Existing evidence for this revision" })).toContainText("2 Dec 2026");
@@ -742,7 +743,7 @@ test("the focused evidence request page opens under a breadcrumb with header act
 
   await page.goto(`/controls?control=${control.id}&request=${open.id}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-  const title = page.getByRole("heading", { level: 1, name: "Evidence request", exact: true });
+  const title = page.getByRole("heading", { level: 1, name: open.prompt, exact: true });
   await expect(title).toBeFocused();
 
   const crumbs = page.getByRole("navigation", { name: "Evidence request navigation" });
@@ -750,11 +751,10 @@ test("the focused evidence request page opens under a breadcrumb with header act
   await expect(crumbs.getByRole("link", { name: control.title, exact: true })).toHaveAttribute("href", `/controls?control=${control.id}`);
 
   const header = page.locator("header").filter({ has: title });
-  await expect(header).not.toContainText(open.prompt);
   await expect(header.getByRole("button", { name: "Submit evidence", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Reassign", exact: true })).toHaveCount(0);
 
-  const region = page.getByRole("region", { name: "Evidence request", exact: true });
+  const region = page.getByRole("region", { name: open.prompt, exact: true });
   await expect(region).toContainText(open.prompt);
   const facts = region.locator("dl").first();
   await expect(facts.getByRole("term")).toHaveText(["Status", "Control", "Assignee", "Requested"]);
@@ -807,8 +807,8 @@ test("the focused evidence request page retries a load failure and renders revie
   await expect(failure.getByRole("heading", { level: 2 })).toBeVisible();
   await page.getByRole("button", { name: "Retry", exact: true }).click();
 
-  const region = page.getByRole("region", { name: "Evidence request", exact: true });
-  await expect(region.getByRole("heading", { level: 1, name: "Evidence request", exact: true })).toBeVisible();
+  const region = page.getByRole("region", { name: open.prompt, exact: true });
+  await expect(region.getByRole("heading", { level: 1, name: open.prompt, exact: true })).toBeVisible();
   const submission = region.getByRole("region", { name: "Submission", exact: true });
   await expect(submission.getByRole("heading", { level: 2, name: "Submission", exact: true })).toBeVisible();
   await expect(submission.getByText(daniel.displayName)).toContainText(/Submitted/);
@@ -854,8 +854,8 @@ test("focused evidence request keeps the submission drawer and entered input whe
   });
 
   await page.goto(`/controls?control=${control.id}&request=${open.id}`);
-  const region = page.getByRole("region", { name: "Evidence request", exact: true });
-  await expect(region.getByRole("heading", { level: 1, name: "Evidence request", exact: true })).toBeVisible();
+  const region = page.getByRole("region", { name: open.prompt, exact: true });
+  await expect(region.getByRole("heading", { level: 1, name: open.prompt, exact: true })).toBeVisible();
 
   const form = await chooseNewSubmission(region);
   await form.getByLabel("Evidence date").fill("2026-11-30");
@@ -906,8 +906,8 @@ test("focused evidence request keeps the review drawer and entered follow-up inp
   });
 
   await page.goto(`/controls?control=${control.id}&request=${open.id}`);
-  const region = page.getByRole("region", { name: "Evidence request", exact: true });
-  await expect(region.getByRole("heading", { level: 1, name: "Evidence request", exact: true })).toBeVisible();
+  const region = page.getByRole("region", { name: open.prompt, exact: true });
+  await expect(region.getByRole("heading", { level: 1, name: open.prompt, exact: true })).toBeVisible();
 
   const review = await fillFollowUp(page, region, "2026-12-01");
   const recordButton = review.getByRole("button", { name: "Record review", exact: true });
@@ -951,7 +951,7 @@ test("focused evidence request keeps the reassign dialog on 404 when the request
     route.fulfill({ status: 404, json: { error: "not_found" } }));
 
   await page.goto(`/controls?control=${control.id}&request=${open.id}`);
-  const title = page.getByRole("heading", { level: 1, name: "Evidence request", exact: true });
+  const title = page.getByRole("heading", { level: 1, name: open.prompt, exact: true });
   await expect(title).toBeVisible();
   const readsOnOpen = reads;
 

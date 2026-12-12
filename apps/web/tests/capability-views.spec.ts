@@ -1454,13 +1454,13 @@ test("a control owner requests and reviews evidence only on controls they own, a
 
   // Focused evidence request on another member's control offers neither Review submission nor Reassign.
   await page.goto(`/controls?control=${otherControl.id}&request=${otherSubmitted.id}`);
-  await expect(page.getByRole("heading", { level: 1, name: "Evidence request" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: otherSubmitted.prompt })).toBeVisible();
   await expect(page.getByRole("button", { name: "Review submission", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "More evidence request actions", exact: true })).toHaveCount(0);
 
   // Focused evidence request on own control offers Review submission and hides Reassign.
   await page.goto(`/controls?control=${ownControl.id}&request=${ownSubmitted.id}`);
-  await expect(page.getByRole("heading", { level: 1, name: "Evidence request" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: ownSubmitted.prompt })).toBeVisible();
   await expect(page.getByRole("button", { name: "Review submission", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "More evidence request actions", exact: true })).toHaveCount(0);
 
@@ -1476,7 +1476,6 @@ test("a control owner requests and reviews evidence only on controls they own, a
 
   await ownPanel.getByRole("button", { name: "Request evidence", exact: true }).click();
   const requestDrawer = page.getByRole("dialog", { name: "Request evidence", exact: true });
-  await requestDrawer.getByRole("radio", { name: "A participant" }).check();
   await requestDrawer.getByRole("combobox", { name: /^Assignee\b/ }).click();
   await page.getByRole("option", { name: /^Jonas Weber/ }).click();
   await requestDrawer.getByLabel("Evidence requested").fill("Provide the Q1 access export.");

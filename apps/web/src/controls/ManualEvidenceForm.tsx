@@ -67,7 +67,7 @@ export default function ManualEvidenceForm({
         status={fieldStatus(problem, "evidenceOn")} />
       <TextInput
         label="Document reference"
-        description="Identifier or location of the file kept outside Open Compliance."
+        description="URL, folder path, or identifier of the file kept outside Open Compliance."
         value={documentReference}
         onChange={setDocumentReference}
         isDisabled={busy}

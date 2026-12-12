@@ -32,6 +32,7 @@ type SharedProps = {
   isDisabled?: boolean;
   isRequired?: boolean;
   isOptional?: boolean;
+  status?: TypeaheadStatus;
   /** Why a control cannot be chosen, such as one already linked; the option shows the reason and stays unchosen. */
   unavailableReason?: (controlId: string) => string | undefined;
   /** A 401, 403, 404 or a reply from another scope: the caller hands the view to its own refusal. */
@@ -115,7 +116,7 @@ export function ControlPicker(props: ControlPickerProps) {
   const unavailable = (id: string) => latest.current.unavailableReason?.(id);
   const status: TypeaheadStatus | undefined = nobody && !failed
     ? { type: "warning", message: "No controls yet. Create a control in Controls first." }
-    : undefined;
+    : props.status;
   const menu: BaseTypeaheadMenu = {
     role: "listbox",
     render: ({ listbox, isEmptySearch }) => (

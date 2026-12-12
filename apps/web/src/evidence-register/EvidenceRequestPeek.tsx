@@ -1,0 +1,596 @@
+import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Heading } from "@astryxdesign/core/Heading";
+import { Link } from "@astryxdesign/core/Link";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import type { WorkspaceAccess } from "../api";
+import ControlEvidenceSubmission from "../controls/ControlEvidenceSubmission";
+import { EvidenceRequestStatus, RequestHistory, ReviewFacts, SubmittedBy } from "../controls/EvidenceRequestFacts";
+import EvidenceRequestReviewForm from "../controls/EvidenceRequestReviewForm";
+import {
+  awaitsSubmission,
+  readEvidenceRequest,
+  readReviewSubject,
+  reassignEvidenceRequest,
+  reviewEvidenceRequest,
+  submissionIds,
+  submitEvidenceRequest,
+  type EvidenceChoice,
+  type EvidenceRequest,
+  type ReviewDraft,
+  type SubmissionIds,
+} from "../controls/evidenceRequestTransport";
+import { controlHref } from "../controls/links";
+import ManualEvidenceDetails from "../controls/ManualEvidenceDetails";
+import ReassignEvidenceRequestDialog from "../controls/ReassignEvidenceRequestDialog";
+import { submissionFailure } from "../controls/RequestSubmissionDrawer";
+import { ControlScopeError } from "../controls/transport";
+import { invalidateControlData } from "../controls/useControlRegister";
+import { evidenceRequestHref } from "../overdue-evidence/transport";
+import { MemberPerson } from "../people/useMemberPeople";
+import { ScopeRecordTime } from "../program-scope/ScopeRecords";
+import { sessionScopeKey } from "../shared/access";
+import { ApiError, apiErrorCode } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
+import { DateText } from "../ui/DateText";
+import { useActionToast } from "../ui/feedback";
+import { Actions, Facts, InlineFacts, PageFailure, TightStack } from "../ui/layout";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { PeekPanel } from "../ui/overlay/PeekPanel";
+import { Person } from "../ui/Person";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
+import DueDateDialog from "./DueDateDialog";
+import type { RegisterPeekTarget } from "./route";
+import { changeDueDates, type RegisterRequest } from "./transport";
+
+type PeekAction =
+  | { kind: "submit" }
+  | { kind: "reassign" }
+  | { kind: "due" }
+  | { kind: "review"; source: EvidenceRequest };
+
+function requestQueryKey(access: WorkspaceAccess, target: RegisterPeekTarget) {
+  return ["evidence-request", ...sessionScopeKey(access), target.controlId, target.id] as const;
+}
+
+/**
+ * In-place peek over `Evidence › Requests` (DESIGN.md Pattern 1): keeps the register mounted and
+ * Evidence active in the rail while showing status, control context, submission, internal review,
+ * related requests, history, and in-place Submit / Review / Reassign / Change due date actions.
+ */
+export default function EvidenceRequestPeek({
+  access,
+  target,
+  summary,
+  isOpen,
+  onClose,
+  onSelectRequest,
+  onPrevious,
+  onNext,
+  hasNavigation,
+  onMutated,
+  onAccessChange,
+}: {
+  access: WorkspaceAccess;
+  target: RegisterPeekTarget | null;
+  summary?: RegisterRequest;
+  isOpen: boolean;
+  onClose: () => void;
+  onSelectRequest: (next: RegisterPeekTarget) => void;
+  onPrevious?: () => void;
+  onNext?: () => void;
+  hasNavigation?: boolean;
+  onMutated: () => void;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const queryClient = useQueryClient();
+  const toast = useActionToast();
+  const [action, setAction] = useState<PeekAction>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [reviewSubject, setReviewSubject] = useState<EvidenceRequest>();
+  const [reviewNeedsRefresh, setReviewNeedsRefresh] = useState(false);
+  const mutation = useRef<AbortController | null>(null);
+  const requestKeyRef = useRef<{ key: string; id: string } | undefined>(undefined);
+  const submissionKeys = useRef<SubmissionIds | undefined>(undefined);
+
+  const focusKey = target ? `${target.controlId}:${target.id}` : null;
+  const [shownKey, setShownKey] = useState(focusKey);
+  if (shownKey !== focusKey) {
+    setShownKey(focusKey);
+    setAction(undefined);
+    setError("");
+    setReviewSubject(undefined);
+    setReviewNeedsRefresh(false);
+  }
+
+  useEffect(() => () => mutation.current?.abort(), []);
+
+  const detail = useQuery({
+    queryKey: target ? requestQueryKey(access, target) : ["evidence-request", "idle"],
+    enabled: Boolean(target && isOpen),
+    retry: false,
+    queryFn: ({ signal }) => {
+      if (!target) throw new ControlScopeError();
+      return readEvidenceRequest(access, target.controlId, target.id, withRequestTimeout(signal));
+    },
+  });
+
+  useEffect(() => {
+    const failure = detail.error;
+    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      onAccessChange(failure);
+    } else if (failure instanceof ControlScopeError) {
+      onAccessChange();
+    }
+  }, [detail.error, onAccessChange]);
+
+  const request = detail.data;
+  const unavailable = detail.isError && (
+    detail.error instanceof ControlScopeError
+    || (detail.error instanceof ApiError && (detail.error.status === 400 || detail.error.status === 404))
+  );
+
+  function syncRequest(saved: EvidenceRequest) {
+    if (target) {
+      queryClient.setQueryData(requestQueryKey(access, target), saved);
+    }
+    onMutated();
+  }
+
+  function handleScopeFailure(failure: unknown): boolean {
+    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      onAccessChange(failure);
+      onClose();
+      return true;
+    }
+    if (failure instanceof ControlScopeError) {
+      onAccessChange();
+      onClose();
+      return true;
+    }
+    return false;
+  }
+
+  function openAction(next: PeekAction) {
+    if (mutation.current || action) return false;
+    setError("");
+    toast.clearFailures();
+    setAction(next);
+    return true;
+  }
+
+  function closeAction() {
+    if (mutation.current) return;
+    setError("");
+    setAction(undefined);
+    setReviewSubject(undefined);
+  }
+
+  async function run(operation: (signal: AbortSignal) => Promise<void>, onFailure: (failure: unknown) => void) {
+    if (mutation.current) return;
+    const controller = new AbortController();
+    mutation.current = controller;
+    setBusy(true);
+    setError("");
+    try {
+      await operation(withRequestTimeout(controller.signal));
+    } catch (failure) {
+      if (!controller.signal.aborted) onFailure(failure);
+    } finally {
+      if (mutation.current === controller) mutation.current = null;
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+
+  function saveSubmission(current: EvidenceRequest, choice: EvidenceChoice) {
+    if (mutation.current || action?.kind !== "submit" || !awaitsSubmission(current)
+      || !current.assigneeActive || current.assigneeMemberId !== access.memberId) return;
+    const ids = submissionIds(submissionKeys.current, current, choice);
+    submissionKeys.current = ids;
+    void run(async (signal) => {
+      const saved = await submitEvidenceRequest(access, current, choice, ids, signal);
+      if (signal.aborted) return;
+      submissionKeys.current = undefined;
+      syncRequest(saved);
+      setAction(undefined);
+      toast.done("Evidence submitted.");
+    }, (failure) => {
+      const code = apiErrorCode(failure);
+      if (code === "evidence_request_assignee_required" || code === "evidence_request_already_submitted") {
+        setAction(undefined);
+        void detail.refetch();
+        toast.failed(code === "evidence_request_already_submitted"
+          ? "Evidence is already submitted."
+          : "Only the assigned operator can submit evidence.");
+      } else if (handleScopeFailure(failure)) {
+        return;
+      } else if (code === "evidence_date_after_upload" || code === "evidence_date_outside_period") {
+        setError(submissionFailure(code));
+      } else if (code === "request_id_reused") {
+        submissionKeys.current = undefined;
+        setError("This request conflicts with a saved operation. Review the details before retrying.");
+      } else {
+        setError("Could not submit evidence. Try again.");
+      }
+    });
+  }
+
+  function saveReassignment(current: EvidenceRequest, input: { assigneeMemberId: string; reason: string }) {
+    if (mutation.current || action?.kind !== "reassign") return;
+    const key = JSON.stringify({ reassign: current.id, input });
+    if (requestKeyRef.current?.key !== key) requestKeyRef.current = { key, id: createRequestId() };
+    const { id } = requestKeyRef.current;
+    void run(async (signal) => {
+      const saved = await reassignEvidenceRequest(access, current, input.assigneeMemberId, input.reason, id, signal);
+      if (signal.aborted) return;
+      requestKeyRef.current = undefined;
+      syncRequest(saved);
+      setAction(undefined);
+      toast.done("Evidence request reassigned.");
+    }, (failure) => {
+      const code = apiErrorCode(failure);
+      if (code === "evidence_request_not_open") {
+        setAction(undefined);
+        void detail.refetch();
+        toast.failed("Evidence is already submitted.");
+      } else if (handleScopeFailure(failure)) {
+        return;
+      } else if (code === "evidence_request_assignee_role_not_allowed") {
+        setError("Only an operator or a participant can be asked for evidence.");
+      } else if (failure instanceof ApiError && failure.status === 404) {
+        setError("The new assignee is unavailable.");
+      } else if (code === "request_id_reused") {
+        requestKeyRef.current = undefined;
+        setError("This request conflicts with a saved operation. Review the details before retrying.");
+      } else {
+        setError("Could not reassign the request. Try again.");
+      }
+    });
+  }
+
+  function saveDueDate(current: EvidenceRequest, input: { dueOn: string; reason: string }) {
+    if (mutation.current || action?.kind !== "due") return;
+    const key = JSON.stringify({ due: current.id, input });
+    if (requestKeyRef.current?.key !== key) requestKeyRef.current = { key, id: createRequestId() };
+    const { id } = requestKeyRef.current;
+    void run(async (signal) => {
+      const outcome = await changeDueDates(
+        access,
+        [{ controlId: current.controlId, id: current.id }],
+        input.dueOn,
+        input.reason,
+        id,
+        signal,
+      );
+      if (signal.aborted) return;
+      requestKeyRef.current = undefined;
+      const refreshed = await readEvidenceRequest(access, current.controlId, current.id, signal);
+      if (signal.aborted) return;
+      syncRequest(refreshed);
+      setAction(undefined);
+      const skipped = outcome.skipped[0];
+      if (skipped?.reason === "not_open") {
+        toast.failed("Evidence is already submitted.");
+      } else if (skipped?.reason === "unchanged") {
+        toast.done("The request already had that due date.");
+      } else {
+        toast.done("Due date changed.");
+      }
+    }, (failure) => {
+      const code = apiErrorCode(failure);
+      if (handleScopeFailure(failure)) return;
+      if (code === "invalid_due_date") setError("Choose today or a later UTC date.");
+      else if (code === "request_id_reused") {
+        requestKeyRef.current = undefined;
+        setError("This request conflicts with a saved operation. Review the details before retrying.");
+      } else {
+        setError("Could not change the due date. Try again.");
+      }
+    });
+  }
+
+  function loadReview(source: EvidenceRequest, refreshing = false) {
+    void run(async (signal) => {
+      const current = await readReviewSubject(access, source, signal);
+      if (signal.aborted) return;
+      syncRequest(current);
+      if (current.review || refreshing) {
+        setAction(undefined);
+        setReviewSubject(undefined);
+        toast.failed(current.review
+          ? "A review is already recorded."
+          : "Submission refreshed. Review it again before recording a decision.");
+      } else {
+        setReviewSubject(current);
+      }
+    }, (failure) => {
+      if (!handleScopeFailure(failure)) setError("Could not load the submitted custody record.");
+    });
+  }
+
+  function startReview(current: EvidenceRequest) {
+    if (!openAction({ kind: "review", source: current })) return;
+    setReviewSubject(undefined);
+    setReviewNeedsRefresh(false);
+    loadReview(current);
+  }
+
+  function saveReview(draft: ReviewDraft) {
+    const current = reviewSubject;
+    if (mutation.current || action?.kind !== "review" || !current?.submission || current.review) return;
+    const key = JSON.stringify({ review: draft, id: current.id, attempt: current.submission.attempt });
+    if (requestKeyRef.current?.key !== key) requestKeyRef.current = { key, id: createRequestId() };
+    const { id } = requestKeyRef.current;
+    void run(async (signal) => {
+      let saved: EvidenceRequest;
+      try {
+        saved = await reviewEvidenceRequest(access, current, draft, id, signal);
+      } catch (failure) {
+        if (signal.aborted) return;
+        const code = apiErrorCode(failure);
+        const stale = code === "evidence_request_already_reviewed" || code === "evidence_request_not_submitted"
+          || code === "evidence_submission_changed";
+        if (!stale) throw failure;
+        setReviewSubject(undefined);
+        setReviewNeedsRefresh(true);
+        const refreshed = await readReviewSubject(access, current, signal);
+        if (signal.aborted) return;
+        syncRequest(refreshed);
+        if (refreshed.review?.decision === "accepted" || refreshed.review?.decision === "follow_up_requested") {
+          invalidateControlData(queryClient, access);
+        }
+        setAction(undefined);
+        toast.failed(refreshed.review
+          ? "A review is already recorded."
+          : "Submission refreshed. Review it again before recording a decision.");
+        return;
+      }
+      if (signal.aborted) return;
+      if (draft.kind === "accepted" || draft.kind === "follow_up_requested") {
+        invalidateControlData(queryClient, access);
+      }
+      requestKeyRef.current = undefined;
+      syncRequest(saved);
+      setReviewSubject(undefined);
+      setAction(undefined);
+      toast.done({
+        accepted: "Evidence acceptance recorded.",
+        follow_up_requested: "Follow-up request sent.",
+        returned: "Evidence returned to the assignee.",
+        rejected: "Evidence rejected.",
+      }[draft.kind]);
+    }, (failure) => {
+      const code = apiErrorCode(failure);
+      if (code === "evidence_review_not_independent") {
+        setError("You submitted this evidence. Another active operator must review it.");
+        return;
+      }
+      if (handleScopeFailure(failure)) return;
+      if (code === "invalid_due_date") setError("Choose today or a later UTC date.");
+      else if (code === "request_id_reused") {
+        requestKeyRef.current = undefined;
+        setError("This request conflicts with a saved operation. Review the details before retrying.");
+      } else {
+        setError("Could not record the review. Try again.");
+      }
+    });
+  }
+
+  const waiting = request ? awaitsSubmission(request) : false;
+  const canSubmit = Boolean(request && waiting && request.assigneeActive && request.assigneeMemberId === access.memberId);
+  const canManage = Boolean(request && waiting && meets(access, MANAGE_CONTROL_REQUIRES));
+  const canReview = Boolean(request && meets(access, MANAGE_CONTROL_REQUIRES) && request.submission && !request.review);
+  const loadingReview = action?.kind === "review" && !reviewSubject && busy;
+  const reviewLoadFailed = action?.kind === "review" && !reviewSubject && !busy && Boolean(error);
+  const drawerActive = action?.kind === "submit" || (action?.kind === "review" && Boolean(reviewSubject));
+
+  const title = request?.prompt ?? summary?.prompt ?? "Evidence request";
+  const controlTitle = request?.controlTitle ?? summary?.controlTitle;
+  const controlRevision = request?.controlRevision ?? summary?.controlRevision;
+  const subtitle = controlTitle && controlRevision ? `${controlTitle} · Revision ${controlRevision}` : undefined;
+  const hasRelated = Boolean(request?.review?.followUpRequestId || request?.followsUpOn);
+
+  const headerMenu = canManage ? (
+    <MoreMenu
+      label="More evidence request actions"
+      alignment="end"
+      isDisabled={Boolean(action) || busy}
+      items={[
+        { label: "Reassign", onClick: () => openAction({ kind: "reassign" }) },
+        { label: "Change due date", onClick: () => openAction({ kind: "due" }) },
+      ]}
+    />
+  ) : undefined;
+
+  const footer = request ? (
+    <>
+      <Button label="Open in control" variant="secondary" href={evidenceRequestHref(request.controlId, request.id)} />
+      {canSubmit ? (
+        <Button label="Submit evidence" variant="primary" isDisabled={Boolean(action) || busy}
+          onClick={() => openAction({ kind: "submit" })} />
+      ) : canReview ? (
+        <Button label="Review submission" variant="primary" isLoading={loadingReview} isDisabled={Boolean(action) || busy}
+          onClick={() => startReview(request)} />
+      ) : null}
+    </>
+  ) : undefined;
+
+  return (
+    <>
+      <PeekPanel
+        title={title}
+        subtitle={subtitle}
+        isOpen={isOpen && !drawerActive}
+        isBusy={busy}
+        wholeTimes
+        focusKey={focusKey}
+        onClose={onClose}
+        onPrevious={onPrevious}
+        onNext={onNext}
+        hasNavigation={hasNavigation}
+        headerEndContent={headerMenu}
+        footer={footer}
+      >
+        {reviewLoadFailed && action?.kind === "review" && (
+          <PageFailure
+            kind="load"
+            title={error}
+            onRetry={() => loadReview(action.source, reviewNeedsRefresh)}
+            action={<Button label="Cancel review" variant="ghost" onClick={closeAction} />}
+          />
+        )}
+        {detail.isPending && !request ? (
+          <RegionSkeleton label="Loading evidence request" rows={3} />
+        ) : unavailable ? (
+          <EmptyState
+            isCompact
+            headingLevel={3}
+            title="Evidence request unavailable"
+            description="This evidence request could not be found in the current workspace."
+          />
+        ) : detail.isError && !request ? (
+          <PageFailure
+            kind="load"
+            title="Could not load the evidence request."
+            description="Try again."
+            onRetry={() => void detail.refetch()}
+          />
+        ) : request ? (
+          <>
+            <PeekBlock>
+              <EvidenceRequestStatus request={request} />
+              <Facts placement="peek" aria-label="Evidence request facts">
+                <MetadataListItem label="Control">
+                  <InlineFacts
+                    tone="body"
+                    items={[
+                      <Link key="control" href={controlHref(request.controlId)} hasUnderline>{request.controlTitle}</Link>,
+                      `Revision ${request.controlRevision}`,
+                    ]}
+                  />
+                </MetadataListItem>
+                <MetadataListItem label="Assignee">
+                  <MemberPerson person={request.assignee} operator={request.assigneeActive} inline />
+                </MetadataListItem>
+                <MetadataListItem label="Requested">
+                  {request.requestedBy ? (
+                    <Person person={request.requestedBy} secondary={<DateText value={request.requestedAt} withTime />} inline />
+                  ) : (
+                    <ScopeRecordTime label="Requested by" member={request.requestedByMemberId} timestamp={request.requestedAt} />
+                  )}
+                </MetadataListItem>
+                {request.period && (
+                  <MetadataListItem label="Period">
+                    <DateText value={request.period.start} /> – <DateText value={request.period.end} />
+                  </MetadataListItem>
+                )}
+              </Facts>
+            </PeekBlock>
+
+            {request.submission && (
+              <PeekBlock title="Submission">
+                <TightStack>
+                  <Heading level={4}>{request.submission.evidence.title}</Heading>
+                  <SubmittedBy submission={request.submission} />
+                  <ManualEvidenceDetails
+                    evidence={request.submission.evidence}
+                    file={request.submission.document}
+                    canDownload={access.role === "operator"}
+                  />
+                </TightStack>
+              </PeekBlock>
+            )}
+
+            {request.review && (
+              <PeekBlock title="Internal review">
+                <ReviewFacts review={request.review} />
+              </PeekBlock>
+            )}
+
+            {hasRelated && (
+              <PeekBlock title="Related requests">
+                <Actions>
+                  {request.review?.followUpRequestId && (
+                    <Button
+                      label="Open follow-up request"
+                      variant="secondary"
+                      onClick={() => onSelectRequest({ controlId: request.controlId, id: request.review!.followUpRequestId! })}
+                    />
+                  )}
+                  {request.followsUpOn && (
+                    <Button
+                      label="Open parent request"
+                      variant="secondary"
+                      onClick={() => onSelectRequest({ controlId: request.controlId, id: request.followsUpOn!.requestId })}
+                    />
+                  )}
+                </Actions>
+              </PeekBlock>
+            )}
+
+            <RequestHistory request={request} canDownload={access.role === "operator"} level={3} />
+          </>
+        ) : null}
+      </PeekPanel>
+
+      <OverlayPresence value={canSubmit && action?.kind === "submit" && request ? request : null}>
+        {(active) => (
+          <ControlEvidenceSubmission
+            access={access}
+            request={active}
+            busy={busy}
+            error={error}
+            onCancel={closeAction}
+            onConfirm={(choice) => saveSubmission(active, choice)}
+            onScopeError={handleScopeFailure}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={canManage && action?.kind === "reassign" && request ? request : null}>
+        {(active) => (
+          <ReassignEvidenceRequestDialog
+            access={access}
+            request={active}
+            busy={busy}
+            error={error}
+            onCancel={closeAction}
+            onConfirm={(input) => saveReassignment(active, input)}
+            onAuthFailure={(failure) => { void handleScopeFailure(failure ?? new ControlScopeError()); }}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={canManage && action?.kind === "due" && request ? request : null}>
+        {(active) => (
+          <DueDateDialog
+            subtitle={active.controlTitle}
+            count={1}
+            busy={busy}
+            error={error}
+            onCancel={closeAction}
+            onConfirm={(input) => saveDueDate(active, input)}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={canReview && action?.kind === "review" && reviewSubject ? reviewSubject : null}>
+        {(activeSubject) => (
+          <EvidenceRequestReviewForm
+            access={access}
+            request={activeSubject}
+            busy={busy}
+            error={error}
+            onCancel={closeAction}
+            onConfirm={saveReview}
+            onAuthFailure={(failure) => { void handleScopeFailure(failure ?? new ControlScopeError()); }}
+          />
+        )}
+      </OverlayPresence>
+    </>
+  );
+}

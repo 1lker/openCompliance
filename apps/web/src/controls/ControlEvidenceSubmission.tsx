@@ -68,7 +68,13 @@ function ExistingEvidence({ access, request, selected, onSelect, onScopeError }:
             )} />
           ))}
         </Rows>
-      ) : catalogue.page && <Text as="p" color="secondary">No evidence for this revision in the loaded records.</Text>}
+      ) : catalogue.page && (
+        <Text as="p" color="secondary">
+          {cursor !== null
+            ? "No evidence for this revision on this page. Load older records to check earlier entries."
+            : "No evidence is recorded on this control yet. Upload a file or reference a document kept elsewhere instead."}
+        </Text>
+      )}
       <ScopePageActions label="existing evidence" status={catalogue.status} hasOlder={cursor !== null}
         load={() => void catalogue.load(cursor)} />
     </ContentStack>
@@ -133,7 +139,8 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
   const status = (key: string) => problems[key] ? { type: "error" as const, message: problems[key] } : undefined;
   return (
     <FormDrawer title="Submit evidence" subtitle={`${request.controlTitle} · Revision ${request.controlRevision}`} size="wide"
-      onClose={onCancel} onSubmit={submit} submitLabel="Submit evidence" isSubmitting={busy} isDirty={dirty}
+      onClose={onCancel} onSubmit={submit} submitLabel="Submit evidence" isSubmitting={busy}
+      isSubmitDisabled={method === "existing" && !existing} isDirty={dirty}
       error={serverError.shown} onFormChange={serverError.edited}>
       <TightStack>
         <WrittenText as="p" weight="semibold">{request.prompt}</WrittenText>
@@ -173,19 +180,19 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
           )}
           {method === "reference" && (
             <>
-              <TextInput label="Document reference" description="Identifier or location of the file kept outside Open Compliance."
+              <TextInput label="Document reference" description="URL, folder path, or identifier of the file kept outside Open Compliance."
                 value={reference} onChange={setReference} status={status("reference")} isDisabled={busy} />
               <TextInput label="File checksum" description="64-character checksum from the file (the sha256: prefix is optional)."
                 value={digest} onChange={setDigest} autoCapitalize="none" status={status("digest")} isDisabled={busy} />
             </>
           )}
-          <DateField label="Evidence date" description="The day the evidence is about. Can't be later than today."
+          <DateField label="Evidence date" description="The day the evidence is about (today or earlier)."
             value={evidenceOn} onChange={setEvidenceOn} status={status("evidenceOn")} isDisabled={busy} />
           {!request.period && (
             <>
               <DateField label="Covers from" value={coversFrom} onChange={setCoversFrom} isOptional isDisabled={busy}
                 status={status("period")} />
-              <DateField label="Covers to" description="When the evidence is about a period, its last day. Can't be later than today."
+              <DateField label="Covers to" description="Last day of the period, when covering a date range."
                 value={coversTo} onChange={setCoversTo} isOptional isDisabled={busy} />
             </>
           )}

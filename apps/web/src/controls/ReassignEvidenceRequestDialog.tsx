@@ -1,4 +1,3 @@
-import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -7,10 +6,8 @@ import { codePointLength, trimProgramText } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
-import { ASSIGNABLE_ROLES, type AssignableRole } from "./evidenceRequestRoles";
+import { ASSIGNABLE_ROLES } from "./evidenceRequestRoles";
 import type { EvidenceRequest } from "./evidenceRequestTransport";
-
-const ROLE_LABELS: Record<AssignableRole, string> = { operator: "An operator", participant: "A participant" };
 
 /**
  * Moves a request that waits for a submission to another member; the reason is kept with the request and in Activity.
@@ -27,7 +24,6 @@ export default function ReassignEvidenceRequestDialog({ access, request, busy, e
   onConfirm: (input: { assigneeMemberId: string; reason: string }) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
-  const [role, setRole] = useState<AssignableRole>("operator");
   const [assigneeMemberId, setAssignee] = useState("");
   const [returned, setReturned] = useState<ReadonlySet<string>>(() => new Set());
   const [reason, setReason] = useState("");
@@ -35,7 +31,7 @@ export default function ReassignEvidenceRequestDialog({ access, request, busy, e
   const trimmed = trimProgramText(reason);
   const current = request.assigneeMemberIds ?? [request.assigneeMemberId];
   const several = current.length > 1;
-  const assigneeError = !returned.has(assigneeMemberId) ? `Select an active ${role}.`
+  const assigneeError = !returned.has(assigneeMemberId) ? "Select an active operator or participant."
     : current.length > 0 && current.every((held) => held === assigneeMemberId)
       ? several ? "Select someone other than the member who holds them all." : "Select someone other than the current assignee."
       : "";
@@ -58,11 +54,7 @@ export default function ReassignEvidenceRequestDialog({ access, request, busy, e
       isSubmitting={busy}
       error={error || undefined}
     >
-      <RadioList label="Ask" value={role} isDisabled={busy} orientation="horizontal"
-        onChange={(value) => { setRole(value as AssignableRole); setAssignee(""); setReturned(new Set()); }}>
-        {ASSIGNABLE_ROLES.map((option) => <RadioListItem key={option} value={option} label={ROLE_LABELS[option]} />)}
-      </RadioList>
-      <PersonPicker key={role} access={access} role={role} label="New assignee" value={assigneeMemberId}
+      <PersonPicker access={access} roles={ASSIGNABLE_ROLES} label="New assignee" value={assigneeMemberId}
         onChange={setAssignee} onReturnedIdsChange={setReturned} onAuthFailure={onAuthFailure} isDisabled={busy}
         status={submitted && assigneeError ? { type: "error", message: assigneeError } : undefined} />
       <TextArea label="Reason" value={reason} onChange={setReason} isDisabled={busy}

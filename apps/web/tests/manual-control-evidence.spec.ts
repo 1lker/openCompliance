@@ -124,7 +124,7 @@ test("records only document metadata in a FormDrawer with a stable retry and ret
 
   const section = await openManualEvidence(page);
   await expect(section.getByText("No manual evidence has been recorded.")).toBeVisible();
-  const form = await fillForm(page, "https://example.com/private.pdf");
+  const form = await fillForm(page, "   ");
   const submit = form.getByRole("button", { name: "Save manual evidence" });
   await submit.click();
   await expect(fieldError(form, "Enter a document reference")).toBeVisible();
@@ -132,7 +132,8 @@ test("records only document metadata in a FormDrawer with a stable retry and ret
   // The date input keeps an empty live region of its own; no alert says anything.
   await expect(form.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
   expect(writes).toHaveLength(0);
-  await form.getByLabel("Document reference").fill(metadata.documentReference);
+  const urlReference = "https://sharepoint.example.com/Shared Documents/SOC 2/access review.pdf";
+  await form.getByLabel("Document reference").fill(urlReference);
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not record manual evidence." })).toBeVisible();
   await form.getByLabel("File checksum").fill(metadata.documentDigest.toUpperCase());
@@ -140,7 +141,7 @@ test("records only document metadata in a FormDrawer with a stable retry and ret
   await expect(notifications(page).getByText("Manual evidence recorded.")).toBeVisible();
   await expect(form).toHaveCount(0);
   expect(writes[0]).toEqual({
-    ...metadata, workspaceId: operator.workspaceId, memberId: operator.memberId,
+    ...metadata, documentReference: urlReference, workspaceId: operator.workspaceId, memberId: operator.memberId,
     expectedRevision: 2, requestId: expect.stringMatching(/^[a-f0-9]{32}$/),
   });
   expect(writes).toHaveLength(2);
@@ -148,7 +149,7 @@ test("records only document metadata in a FormDrawer with a stable retry and ret
 
   const record = section.getByRole("listitem").filter({ hasText: metadata.title });
   await expect(record.getByText("Control revision 2")).toBeVisible();
-  await expect(record.getByText(metadata.documentReference, { exact: true })).toBeVisible();
+  await expect(record.getByText(urlReference, { exact: true })).toBeVisible();
   await expect(record.getByRole("button", { name: "Copy SHA-256 hash" })).toBeVisible();
   await expect(record.getByText(metadata.documentDigest)).toHaveCount(0);
   await expect(record).toContainText("Priya Shah");

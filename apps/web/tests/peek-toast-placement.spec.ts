@@ -140,7 +140,7 @@ test("creating a record keeps the confirmation toast clear of the auto-opened pe
   });
 
   await page.goto("/audits/findings");
-  await page.getByRole("button", { name: "New finding", exact: true }).click();
+  await page.locator("header").getByRole("button", { name: "New finding", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "New finding" });
   await expect(drawer).toBeVisible();
   await drawer.getByLabel(/Title/i).fill(created.title);
@@ -204,6 +204,6 @@ test("opening a FormDialog clears active toasts", async ({ page }) => {
   await expect(toast).toBeVisible();
   await page.getByRole("checkbox", { name: `Select ${original.title}` }).click();
   await page.getByRole("button", { name: "Reassign owner", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: /Reassign owner/i })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Reassign control owner", exact: true })).toBeVisible();
   await expect(notifications(page).locator(".astryx-toast")).toHaveCount(0);
 });

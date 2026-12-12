@@ -6,6 +6,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import DueDateDialog from "../evidence-register/DueDateDialog";
+import { evidenceRegisterKeys } from "../evidence-register/EvidenceRegister";
+import { changeDueDates } from "../evidence-register/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { ScopePageActions, ScopeRecordTime } from "../program-scope/ScopeRecords";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
@@ -37,7 +40,7 @@ import ControlEvidenceSubmission from "./ControlEvidenceSubmission";
 import { RequestHistory } from "./EvidenceRequestFacts";
 import EvidenceRequestForm from "./EvidenceRequestForm";
 import EvidenceRequestReviewForm from "./EvidenceRequestReviewForm";
-import { awaitsSubmission, createEvidenceRequest, listEvidenceRequests, readRelatedRequest, readReviewSubject,
+import { awaitsSubmission, createEvidenceRequest, listEvidenceRequests, readEvidenceRequest, readRelatedRequest, readReviewSubject,
   reassignEvidenceRequest, reviewEvidenceRequest, submissionIds, submitEvidenceRequest, type EvidenceChoice, type EvidenceRequest,
   type RequestDraft, type RequestRelation, type ReviewDraft, type SubmissionIds } from "./evidenceRequestTransport";
 import ManualEvidenceDetails from "./ManualEvidenceDetails";
@@ -49,7 +52,7 @@ import { useActionToast } from "../ui/feedback";
 import { changesControl, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 
-type Action = { kind: "create" } | { kind: "submit" | "reassign"; id: string } | { kind: "review"; id: string; source: EvidenceRequest };
+type Action = { kind: "create" } | { kind: "submit" | "reassign" | "due"; id: string } | { kind: "review"; id: string; source: EvidenceRequest };
 type LinkTarget = { source: EvidenceRequest; relation: RequestRelation };
 type LinkedView = { target: LinkTarget } & ({ kind: "loading" | "error" } | { kind: "ready"; request: EvidenceRequest });
 
@@ -356,6 +359,46 @@ export default function ControlEvidenceRequests({
     });
   }
 
+  function saveDueDate(request: EvidenceRequest, input: { dueOn: string; reason: string }) {
+    if (!canAct || mutation.current || action?.kind !== "due" || action.id !== request.id) return;
+    const key = JSON.stringify({ due: request.id, input });
+    if (requestKey.current?.key !== key) requestKey.current = { key, id: createRequestId() };
+    const { id } = requestKey.current;
+    void run(async (signal) => {
+      const outcome = await changeDueDates(
+        access,
+        [{ controlId: request.controlId, id: request.id }],
+        input.dueOn,
+        input.reason,
+        id,
+        signal,
+      );
+      if (signal.aborted) return;
+      requestKey.current = undefined;
+      const refreshed = await readEvidenceRequest(access, request.controlId, request.id, signal);
+      if (signal.aborted) return;
+      rememberRequest(refreshed);
+      void queryClient.invalidateQueries({ queryKey: evidenceRegisterKeys.all(access) });
+      setAction(undefined);
+      const skipped = outcome.skipped[0];
+      if (skipped?.reason === "not_open") {
+        toast.failed("Evidence is already submitted.");
+      } else if (skipped?.reason === "unchanged") {
+        toast.done("The request already had that due date.");
+      } else {
+        toast.done("Due date changed.");
+      }
+    }, (failure) => {
+      const code = apiErrorCode(failure);
+      if (records.rejectScope(failure)) return;
+      if (code === "invalid_due_date") setError("Choose today or a later UTC date.");
+      else if (code === "request_id_reused") {
+        requestKey.current = undefined;
+        setError("This request conflicts with a saved operation. Review the details before retrying.");
+      } else setError("Could not change the due date. Try again.");
+    });
+  }
+
   function loadLinked(target: LinkTarget) {
     setLinked({ kind: "loading", target });
     void run(async (signal) => {
@@ -451,8 +494,14 @@ export default function ControlEvidenceRequests({
                 isDisabled={!canAct || Boolean(action) || busy} onClick={() => open({ kind: "submit", id: request.id })} />}
               {showReviewTrigger && <Button label="Review submission" variant="ghost" aria-describedby={caption} ref={buttonRef(`review:${request.id}`)}
                 isDisabled={!canAct || Boolean(action) || busy} onClick={() => startReview(request)} />}
-              {canReassign && <Button label="Reassign" variant="ghost" aria-describedby={caption} ref={buttonRef(`reassign:${request.id}`)}
-                isDisabled={!canAct || Boolean(action) || busy} onClick={() => open({ kind: "reassign", id: request.id })} />}
+              {canReassign && (
+                <>
+                  <Button label="Reassign" variant="ghost" aria-describedby={caption} ref={buttonRef(`reassign:${request.id}`)}
+                    isDisabled={!canAct || Boolean(action) || busy} onClick={() => open({ kind: "reassign", id: request.id })} />
+                  <Button label="Change due date" variant="ghost" aria-describedby={caption} ref={buttonRef(`due:${request.id}`)}
+                    isDisabled={!canAct || Boolean(action) || busy} onClick={() => open({ kind: "due", id: request.id })} />
+                </>
+              )}
               {request.review?.followUpRequestId && <Button label="Open follow-up request" aria-describedby={caption}
                 ref={buttonRef(`followUp:${request.id}`)} variant="ghost" isDisabled={!canAct || Boolean(action) || busy}
                 onClick={() => openLinked(request, "followUp")} />}
@@ -502,6 +551,12 @@ export default function ControlEvidenceRequests({
           {(activeRequest) => (
             <ReassignEvidenceRequestDialog access={access} request={activeRequest} busy={busy} error={error} onCancel={close}
               onConfirm={(input) => saveReassignment(activeRequest, input)} onAuthFailure={onAuthFailure} />
+          )}
+        </OverlayPresence>
+        <OverlayPresence value={canReassign && selected?.kind === "due" ? request : null}>
+          {(activeRequest) => (
+            <DueDateDialog subtitle={activeRequest.controlTitle} count={1} busy={busy} error={error} onCancel={close}
+              onConfirm={(input) => saveDueDate(activeRequest, input)} />
           )}
         </OverlayPresence>
         <OverlayPresence value={canReview && request.submission && !request.review && selected?.kind === "review" && subject ? subject : null}>

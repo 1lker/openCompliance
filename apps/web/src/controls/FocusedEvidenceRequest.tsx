@@ -8,6 +8,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import DueDateDialog from "../evidence-register/DueDateDialog";
+import { evidenceRegisterKeys } from "../evidence-register/EvidenceRegister";
+import { changeDueDates } from "../evidence-register/transport";
 import { evidenceRequestHref } from "../overdue-evidence/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { ScopeRecordTime } from "../program-scope/ScopeRecords";
@@ -20,7 +23,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { Actions, Facts, Page, PageFailure, PageHeaderMenu, Region, TightStack } from "../ui/layout";
+import { Actions, Facts, InlineFacts, Page, PageFailure, PageHeaderMenu, Region, TightStack } from "../ui/layout";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -50,7 +53,7 @@ import { invalidateControlData } from "./useControlRegister";
 import { changesControl, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 
 type Loaded = { control: Control; request: EvidenceRequest };
-type Action = { kind: "submit" } | { kind: "reassign" } | { kind: "review"; source: EvidenceRequest };
+type Action = { kind: "submit" } | { kind: "reassign" } | { kind: "due" } | { kind: "review"; source: EvidenceRequest };
 
 function validateControlRevisions(revisions: Control[], nextBefore: string | null): Control {
   const latest = revisions[0];
@@ -75,15 +78,23 @@ function RequestFacts({ control, request }: { control: Control; request: Evidenc
       </MetadataListItem>
       <MetadataListItem label="Control">
         <TightStack>
-          <Text>
-            {controlChanged
-              ? `${request.controlTitle} · Revision ${request.controlRevision}`
-              : <><Link href={controlHref(control.id)} hasUnderline>{request.controlTitle}</Link> · Revision {request.controlRevision}</>}
-          </Text>
+          <InlineFacts
+            tone="body"
+            items={[
+              controlChanged
+                ? request.controlTitle
+                : <Link key="control" href={controlHref(control.id)} hasUnderline>{request.controlTitle}</Link>,
+              `Revision ${request.controlRevision}`,
+            ]}
+          />
           {controlChanged && (
-            <Text type="supporting" color="secondary">
-              Current control · <Link href={controlHref(control.id)} hasUnderline>{control.title}</Link> · Revision {control.revision}
-            </Text>
+            <InlineFacts
+              items={[
+                "Current control",
+                <Link key="current" href={controlHref(control.id)} hasUnderline>{control.title}</Link>,
+                `Revision ${control.revision}`,
+              ]}
+            />
           )}
         </TightStack>
       </MetadataListItem>
@@ -356,6 +367,47 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
     });
   }
 
+  function saveDueDate(request: EvidenceRequest, input: { dueOn: string; reason: string }) {
+    if (!ready || mutation.current || action?.kind !== "due") return;
+    const key = JSON.stringify({ due: request.id, input });
+    if (requestKey.current?.key !== key) requestKey.current = { key, id: createRequestId() };
+    const { id } = requestKey.current;
+    void run(async (signal) => {
+      const outcome = await changeDueDates(
+        access,
+        [{ controlId: request.controlId, id: request.id }],
+        input.dueOn,
+        input.reason,
+        id,
+        signal,
+      );
+      if (signal.aborted) return;
+      requestKey.current = undefined;
+      const refreshed = await readEvidenceRequest(access, request.controlId, request.id, signal);
+      if (signal.aborted) return;
+      setRecord((current) => current && { ...current, request: refreshed });
+      void queryClient.invalidateQueries({ queryKey: evidenceRegisterKeys.all(access) });
+      pendingHeadingFocus.current = true;
+      setAction(undefined);
+      const skipped = outcome.skipped[0];
+      if (skipped?.reason === "not_open") {
+        toast.failed("Evidence is already submitted.");
+      } else if (skipped?.reason === "unchanged") {
+        toast.done("The request already had that due date.");
+      } else {
+        toast.done("Due date changed.");
+      }
+    }, (failure) => {
+      const code = apiErrorCode(failure);
+      if (rejectReadScope(failure)) return;
+      if (code === "invalid_due_date") setError("Choose today or a later UTC date.");
+      else if (code === "request_id_reused") {
+        requestKey.current = undefined;
+        setError("This request conflicts with a saved operation. Review the details before retrying.");
+      } else setError("Could not change the due date. Try again.");
+    });
+  }
+
   function loadReview(source: EvidenceRequest, refreshing = false) {
     void run(async (signal) => {
       const current = await readReviewSubject(access, source, signal);
@@ -504,7 +556,10 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
   const reviewLoadFailed = action?.kind === "review" && !reviewSubject && !busy && Boolean(error);
   const onAuthFailure = (failure?: ApiError) => { void rejectReadScope(failure ?? new ControlScopeError()); };
   const menuItems: DropdownMenuOption[] = canReassign
-    ? [{ label: "Reassign", isDisabled: Boolean(action) || busy, onClick: () => open({ kind: "reassign" }) }]
+    ? [
+        { label: "Reassign", isDisabled: Boolean(action) || busy, onClick: () => open({ kind: "reassign" }) },
+        { label: "Change due date", isDisabled: Boolean(action) || busy, onClick: () => open({ kind: "due" }) },
+      ]
     : [];
   const primaryAction = canSubmit ? (
     <Button label="Submit evidence" variant="primary" isDisabled={Boolean(action) || busy}
@@ -525,6 +580,10 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
         <ReassignEvidenceRequestDialog access={access} request={request} busy={busy} error={error} onCancel={close}
           onConfirm={(input) => saveReassignment(request, input)} onAuthFailure={onAuthFailure} />
       </OverlayPresence>
+      <OverlayPresence value={canReassign && action?.kind === "due"}>
+        <DueDateDialog subtitle={control.title} count={1} busy={busy} error={error} onCancel={close}
+          onConfirm={(input) => saveDueDate(request, input)} />
+      </OverlayPresence>
       <OverlayPresence value={canReview && action?.kind === "review" && reviewSubject ? reviewSubject : null}>
         {(activeSubject) => (
           <EvidenceRequestReviewForm access={access} request={activeSubject} busy={busy} error={error} onCancel={close}
@@ -538,8 +597,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
     <Page
       type="record"
       breadcrumbs={crumbs}
-      title="Evidence request"
-      description={request.prompt}
+      title={request.prompt}
       headingRef={heading}
       primaryAction={primaryAction}
       secondaryActions={menuItems.length > 0 ? (

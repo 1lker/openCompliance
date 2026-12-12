@@ -58,11 +58,19 @@ async function mockRegister(page: Page, list: () => Row[] = () => rows, options:
     queries.push(query);
     const states = query.get("state")?.split(",");
     const owners = query.get("owner")?.split(",");
-    const byOwner = list().filter((entry) => !owners
-      || owners.includes(entry.assigneeMemberId) || (owners.includes("none") && !entry.assigneeActive));
-    const matching = byOwner.filter((entry) => !states || states.includes(entry.state));
+    const search = query.get("q")?.trim().toLowerCase() ?? "";
+    const byFacet = list().filter((entry) => {
+      const ownerOk = !owners || owners.includes(entry.assigneeMemberId) || (owners.includes("none") && !entry.assigneeActive);
+      const searchOk = !search
+        || entry.prompt.toLowerCase().includes(search)
+        || entry.controlTitle.toLowerCase().includes(search)
+        || entry.requirements.some((req) =>
+          req.identifier.toLowerCase().includes(search) || req.framework.toLowerCase().includes(search));
+      return ownerOk && searchOk;
+    });
+    const matching = byFacet.filter((entry) => !states || states.includes(entry.state));
     return route.fulfill({ json: {
-      access: operator, asOf: "2026-12-06", counts: counts(byOwner), matching: options.matching ?? matching.length,
+      access: operator, asOf: "2026-12-06", counts: counts(byFacet), matching: options.matching ?? matching.length,
       requests: matching, nextAfter: options.nextAfter ?? null,
       owners: options.owners ?? [person(operator.memberId, "Dana Lee"), priya],
       controls: [{ id: "41", title: "Access reviews" }, { id: "42", title: "Backups" }],
@@ -81,9 +89,11 @@ test("lists every request with counts that add up and filters overdue requests t
   await page.goto("/evidence?section=requests");
   await expect(table(page).getByRole("row")).toHaveCount(rows.length + 1);
   const byState = page.getByRole("link", { name: /^(Overdue|Stale|Due soon|Never provided|Collected): / });
-  await expect(byState).toHaveCount(5);
+  // Only states with non-zero counts are linked; Due soon (0) stays plain muted text.
+  await expect(byState).toHaveCount(4);
   const shown = await byState.allTextContents();
-  expect(shown.map(Number).reduce((sum, value) => sum + value, 0)).toBe(rows.length);
+  expect(shown.map((entry) => Number(entry.match(/\d+$/)?.[0] ?? 0)).reduce((sum, value) => sum + value, 0)).toBe(rows.length);
+  await expect(page.getByRole("group", { name: "Requests by state" })).toContainText("Due soon 0");
   await expect(page.getByRole("link", { name: "Overdue: 2 requests", exact: true })).toHaveAttribute("href", /state=overdue/);
   await expect(page.getByRole("link", { name: "Requests", exact: true })).toHaveAttribute("aria-current", "page");
 
@@ -97,7 +107,7 @@ test("lists every request with counts that add up and filters overdue requests t
   await expect(page).toHaveURL(/owner=none/);
   await expect(table(page).getByRole("row")).toHaveCount(2);
   await expect(table(page).getByRole("link", { name: rows[0]!.prompt, exact: true })).toHaveAttribute(
-    "href", `/controls?control=${rows[0]!.controlId}&request=${rows[0]!.id}`);
+    "href", new RegExp(`section=requests.*peek=request%3A${rows[0]!.controlId}%3A${rows[0]!.id}`));
   const last = queries.at(-1)!;
   expect(last.get("state")).toBe("overdue");
   expect(last.get("owner")).toBe("none");
@@ -418,4 +428,105 @@ test("the owner filter names people as people, and a malformed link reads the re
   await page.getByRole("combobox", { name: "Owner" }).click();
   await expect(page.getByRole("option", { name: UNNAMED_PERSON_LABEL, exact: true })).toBeVisible();
   await expect(page.getByRole("option", { name: blank.id })).toHaveCount(0);
+});
+
+test("searches for a request, opens it in place over the list, and reassigns it from its row", async ({ page }) => {
+  const jonas = person("jonas-weber", "Jonas Weber");
+  const accessRow = row("11", {
+    controlId: "41",
+    controlTitle: "Access reviews",
+    prompt: "Export Okta production admin roster",
+    dueOn: "2026-12-10",
+    requirements: [
+      { packId: "7", framework: "SOC 2 Security (Common Criteria)", identifier: "CC5.2" },
+      { packId: "7", framework: "SOC 2 Security (Common Criteria)", identifier: "CC8.1" },
+    ],
+  });
+  let backupRow = row("12", {
+    controlId: "42",
+    controlTitle: "Database backups",
+    prompt: "Attach backup restore timing worksheet",
+    dueOn: "2026-12-12",
+    state: "stale",
+  });
+  const queries = await mockRegister(page, () => [accessRow, backupRow]);
+  await page.route("**/api/controls/42/evidence-requests/12", (route) => route.fulfill({
+    json: {
+      access: operator,
+      request: {
+        id: backupRow.id,
+        controlId: backupRow.controlId,
+        controlRevision: backupRow.controlRevision,
+        controlTitle: backupRow.controlTitle,
+        prompt: backupRow.prompt,
+        assigneeMemberId: backupRow.assigneeMemberId,
+        assigneeActive: backupRow.assigneeActive,
+        assignee: backupRow.assignee,
+        dueOn: backupRow.dueOn,
+        requestedAt: "2026-12-01T08:30:00Z",
+        requestedByMemberId: operator.memberId,
+        requestedBy: person(operator.memberId, "Dana Lee"),
+        status: "open",
+        overdue: false,
+        submission: null,
+      },
+    },
+  }));
+  await page.route("**/api/workspace/members?*", (route) => {
+    const role = new URL(route.request().url()).searchParams.get("role");
+    return route.fulfill({
+      json: memberPage(
+        operator,
+        role === "participant" ? [[jonas.id, jonas.displayName]] : [[priya.id, priya.displayName]],
+      ),
+    });
+  });
+  const writes: Schemas["BulkReassign"][] = [];
+  await page.route("**/api/workspace/evidence-requests/reassign", (route) => {
+    const body = route.request().postDataJSON() as Schemas["BulkReassign"];
+    writes.push(body);
+    backupRow = { ...backupRow, assigneeMemberId: jonas.id, assignee: jonas };
+    return route.fulfill({ status: 201, json: { access: operator, updated: body.requests, skipped: [] } });
+  });
+
+  await page.goto("/evidence?section=requests");
+  const list = table(page);
+  await expect(list.getByRole("row")).toHaveCount(3);
+  await expect(list.getByRole("row", { name: new RegExp(accessRow.prompt) }))
+    .toContainText("SOC 2 Security (Common Criteria) CC5.2, CC8.1");
+  await expect(list).not.toContainText("Nothing submitted");
+
+  await page.getByRole("searchbox", { name: "Search requests" }).fill("backup restore");
+  await expect.poll(() => queries.at(-1)?.get("q")).toBe("backup restore");
+  await expect(list.getByRole("row")).toHaveCount(2);
+  await expect(list.getByRole("link", { name: backupRow.prompt, exact: true })).toBeVisible();
+
+  await list.getByRole("link", { name: backupRow.prompt, exact: true }).click();
+  const peek = page.getByRole("dialog", { name: backupRow.prompt, exact: true });
+  await expect(peek).toBeVisible();
+  await expect(page).toHaveURL(/\/evidence\?.*section=requests.*peek=request%3A42%3A12/);
+  await expect(page.getByRole("link", { name: "Requests", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(list).toBeVisible();
+  await peek.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(peek).toHaveCount(0);
+
+  // Reassign directly from the row menu without selecting any checkbox, picking a participant without a role radio.
+  await list.getByRole("button", { name: `More actions for ${backupRow.prompt}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Reassign", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Reassign evidence request", exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("radiogroup", { name: "Ask" })).toHaveCount(0);
+  await dialog.getByRole("combobox", { name: /^New assignee\b/ }).click();
+  await page.getByRole("option", { name: /^Jonas Weber/ }).click();
+  await dialog.getByLabel("Reason").fill("Jonas owns backup verification.");
+  await dialog.getByRole("button", { name: "Reassign request", exact: true }).click();
+
+  await expect(dialog).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({
+    assigneeMemberId: jonas.id,
+    reason: "Jonas owns backup verification.",
+    requests: [{ controlId: "42", id: "12" }],
+  });
+  await expect(list.getByRole("row", { name: new RegExp(backupRow.prompt) })).toContainText(jonas.displayName);
 });

@@ -8,7 +8,7 @@ import { isRecord, isTimestamp, isValidText } from "../shared/decoders";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import type { PersonRecord } from "../ui/Person";
-import { isManualEvidence, isStoredFile, type EvidenceMetadata, type ManualEvidence } from "./manualEvidenceTransport";
+import { isManualEvidence, isStoredFile, isValidDocumentReference, type EvidenceMetadata, type ManualEvidence } from "./manualEvidenceTransport";
 import { ControlScopeError, isControlDate, requestWorkspaceRoleResponse, type Control } from "./transport";
 
 type CreateRequest = paths["/api/controls/{id}/evidence-requests"]["post"]["requestBody"]["content"]["application/json"];
@@ -82,7 +82,6 @@ function decodePeriod(value: unknown): EvidenceRequest["period"] {
 
 const REVIEW_DECISIONS = new Set<unknown>(["accepted", "follow_up_requested", "returned", "rejected"]);
 
-const reference = new RegExp(`^[A-Za-z0-9._-]{1,${TITLE_MAX}}$`);
 const digest = /^sha256:[a-f0-9]{64}$/;
 
 /** What a submission proposes as evidence, on the request's control revision. */
@@ -91,7 +90,7 @@ function decodeSubmittedEvidence(value: unknown, controlRevision: number): Submi
   const { title, documentReference, documentDigest, evidenceOn, coversFrom, coversTo, validUntil, recordedAt } = evidence;
   const optionalDate = (day: unknown) => day == null || isControlDate(day);
   if (evidence.controlRevision !== controlRevision || !isValidText(title, TITLE_MAX)
-    || typeof documentReference !== "string" || !reference.test(documentReference)
+    || typeof documentReference !== "string" || !isValidDocumentReference(documentReference)
     || typeof documentDigest !== "string" || !digest.test(documentDigest) || !isControlDate(evidenceOn)
     || !isTimestamp(recordedAt) || ![coversFrom, coversTo, validUntil].every(optionalDate)) throw new ControlScopeError();
   return evidence as SubmittedEvidence;

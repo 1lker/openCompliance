@@ -29,23 +29,23 @@ export type PickerPerson = { memberId: string; displayName: string; detail?: str
 
 type PersonItem = SearchableItem<{ detail?: string; disabledReason?: string }>;
 
-/** People offered from the server, one bounded page per search, for one assignment role. */
+/** People offered from the server, one bounded page per search, for one or more assignment roles. */
 type RoleSource = {
   access: WorkspaceAccess;
-  role: AssignmentRole;
   onAuthFailure: (error?: ApiError) => void;
   /** Every member ID the server has returned in this scope, for forms that only submit a returned member. */
   onReturnedIdsChange?: (returnedIds: ReadonlySet<string>) => void;
   /** Optional reason disabling an otherwise selectable member (such as the current owner of every selected item). */
   disabledMemberReason?: (memberId: string) => string | undefined;
   people?: never;
-};
+} & ({ role: AssignmentRole; roles?: never } | { roles: readonly AssignmentRole[]; role?: never });
 
 /** People the caller already read from the server, such as the eligible reviewers of the member directory. */
 type ListSource = {
   people: readonly PickerPerson[];
   access?: never;
   role?: never;
+  roles?: never;
   onAuthFailure?: never;
   onReturnedIdsChange?: never;
   disabledMemberReason?: never;
@@ -174,7 +174,13 @@ export function PersonPicker(props: PersonPickerProps) {
 
   const access = props.access;
   const role = props.role;
-  const scopeKey = access ? JSON.stringify([access.workspaceId, access.memberId, access.role, role]) : "";
+  const rolesKey = props.roles ? props.roles.join(",") : role ?? "";
+  const activeRoles = useMemo<AssignmentRole[]>(
+    () => (rolesKey ? (rolesKey.split(",") as AssignmentRole[]) : []),
+    [rolesKey],
+  );
+  const singleRole = activeRoles.length === 1 ? activeRoles[0] : undefined;
+  const scopeKey = access ? JSON.stringify([access.workspaceId, access.memberId, access.role, rolesKey]) : "";
   // A new scope forgets every name, every returned ID and the chosen member.
   const firstScope = useRef(scopeKey);
   useEffect(() => {
@@ -195,7 +201,6 @@ export function PersonPicker(props: PersonPickerProps) {
 
   const peopleKey = props.people ? JSON.stringify(props.people) : "";
   const source = useMemo<SearchSource<PersonItem>>(() => {
-    const roleLabel = role ? roleLabels[role] : "";
     const toItem = (person: PickerPerson): PersonItem => ({
       id: person.memberId,
       label: person.displayName.trim() || UNNAMED_PERSON_LABEL,
@@ -208,40 +213,70 @@ export function PersonPicker(props: PersonPickerProps) {
     let controller: AbortController | null = null;
     const read = async (prefix: string): Promise<PersonItem[]> => {
       const current = latest.current;
-      if (!current.access || !current.role) return [];
+      const rolesToRead = current.roles ?? (current.role ? [current.role] : []);
+      if (!current.access || rolesToRead.length === 0) return [];
       controller?.abort();
       const own = new AbortController();
       controller = own;
       const search = prefix.trim();
       try {
-        const page = await listAssignmentMembers({
-          workspaceId: current.access.workspaceId,
-          memberId: current.access.memberId,
-          role: current.role,
-          ...(search !== "" ? { prefix: search } : {}),
-        }, withRequestTimeout(own.signal));
+        const currentAccess = current.access;
+        const pages = await Promise.all(
+          rolesToRead.map(async (targetRole) => ({
+            role: targetRole,
+            page: await listAssignmentMembers({
+              workspaceId: currentAccess.workspaceId,
+              memberId: currentAccess.memberId,
+              role: targetRole,
+              ...(search !== "" ? { prefix: search } : {}),
+            }, withRequestTimeout(own.signal)),
+          })),
+        );
         if (own.signal.aborted) return [];
-        if (!sameMemberScope(page.access, current.access)) {
+        if (pages.some(({ page }) => !sameMemberScope(page.access, currentAccess))) {
           current.onAuthFailure?.();
           return [];
         }
         setLoadError(false);
-        setHasMore(page.nextAfter !== null);
-        if (search === "") setNobody(page.memberIds.length === 0);
-        const members = new Map((page.members ?? []).map((member) => [member.memberId, member]));
-        if (page.memberIds.length > 0) {
-          setNames((previous) => new Map([...previous, ...page.memberIds.map((id) => [id, pageName(id, members)] as const)]));
+        setHasMore(pages.some(({ page }) => page.nextAfter !== null));
+        const seen = new Set<string>();
+        const merged: Array<{
+          memberId: string;
+          displayName: string;
+          role: AssignmentRole;
+          member: AssignmentMember | undefined;
+        }> = [];
+        for (const { role: pageRole, page } of pages) {
+          const members = new Map((page.members ?? []).map((member) => [member.memberId, member]));
+          for (const memberId of page.memberIds) {
+            if (seen.has(memberId)) continue;
+            seen.add(memberId);
+            merged.push({
+              memberId,
+              displayName: pageName(memberId, members),
+              role: pageRole,
+              member: members.get(memberId),
+            });
+          }
+        }
+        if (rolesToRead.length > 1) {
+          merged.sort((left, right) => left.displayName.localeCompare(right.displayName) || left.memberId.localeCompare(right.memberId));
+        }
+        if (search === "") setNobody(merged.length === 0);
+        if (merged.length > 0) {
+          setNames((previous) => new Map([...previous, ...merged.map((entry) => [entry.memberId, entry.displayName] as const)]));
         }
         const before = returned.current.size;
-        for (const id of page.memberIds) returned.current.add(id);
+        for (const entry of merged) returned.current.add(entry.memberId);
         if (returned.current.size !== before) current.onReturnedIdsChange?.(new Set(returned.current));
-        return page.memberIds.map((memberId) => {
-          const disabledReason = latest.current.disabledMemberReason?.(memberId);
+        return merged.map((entry) => {
+          const roleLabel = roleLabels[entry.role];
+          const disabledReason = latest.current.disabledMemberReason?.(entry.memberId);
           return toItem({
-            memberId,
-            displayName: pageName(memberId, members),
+            memberId: entry.memberId,
+            displayName: entry.displayName,
             // Drop contact email on disabled options so the disabled reason stays fully readable at narrow widths.
-            detail: disabledReason ? roleLabel : serverDetail(roleLabel, members.get(memberId)),
+            detail: disabledReason ? roleLabel : serverDetail(roleLabel, entry.member),
             disabledReason,
           });
         });
@@ -266,7 +301,7 @@ export function PersonPicker(props: PersonPickerProps) {
       cancel: () => controller?.abort(),
     };
     // The list source changes with its people; the server source only with its scope.
-  }, [peopleKey, role, scopeKey]);
+  }, [peopleKey, rolesKey, scopeKey]);
 
   const allNames = new Map(names);
   for (const person of props.people ?? []) allNames.set(person.memberId, person.displayName);
@@ -276,26 +311,33 @@ export function PersonPicker(props: PersonPickerProps) {
   // A field that opens with someone chosen names them before anyone opens the list.
   useEffect(() => {
     const current = latest.current;
-    if (value === "" || nameKnown || lookedUp.has(value) || lookupFailed === value || !current.access || !current.role) {
+    const rolesToRead = current.roles ?? (current.role ? [current.role] : []);
+    if (value === "" || nameKnown || lookedUp.has(value) || lookupFailed === value || !current.access || rolesToRead.length === 0) {
       return undefined;
     }
     const controller = new AbortController();
+    const currentAccess = current.access;
     const done = () => setLookedUp((previous) => new Set(previous).add(value));
-    void listAssignmentMembers({
-      workspaceId: current.access.workspaceId,
-      memberId: current.access.memberId,
-      role: current.role,
-      prefix: value,
-    }, withRequestTimeout(controller.signal)).then(
-      (page) => {
+    void Promise.all(
+      rolesToRead.map((targetRole) => listAssignmentMembers({
+        workspaceId: currentAccess.workspaceId,
+        memberId: currentAccess.memberId,
+        role: targetRole,
+        prefix: value,
+      }, withRequestTimeout(controller.signal))),
+    ).then(
+      (pages) => {
         if (controller.signal.aborted) return;
-        if (current.access && !sameMemberScope(page.access, current.access)) {
+        if (pages.some((page) => !sameMemberScope(page.access, currentAccess))) {
           current.onAuthFailure?.();
           return;
         }
-        if (page.memberIds.includes(value)) {
-          const members = new Map((page.members ?? []).map((member) => [member.memberId, member]));
-          setNames((previous) => new Map(previous).set(value, pageName(value, members)));
+        for (const page of pages) {
+          if (page.memberIds.includes(value)) {
+            const members = new Map((page.members ?? []).map((member) => [member.memberId, member]));
+            setNames((previous) => new Map(previous).set(value, pageName(value, members)));
+            break;
+          }
         }
         done();
       },
@@ -319,11 +361,16 @@ export function PersonPicker(props: PersonPickerProps) {
       : lookedUp.has(value) || !access
         ? { id: value, label: UNKNOWN_MEMBER_LABEL }
         : null;
-  const roleNoun = role ? roleLabels[role].toLowerCase() : "person";
+  const roleNoun = singleRole ? roleLabels[singleRole].toLowerCase() : activeRoles.length > 1 ? "member" : "person";
   const failure = "People could not be loaded.";
   const failed = loadError || (value !== "" && !nameKnown && lookupFailed === value);
   const fieldStatus: TypeaheadStatus | undefined = nobody && !loadError
-    ? { type: "warning", message: `No ${roleNoun} members in this workspace yet. Add one in Members.` }
+    ? {
+        type: "warning",
+        message: singleRole
+          ? `No ${roleNoun} members in this workspace yet. Add one in Members.`
+          : "No eligible members in this workspace yet. Add one in Members.",
+      }
     : status;
   const menuErrorMessage = menuOpen && fieldStatus?.type === "error" && fieldStatus.message
     ? fieldStatus.message

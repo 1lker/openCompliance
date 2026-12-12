@@ -263,7 +263,7 @@ test("an operator asks a participant for evidence", async ({ page }) => {
   const panel = page.getByRole("region", { name: "Evidence requests", exact: true });
   await panel.getByRole("button", { name: "Request evidence", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Request evidence", exact: true });
-  await drawer.getByRole("radio", { name: "A participant" }).check();
+  await expect(drawer.getByRole("radiogroup", { name: "Ask" })).toHaveCount(0);
   await drawer.getByRole("combobox", { name: /^Assignee\b/ }).click();
   await page.getByRole("option", { name: /^Jonas Weber/ }).click();
   await drawer.getByLabel("Evidence requested").fill(open.prompt);
