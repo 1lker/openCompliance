@@ -598,7 +598,7 @@ test("handles direct-URL 404 after session revalidation, revocation while open, 
 
   // Direct URL to unassigned/foreign finding -> 404 -> session revalidation -> clean EmptyState.
   await page.goto("/?view=findings&finding=foreign-999");
-  await expect(page.getByRole("heading", { name: "Finding unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Finding not found", exact: true })).toBeVisible();
   expect(sessionRevalidated).toBeGreaterThanOrEqual(1);
 
   await page.getByRole("link", { name: "Back to findings", exact: true }).click();
@@ -614,7 +614,7 @@ test("handles direct-URL 404 after session revalidation, revocation while open, 
   await drawer.getByLabel(/Report summary/i).fill("Report during revocation");
   await drawer.getByRole("button", { name: "Record original report", exact: true }).click();
 
-  await expect(page.getByRole("heading", { name: "Finding unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Finding not found", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Back to findings", exact: true }).click();
   releaseRevokedList();
   await expect(page.getByRole("heading", { name: "No assigned findings", exact: true })).toBeVisible();

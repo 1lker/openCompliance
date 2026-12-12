@@ -695,7 +695,7 @@ test("finding record page suppresses the list PageHeader during loading, 500 err
 
   // 404 unavailable state: still no list PageHeader above record breadcrumbs.
   await page.goto("/external-findings?finding=finding-missing");
-  await expect(page.getByRole("heading", { name: "Finding unavailable", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Finding not found", level: 2 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "External findings", level: 1 })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "New finding" })).toHaveCount(0);
 

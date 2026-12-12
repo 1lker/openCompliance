@@ -83,9 +83,9 @@ test("keeps a 404 undecided until the pending session check finishes", async ({ 
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
   // Until the session is confirmed, neither 404 may declare the finding gone.
-  await expect(page.getByRole("heading", { name: "Finding unavailable", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Finding not found", exact: true })).toHaveCount(0);
 
   holding = false;
   released.splice(0).forEach((release) => release());
-  await expect(page.getByRole("heading", { name: "Finding unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Finding not found", exact: true })).toBeVisible();
 });

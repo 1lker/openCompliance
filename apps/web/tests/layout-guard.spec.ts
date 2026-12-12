@@ -469,7 +469,7 @@ test("Page keeps standalone headerless empty pages centred at desktop width (IAN
   await expect.poll(measureHeadingCentring).toMatchObject({ mainOverflow: 0, docOverflow: 0 });
   expect((await measureHeadingCentring())!.offsetFromMainCenter).toBeLessThanOrEqual(2);
 
-  // Standalone headerless InternalAuditsView unavailable empty states (type="record" hideHeader) stay centred at 1440 px.
+  // InternalAuditsView records a contributor may not read keep their record header and show the denied notice, with no overflow.
   const contributor: WorkspaceAccess = {
     workspaceId: operator.workspaceId,
     memberId: "elena-vargas",
@@ -479,14 +479,14 @@ test("Page keeps standalone headerless empty pages centred at desktop width (IAN
   };
   await page.unroute("**/api/session");
   await page.route("**/api/session", (route) => route.fulfill({ json: contributor }));
-  for (const [path, headingName] of [
-    ["/audits/internal?audit=1", "Internal audits are not available"],
-    ["/audits/internal?review=1", "Management reviews are not available"],
+  for (const [path, pageTitle, deniedTitle] of [
+    ["/audits/internal?audit=1", "Internal audit", "Internal audits are not available"],
+    ["/audits/internal?review=1", "Management review", "Management reviews are not available"],
   ] as const) {
     await page.goto(path);
-    await expect(page.getByRole("heading", { level: 1, name: headingName, exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: pageTitle, exact: true })).toBeVisible();
+    await expect(page.getByRole("main").getByRole("alert").filter({ hasText: deniedTitle })).toBeVisible();
     await expect.poll(measureHeadingCentring).toMatchObject({ mainOverflow: 0, docOverflow: 0 });
-    expect((await measureHeadingCentring())!.offsetFromMainCenter).toBeLessThanOrEqual(2);
   }
 });
 
