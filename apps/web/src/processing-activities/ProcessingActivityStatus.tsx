@@ -116,7 +116,6 @@ export function ActivityReviewText({
     return (
       <StatusMark
         form="plain"
-        icon="clock"
         label="Never reviewed"
         detail={<>{prefix ? `${prefix} ` : "due "}<DateText value={activity.nextReviewDueOn} /></>}
       />
