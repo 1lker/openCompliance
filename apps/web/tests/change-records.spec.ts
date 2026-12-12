@@ -910,3 +910,220 @@ test("reads an older history page answered for another member only once, and ope
   await settleReads(page);
   expect(reads).toEqual([null, "30", null]);
 });
+
+test("register hides unconfigured emergency window for read-only roles and omits floating configure button", async ({ page }) => {
+  const emergencyRow: ChangeRecord = {
+    ...unapprovedNormalChange,
+    id: "305",
+    title: "Emergency bastion rule isolation",
+    changeType: "emergency",
+    state: "implemented",
+    implementedWithoutApproval: false,
+    approvedAt: null,
+    approvedBy: null,
+    emergencyApprovalWindowHours: null,
+    emergencyApprovalDueAt: null,
+    emergencyApprovalStatus: "pending",
+  };
+
+  // 1. Read-only Reviewer never sees unconfigured window notice on a populated register with emergency rows.
+  await mockSession(page, reviewer);
+  await mockChangeRoutes(page, reviewer, {
+    pages: () => ({ changes: [emergencyRow], total: 1, nextAfter: null }),
+    settings: defaultSettings,
+  });
+  await page.goto("/changes");
+  await expect(page.getByRole("link", { name: emergencyRow.title })).toBeVisible();
+  await expect(page.getByText(/Emergency approval window: Not configured/i)).toHaveCount(0);
+
+  // 2. Participant also does not see unconfigured window notice.
+  await page.unrouteAll();
+  await mockSession(page, participant);
+  await mockChangeRoutes(page, participant, {
+    pages: () => ({ changes: [emergencyRow], total: 1, nextAfter: null }),
+    settings: defaultSettings,
+  });
+  await page.goto("/changes");
+  await expect(page.getByRole("link", { name: emergencyRow.title })).toBeVisible();
+  await expect(page.getByText(/Emergency approval window: Not configured/i)).toHaveCount(0);
+
+  // 3. Read-only Reviewer DOES see a configured window value when set.
+  await page.unrouteAll();
+  await mockSession(page, reviewer);
+  await mockChangeRoutes(page, reviewer, {
+    pages: () => ({ changes: [emergencyRow], total: 1, nextAfter: null }),
+    settings: { emergencyApprovalWindowHours: 24, updatedAt: "2026-12-05T09:00:00Z", updatedBy: priya },
+  });
+  await page.goto("/changes");
+  await expect(page.getByRole("link", { name: emergencyRow.title })).toBeVisible();
+  await expect(page.getByText("Emergency approval window: 24 hours.", { exact: true })).toBeVisible();
+
+  // 4. Operator sees the unconfigured window notice with no floating Configure window button.
+  await page.unrouteAll();
+  await mockSession(page, operator);
+  await mockChangeRoutes(page, operator, {
+    pages: () => ({ changes: [emergencyRow], total: 1, nextAfter: null }),
+    settings: defaultSettings,
+  });
+  await page.goto("/changes");
+  await expect(page.getByRole("link", { name: emergencyRow.title })).toBeVisible();
+  await expect(page.getByText("Emergency approval window: Not configured.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Configure window", exact: true })).toHaveCount(0);
+});
+
+test("register emergency rows keep their state label beside the due date with a single status mark", async ({ page }) => {
+  const pendingWithDue: ChangeRecord = {
+    ...unapprovedNormalChange,
+    id: "305",
+    title: "Emergency bastion rule isolation",
+    changeType: "emergency",
+    state: "implemented",
+    implementedWithoutApproval: false,
+    approvedAt: null,
+    approvedBy: null,
+    emergencyApprovalWindowHours: 24,
+    emergencyApprovalDueAt: "2026-12-13T10:00:00Z",
+    emergencyApprovalStatus: "pending",
+  };
+  const overdueWithDue: ChangeRecord = {
+    ...pendingWithDue,
+    id: "306",
+    title: "Emergency KMS policy revoke",
+    emergencyApprovalDueAt: "2026-12-10T10:00:00Z",
+    emergencyApprovalStatus: "overdue",
+  };
+
+  await mockSession(page, operator);
+  await mockChangeRoutes(page, operator, {
+    pages: () => ({ changes: [pendingWithDue, overdueWithDue], total: 2, nextAfter: null }),
+    settings: { emergencyApprovalWindowHours: 24, updatedAt: "2026-12-05T09:00:00Z", updatedBy: priya },
+  });
+  await page.goto("/changes");
+  const table = page.getByRole("table", { name: "Change records" });
+  await expect(table).toBeVisible();
+
+  const pendingRow = table.getByRole("row", { name: new RegExp(pendingWithDue.title) });
+  const pendingStateCell = pendingRow.getByRole("cell").nth(2);
+  await expect(pendingStateCell.locator("[data-status-form]")).toHaveCount(1);
+  await expect(pendingStateCell).toContainText("Waiting for review");
+  await expect(pendingStateCell).toContainText(/due 13 Dec 2026/i);
+
+  const overdueRow = table.getByRole("row", { name: new RegExp(overdueWithDue.title) });
+  const overdueStateCell = overdueRow.getByRole("cell").nth(2);
+  await expect(overdueStateCell.locator("[data-status-form]")).toHaveCount(1);
+  await expect(overdueStateCell).toContainText("Follow-up approval overdue");
+  await expect(overdueStateCell).toContainText(/due 10 Dec 2026/i);
+});
+
+test("overdue emergency implementation renders a single overdue status mark", async ({ page }) => {
+  const overdueEmergency: ChangeRecord = {
+    ...unapprovedNormalChange,
+    id: "310",
+    title: "Emergency WAF rule bypass audit",
+    changeType: "emergency",
+    state: "implemented",
+    implementedWithoutApproval: false,
+    approvedAt: null,
+    approvedBy: null,
+    emergencyApprovalWindowHours: 24,
+    emergencyApprovalDueAt: "2026-12-10T10:00:00Z",
+    emergencyApprovalStatus: "overdue",
+    evidenceDocumentCount: 1,
+  };
+
+  await mockSession(page, operator);
+  await mockChangeRoutes(page, operator, {
+    details: {
+      "310": {
+        change: overdueEmergency,
+        evidenceDocuments: [linkedEvidence],
+        history: changeHistory,
+      },
+    },
+  });
+
+  await page.goto("/changes/310?tab=implementation");
+  const implRegion = page.getByRole("region", { name: "Implementation record" });
+  const approvalFact = detailFactValue(implRegion, "Approval");
+  await expect(approvalFact.locator("[data-status-form]")).toHaveCount(1);
+  await expect(approvalFact.locator('[data-status-form="attention"]')).toHaveCount(1);
+  await expect(approvalFact).toContainText("Follow-up approval overdue");
+  await expect(approvalFact).toContainText(/Due 10 Dec 2026/i);
+});
+
+test("linked document peek opened inside a change record preserves the change browser tab title", async ({ page }) => {
+  const changeWithEvidence: ChangeRecord = {
+    ...unapprovedNormalChange,
+    id: "311",
+    title: "Renew edge CDN wildcard TLS certificate",
+    evidenceDocumentCount: 1,
+  };
+
+  await mockSession(page, operator);
+  await mockChangeRoutes(page, operator, {
+    details: {
+      "311": {
+        change: changeWithEvidence,
+        evidenceDocuments: [linkedEvidence],
+        history: changeHistory,
+      },
+    },
+  });
+  await page.route(/\/api\/documents\/501\/versions\/\d+\/redactions(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, redactions: [], nextBefore: null },
+  }));
+  await page.route(/\/api\/documents\/501(?:\?|$)/, (route) => route.fulfill({
+    json: {
+      access: operator,
+      document: {
+        id: "501",
+        title: linkedEvidence.title,
+        classification: "internal",
+        ownerMemberId: priya.id,
+        owner: priya,
+        createdByMemberId: priya.id,
+        createdBy: priya,
+        createdAt: "2026-12-03T10:00:00Z",
+        versionCount: 2,
+        currentVersion: {
+          version: 2,
+          digest: linkedEvidence.digest,
+          sizeBytes: 4096,
+          contentType: "application/pdf",
+          fileName: linkedEvidence.fileName,
+          uploadedByMemberId: priya.id,
+          uploadedBy: priya,
+          uploadedAt: "2026-12-03T10:20:00Z",
+        },
+      },
+      limits: { maxBytes: 8 * 1024 * 1024, contentTypes: ["application/pdf", "image/png", "text/csv"] },
+      versions: [
+        {
+          version: 2,
+          digest: linkedEvidence.digest,
+          sizeBytes: 4096,
+          contentType: "application/pdf",
+          fileName: linkedEvidence.fileName,
+          uploadedByMemberId: priya.id,
+          uploadedBy: priya,
+          uploadedAt: "2026-12-03T10:20:00Z",
+        },
+      ],
+      nextBefore: null,
+    },
+  }));
+
+  await page.goto("/changes/311?tab=implementation");
+  const expectedTitle = `${changeWithEvidence.title} · Changes · Open Compliance`;
+  await expect(page).toHaveTitle(expectedTitle);
+
+  await page.getByRole("link", { name: linkedEvidence.title }).click();
+  const docPeek = page.getByRole("dialog", { name: linkedEvidence.title });
+  await expect(docPeek).toBeVisible();
+  await expect(docPeek.getByText(linkedEvidence.fileName!)).toBeVisible();
+  await expect(page).toHaveTitle(expectedTitle);
+
+  await page.keyboard.press("Escape");
+  await expect(docPeek).toBeHidden();
+  await expect(page).toHaveTitle(expectedTitle);
+});
