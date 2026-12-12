@@ -2217,3 +2217,16 @@ test("names events from all six registers without raw IDs or dead links, and hid
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
+
+test("Export stays a visible header button at every width and is disabled while the log is empty", { tag: "@narrow" }, async ({ page }) => {
+  await mockSession(page, () => operator);
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [], nextBefore: null } }));
+  await page.goto("/?view=activity");
+  await expect(page.getByRole("heading", { name: "No activity yet", exact: true })).toBeVisible();
+
+  const exportButton = page.getByRole("button", { name: "Export", exact: true });
+  await expect(exportButton).toBeVisible();
+  await expect(exportButton).toBeDisabled();
+  // A menu that held only Export would hide it, and the reason it is disabled, behind a "...".
+  await expect(page.getByRole("button", { name: "More actions", exact: true })).toHaveCount(0);
+});
