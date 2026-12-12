@@ -10,15 +10,26 @@ import { ContentStack, Facts, InlineFacts, InlineRow, PageFailure } from "../ui/
 import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
+import { RecordSections } from "../ui/overlay/RecordSections";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { WrittenText } from "../ui/WrittenText";
 import { changesControl } from "../workspace-session/capabilities";
 import { applicabilityLabel, ControlEvidenceState, NextReview, nextReviewDate } from "./ControlFields";
 import { evidenceLabelParts } from "./evidenceType";
-import { controlRecordHref, type ControlTab } from "./links";
+import { CONTROL_TAB_LABELS, CONTROL_TABS, controlRecordHref, type ControlTab } from "./links";
 import type { Control } from "./transport";
 import type { PeekedControlState } from "./useControlRegister";
+
+/** What a record tab holds, from the control's live section counts; tabs without a count show none. */
+function sectionCount(control: Control, tab: ControlTab): number | undefined {
+  const counts = control.sectionCounts;
+  if (!counts) return undefined;
+  if (tab === "evidence") return counts.evidenceItems;
+  if (tab === "mappings") return counts.frameworkRequirements + counts.policies + counts.scopeEntries;
+  if (tab === "activity") return counts.activityEvents;
+  return undefined;
+}
 
 export default function ControlPeek({
   access,
@@ -189,6 +200,17 @@ export default function ControlPeek({
                 <WrittenText>{control.applicabilityRationale}</WrittenText>
               </PeekBlock>
             )}
+
+            <OriginScope origin={originLabel}>
+              <RecordSections
+                label="Control sections"
+                sections={CONTROL_TABS.map((section) => ({
+                  label: CONTROL_TAB_LABELS[section],
+                  href: controlRecordHref(control.id, { tab: section, from, revision }),
+                  count: sectionCount(control, section),
+                }))}
+              />
+            </OriginScope>
           </ContentStack>
         </>
       )}

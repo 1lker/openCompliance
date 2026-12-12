@@ -7,7 +7,6 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import {
-  pixel,
   proportional,
   TableSelectionToolbar,
   useTableSelection,
@@ -16,7 +15,6 @@ import {
 } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
@@ -31,22 +29,21 @@ import {
   ContentStack,
   FilterBar,
   InlineFacts,
-  InlineRow,
-  ItemLines,
   Page,
   PageFailure,
   PageHeaderActions,
   PageHeaderMenu,
   RegisterTable,
-  RowHoverActions,
+  RowSummary,
   SelectionToolbarFrame,
   SelectionToolbarSlot,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { personName, personStatus } from "../ui/Person";
+import { personFact, personName } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { SortMenu } from "../ui/SortMenu";
+import { StatusMark } from "../ui/status/StatusMark";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import type { StarterOpenTarget } from "../starter-controls/starterRoute";
 import { ADOPT_STARTER_CONTROLS_REQUIRES, changesControl, meets, reachesSection } from "../workspace-session/capabilities";
@@ -54,11 +51,11 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 import BulkReassignOwnerDialog from "./BulkReassignOwnerDialog";
 import BulkRequestEvidenceDrawer from "./BulkRequestEvidenceDrawer";
 import ControlDefinitionForm from "./ControlDefinitionForm";
-import { applicabilityLabel, ControlEvidenceState, NextReview } from "./ControlFields";
+import { ControlEvidenceState, nextReviewDate } from "./ControlFields";
 import ControlPeek from "./ControlPeek";
 import { RequestEvidenceDrawer } from "./EvidenceRequestForm";
 import type { EvidenceRequest } from "./evidenceRequestTransport";
-import { evidenceTypeFilterOptions, registerEvidenceTypeLabel } from "./evidenceType";
+import { evidenceTypeFilterOptions } from "./evidenceType";
 import { controlRecordHref, controlRecordSearch } from "./links";
 import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem, type SkippedOwnerNotice } from "./ownerBatch";
 import {
@@ -93,26 +90,50 @@ const EMPTY_CONTROLS: Control[] = [];
 type BulkTarget = { id: string; title: string };
 const CONTROL_NOUN = { one: "control", many: "controls" };
 
-function ownerMeta(control: Control): (string | undefined)[] {
-  if (!control.owner) {
-    return ["Unknown member", control.ownerActive ? undefined : "No longer an operator"];
-  }
-  const status = personStatus(control.owner, control.ownerActive);
-  return [personName(control.owner), status ?? undefined];
+/** The owner as one fact; a former operator or a member who left says so in brackets. */
+function ownerFact(control: Control): string {
+  if (!control.owner) return control.ownerActive ? "Unknown member" : "Unknown member (no longer an operator)";
+  return personFact(control.owner, [], control.ownerActive);
 }
 
-function LatestCheckCell({ control }: { control: Control }) {
-  if (!control.latestCheck) return null;
-  return (
-    <ItemLines
-      lead={<CheckResultBadge result={control.latestCheck.result} />}
-      supporting={(
-        <Text type="supporting" color="secondary">
-          <DateText value={control.latestCheck.checkedAt} />
-        </Text>
-      )}
-    />
-  );
+/**
+ * The requirements a control answers, short: its requirement identifiers ("CC6.1, CC6.2 +1"); else
+ * its own code; else its framework, only when the workspace runs more than one (with one, the name
+ * would repeat on every row).
+ */
+function frameworkFact(control: Control, activeFrameworks: number): string | undefined {
+  const refs = control.requirementRefs ?? [];
+  if (refs.length > 0) {
+    const shown = refs.slice(0, 2).join(", ");
+    return refs.length > 2 ? `${shown} +${refs.length - 2}` : shown;
+  }
+  const code = control.externalCode?.trim();
+  if (code) return code;
+  const frameworks = control.frameworks ?? [];
+  if (activeFrameworks <= 1 || frameworks.length === 0) return undefined;
+  return frameworks.length > 1 ? `${frameworks[0]!.name} +${frameworks.length - 1}` : frameworks[0]!.name;
+}
+
+/** The next review as words; a late or near review is ranked by ink, not by an icon. */
+function ReviewFact({ control }: { control: Control }) {
+  const date = nextReviewDate(control);
+  if (!date) return null;
+  if (control.reviewState === "overdue") {
+    return <Text type="supporting" color="primary">Review overdue, <DateText value={date} /></Text>;
+  }
+  if (control.reviewState === "due_soon") {
+    return <Text type="supporting" color="primary">Review due <DateText value={date} /></Text>;
+  }
+  return <>Review <DateText value={date} /></>;
+}
+
+/** The row's one status: the server's health, or "Excluded" when the statement of applicability excludes it. */
+function RowStatus({ control }: { control: Control }) {
+  const state = control.health?.state;
+  if (control.applicability === "excluded" && state !== "excluded" && state !== "retired") {
+    return <StatusMark form="plain" label="Excluded" />;
+  }
+  return <ControlEvidenceState control={control} compact />;
 }
 
 function samePeek(left: ControlsRegisterRoute["peek"], right: ControlsRegisterRoute["peek"]): boolean {
@@ -334,8 +355,8 @@ export default function ControlRegister({
     hasRowHighlight: false,
   });
   const tablePlugins = useMemo(
-    () => (canBulkActions ? { selection } : undefined),
-    [canBulkActions, selection],
+    () => (canBulkActions && !narrow ? { selection } : undefined),
+    [canBulkActions, narrow, selection],
   );
 
   function selectedTargets(): BulkTarget[] {
@@ -538,116 +559,41 @@ export default function ControlRegister({
   const rowActions = (control: Control) => {
     if (!changesRow(control)) return null;
     return (
-      <RowHoverActions>
-        <MoreMenu
-          alignment="end"
-          label={`Actions for ${control.title}`}
-          items={[
-            { label: "Edit control", onClick: () => setForm(control) },
-            { label: "Request evidence", onClick: () => setRequestingEvidence(control) },
-            {
-              label: "Open full record",
-              onClick: () => onNavigateSearch(controlRecordSearch(control.id, { from })),
-            },
-          ]}
-        />
-      </RowHoverActions>
+      <MoreMenu
+        alignment="end"
+        label={`Actions for ${control.title}`}
+        items={[
+          { label: "Edit control", onClick: () => setForm(control) },
+          { label: "Request evidence", onClick: () => setRequestingEvidence(control) },
+          {
+            label: "Open full record",
+            onClick: () => onNavigateSearch(controlRecordSearch(control.id, { from })),
+          },
+        ]}
+      />
     );
   };
 
-  const hasRowActions = controls.some(changesRow);
-  const actionsColumn: TableColumn<Control> = {
-    key: "actions",
-    header: <VisuallyHidden>Actions</VisuallyHidden>,
-    width: pixel(44),
-    align: "end",
-    renderCell: rowActions,
-  };
-
   const rowMeta = (control: Control) => [
-    ...ownerMeta(control),
-    registerEvidenceTypeLabel(control.evidenceCadence),
-    control.applicability === "excluded" ? applicabilityLabel(control) : undefined,
-  ].filter((item): item is string => Boolean(item));
-
-  const narrowColumns: TableColumn<Control>[] = [
-    {
-      key: "title",
-      header: "Control",
-      width: proportional(1, { minWidth: 0 }),
-      renderCell: (control) => {
-        const meta = rowMeta(control);
-        const statusLine = control.latestCheck ? (
-          control.latestCheck.result === "passed" && control.reviewState === "overdue" ? (
-            <InlineFacts
-              items={[
-                <CheckResultBadge key="check" result={control.latestCheck.result} />,
-                <NextReview key="review" control={control} compact size="supporting" />,
-              ]}
-            />
-          ) : (
-            <CheckResultBadge result={control.latestCheck.result} />
-          )
-        ) : (
-          <InlineFacts
-            items={[
-              control.freshness ? <ControlEvidenceState key="evidence" control={control} compact size="supporting" /> : undefined,
-              <NextReview key="review" control={control} compact size="supporting" />,
-            ]}
-          />
-        );
-        const actions = rowActions(control);
-        return (
-          <ItemLines
-            lead={actions ? (
-              <InlineRow justify="between" vAlign="start" wrap="nowrap" fill="start">
-                {titleLink(control)}
-                {actions}
-              </InlineRow>
-            ) : titleLink(control)}
-            supporting={meta.length > 0 ? <InlineFacts items={meta} /> : undefined}
-          >
-            {statusLine}
-          </ItemLines>
-        );
-      },
-    },
-  ];
+    ownerFact(control),
+    frameworkFact(control, frameworks.length),
+    nextReviewDate(control) ? <ReviewFact key="review" control={control} /> : undefined,
+  ].filter((item) => Boolean(item));
 
   const columns: TableColumn<Control>[] = [
     {
       key: "title",
       header: "Control",
-      width: proportional(3.9, { minWidth: 0 }),
-      renderCell: (control) => {
-        const meta = rowMeta(control);
-        return (
-          <ItemLines
-            lead={titleLink(control)}
-            supporting={meta.length > 0 ? <InlineFacts items={meta} /> : undefined}
-          />
-        );
-      },
+      width: proportional(1, { minWidth: 0 }),
+      renderCell: (control) => (
+        <RowSummary
+          title={titleLink(control)}
+          status={<RowStatus control={control} />}
+          meta={<InlineFacts items={rowMeta(control)} />}
+          menu={rowActions(control) ?? undefined}
+        />
+      ),
     },
-    {
-      key: "latestCheck",
-      header: "Latest check",
-      width: proportional(2.1, { minWidth: 0 }),
-      renderCell: (control) => <LatestCheckCell control={control} />,
-    },
-    {
-      key: "evidence",
-      header: "Evidence",
-      width: proportional(1.5, { minWidth: 0 }),
-      renderCell: (control) => <ControlEvidenceState control={control} compact />,
-    },
-    {
-      key: "nextReview",
-      header: "Next review",
-      width: proportional(1.5, { minWidth: 0 }),
-      renderCell: (control) => <NextReview control={control} compact />,
-    },
-    ...(hasRowActions ? [actionsColumn] : []),
   ];
 
   const effectiveSort = route.sort ?? DEFAULT_CONTROL_SORT;
@@ -724,9 +670,7 @@ export default function ControlRegister({
   );
 
   const sortControl = (
-    <Selector
-      label="Sort"
-      isLabelHidden
+    <SortMenu
       options={SORT_OPTIONS}
       value={effectiveSort}
       onChange={(value) => {
@@ -737,7 +681,7 @@ export default function ControlRegister({
   );
 
   const filterBar = showToolbar ? (
-    <FilterBar label="Filter controls" count={countLabel}>
+    <FilterBar label="Filter controls" count={countLabel} endContent={sortControl}>
       <TextInput
         label="Search controls"
         isLabelHidden
@@ -763,7 +707,6 @@ export default function ControlRegister({
           </FilterBar>
         </Collapsible>
       ) : secondaryFilterControls}
-      {sortControl}
       {filtered && controls.length > 0 && <Button label="Clear filters" variant="ghost" onClick={clearFilters} />}
     </FilterBar>
   ) : undefined;
@@ -931,7 +874,7 @@ export default function ControlRegister({
               data={controls}
               idKey="id"
               columns={columns}
-              narrowColumns={narrowColumns}
+              isOneColumnList
               plugins={tablePlugins}
               recentlySavedRowId={recentlySavedRowId}
               onRecentlySavedEnd={clearSaved}

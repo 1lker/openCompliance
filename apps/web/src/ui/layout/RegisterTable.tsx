@@ -92,10 +92,11 @@ export type RegisterTableProps<T extends Record<string, unknown>> = {
   /** Optional ref forwarded to the rendered `<table>` with `tabIndex={-1}` for programmatic focus return (DESIGN pattern 10). */
   tableRef?: Ref<HTMLTableElement>;
   /**
-   * A stacked one-column list with select-all keeps the select-all checkbox in its header row but
-   * hides the column's label, which names nothing the two-line rows do not show (list-row spec).
+   * The register is one column of two-line rows (`RowSummary`) at every width. Its header row names
+   * nothing the rows do not show (list-row spec): without select-all it takes no height; with
+   * select-all it keeps the checkbox and hides the column's label.
    */
-  hidesStackedHeaderLabel?: boolean;
+  isOneColumnList?: boolean;
   /** Optional Pagination rendered directly under the table. */
   pagination?: ReactNode;
   /** Optional row ID that was just saved or added; receives one brief highlight via `src/ui/motion.css`. */
@@ -456,7 +457,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
   "aria-busy": ariaBusy,
   tableRef,
   pagination,
-  hidesStackedHeaderLabel = false,
+  isOneColumnList = false,
   recentlySavedRowId,
   onRecentlySavedEnd,
 }: RegisterTableProps<T>) {
@@ -563,8 +564,9 @@ export function RegisterTable<T extends Record<string, unknown>>({
     );
   }, [narrow, narrowColumns, columns, keepsWholeWords]);
   const stacked = narrow && Boolean(narrowColumns);
-  const hidesHeaderRow = narrow && !plugins && activeColumns.length === 1;
-  const hidesHeaderLabel = hidesStackedHeaderLabel && narrow && Boolean(plugins) && activeColumns.length === 1;
+  const oneColumn = activeColumns.length === 1 && (narrow || isOneColumnList);
+  const hidesHeaderRow = oneColumn && !plugins;
+  const hidesHeaderLabel = isOneColumnList && oneColumn && Boolean(plugins);
   const density = kind === "log" ? "compact" : "balanced";
   const controlSize = kind === "log" ? "sm" : null;
   const selectionWidth = kind === "log" ? 52 : 56;
