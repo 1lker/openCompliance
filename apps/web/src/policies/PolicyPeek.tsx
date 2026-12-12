@@ -11,7 +11,7 @@ import { OwnerField } from "../ui/people/OwnerField";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PolicyDate } from "./dates";
 import { usePolicyOwnerSave } from "./ownerSave";
-import { policyRecordHref, type PolicyRecordTab } from "./policyRoute";
+import { policyRecordHref } from "./policyRoute";
 import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
 import type { Policy } from "./transport";
 
@@ -42,7 +42,7 @@ export default function PolicyPeek({
   onPrevious?: () => void;
   onNext?: () => void;
   hasNavigation?: boolean;
-  onOpenFullRecord: (policy: Policy, tab?: PolicyRecordTab) => void;
+  onOpenFullRecord: (policy: Policy) => void;
   onOwnerChanged: () => void;
   onAuthFailure: (failure: unknown) => void;
 }) {

@@ -116,7 +116,7 @@ function PolicyTitleLink({
   );
 }
 
-/** The revision number shown beside the state when it is not already the one the In force column names. */
+/** The revision number shown beside the state when it is not already the in-force revision named under the title. */
 function stateRevision(policy: Policy): number | undefined {
   return policy.currentState === "in_force" && policy.inForceRevision === policy.currentRevision
     ? undefined
