@@ -12,8 +12,8 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
-import { riskRecordHref, type RiskTab } from "./route";
-import { formatRatingPair, riskAcceptanceSummary, RiskStatusCell, RiskTreatmentCell } from "./riskStatus";
+import { riskRecordHref } from "./route";
+import { formatRatingPair, RiskStatusCell, RiskTreatmentCell } from "./riskStatus";
 import type { Risk } from "./transport";
 
 export type RiskPeekStatus = "loading" | "ready" | "missing" | "error";
@@ -28,7 +28,6 @@ export default function RiskPeek({
   isOpen,
   disabled,
   canManage,
-  canReadHistory,
   searchQuery,
   focusKey,
   onClose,
@@ -45,7 +44,6 @@ export default function RiskPeek({
   isOpen: boolean;
   disabled: boolean;
   canManage: boolean;
-  canReadHistory: boolean;
   searchQuery?: string;
   focusKey?: string | null;
   onClose: () => void;
@@ -60,16 +58,7 @@ export default function RiskPeek({
   const inherentRating = risk ? formatRatingPair(risk.likelihood, risk.impact) : null;
   const residualRating = risk ? formatRatingPair(risk.residualLikelihood, risk.residualImpact) : null;
   const annexACodes = risk?.annexACodes ?? [];
-  const acceptanceSummary = risk ? riskAcceptanceSummary(risk) : undefined;
   const isClosed = Boolean(risk?.closure);
-  const sections: { tab: RiskTab; label: string; meta?: string }[] = risk ? [
-    { tab: "controls", label: "Treatment controls" },
-    { tab: "exceptions", label: "Exceptions", meta: String(risk.exceptions.length) },
-    { tab: "acceptance", label: "Acceptance", meta: acceptanceSummary },
-    { tab: "details", label: "Details", meta: `${risk.scopeEntries.length} scope ${risk.scopeEntries.length === 1 ? "entry" : "entries"}` },
-    ...(canReadHistory ? [{ tab: "history" as const, label: "History", meta: `Revision ${risk.revision}` }] : []),
-  ] : [];
-
   const headerMenu = risk && canManage && ((!isClosed && onCloseRisk) || (isClosed && onReopenRisk)) ? (
     <MoreMenu
       label="More risk actions"
@@ -142,6 +131,11 @@ export default function RiskPeek({
               <MetadataListItem label="Treatment">
                 <RiskTreatmentCell risk={risk} />
               </MetadataListItem>
+              {risk.exceptions.length > 0 && (
+                <MetadataListItem label="Check exceptions">
+                  <Text hasTabularNumbers>{risk.exceptions.length}</Text>
+                </MetadataListItem>
+              )}
               <MetadataListItem label="Updated">
                 <DateText value={risk.revisedAt} withTime />
               </MetadataListItem>
@@ -187,18 +181,6 @@ export default function RiskPeek({
               </Rows>
             </PeekBlock>
           )}
-          <PeekBlock title="Record sections">
-            <Rows aria-label="Risk sections">
-              {sections.map((section) => (
-                <ListItem
-                  key={section.tab}
-                  href={riskRecordHref(risk.id, section.tab, searchQuery)}
-                  label={section.label}
-                  endContent={section.meta ? <Text type="supporting" color="secondary" hasTabularNumbers>{section.meta}</Text> : undefined}
-                />
-              ))}
-            </Rows>
-          </PeekBlock>
         </>
       )}
     </PeekPanel>

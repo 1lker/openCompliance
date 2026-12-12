@@ -96,14 +96,6 @@ const SORT_OPTIONS: { value: NonDefaultRiskSort; label: string }[] = [
   { value: "rating_asc", label: "Lowest rating" },
 ];
 
-const SORT_COUNT_LABELS: Record<RiskSort, string> = {
-  newest: "newest first",
-  title_asc: "title A–Z",
-  title_desc: "title Z–A",
-  rating_desc: "highest rating",
-  rating_asc: "lowest rating",
-};
-
 function parseTreatmentFilter(value: string | null): RiskTreatmentFilter | undefined {
   return value === "mitigate" || value === "transfer" || value === "avoid" || value === "accept" || value === "not_set"
     ? value
@@ -204,7 +196,6 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   const canManage = reachesSection(access, "manageRisks");
   const canBulkReassign = reachesSection(access, "reassignRiskOwners");
   const canDecideAcceptance = reachesSection(access, "decideRiskAcceptance");
-  const canReadHistory = reachesSection(access, "riskHistory");
   const narrow = useIsNarrow();
   const isAutoHeight = useIsAutoHeightViewport();
   const toast = useActionToast();
@@ -619,12 +610,11 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
 
   const showFilterBar = hasLoadedOnce
     && (items.length > 0 || isFiltered || hasNonDefaultSort || searchBox.draft.trim().length > 0 || searching);
-  const sortLabel = SORT_COUNT_LABELS[sortOrder ?? "newest"];
   const countText = !records.page
     ? undefined
     : hasMore
-      ? `Showing ${items.length} risks · ${sortLabel}`
-      : `${items.length} ${items.length === 1 ? "risk" : "risks"} · ${sortLabel}`;
+      ? `Showing ${items.length} risks`
+      : `${items.length} ${items.length === 1 ? "risk" : "risks"}`;
 
   const secondaryFilterControls = (
     <>
@@ -786,7 +776,6 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
             isOpen
             disabled={loading}
             canManage={canManage}
-            canReadHistory={canReadHistory}
             searchQuery={activeQuery}
             focusKey={active.peekId}
             onClose={closePeek}
