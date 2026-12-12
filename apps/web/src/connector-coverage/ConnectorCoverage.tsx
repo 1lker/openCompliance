@@ -17,8 +17,6 @@ import FrameworkCounts from "./FrameworkCounts";
 import { useConnectorCoverage } from "./useConnectorCoverage";
 
 const LIST_SEARCH = "?view=connector-coverage";
-const ADMIN_PAGE_DESCRIPTION = "How your active framework requirements map to automated connector tests.";
-const PROGRAM_PAGE_DESCRIPTION = "What each connector tests and which of your framework requirements that supports.";
 
 export default function ConnectorCoverage({ access, search, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
@@ -33,11 +31,10 @@ export default function ConnectorCoverage({ access, search, onNavigateSearch, on
   // Administrators already have the unified 37-tool directory on All connectors; roles without
   // workspace administration (e.g. Compliance Manager) inspect connectors once here.
   const canOpenConnectors = !lacksViewCapability(access, "connectors");
-  const pageDescription = canOpenConnectors ? ADMIN_PAGE_DESCRIPTION : PROGRAM_PAGE_DESCRIPTION;
 
   if (status === "unavailable") {
     return (
-      <Page type="overview" description={pageDescription}>
+      <Page type="overview">
         <PageFailure
           kind="denied"
           headingLevel={2}
@@ -49,7 +46,7 @@ export default function ConnectorCoverage({ access, search, onNavigateSearch, on
   }
   if (!coverage) {
     return status === "error" ? (
-      <Page type="overview" description={pageDescription}>
+      <Page type="overview">
         <PageFailure
           kind="load"
           headingLevel={2}
@@ -65,7 +62,6 @@ export default function ConnectorCoverage({ access, search, onNavigateSearch, on
   return (
     <Page
       type="overview"
-      description={pageDescription}
       notice={status === "error" ? (
         <PageFailure
           kind="refresh"
@@ -99,10 +95,7 @@ export default function ConnectorCoverage({ access, search, onNavigateSearch, on
     >
       <FrameworkCounts frameworks={coverage.frameworks} />
       {canOpenConnectors ? (
-        <Region
-          title="Connectors"
-          meta={coverage.connectors.length === 1 ? "1 connector" : `${coverage.connectors.length} connectors`}
-        >
+        <Region title="Connectors">
           <Text color="secondary">
             Inspect each connector&apos;s tests and mapped requirements in{" "}
             <Link href={workspaceHref("connectors")} type="inherit" hasUnderline>All connectors</Link>.

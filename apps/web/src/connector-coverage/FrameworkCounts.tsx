@@ -27,7 +27,7 @@ function WithTest({ framework }: { framework: CoverageFramework }) {
 function frameworkName(framework: CoverageFramework) {
   return (
     <TightStack>
-      <Mark kind="framework" id={framework.framework}><Link href={packHref(framework)} hasUnderline>{framework.name}</Link></Mark>
+      <Mark kind="framework" id={framework.framework}><Link href={packHref(framework)}>{framework.name}</Link></Mark>
       <Text type="supporting" color="secondary">{framework.edition} edition</Text>
     </TightStack>
   );
@@ -46,7 +46,7 @@ export default function FrameworkCounts({ frameworks }: { frameworks: CoverageFr
     renderCell: (framework) => (
       <TightStack>
         <Mark kind="framework" id={framework.framework}>
-          <Link href={packHref(framework)} hasUnderline>{framework.name}</Link>
+          <Link href={packHref(framework)}>{framework.name}</Link>
         </Mark>
         <InlineFacts
           items={[
