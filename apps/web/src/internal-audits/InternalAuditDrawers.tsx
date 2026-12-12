@@ -15,6 +15,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { ContentStack } from "../ui/layout";
+import { formatMultiFilterValue } from "../ui/layout/FilterBar";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
@@ -29,6 +30,7 @@ import {
   GOVERNANCE_TITLE_MAX,
   todayUtcDate,
 } from "./constants";
+import { buildFrameworkOptions, useFrameworkReferenceLabels } from "./frameworks";
 import { governanceKeys, useEveryGovernanceRecord } from "./queries";
 import { createInternalAudit, recordInternalAuditFinding, reviseInternalAudit } from "./transport";
 import {
@@ -55,10 +57,6 @@ const FINDING_GRADE_OPTIONS = (Object.keys(FINDING_GRADE_LABELS) as FindingGrade
   value,
   label: FINDING_GRADE_LABELS[value],
 }));
-
-function parseFrameworkCodes(raw: string): string[] {
-  return [...new Set(raw.split(",").map((part) => part.trim()).filter(Boolean))];
-}
 
 function sameIdSet(left: readonly string[], right: readonly string[]): boolean {
   if (left.length !== right.length) return false;
@@ -90,7 +88,7 @@ export function InternalAuditFormDrawer({
     title: initialAudit?.title ?? "",
     scope: initialAudit?.scope ?? "",
     criteria: initialAudit?.criteria ?? "",
-    frameworkCodesText: initialAudit?.frameworkCodes.join(", ") ?? "",
+    frameworkCodes: initialAudit?.frameworkCodes ?? [],
     plannedDate: initialAudit?.plannedDate ?? todayUtcDate(),
     status: (initialAudit?.status ?? "planned") as InternalAuditStatus,
     auditorMemberId: initialAudit?.auditorMemberId ?? "",
@@ -110,7 +108,7 @@ export function InternalAuditFormDrawer({
   const [title, setTitle] = useState(initialRef.current.title);
   const [scope, setScope] = useState(initialRef.current.scope);
   const [criteria, setCriteria] = useState(initialRef.current.criteria);
-  const [frameworkCodesText, setFrameworkCodesText] = useState(initialRef.current.frameworkCodesText);
+  const [frameworkCodes, setFrameworkCodes] = useState<string[]>(initialRef.current.frameworkCodes);
   const [plannedDate, setPlannedDate] = useState(initialRef.current.plannedDate);
   const [status, setStatus] = useState<InternalAuditStatus>(initialRef.current.status);
   const [auditorMemberId, setAuditorMemberId] = useState(initialRef.current.auditorMemberId);
@@ -149,6 +147,11 @@ export function InternalAuditFormDrawer({
   const scopeEntriesQuery = useEveryGovernanceRecord(
     governanceKeys.selectorScopeEntries(access),
     readScopeEntries,
+  );
+  const frameworks = useFrameworkReferenceLabels(access, true);
+  const frameworkOptions = useMemo(
+    () => buildFrameworkOptions(frameworks.packs, frameworkCodes),
+    [frameworkCodes, frameworks.packs],
   );
   const loadingOptions = controlsQuery.status === "loading" || scopeEntriesQuery.status === "loading";
 
@@ -213,11 +216,14 @@ export function InternalAuditFormDrawer({
     }
   }
 
-  const parsedFrameworkCodes = useMemo(() => parseFrameworkCodes(frameworkCodesText), [frameworkCodesText]);
+  const normalizedFrameworkCodes = useMemo(
+    () => [...new Set(frameworkCodes.map((code) => code.trim()).filter(Boolean))],
+    [frameworkCodes],
+  );
   const titleTooLong = title.trim().length > GOVERNANCE_TITLE_MAX;
-  const frameworkCodesError = parsedFrameworkCodes.length > GOVERNANCE_MAX_SELECTIONS
-    ? `Enter ${GOVERNANCE_MAX_SELECTIONS} or fewer framework references.`
-    : parsedFrameworkCodes.some((code) => code.length > GOVERNANCE_CLAUSE_REF_MAX)
+  const frameworkCodesError = normalizedFrameworkCodes.length > GOVERNANCE_MAX_SELECTIONS
+    ? `Select ${GOVERNANCE_MAX_SELECTIONS} or fewer framework references.`
+    : normalizedFrameworkCodes.some((code) => code.length > GOVERNANCE_CLAUSE_REF_MAX)
       ? `Keep each framework reference within ${GOVERNANCE_CLAUSE_REF_MAX} characters.`
       : null;
   const auditedControlsError = auditedControlIds.length > GOVERNANCE_MAX_SELECTIONS
@@ -257,7 +263,7 @@ export function InternalAuditFormDrawer({
   const isDirty = title !== initial.title
     || scope !== initial.scope
     || criteria !== initial.criteria
-    || frameworkCodesText !== initial.frameworkCodesText
+    || !sameIdSet(normalizedFrameworkCodes, initial.frameworkCodes)
     || plannedDate !== initial.plannedDate
     || status !== initial.status
     || auditorMemberId !== initial.auditorMemberId
@@ -283,7 +289,7 @@ export function InternalAuditFormDrawer({
       title: title.trim(),
       scope: scope.trim(),
       criteria: criteria.trim(),
-      frameworkCodes: parsedFrameworkCodes,
+      frameworkCodes: normalizedFrameworkCodes,
       scopeEntryIds,
       plannedDate,
       status,
@@ -334,12 +340,15 @@ export function InternalAuditFormDrawer({
     }
   }
 
+  const showFieldwork = status !== "planned"
+    || Boolean(auditDate || areasCovered.trim() || evidenceReviewed.trim() || summary.trim());
+
   return (
     <FormDrawer
       title={existing ? "Revise internal audit" : "Plan internal audit"}
       subtitle={existing
         ? `Saves revision ${existing.audit.revision + 1} of ${existing.audit.title}`
-        : "Record scope, criteria, independent auditor, and fieldwork details."}
+        : "Record scope, criteria, and auditor independence."}
       size="wide"
       isOpen
       onClose={onClose}
@@ -390,19 +399,26 @@ export function InternalAuditFormDrawer({
         maxLength={GOVERNANCE_TEXT_MAX}
         isDisabled={busy}
       />
-      <TextInput
+      <MultiSelector
         label="Framework references"
-        description="Comma-separated codes, for example iso-iec-27001:2022, aicpa-soc2-security:2017."
-        value={frameworkCodesText}
-        onChange={setFrameworkCodesText}
+        placeholder={frameworks.isLoading ? "Loading frameworks" : "Choose frameworks"}
+        hasSearch
+        hasCreate
+        searchPlaceholder="Search or add framework"
+        formatValue={formatMultiFilterValue}
+        options={frameworkOptions}
+        value={frameworkCodes}
+        onChange={setFrameworkCodes}
         status={frameworkCodesError ? { type: "error", message: frameworkCodesError } : undefined}
         isOptional
+        isLoading={frameworks.isLoading}
         isDisabled={busy}
       />
       <MultiSelector
         label="Audited controls"
-        description="Controls in scope for this audit. Checked against the auditor for independence."
+        description="Checked against the auditor for independence."
         placeholder={loadingOptions ? "Loading controls" : "Choose audited controls"}
+        formatValue={formatMultiFilterValue}
         options={controlOptions.map(({ value, label }) => ({ value, label }))}
         value={auditedControlIds}
         onChange={(next) => {
@@ -417,6 +433,7 @@ export function InternalAuditFormDrawer({
       <MultiSelector
         label="Program scope entries"
         placeholder={loadingOptions ? "Loading scope entries" : "Choose scope entries"}
+        formatValue={formatMultiFilterValue}
         options={scopeOptions}
         value={scopeEntryIds}
         onChange={setScopeEntryIds}
@@ -432,7 +449,7 @@ export function InternalAuditFormDrawer({
           access={access}
           role="operator"
           label="Workspace member as auditor"
-          description="Optional. Pick a workspace member if the auditor is internal, so control ownership conflicts are checked."
+          description="Pick a workspace member if the auditor is internal, so control ownership conflicts are checked."
           value={auditorMemberId}
           onChange={handleSelectAuditorMember}
           knownPeople={knownPeople}
@@ -497,48 +514,52 @@ export function InternalAuditFormDrawer({
         />
         </ContentStack>
       </PeekBlock>
-      <Divider />
-      <PeekBlock title="Audit fieldwork record">
-        <ContentStack>
-        <Text color="secondary">
-          Required when marking the audit completed.
-        </Text>
-        <DateField
-          label="Audit date (UTC)"
-          value={toDateValue(auditDate)}
-          onChange={(value) => setAuditDate(value ?? "")}
-          isOptional={status !== "completed"}
-          isDisabled={busy}
-        />
-        <TextArea
-          label="Areas covered"
-          value={areasCovered}
-          onChange={setAreasCovered}
-          rows={3}
-          maxLength={GOVERNANCE_TEXT_MAX}
-          isOptional={status !== "completed"}
-          isDisabled={busy}
-        />
-        <TextArea
-          label="Evidence reviewed"
-          value={evidenceReviewed}
-          onChange={setEvidenceReviewed}
-          rows={3}
-          maxLength={GOVERNANCE_TEXT_MAX}
-          isOptional={status !== "completed"}
-          isDisabled={busy}
-        />
-        <TextArea
-          label="Summary"
-          value={summary}
-          onChange={setSummary}
-          rows={3}
-          maxLength={GOVERNANCE_TEXT_MAX}
-          isOptional
-          isDisabled={busy}
-        />
-        </ContentStack>
-      </PeekBlock>
+      {showFieldwork && (
+        <>
+          <Divider />
+          <PeekBlock title="Audit fieldwork record">
+            <ContentStack>
+            <Text color="secondary">
+              Required when marking the audit completed.
+            </Text>
+            <DateField
+              label="Audit date (UTC)"
+              value={toDateValue(auditDate)}
+              onChange={(value) => setAuditDate(value ?? "")}
+              isOptional={status !== "completed"}
+              isDisabled={busy}
+            />
+            <TextArea
+              label="Areas covered"
+              value={areasCovered}
+              onChange={setAreasCovered}
+              rows={3}
+              maxLength={GOVERNANCE_TEXT_MAX}
+              isOptional={status !== "completed"}
+              isDisabled={busy}
+            />
+            <TextArea
+              label="Evidence reviewed"
+              value={evidenceReviewed}
+              onChange={setEvidenceReviewed}
+              rows={3}
+              maxLength={GOVERNANCE_TEXT_MAX}
+              isOptional={status !== "completed"}
+              isDisabled={busy}
+            />
+            <TextArea
+              label="Summary"
+              value={summary}
+              onChange={setSummary}
+              rows={3}
+              maxLength={GOVERNANCE_TEXT_MAX}
+              isOptional
+              isDisabled={busy}
+            />
+            </ContentStack>
+          </PeekBlock>
+        </>
+      )}
     </FormDrawer>
   );
 }
@@ -683,7 +704,7 @@ export function RecordFindingDrawer({
       )}
       <TextInput
         label="Clause or requirement reference"
-        description="Optional identifier, for example 9.2 or A.5.35."
+        description="For example 9.2 or A.5.35."
         value={clauseRef}
         onChange={setClauseRef}
         status={clauseRefTooLong ? { type: "error", message: `Keep the clause reference within ${GOVERNANCE_CLAUSE_REF_MAX} characters.` } : undefined}

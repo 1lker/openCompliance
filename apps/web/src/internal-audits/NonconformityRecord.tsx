@@ -27,14 +27,17 @@ import {
   Rows,
   TightStack,
 } from "../ui/layout";
-import { Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
+import { OwnerField } from "../ui/people/OwnerField";
+import { UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { Region } from "../ui/Region";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
-import { NONCONFORMITY_SOURCE_LABELS, SEVERITY_LABELS } from "./constants";
+import { isReadyForEffectivenessReview, NONCONFORMITY_SOURCE_LABELS, SEVERITY_LABELS } from "./constants";
+import { useNonconformityOwnerSave } from "./ownerSave";
 import { governanceKeys, nonconformityDetailQuery, useGovernanceRevisionHistory } from "./queries";
+import { NonconformityRevisionItem } from "./RevisionHistoryEntries";
 import {
   governanceHref,
   internalAuditHref,
@@ -44,7 +47,7 @@ import {
 } from "./route";
 import { EffectivenessOutcomeText, NonconformityStatusText } from "./StatusBadges";
 import { listNonconformityRevisions } from "./transport";
-import type { Nonconformity, NonconformityDetail, PinnedGovernanceRead } from "./types";
+import type { EffectivenessReview, Nonconformity, NonconformityDetail, PinnedGovernanceRead } from "./types";
 
 const TABS: readonly NonconformityRecordTab[] = ["details", "effectiveness", "history"];
 
@@ -64,11 +67,13 @@ function ProseBlock({ label, children }: { label: string; children: ReactNode })
 function NonconformityHistory({
   access,
   nc,
+  effectivenessReviews,
   pinned,
   revisionCount,
 }: {
   access: WorkspaceAccess;
   nc: Nonconformity;
+  effectivenessReviews: readonly EffectivenessReview[];
   pinned?: PinnedGovernanceRead;
   revisionCount: number;
 }) {
@@ -119,24 +124,20 @@ function NonconformityHistory({
           ) : revisions.revisions.length > 0 || (revisions.loaded && page === 1) ? (
             <>
               <Rows kind="log" aria-label="Corrective action revisions">
-                {(revisions.revisions.length > 0 ? revisions.revisions : [nc]).map((rev) => (
-                  <ListItem
-                    key={rev.revision}
-                    label={(
-                      <InlineRow>
-                        <Text type="label">Revision {rev.revision}</Text>
-                        <NonconformityStatusText status={rev.status} />
-                      </InlineRow>
-                    )}
-                    description={(
-                      <InlineFacts>
-                        <InlineFact>{rev.revisedBy ? personName(rev.revisedBy) : "Recorded"}</InlineFact>
-                        <InlineFact><DateText value={rev.revisedAt} withTime /></InlineFact>
-                        <InlineFact>Due <DateText value={rev.dueOn} /></InlineFact>
-                      </InlineFacts>
-                    )}
-                  />
-                ))}
+                {(() => {
+                  const displayed = revisions.revisions.length > 0 ? revisions.revisions : [nc];
+                  const byRev = new Map<number, Nonconformity>();
+                  for (const entry of revisions.allRevisions) byRev.set(entry.revision, entry);
+                  byRev.set(nc.revision, nc);
+                  return displayed.map((rev) => (
+                    <NonconformityRevisionItem
+                      key={rev.revision}
+                      rev={rev}
+                      previous={byRev.get(rev.revision - 1)}
+                      effectivenessReviews={effectivenessReviews}
+                    />
+                  ));
+                })()}
               </Rows>
               {revisions.totalPages > 1 && (
                 <Pagination
@@ -177,6 +178,7 @@ export default function NonconformityRecord({
   onTab,
   onEdit,
   onReviewEffectiveness,
+  onAccessChange,
 }: {
   access: WorkspaceAccess;
   nonconformityId: string;
@@ -190,6 +192,7 @@ export default function NonconformityRecord({
   onTab: (tab: NonconformityRecordTab) => void;
   onEdit: (detail: NonconformityDetail) => void;
   onReviewEffectiveness: (detail: NonconformityDetail) => void;
+  onAccessChange: (error?: ApiError) => void;
 }) {
   const narrow = useIsNarrow();
   const tab = resolveTab(rawTab);
@@ -197,6 +200,7 @@ export default function NonconformityRecord({
   const isPinned = Boolean(pinned?.revision !== undefined || pinnedEngagementId);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const detailQuery = useQuery(nonconformityDetailQuery(access, nonconformityId, pinned));
+  const ownerSave = useNonconformityOwnerSave(access);
 
   const detail = detailQuery.data;
   const nc = detail?.nonconformity;
@@ -262,6 +266,7 @@ export default function NonconformityRecord({
     canManageProgram || (canUpdateNonconformity && nc.ownerMemberId === access.memberId)
   );
   const canReviewEffectiveness = !isPinned && open && canManageProgram;
+  const promoteEffectiveness = canReviewEffectiveness && isReadyForEffectivenessReview(access.memberId, nc);
 
   const noticeItems = [
     isPinned ? (
@@ -303,11 +308,15 @@ export default function NonconformityRecord({
 
   const facts = (
     <Facts placement="page">
-      <MetadataListItem label="Status">
-        <NonconformityStatusText status={nc.status} />
-      </MetadataListItem>
       <MetadataListItem label="Owner">
-        <Person person={nc.owner} inline />
+        <OwnerField
+          access={access}
+          owner={nc.owner}
+          canChange={!isPinned && open && canManageProgram}
+          onSave={(memberId, requestId) => ownerSave.save(nc, memberId, requestId)}
+          onReload={() => ownerSave.reload(nc.id)}
+          onAuthFailure={onAccessChange}
+        />
       </MetadataListItem>
       <MetadataListItem label="Severity">
         <Text>{SEVERITY_LABELS[nc.severity]}</Text>
@@ -328,11 +337,12 @@ export default function NonconformityRecord({
       type="record"
       breadcrumbs={crumbs}
       title={nc.title}
+      status={<NonconformityStatusText status={nc.status} />}
       description={isPinned
         ? `NC-${nc.id} · Pinned revision ${nc.revision}`
         : `NC-${nc.id} · Revision ${nc.revision}`}
       headingRef={headingRef}
-      primaryAction={canReviewEffectiveness ? (
+      primaryAction={promoteEffectiveness ? (
         <Button
           label="Record effectiveness review"
           variant="primary"
@@ -340,18 +350,30 @@ export default function NonconformityRecord({
         />
       ) : canEdit ? (
         <Button label="Edit details" variant="primary" onClick={() => onEdit(detail)} />
+      ) : canReviewEffectiveness ? (
+        <Button
+          label="Record effectiveness review"
+          variant="primary"
+          onClick={() => onReviewEffectiveness(detail)}
+        />
       ) : undefined}
-      secondaryActions={canReviewEffectiveness && canEdit ? (
+      secondaryActions={promoteEffectiveness && canEdit ? (
         <Button label="Edit details" variant="secondary" onClick={() => onEdit(detail)} />
+      ) : !promoteEffectiveness && canEdit && canReviewEffectiveness ? (
+        <Button
+          label="Record effectiveness review"
+          variant="secondary"
+          onClick={() => onReviewEffectiveness(detail)}
+        />
       ) : undefined}
       tabs={tabs}
       notice={noticeItems.length > 0 ? <ContentStack>{noticeItems}</ContentStack> : undefined}
-      facts={facts}
+      facts={tab === "details" ? facts : undefined}
       overlays={overlays}
     >
       {tab === "details" && (
         <>
-          <Region title="Nonconformity and corrective action">
+          <Region title="Corrective action details">
             <ContentStack>
               <ProseBlock label="Description">
                 <WrittenText as="p">{nc.description}</WrittenText>
@@ -530,6 +552,7 @@ export default function NonconformityRecord({
           key={`${nc.id}:${pinned?.revision ?? ""}:${pinned?.engagementId ?? ""}`}
           access={access}
           nc={nc}
+          effectivenessReviews={detail.effectivenessReviews}
           pinned={pinned}
           revisionCount={detail.revisionCount}
         />

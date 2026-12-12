@@ -39,10 +39,10 @@ import {
   DECISION_CATEGORY_LABELS,
   MANAGEMENT_REVIEW_INPUT_BY_KEY,
   MANAGEMENT_REVIEW_INPUTS,
-  MANDATORY_REVIEW_OUTPUTS,
   SEVERITY_LABELS,
 } from "./constants";
 import { governanceKeys, managementReviewDetailQuery, useGovernanceRevisionHistory } from "./queries";
+import { ManagementReviewRevisionItem } from "./RevisionHistoryEntries";
 import {
   governanceHref,
   internalAuditHref,
@@ -130,24 +130,19 @@ function ManagementReviewHistory({
           ) : revisions.revisions.length > 0 || (revisions.loaded && page === 1) ? (
             <>
               <Rows kind="log" aria-label="Management review revisions">
-                {(revisions.revisions.length > 0 ? revisions.revisions : [review]).map((rev) => (
-                  <ListItem
-                    key={rev.revision}
-                    label={(
-                      <InlineRow>
-                        <Text type="label">Revision {rev.revision}</Text>
-                        <ReviewStatusText status={rev.status} />
-                      </InlineRow>
-                    )}
-                    description={(
-                      <InlineFacts>
-                        <InlineFact>{rev.revisedBy ? personName(rev.revisedBy) : "Recorded"}</InlineFact>
-                        <InlineFact><DateText value={rev.revisedAt} withTime /></InlineFact>
-                        <InlineFact>{rev.addressedCount + rev.notApplicableCount} of {MANAGEMENT_REVIEW_INPUTS.length} inputs covered</InlineFact>
-                      </InlineFacts>
-                    )}
-                  />
-                ))}
+                {(() => {
+                  const displayed = revisions.revisions.length > 0 ? revisions.revisions : [review];
+                  const byRev = new Map<number, ManagementReview>();
+                  for (const entry of revisions.allRevisions) byRev.set(entry.revision, entry);
+                  byRev.set(review.revision, review);
+                  return displayed.map((rev) => (
+                    <ManagementReviewRevisionItem
+                      key={rev.revision}
+                      rev={rev}
+                      previous={byRev.get(rev.revision - 1)}
+                    />
+                  ));
+                })()}
               </Rows>
               {revisions.totalPages > 1 && (
                 <Pagination
@@ -190,6 +185,8 @@ export default function ManagementReviewRecord({
   onBack,
   onTab,
   onEdit,
+  onEditInput,
+  onAddDecision,
   onAddAction,
   onChanged,
   onAccessChange,
@@ -203,6 +200,8 @@ export default function ManagementReviewRecord({
   onBack: () => void;
   onTab: (tab: ReviewRecordTab) => void;
   onEdit: (detail: ManagementReviewDetail) => void;
+  onEditInput: (detail: ManagementReviewDetail, inputKey: ManagementReviewInputKey) => void;
+  onAddDecision: (detail: ManagementReviewDetail) => void;
   onAddAction: (detail: ManagementReviewDetail) => void;
   onChanged: (message: string) => void;
   onAccessChange: (error?: ApiError) => void;
@@ -277,10 +276,12 @@ export default function ManagementReviewRecord({
           const names = (failure.missingInputKeys as readonly ManagementReviewInputKey[])
             .map((key) => MANAGEMENT_REVIEW_INPUT_BY_KEY[key]?.topic ?? key);
           setCompleteError({
-            title: "Cannot mark management review complete",
+            title: names.length > 0
+              ? `${names.length} required ${names.length === 1 ? "topic is" : "topics are"} still pending`
+              : "Complete required review topics first",
             description: names.length > 0
-              ? `Address or mark not applicable with a reason before completing: ${names.join("; ")}.`
-              : "Every required input must be addressed or marked not applicable with a reason before completing.",
+              ? names.join(" · ")
+              : "Address each required topic or mark it not applicable with a reason before completing.",
           });
           return;
         }
@@ -371,6 +372,7 @@ export default function ManagementReviewRecord({
 
   const coveredCount = review.addressedCount + review.notApplicableCount;
   const isDraft = review.status === "draft";
+  const readyToComplete = isDraft && coveredCount >= MANAGEMENT_REVIEW_INPUTS.length && review.attendees.length > 0;
 
   const noticeItems = [
     isPinned ? (
@@ -416,7 +418,7 @@ export default function ManagementReviewRecord({
       />
       <Tab
         value="decisions"
-        label="Decisions"
+        label="Decisions & actions"
         endContent={<Text type="supporting">{review.decisions.length + detail.actions.length}</Text>}
       />
       <Tab value="history" label="History" endContent={<Text type="supporting">{detail.revisionCount}</Text>} />
@@ -425,28 +427,30 @@ export default function ManagementReviewRecord({
 
   const facts = (
     <Facts placement="page">
-      <MetadataListItem label="Status">
-        <ReviewStatusText status={review.status} />
-      </MetadataListItem>
       <MetadataListItem label="Meeting date">
         {review.status === "completed"
           ? <DateText value={review.reviewDate} />
           : <DueText date={review.reviewDate} state={review.overdue ? "overdue" : "none"} />}
       </MetadataListItem>
-      <MetadataListItem label="Inputs covered">
-        <Text hasTabularNumbers>{coveredCount} of {MANAGEMENT_REVIEW_INPUTS.length}</Text>
-      </MetadataListItem>
       <MetadataListItem label="Attendees">
         <Text hasTabularNumbers>{review.attendees.length}</Text>
       </MetadataListItem>
-      <MetadataListItem label="Sign-off">
-        {review.completedAt && review.completedBy ? (
+      {review.completedAt && review.completedBy && (
+        <MetadataListItem label="Sign-off">
           <Person person={review.completedBy} inline />
-        ) : (
-          <Text color="secondary">Draft</Text>
-        )}
-      </MetadataListItem>
+        </MetadataListItem>
+      )}
     </Facts>
+  );
+
+  const headerMenu = (
+    <PageHeaderMenu
+      label={`More actions for ${review.title}`}
+      items={[
+        { label: "Add decision", onClick: () => onAddDecision(detail) },
+        { label: "Add action", onClick: () => onAddAction(detail) },
+      ]}
+    />
   );
 
   return (
@@ -454,63 +458,83 @@ export default function ManagementReviewRecord({
       type="record"
       breadcrumbs={crumbs}
       title={review.title}
+      status={<ReviewStatusText status={review.status} />}
       description={isPinned
         ? `MR-${review.id} · Pinned revision ${review.revision}`
         : `MR-${review.id} · Revision ${review.revision}`}
       headingRef={headingRef}
       primaryAction={canMutate && isDraft ? (
-        <Button
-          label="Mark complete"
-          variant="primary"
-          isLoading={completing}
-          onClick={() => void handleComplete(detail)}
-        />
+        readyToComplete ? (
+          <Button
+            label="Mark complete"
+            variant="primary"
+            isLoading={completing}
+            onClick={() => void handleComplete(detail)}
+          />
+        ) : (
+          <Button label="Edit draft" variant="primary" onClick={() => onEdit(detail)} />
+        )
       ) : undefined}
       secondaryActions={canMutate && isDraft ? (
         <>
-          <Button label="Edit draft" variant="secondary" onClick={() => onEdit(detail)} />
-          <PageHeaderMenu
-            label={`More actions for ${review.title}`}
-            items={[{ label: "Add action", onClick: () => onAddAction(detail) }]}
-          />
+          {readyToComplete ? (
+            <Button label="Edit draft" variant="secondary" onClick={() => onEdit(detail)} />
+          ) : (
+            <Button
+              label="Mark complete"
+              variant="secondary"
+              isLoading={completing}
+              onClick={() => void handleComplete(detail)}
+            />
+          )}
+          {headerMenu}
         </>
       ) : undefined}
       tabs={tabs}
       notice={noticeItems.length > 0 ? <ContentStack>{noticeItems}</ContentStack> : undefined}
-      facts={facts}
+      facts={tab === "inputs" ? facts : undefined}
       overlays={overlays}
     >
       {tab === "inputs" && (
         <>
-          <Region title="Required clause 9.3.2 inputs" meta={`${coveredCount} of ${MANAGEMENT_REVIEW_INPUTS.length} covered`}>
+          <Region title="Required review topics" meta={`${coveredCount} of ${MANAGEMENT_REVIEW_INPUTS.length} covered`}>
             <Rows aria-label="Management review inputs">
               {MANAGEMENT_REVIEW_INPUTS.map((canonical) => {
                 const entry = review.inputs.find((item) => item.key === canonical.key);
                 const status = entry?.status ?? "pending";
+                const summaryNode = (
+                  <TightStack>
+                    <InlineRow>
+                      <Text type="label">{canonical.order}. {canonical.topic}</Text>
+                      <ReviewInputStatusText status={status} />
+                    </InlineRow>
+                    {status === "addressed" && entry?.summary && (
+                      <WrittenText as="p">{entry.summary}</WrittenText>
+                    )}
+                    {status === "not_applicable" && entry?.notApplicableReason && (
+                      <WrittenText as="p">{entry.notApplicableReason}</WrittenText>
+                    )}
+                    {status === "pending" && (
+                      <Text color="secondary">Not addressed yet</Text>
+                    )}
+                  </TightStack>
+                );
                 return (
                   <ListItem
                     key={canonical.key}
-                    label={(
-                      <InlineRow>
-                        <Text type="label">{canonical.order}. {canonical.topic}</Text>
-                        <ReviewInputStatusText status={status} />
-                      </InlineRow>
-                    )}
-                    description={(
-                      <TightStack>
-                        {status === "addressed" && entry?.summary && (
-                          <WrittenText as="p">{entry.summary}</WrittenText>
+                    label={canMutate && isDraft ? (
+                      <RowWithAction
+                        summary={summaryNode}
+                        action={(
+                          <Button
+                            label="Edit"
+                            aria-label={`Edit ${canonical.topic}`}
+                            variant="ghost"
+                            onClick={() => onEditInput(detail, canonical.key)}
+                          />
                         )}
-                        {status === "not_applicable" && entry?.notApplicableReason && (
-                          <WrittenText as="p">{entry.notApplicableReason}</WrittenText>
-                        )}
-                        {status === "pending" && (
-                          <Text color="secondary">
-                            Not addressed yet. {canonical.guidance}
-                          </Text>
-                        )}
-                      </TightStack>
-                    )}
+                      />
+                    ) : summaryNode}
                   />
                 );
               })}
@@ -579,7 +603,7 @@ export default function ManagementReviewRecord({
             )}
           </Region>
 
-          <Region title="Linked nonconformities and corrective actions" meta={`${detail.linkedNonconformities.length}`}>
+          <Region title="Linked corrective actions" meta={`${detail.linkedNonconformities.length}`}>
             {detail.linkedNonconformities.length === 0 ? (
               <Text color="secondary">No corrective actions linked to this review.</Text>
             ) : (
@@ -612,59 +636,33 @@ export default function ManagementReviewRecord({
 
       {tab === "decisions" && (
         <>
-          <Region title="Recorded outputs and decisions" meta={`${review.decisions.length}`}>
-            <Rows aria-label="Mandatory management review outputs">
-              {MANDATORY_REVIEW_OUTPUTS.map((output) => {
-                if (output.category === "signoff") {
-                  return (
-                    <ListItem
-                      key={output.category}
-                      label={output.title}
-                      description={(
-                        <InlineFacts>
-                          <InlineFact>Meeting date <DateText value={review.reviewDate} /></InlineFact>
-                          <InlineFact>{review.attendees.length} {review.attendees.length === 1 ? "attendee" : "attendees"}</InlineFact>
-                          <InlineFact>
-                            {review.completedAt
-                              ? <>Completed <DateText value={review.completedAt} withTime /></>
-                              : "Draft sign-off pending"}
-                          </InlineFact>
-                        </InlineFacts>
-                      )}
-                    />
-                  );
-                }
-                const matching = review.decisions.filter((d) => d.category === output.category);
-                return (
+          <Region
+            title="Recorded decisions"
+            meta={`${review.decisions.length}`}
+            actions={canMutate && isDraft
+              ? <Button label="Add decision" variant="secondary" onClick={() => onAddDecision(detail)} />
+              : undefined}
+          >
+            {review.decisions.length === 0 ? (
+              <EmptyState
+                isCompact
+                headingLevel={3}
+                title="No decisions recorded"
+                description={canMutate && isDraft
+                  ? "Record leadership decisions on continual improvement, program changes, or resource allocations."
+                  : "No decisions were recorded for this management review."}
+              />
+            ) : (
+              <Rows aria-label="Recorded decisions">
+                {review.decisions.map((decision, idx) => (
                   <ListItem
-                    key={output.category}
-                    label={output.title}
-                    description={(
-                      <TightStack>
-                        {matching.length > 0 ? (
-                          matching.map((decision, idx) => (
-                            <WrittenText key={idx} as="p">{decision.summary}</WrittenText>
-                          ))
-                        ) : (
-                          <Text color="secondary">
-                            None recorded yet. {output.description}
-                          </Text>
-                        )}
-                      </TightStack>
-                    )}
-                  />
-                );
-              })}
-              {review.decisions
-                .filter((decision) => decision.category === "general")
-                .map((decision, idx) => (
-                  <ListItem
-                    key={`general-${idx}`}
-                    label={DECISION_CATEGORY_LABELS.general}
+                    key={`${decision.category}:${idx}`}
+                    label={DECISION_CATEGORY_LABELS[decision.category]}
                     description={<WrittenText as="p">{decision.summary}</WrittenText>}
                   />
                 ))}
-            </Rows>
+              </Rows>
+            )}
           </Region>
 
           <Region

@@ -3,12 +3,13 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { setupChecklistKeys } from "../home/setupChecklist";
 import { myWorkKeys } from "../my-work/queries";
 import { ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
+import { useScreenTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { Facts, Page } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
@@ -21,7 +22,12 @@ import CadenceDialog from "./CadenceDialog";
 import { InternalAuditFormDrawer, RecordFindingDrawer } from "./InternalAuditDrawers";
 import InternalAuditRecord from "./InternalAuditRecord";
 import InternalAuditsSection from "./InternalAuditsSection";
-import { AddReviewActionDrawer, ManagementReviewFormDrawer } from "./ManagementReviewDrawers";
+import {
+  AddReviewActionDrawer,
+  AddReviewDecisionDrawer,
+  EditReviewInputDrawer,
+  ManagementReviewFormDrawer,
+} from "./ManagementReviewDrawers";
 import ManagementReviewRecord from "./ManagementReviewRecord";
 import ManagementReviewsSection from "./ManagementReviewsSection";
 import NonconformitiesSection from "./NonconformitiesSection";
@@ -47,9 +53,19 @@ import type {
   GovernanceSection,
   InternalAuditDetail,
   ManagementReviewDetail,
+  ManagementReviewInputKey,
   NonconformityDetail,
   PinnedGovernanceRead,
 } from "./types";
+
+export type GovernanceRegisterShellProps = {
+  title: string;
+  description: string;
+  primaryAction?: ReactNode;
+  secondaryActions?: ReactNode;
+  facts?: ReactNode;
+  overlays?: ReactNode;
+};
 
 type ActiveDrawer =
   | { kind: "cadence" }
@@ -58,6 +74,8 @@ type ActiveDrawer =
   | { kind: "add-finding"; detail: InternalAuditDetail }
   | { kind: "create-review" }
   | { kind: "edit-review"; detail: ManagementReviewDetail }
+  | { kind: "edit-review-input"; detail: ManagementReviewDetail; inputKey: ManagementReviewInputKey }
+  | { kind: "add-review-decision"; detail: ManagementReviewDetail }
   | { kind: "add-review-action"; detail: ManagementReviewDetail }
   | { kind: "create-nc"; seed?: NonconformitySeed | null }
   | { kind: "edit-nc"; detail: NonconformityDetail }
@@ -106,16 +124,23 @@ export default function InternalAuditsView({
   // Only program managers read GET /api/governance/cadence; reviewers and assigned-only contributors never call it.
   const isListView = !route.auditId && !route.reviewId && !route.nonconformityId;
   const effectiveSection: GovernanceSection = canReadProgramRecords ? route.section : "corrective-actions";
+  const pageTitle = effectiveSection === "reviews"
+    ? "Management reviews"
+    : effectiveSection === "corrective-actions"
+      ? "Corrective actions"
+      : "Internal audits";
+  useScreenTitle(pageTitle);
+
   const savedRowScopeKey = JSON.stringify([
     isListView ? effectiveSection : `record:${route.auditId ?? route.reviewId ?? route.nonconformityId}`,
     route.status,
-    effectiveSection === "corrective-actions" ? route.source : "",
+    effectiveSection === "corrective-actions" ? route.source : [],
     route.q,
     route.page,
     route.before,
   ]);
   const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(savedRowScopeKey);
-  const cadence = useQuery(cadenceQuery(access, canReadCadence && isListView));
+  const cadence = useQuery(cadenceQuery(access, canReadCadence && isListView && effectiveSection !== "corrective-actions"));
 
   // Honor `?new=audit|review|nonconformity` links on arrival, then remove the parameter.
   useEffect(() => {
@@ -154,6 +179,19 @@ export default function InternalAuditsView({
     } catch (failure: unknown) {
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) return;
       toast.failed("Could not load the management review to edit.");
+    }
+  }
+
+  async function openEditNonconformityById(id: string) {
+    try {
+      const detail = await queryClient.fetchQuery({
+        queryKey: governanceKeys.nonconformityDetail(access, id),
+        queryFn: ({ signal }) => readNonconformity(access, id, withRequestTimeout(signal)),
+      });
+      setDrawer({ kind: "edit-nc", detail });
+    } catch (failure: unknown) {
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) return;
+      toast.failed("Could not load the corrective action to edit.");
     }
   }
 
@@ -224,7 +262,7 @@ export default function InternalAuditsView({
       <Button label="New management review" variant="primary" onClick={() => setDrawer({ kind: "create-review" })} />
     ) : effectiveSection === "corrective-actions" ? (
       <Button
-        label="Record nonconformity"
+        label="New corrective action"
         variant="primary"
         onClick={() => setDrawer({ kind: "create-nc", seed: null })}
       />
@@ -307,6 +345,27 @@ export default function InternalAuditsView({
               <ManagementReviewFormDrawer
                 access={access}
                 existing={active.detail}
+                onSaved={onReviewSaved}
+                onClose={() => setDrawer(null)}
+                onAccessChange={onAccessChange}
+              />
+            );
+          case "edit-review-input":
+            return (
+              <EditReviewInputDrawer
+                access={access}
+                detail={active.detail}
+                inputKey={active.inputKey}
+                onSaved={onReviewSaved}
+                onClose={() => setDrawer(null)}
+                onAccessChange={onAccessChange}
+              />
+            );
+          case "add-review-decision":
+            return (
+              <AddReviewDecisionDrawer
+                access={access}
+                detail={active.detail}
                 onSaved={onReviewSaved}
                 onClose={() => setDrawer(null)}
                 onAccessChange={onAccessChange}
@@ -436,6 +495,8 @@ export default function InternalAuditsView({
         onBack={() => navigate({ reviewId: null, revision: null, engagementId: null, tab: null, section: "reviews" })}
         onTab={(tab) => navigate({ tab }, true)}
         onEdit={(detail) => setDrawer({ kind: "edit-review", detail })}
+        onEditInput={(detail, inputKey) => setDrawer({ kind: "edit-review-input", detail, inputKey })}
+        onAddDecision={(detail) => setDrawer({ kind: "add-review-decision", detail })}
         onAddAction={(detail) => setDrawer({ kind: "add-review-action", detail })}
         onChanged={(message) => {
           const id = route.reviewId!;
@@ -472,6 +533,7 @@ export default function InternalAuditsView({
         onTab={(tab) => navigate({ tab }, true)}
         onEdit={(detail) => setDrawer({ kind: "edit-nc", detail })}
         onReviewEffectiveness={(detail) => setDrawer({ kind: "effectiveness", detail })}
+        onAccessChange={onAccessChange}
       />
     );
   }
@@ -485,9 +547,27 @@ export default function InternalAuditsView({
       || cadence.data.managementReview.nextDueOn !== null
     ),
   );
+  const hasReviewCadence = Boolean(
+    cadence.data
+    && (
+      cadence.data.managementReview.intervalMonths !== null
+      || cadence.data.managementReview.nextDueOn !== null
+    ),
+  );
 
-  const cadenceFacts = canReadCadence && effectiveSection !== "corrective-actions" ? (
-    cadence.isLoading && !cadence.data ? (
+  const cadenceFacts = !canReadCadence || effectiveSection === "corrective-actions" ? undefined
+    : effectiveSection === "reviews" ? (
+      hasReviewCadence && cadence.data ? (
+        <Facts placement="page" aria-label="Management review cadence">
+          <MetadataListItem label="Management review cadence">
+            <CadenceIntervalText intervalMonths={cadence.data.managementReview.intervalMonths} />
+          </MetadataListItem>
+          <MetadataListItem label="Next management review">
+            <CadenceDueText schedule={cadence.data.managementReview} asOf={cadence.data.asOf} />
+          </MetadataListItem>
+        </Facts>
+      ) : undefined
+    ) : cadence.isLoading && !cadence.data ? (
       <RegionSkeleton label="Loading review cadences" rows={1} />
     ) : cadence.data ? (
       <Facts placement="page" aria-label="Governance review cadences">
@@ -512,86 +592,88 @@ export default function InternalAuditsView({
           </MetadataListItem>
         )}
       </Facts>
-    ) : undefined
-  ) : undefined;
-
-  const pageTitle = effectiveSection === "reviews"
-    ? "Management reviews"
-    : effectiveSection === "corrective-actions"
-      ? "Corrective actions"
-      : "Internal audits";
+    ) : undefined;
 
   const pageDescription = effectiveSection === "reviews"
     ? canManageProgram
-      ? "Periodic leadership reviews, governance inputs, and recorded decisions."
+      ? "Periodic leadership reviews, required review topics, and recorded decisions."
       : "Management reviews shared with you."
     : effectiveSection === "corrective-actions"
       ? canManageProgram
         ? "Nonconformities, corrective actions, and effectiveness reviews."
         : canReadProgramRecords
           ? "Corrective actions shared with you."
-          : "Nonconformities and corrective actions assigned to you."
+          : "Corrective actions assigned to you."
       : canManageProgram
         ? "Plan and conduct internal audits and record findings."
         : "Internal audits shared with you.";
 
+  const secondaryActions = canManageProgram && effectiveSection !== "corrective-actions" ? (
+    <PageHeaderMenu
+      label={effectiveSection === "reviews" ? "More management review actions" : "More internal audit actions"}
+      items={[{ label: "Set review cadences", onClick: () => setDrawer({ kind: "cadence" }) }]}
+    />
+  ) : undefined;
+
+  const registerShell: GovernanceRegisterShellProps = {
+    title: pageTitle,
+    description: pageDescription,
+    primaryAction,
+    secondaryActions,
+    facts: cadenceFacts,
+    overlays: activeModal,
+  };
+
+  if (canReadProgramRecords && effectiveSection === "audits") {
+    return (
+      <InternalAuditsSection
+        access={access}
+        route={route}
+        operator={canManageProgram}
+        shell={registerShell}
+        hasOpenDrawer={drawer !== null}
+        recentlySavedRowId={recentlySavedRowId}
+        onRecentlySavedEnd={clearSaved}
+        onNavigate={navigate}
+        onPlanAudit={() => setDrawer({ kind: "plan-audit" })}
+        onReviseAudit={(id) => void openReviseAuditById(id)}
+      />
+    );
+  }
+
+  if (canReadProgramRecords && effectiveSection === "reviews") {
+    return (
+      <ManagementReviewsSection
+        access={access}
+        route={route}
+        operator={canManageProgram}
+        shell={registerShell}
+        hasOpenDrawer={drawer !== null}
+        recentlySavedRowId={recentlySavedRowId}
+        onRecentlySavedEnd={clearSaved}
+        onNavigate={navigate}
+        onCreateReview={() => setDrawer({ kind: "create-review" })}
+        onEditReview={(id) => void openEditReviewById(id)}
+      />
+    );
+  }
+
   return (
-    <Page
-      type="register"
-      title={pageTitle}
-      description={pageDescription}
-      primaryAction={primaryAction}
-      secondaryActions={canManageProgram ? (
-        <PageHeaderMenu
-          label="More internal audit actions"
-          items={[{ label: "Set review cadences", onClick: () => setDrawer({ kind: "cadence" }) }]}
-        />
-      ) : undefined}
-      facts={cadenceFacts}
-      overlays={activeModal}
-    >
-      {canReadProgramRecords && effectiveSection === "audits" && (
-        <InternalAuditsSection
-          access={access}
-          route={route}
-          operator={canManageProgram}
-          hasOpenDrawer={drawer !== null}
-          recentlySavedRowId={recentlySavedRowId}
-          onRecentlySavedEnd={clearSaved}
-          onNavigate={navigate}
-          onPlanAudit={() => setDrawer({ kind: "plan-audit" })}
-          onReviseAudit={(id) => void openReviseAuditById(id)}
-        />
-      )}
-
-      {canReadProgramRecords && effectiveSection === "reviews" && (
-        <ManagementReviewsSection
-          access={access}
-          route={route}
-          operator={canManageProgram}
-          hasOpenDrawer={drawer !== null}
-          recentlySavedRowId={recentlySavedRowId}
-          onRecentlySavedEnd={clearSaved}
-          onNavigate={navigate}
-          onCreateReview={() => setDrawer({ kind: "create-review" })}
-          onEditReview={(id) => void openEditReviewById(id)}
-        />
-      )}
-
-      {effectiveSection === "corrective-actions" && (
-        <NonconformitiesSection
-          access={access}
-          route={route}
-          canManageProgram={canManageProgram}
-          canReadProgramRecords={canReadProgramRecords}
-          hasOpenDrawer={drawer !== null}
-          recentlySavedRowId={recentlySavedRowId}
-          onRecentlySavedEnd={clearSaved}
-          onNavigate={navigate}
-          onRecordNonconformity={() => setDrawer({ kind: "create-nc", seed: null })}
-          onReviewEffectiveness={(id) => void openEffectivenessById(id)}
-        />
-      )}
-    </Page>
+    <NonconformitiesSection
+      access={access}
+      route={route}
+      canManageProgram={canManageProgram}
+      canReadProgramRecords={canReadProgramRecords}
+      canUpdateNonconformity={canUpdateNonconformity}
+      shell={registerShell}
+      hasOpenDrawer={drawer !== null}
+      recentlySavedRowId={recentlySavedRowId}
+      onRecentlySavedEnd={clearSaved}
+      onNavigate={navigate}
+      onRecordNonconformity={() => setDrawer({ kind: "create-nc", seed: null })}
+      onEditNonconformity={(id) => void openEditNonconformityById(id)}
+      onReviewEffectiveness={(id) => void openEffectivenessById(id)}
+      onAccessChange={onAccessChange}
+    />
   );
 }

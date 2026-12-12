@@ -19,8 +19,8 @@ export const governanceKeys = {
   cadence: (access: WorkspaceAccess) => [...governanceKeys.all(access), "cadence"] as const,
   audits: (access: WorkspaceAccess) => [...governanceKeys.all(access), "audits"] as const,
   auditLists: (access: WorkspaceAccess) => [...governanceKeys.audits(access), "list"] as const,
-  auditList: (access: WorkspaceAccess, status: string) =>
-    [...governanceKeys.auditLists(access), status] as const,
+  auditList: (access: WorkspaceAccess, status: readonly string[]) =>
+    [...governanceKeys.auditLists(access), [...status].sort().join(",")] as const,
   auditDetail: (access: WorkspaceAccess, id: string, pinned?: PinnedGovernanceRead) =>
     pinned?.revision !== undefined || pinned?.engagementId
       ? [...governanceKeys.audits(access), "detail", id, pinned.revision ?? null, pinned.engagementId ?? null] as const
@@ -31,8 +31,8 @@ export const governanceKeys = {
       : [...governanceKeys.audits(access), "revisions", id] as const,
   reviews: (access: WorkspaceAccess) => [...governanceKeys.all(access), "reviews"] as const,
   reviewLists: (access: WorkspaceAccess) => [...governanceKeys.reviews(access), "list"] as const,
-  reviewList: (access: WorkspaceAccess, status: string) =>
-    [...governanceKeys.reviewLists(access), status] as const,
+  reviewList: (access: WorkspaceAccess, status: readonly string[]) =>
+    [...governanceKeys.reviewLists(access), [...status].sort().join(",")] as const,
   reviewDetail: (access: WorkspaceAccess, id: string, pinned?: PinnedGovernanceRead) =>
     pinned?.revision !== undefined || pinned?.engagementId
       ? [...governanceKeys.reviews(access), "detail", id, pinned.revision ?? null, pinned.engagementId ?? null] as const
@@ -43,8 +43,8 @@ export const governanceKeys = {
       : [...governanceKeys.reviews(access), "revisions", id] as const,
   nonconformities: (access: WorkspaceAccess) => [...governanceKeys.all(access), "nonconformities"] as const,
   nonconformityLists: (access: WorkspaceAccess) => [...governanceKeys.nonconformities(access), "list"] as const,
-  nonconformityList: (access: WorkspaceAccess, status: string, sourceKind: string) =>
-    [...governanceKeys.nonconformityLists(access), status, sourceKind] as const,
+  nonconformityList: (access: WorkspaceAccess, status: readonly string[], sourceKind: readonly string[]) =>
+    [...governanceKeys.nonconformityLists(access), [...status].sort().join(","), [...sourceKind].sort().join(",")] as const,
   engagementNonconformities: (access: WorkspaceAccess, engagementId: string) =>
     [...governanceKeys.nonconformities(access), "engagement", engagementId] as const,
   nonconformityDetail: (access: WorkspaceAccess, id: string, pinned?: PinnedGovernanceRead) =>
@@ -119,12 +119,16 @@ export function useGovernancePagedList<T extends { id: string }>({
   pageNumber,
   searchTerm,
   matches,
+  isClientFiltered = false,
+  filterItem,
 }: {
   queryKey: QueryKey;
   readPage: (before: string | null, signal: AbortSignal) => Promise<GovernancePageResult<T>>;
   pageNumber: number;
   searchTerm: string;
   matches: (item: T, normalizedQuery: string) => boolean;
+  isClientFiltered?: boolean;
+  filterItem?: (item: T) => boolean;
 }) {
   const keyHash = JSON.stringify(queryKey);
   const [, setMetaVersion] = useState(0);
@@ -158,32 +162,36 @@ export function useGovernancePagedList<T extends { id: string }>({
 
   const normalizedQuery = searchTerm.trim().toLowerCase();
   const isSearching = normalizedQuery.length > 0;
+  const needsClientPass = isSearching || isClientFiltered;
   const neededCount = pageNumber * pageSize;
 
   const loadRef = useRef(records.load);
   loadRef.current = records.load;
 
-  const needsMoreForSearch = isSearching && nextBefore !== null;
-  const needsMoreForPage = !isSearching && nextBefore !== null && loadedItems.length < neededCount;
+  const needsMoreForFilter = needsClientPass && nextBefore !== null;
+  const needsMoreForPage = !needsClientPass && nextBefore !== null && loadedItems.length < neededCount;
 
   useEffect(() => {
     if (records.status !== "ready" || records.busy || nextBefore === null) return;
-    if (needsMoreForSearch || needsMoreForPage) {
+    if (needsMoreForFilter || needsMoreForPage) {
       loadRef.current(nextBefore);
     }
-  }, [records.status, records.busy, nextBefore, needsMoreForSearch, needsMoreForPage]);
+  }, [records.status, records.busy, nextBefore, needsMoreForFilter, needsMoreForPage]);
 
   const matchingItems = useMemo(() => {
-    if (!isSearching) return loadedItems;
-    return loadedItems.filter((item) => matches(item, normalizedQuery));
-  }, [isSearching, loadedItems, matches, normalizedQuery]);
+    if (!needsClientPass) return loadedItems;
+    return loadedItems.filter((item) =>
+      (!isClientFiltered || !filterItem || filterItem(item))
+      && (!isSearching || matches(item, normalizedQuery)),
+    );
+  }, [filterItem, isClientFiltered, isSearching, loadedItems, matches, needsClientPass, normalizedQuery]);
 
   const startIndex = (pageNumber - 1) * pageSize;
   const pageItems = matchingItems.slice(startIndex, startIndex + pageSize);
   const hasMore = matchingItems.length > startIndex + pageSize || nextBefore !== null;
   const isDraining = records.status !== "error" && records.status !== "unavailable"
-    && (needsMoreForSearch || needsMoreForPage);
-  const totalCount = isSearching
+    && (needsMoreForFilter || needsMoreForPage);
+  const totalCount = needsClientPass
     ? matchingItems.length
     : records.page === undefined
       ? (meta.total ?? 0)
@@ -195,6 +203,7 @@ export function useGovernancePagedList<T extends { id: string }>({
   return {
     loaded: records.page !== undefined,
     items: pageItems,
+    allItems: loadedItems,
     totalCount,
     totalPages,
     rangeStart: pageItems.length > 0 ? startIndex + 1 : 0,
@@ -252,6 +261,7 @@ export function useGovernanceRevisionHistory<T extends { revision: number }>({
   return {
     ...list,
     revisions: list.items.map((row) => row.record),
+    allRevisions: list.allItems.map((row) => row.record),
   };
 }
 

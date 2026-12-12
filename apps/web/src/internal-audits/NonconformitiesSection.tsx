@@ -9,7 +9,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
-import type { WorkspaceAccess } from "../api";
+import type { ApiError, WorkspaceAccess } from "../api";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import {
@@ -20,6 +20,7 @@ import {
   InlineFacts,
   InlineRow,
   ItemLines,
+  Page,
   PageFailure,
   RegisterTable,
   TightStack,
@@ -27,6 +28,7 @@ import {
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
+import { OwnerField } from "../ui/people/OwnerField";
 import { NO_OWNER_LABEL, Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -34,7 +36,14 @@ import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
-import { NONCONFORMITY_SOURCE_LABELS, NONCONFORMITY_STATUS_LABELS, SEVERITY_LABELS } from "./constants";
+import type { GovernanceRegisterShellProps } from "./InternalAuditsView";
+import {
+  isReadyForEffectivenessReview,
+  NONCONFORMITY_SOURCE_LABELS,
+  NONCONFORMITY_STATUS_LABELS,
+  SEVERITY_LABELS,
+} from "./constants";
+import { useNonconformityOwnerSave } from "./ownerSave";
 import { governanceKeys, nonconformityDetailQuery, useGovernancePagedList } from "./queries";
 import { governanceHref, nonconformityHref, type GovernanceRoute } from "./route";
 import { NonconformityStatusText } from "./StatusBadges";
@@ -65,28 +74,42 @@ function NonconformityPeek({
   access,
   nonconformityId,
   canManageProgram,
+  canUpdateNonconformity,
   hasNavigation,
   onPrevious,
   onNext,
   onClose,
   onOpenFull,
+  onEdit,
   onReviewEffectiveness,
+  onAccessChange,
 }: {
   access: WorkspaceAccess;
   nonconformityId: string;
   canManageProgram: boolean;
+  canUpdateNonconformity: boolean;
   hasNavigation?: boolean;
   onPrevious?: () => void;
   onNext?: () => void;
   onClose: () => void;
   onOpenFull: (id: string) => void;
+  onEdit: (id: string) => void;
   onReviewEffectiveness: (id: string) => void;
+  onAccessChange: (error?: ApiError) => void;
 }) {
   const detailQuery = useQuery(nonconformityDetailQuery(access, nonconformityId));
+  const ownerSave = useNonconformityOwnerSave(access);
 
   const detail = detailQuery.data;
   const nc = detail?.nonconformity;
   const fullHref = nonconformityHref(nonconformityId);
+  const open = nc ? nc.status !== "closed" : false;
+  const canEdit = Boolean(
+    nc && open && (canManageProgram || (canUpdateNonconformity && nc.ownerMemberId === access.memberId)),
+  );
+  const promoteEffectiveness = Boolean(
+    nc && open && canManageProgram && isReadyForEffectivenessReview(access.memberId, nc),
+  );
 
   return (
     <PeekPanel
@@ -110,13 +133,19 @@ function NonconformityPeek({
               onOpenFull(nc.id);
             }}
           />
-          {canManageProgram && nc.status !== "closed" && (
+          {promoteEffectiveness ? (
             <Button
               label="Record effectiveness review"
               variant="primary"
               onClick={() => onReviewEffectiveness(nc.id)}
             />
-          )}
+          ) : canEdit ? (
+            <Button
+              label="Edit details"
+              variant="primary"
+              onClick={() => onEdit(nc.id)}
+            />
+          ) : null}
         </>
       ) : undefined}
     >
@@ -141,7 +170,14 @@ function NonconformityPeek({
                 <Text>{SEVERITY_LABELS[nc.severity]}</Text>
               </MetadataListItem>
               <MetadataListItem label="Owner">
-                <Person person={nc.owner} inline />
+                <OwnerField
+                  access={access}
+                  owner={nc.owner}
+                  canChange={canManageProgram && open}
+                  onSave={(memberId, requestId) => ownerSave.save(nc, memberId, requestId)}
+                  onReload={() => ownerSave.reload(nc.id)}
+                  onAuthFailure={onAccessChange}
+                />
               </MetadataListItem>
               <MetadataListItem label="Due date">
                 {nc.status === "closed"
@@ -193,37 +229,59 @@ export default function NonconformitiesSection({
   route,
   canManageProgram,
   canReadProgramRecords,
+  canUpdateNonconformity,
+  shell,
   hasOpenDrawer,
   recentlySavedRowId,
   onRecentlySavedEnd,
   onNavigate,
   onRecordNonconformity,
+  onEditNonconformity,
   onReviewEffectiveness,
+  onAccessChange,
 }: {
   access: WorkspaceAccess;
   route: GovernanceRoute;
   canManageProgram: boolean;
   canReadProgramRecords: boolean;
+  canUpdateNonconformity: boolean;
+  shell: GovernanceRegisterShellProps;
   hasOpenDrawer: boolean;
   recentlySavedRowId?: string | number | null;
   onRecentlySavedEnd?: () => void;
   onNavigate: (next: Partial<GovernanceRoute>, options?: boolean | NavigateSearchOptions) => void;
   onRecordNonconformity: () => void;
+  onEditNonconformity: (id: string) => void;
   onReviewEffectiveness: (id: string) => void;
+  onAccessChange: (error?: ApiError) => void;
 }) {
   const narrow = useIsNarrow();
+  const serverStatus = route.status.length === 1 ? (route.status[0] ?? "") : "";
+  const serverSource = route.source.length === 1 ? (route.source[0] ?? "") : "";
+  const statusFilterSet = useMemo(() => new Set(route.status), [route.status]);
+  const sourceFilterSet = useMemo(() => new Set(route.source), [route.source]);
+  const filterByFacets = useCallback(
+    (nc: Nonconformity) =>
+      (route.status.length <= 1 || statusFilterSet.has(nc.status))
+      && (route.source.length <= 1 || sourceFilterSet.has(nc.sourceKind)),
+    [route.source.length, route.status.length, sourceFilterSet, statusFilterSet],
+  );
   const queryKey = useMemo(
-    () => governanceKeys.nonconformityList(access, route.status, route.source),
-    [access, route.status, route.source],
+    () => governanceKeys.nonconformityList(
+      access,
+      serverStatus ? [serverStatus] : [],
+      serverSource ? [serverSource] : [],
+    ),
+    [access, serverSource, serverStatus],
   );
   const readPage = useCallback(
     (before: string | null, signal: AbortSignal) =>
-      listNonconformities(access, { status: route.status, sourceKind: route.source, before }, signal).then((page) => ({
+      listNonconformities(access, { status: serverStatus, sourceKind: serverSource, before }, signal).then((page) => ({
         items: page.nonconformities,
         nextBefore: page.nextBefore,
         total: page.total,
       })),
-    [access, route.status, route.source],
+    [access, serverSource, serverStatus],
   );
   const list = useGovernancePagedList({
     queryKey,
@@ -231,6 +289,8 @@ export default function NonconformitiesSection({
     pageNumber: route.page,
     searchTerm: route.q,
     matches: matchesNonconformity,
+    isClientFiltered: route.status.length > 1 || route.source.length > 1,
+    filterItem: filterByFacets,
   });
 
   const peekId = route.peek?.kind === "nonconformity" ? route.peek.id : null;
@@ -260,7 +320,7 @@ export default function NonconformitiesSection({
   const columns: TableColumn<Nonconformity>[] = [
     {
       key: "title",
-      header: "Nonconformity",
+      header: "Corrective action",
       width: proportional(2.5, { minWidth: 0 }),
       renderCell: (nc) => (
         <ItemLines
@@ -358,7 +418,7 @@ export default function NonconformitiesSection({
     },
   ];
 
-  const hasFilters = Boolean(route.status || route.source || route.q.trim());
+  const hasFilters = route.status.length > 0 || route.source.length > 0 || Boolean(route.q.trim());
   const statusSummary = !list.loaded
     ? "Loading corrective actions"
     : list.isDraining
@@ -367,36 +427,49 @@ export default function NonconformitiesSection({
         ? `Showing ${list.rangeStart}–${list.rangeEnd} of ${list.totalCount} corrective actions · newest first`
         : `Showing ${list.totalCount} ${list.totalCount === 1 ? "corrective action" : "corrective actions"} · newest first`;
 
+  const filterBar = (
+    <FilterBar count={statusSummary}>
+      <TextInput
+        label="Search corrective actions"
+        isLabelHidden
+        placeholder="Search corrective actions"
+        type="search"
+        value={route.q}
+        onChange={(q) => onNavigate({ q, page: 1, before: null }, true)}
+      />
+      <MultiSelector
+        label="Status"
+        isLabelHidden
+        placeholder="Any status"
+        hasClear
+        options={STATUS_OPTIONS}
+        value={route.status}
+        onChange={(values) => onNavigate({ status: values, page: 1, before: null }, true)}
+      />
+      <MultiSelector
+        label="Source"
+        isLabelHidden
+        placeholder="Any source"
+        hasClear
+        options={SOURCE_OPTIONS}
+        value={route.source}
+        onChange={(values) => onNavigate({ source: values, page: 1, before: null }, true)}
+      />
+    </FilterBar>
+  );
+
   return (
-    <ContentStack>
-      <FilterBar count={statusSummary}>
-        <TextInput
-          label="Search corrective actions"
-          isLabelHidden
-          placeholder="Search actions"
-          type="search"
-          value={route.q}
-          onChange={(q) => onNavigate({ q, page: 1, before: null }, true)}
-        />
-        <MultiSelector
-          label="Status"
-          isLabelHidden
-          placeholder="Any status"
-          hasClear
-          options={STATUS_OPTIONS}
-          value={route.status ? [route.status] : []}
-          onChange={(values) => onNavigate({ status: values[values.length - 1] ?? "", page: 1, before: null }, true)}
-        />
-        <MultiSelector
-          label="Source"
-          isLabelHidden
-          placeholder="Any source"
-          hasClear
-          options={SOURCE_OPTIONS}
-          value={route.source ? [route.source] : []}
-          onChange={(values) => onNavigate({ source: values[values.length - 1] ?? "", page: 1, before: null }, true)}
-        />
-      </FilterBar>
+    <Page
+      type="register"
+      title={shell.title}
+      description={shell.description}
+      primaryAction={shell.primaryAction}
+      secondaryActions={shell.secondaryActions}
+      toolbar={filterBar}
+      facts={shell.facts}
+      overlays={shell.overlays}
+    >
+      <ContentStack>
 
       {list.status === "unavailable" ? (
         <PageFailure
@@ -456,7 +529,7 @@ export default function NonconformitiesSection({
                 <Button
                   label="Clear filters"
                   variant="secondary"
-                  onClick={() => onNavigate({ status: "", source: "", q: "", page: 1, before: null }, true)}
+                  onClick={() => onNavigate({ status: [], source: [], q: "", page: 1, before: null }, true)}
                 />
               }
             />
@@ -465,11 +538,11 @@ export default function NonconformitiesSection({
               headingLevel={2}
               title="No corrective actions recorded"
               description={canManageProgram
-                ? "Record a nonconformity from an audit finding, engagement exception, incident, or failed check."
+                ? "Record a corrective action from an audit finding, engagement exception, incident, or failed check."
                 : canReadProgramRecords
                   ? "Corrective actions selected in your audit engagements appear here."
                   : "Corrective actions assigned to you appear here."}
-              actions={canManageProgram ? <Button label="Record nonconformity" variant="secondary" onClick={onRecordNonconformity} /> : undefined}
+              actions={canManageProgram ? <Button label="New corrective action" variant="secondary" onClick={onRecordNonconformity} /> : undefined}
             />
           ) : null}
         </>
@@ -483,6 +556,7 @@ export default function NonconformitiesSection({
               access={access}
               nonconformityId={active.id}
               canManageProgram={canManageProgram}
+              canUpdateNonconformity={canUpdateNonconformity}
               hasNavigation={active.hasNavigation}
               onPrevious={previousId
                 ? () => onNavigate({ peek: { kind: "nonconformity", id: previousId } }, { replace: true, settled: true })
@@ -492,14 +566,20 @@ export default function NonconformitiesSection({
                 : undefined}
               onClose={() => onNavigate({ peek: null }, { unwindPeek: true, settled: true })}
               onOpenFull={(id) => onNavigate({ nonconformityId: id, revision: null, engagementId: null, peek: null, tab: null })}
+              onEdit={(id) => {
+                onNavigate({ peek: null }, { unwindPeek: true, settled: true });
+                onEditNonconformity(id);
+              }}
               onReviewEffectiveness={(id) => {
                 onNavigate({ peek: null }, { unwindPeek: true, settled: true });
                 onReviewEffectiveness(id);
               }}
+              onAccessChange={onAccessChange}
             />
           );
         }}
       </OverlayPresence>
-    </ContentStack>
+      </ContentStack>
+    </Page>
   );
 }
