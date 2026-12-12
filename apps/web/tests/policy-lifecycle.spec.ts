@@ -633,7 +633,7 @@ test("west-of-UTC PolicyHistory lookup and PolicyReviewForm date validation hand
     await reviewDrawer.getByLabel("Next review").fill("12 Dec 2026");
     await reviewDrawer.getByLabel("Next review").press("Enter");
     await reviewDrawer.getByRole("button", { name: "Record review", exact: true }).click();
-    await expect(reviewDrawer.getByText("Choose a next review date after the effective date.")).toBeVisible();
+    await expect(reviewDrawer.getByText("Choose a next review date after the effective date.").first()).toBeVisible();
     expect(reviewSubmissions).toHaveLength(0);
 
     // Advance past local midnight (2026-12-12 00:05 LA = 2026-12-12T08:05:00Z): stale default Effective from (11 Dec) is refused client-side.
@@ -641,7 +641,7 @@ test("west-of-UTC PolicyHistory lookup and PolicyReviewForm date validation hand
     await reviewDrawer.getByLabel("Next review").fill("20 Dec 2026");
     await reviewDrawer.getByLabel("Next review").press("Enter");
     await reviewDrawer.getByRole("button", { name: "Record review", exact: true }).click();
-    await expect(reviewDrawer.getByText("Choose today or a later date.")).toBeVisible();
+    await expect(reviewDrawer.getByText("Choose today or a later date.").first()).toBeVisible();
     expect(reviewSubmissions).toHaveLength(0);
   } finally {
     await context.close();
@@ -650,6 +650,8 @@ test("west-of-UTC PolicyHistory lookup and PolicyReviewForm date validation hand
 
 test("PolicyControls linked control peek forwards ControlScopeError through onAccessChange", async ({ page }) => {
   let sessionReads = 0;
+  let switchedWorkspace = false;
+  const otherWorkspaceAccess: WorkspaceAccess = { ...admin, workspaceId: "ws-other-workspace" };
   const marcus = person(admin.memberId, "Marcus Lee");
   const linkedControl = {
     id: "88",
@@ -681,11 +683,14 @@ test("PolicyControls linked control peek forwards ControlScopeError through onAc
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/api/session", (route) => {
     sessionReads += 1;
-    return route.fulfill({ json: admin });
+    return route.fulfill({ json: switchedWorkspace ? otherWorkspaceAccess : admin });
   });
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route(`**/api/program/policies/${POLICY_ID}`, (route) =>
-    route.fulfill({
+  await page.route(`**/api/program/policies/${POLICY_ID}`, (route) => {
+    if (switchedWorkspace) {
+      return route.fulfill({ status: 404, json: { error: "not_found" } });
+    }
+    return route.fulfill({
       json: {
         access: admin,
         policy: policyRecord,
@@ -693,8 +698,8 @@ test("PolicyControls linked control peek forwards ControlScopeError through onAc
         lastPublishedRevision: rev1,
         inForceRevision: rev1,
       },
-    }),
-  );
+    });
+  });
   await page.route(new RegExp(`/api/program/policies/${POLICY_ID}/controls(?:\\?|$)`), (route) =>
     route.fulfill({ json: { access: admin, links: [linkedControl], nextBefore: null } }),
   );
@@ -702,7 +707,7 @@ test("PolicyControls linked control peek forwards ControlScopeError through onAc
   await page.route("**/api/controls/901/revisions*", (route) =>
     route.fulfill({
       json: {
-        access: { ...admin, workspaceId: "ws-other-workspace" },
+        access: otherWorkspaceAccess,
         revisions: [],
         nextBefore: null,
       },
@@ -710,9 +715,11 @@ test("PolicyControls linked control peek forwards ControlScopeError through onAc
   );
 
   await page.goto(`/policies/${POLICY_ID}?tab=controls`);
+  await expect(page.getByRole("link", { name: "Access review control", exact: true })).toBeVisible();
   const sessionReadsBeforeClick = sessionReads;
+  switchedWorkspace = true;
   await page.getByRole("link", { name: "Access review control", exact: true }).click();
-  // Scope error is forwarded: the policy record withdraws instead of silently staying open.
-  await expect(page.getByRole("heading", { name: "Policy not found" })).toBeVisible();
+  // Scope error is forwarded to onAccessChange: session revalidates and withdraws the old workspace's policy record.
   await expect.poll(() => sessionReads).toBeGreaterThan(sessionReadsBeforeClick);
+  await expect(page.getByRole("heading", { name: "Policy not found" })).toBeVisible();
 });
