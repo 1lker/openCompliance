@@ -15,7 +15,7 @@ import {
   OffboardDrawer,
   ReopenVendorDialog,
   ReviewDrawer,
-  StartUseDrawer,
+  StartUseDialog,
   TierDrawer,
   VendorFormDrawer,
   type VendorTask,
@@ -130,7 +130,7 @@ export default function VendorRegister({
           case "edit": return <VendorFormDrawer {...props} vendor={vendor} onSaved={(_, message) => done(message)} />;
           case "tier": return <TierDrawer {...props} vendor={vendor} tiering={active.detail.tiering} onSaved={done} />;
           case "approve": return <ApproveDrawer {...props} vendor={vendor} today={todayUtc()} onSaved={done} />;
-          case "use": return <StartUseDrawer {...props} vendor={vendor} onSaved={done} />;
+          case "use": return <StartUseDialog {...props} vendor={vendor} onSaved={done} />;
           case "review": return (
             <ReviewDrawer {...props} vendor={vendor} rule={active.detail.tiering.tiers.find((rule) => rule.id === vendor.tier)}
               today={todayUtc()} onSaved={done} />
