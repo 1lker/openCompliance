@@ -555,7 +555,7 @@ async fn one_time_design_evidence_stays_current_until_the_revision_changes() {
         Some(&fixture.operator),
         Some(json!({
             "workspaceId":fixture.workspace,"memberId":"operator","requestId":"design-2","expectedRevision":1,
-            "title":"design","objective":"Review who can reach production","scope":"Payments platform",
+            "title":"design","objective":"Review who can reach production","scope":"Payments platform v2",
             "ownerMemberId":"owner","applicability":"applicable","nextReviewOn":"2028-01-01",
             "evidenceCadence":"one_time_design"
         })),
