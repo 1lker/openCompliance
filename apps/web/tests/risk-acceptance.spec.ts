@@ -302,12 +302,11 @@ for (const scenario of mixedStateScenarios) {
       await expect(row).toContainText(/owner signed off/i);
     }
 
-    // Risk peek Acceptance navigation row uses the shared risk acceptance lifecycle label.
+    // Risk peek status uses the shared risk acceptance lifecycle label.
     await row.getByRole("link", { name: risk.title, exact: true }).click();
     const peek = page.getByRole("dialog", { name: risk.title, exact: true });
     await expect(peek).toBeVisible();
-    const acceptanceSection = peek.getByRole("list", { name: "Risk sections" }).getByRole("listitem").filter({ hasText: "Acceptance" });
-    await expect(acceptanceSection).toContainText(scenario.statusLabel);
+    await expect(peek.locator(".oc-status-badge")).toContainText(scenario.statusLabel);
 
     // Record page header strip (Details tab isolates status to the header strip) stays concise across tabs.
     await page.goto("/risk-register?risk=29&tab=details");
@@ -815,8 +814,9 @@ test("capabilities gate both proposing on an open risk and deciding a pending ac
   await expect(page.getByRole("button", { name: /^History/ })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Details", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Risk statement", exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Risk ratings", exact: true })).toBeVisible();
+  await expect(page.getByText(risk.riskStatement)).toBeVisible();
+  await expect(page.getByText("Inherent rating", { exact: true })).toBeVisible();
+  await expect(page.getByText("Low × Low", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Treatment plan", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Record details", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "ISO 27001 Annex A references", exact: true })).toHaveCount(0);
@@ -995,8 +995,8 @@ test("a control owner who owns a risk opens it from My work, reads what they are
   await expect(page.getByRole("link", { name: "Open Statement of Applicability" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Details", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Risk statement", exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Risk ratings", exact: true })).toBeVisible();
+  await expect(page.getByText("Inherent rating", { exact: true })).toBeVisible();
+  await expect(page.getByText("Low × Low", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "ISO 27001 Annex A references", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Treatment plan", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Record details", exact: true })).toBeVisible();
@@ -1005,8 +1005,8 @@ test("a control owner who owns a risk opens it from My work, reads what they are
 
   await page.goto("/risk-register?risk=30&tab=details");
   await expect(page.getByRole("heading", { level: 1, name: minimalOwnedRisk.title })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Risk statement", exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Risk ratings", exact: true })).toBeVisible();
+  await expect(page.getByText("Inherent rating", { exact: true })).toBeVisible();
+  await expect(page.getByText("Low × Low", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Record details", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "ISO 27001 Annex A references", exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Treatment plan", exact: true })).toHaveCount(0);

@@ -190,7 +190,7 @@ export default function TreatmentControls({
           <Button
             ref={addButton}
             label="Add treatment control"
-            variant="secondary"
+            variant="ghost"
             isDisabled={loading || busy || formOpen}
             onClick={() => { setError(""); setFormOpen(true); }}
           />
@@ -212,7 +212,6 @@ export default function TreatmentControls({
                 label={canOpenControls ? (
                   <Link
                     href={controlHref(link.controlId, link.controlRevision)}
-                    hasUnderline
                     onClick={onPeekControl ? (event) => {
                       if (!isPlainLinkClick(event)) return;
                       event.preventDefault();
@@ -295,7 +294,6 @@ export default function TreatmentControls({
                 label={canOpenControls ? (
                   <Link
                     href={controlHref(link.controlId, link.controlRevision)}
-                    hasUnderline
                     onClick={onPeekControl ? (event) => {
                       if (!isPlainLinkClick(event)) return;
                       event.preventDefault();

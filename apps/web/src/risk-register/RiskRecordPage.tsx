@@ -104,7 +104,7 @@ export default function RiskRecordPage({
       <Page type="record" title="Risk" breadcrumbs={crumbs("Not found")} overlays={overlays}>
         <EmptyState headingLevel={2} title="Risk not found"
           description="It may not exist in this workspace."
-          actions={<Link href={listHref} hasUnderline>Back to risks</Link>} />
+          actions={<Link href={listHref}>Back to risks</Link>} />
       </Page>
     );
   }
@@ -138,7 +138,15 @@ export default function RiskRecordPage({
   const isClosed = Boolean(risk.closure);
   const canReadHistory = reachesSection(access, "riskHistory");
   const canOpenSoa = !lacksViewCapability(access, "iso27001-isms");
-  const activeTab: RiskTab = tab === "history" && !canReadHistory ? "controls" : tab;
+  // A section with nothing to show has no tab: Exceptions until a check exception names this risk,
+  // Acceptance until the treatment is Accept.
+  const hasExceptionsTab = risk.exceptions.length > 0;
+  const hasAcceptanceTab = risk.treatment?.strategy === "accept";
+  const activeTab: RiskTab = (tab === "history" && !canReadHistory)
+    || (tab === "exceptions" && !hasExceptionsTab)
+    || (tab === "acceptance" && !hasAcceptanceTab)
+    ? "controls"
+    : tab;
   const reassessId = `reassess-risk-${risk.id}`;
   const reopenId = `reopen-risk-${risk.id}`;
   const treatmentPin = `${risk.id}:${risk.revision}`;
@@ -146,8 +154,10 @@ export default function RiskRecordPage({
   const tabs = (
     <TabList value={activeTab} onChange={(value) => onTab(value as RiskTab)} aria-label="Risk sections">
       <Tab value="controls" label="Treatment controls" />
-      <Tab value="exceptions" label="Exceptions" endContent={<Text type="supporting" hasTabularNumbers>{risk.exceptions.length}</Text>} />
-      <Tab value="acceptance" label="Acceptance" />
+      {hasExceptionsTab && (
+        <Tab value="exceptions" label="Exceptions" endContent={<Text type="supporting" hasTabularNumbers>{risk.exceptions.length}</Text>} />
+      )}
+      {hasAcceptanceTab && <Tab value="acceptance" label="Acceptance" />}
       <Tab value="details" label="Details" />
       {canReadHistory && (
         <Tab value="history" label="History" endContent={<Text type="supporting" hasTabularNumbers>{risk.revision}</Text>} />
@@ -265,7 +275,7 @@ export default function RiskRecordPage({
               mark={{ kind: "framework", id: "iso-iec-27001" }}
               meta={String(annexACodes.length)}
               actions={canOpenSoa ? (
-                <Link href={iso27001Href({ section: "soa" })} hasUnderline>
+                <Link href={iso27001Href({ section: "soa" })}>
                   Open Statement of Applicability
                 </Link>
               ) : undefined}
