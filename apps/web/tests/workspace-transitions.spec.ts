@@ -201,6 +201,9 @@ test("retains the authenticated workspace shell across native navigation links",
     await expect(heading(expectedHeading)).toBeVisible();
     expect(await readSpaInstance(page)).toBe(spaInstance);
     if (compact) await expect(drawer).toBeHidden();
+    // Below 640 px the sheet holds input while it slides away and then returns focus to More; the next key press
+    // waits for that, as a member's next tap does.
+    if (viewport < 640) await expect(toggle).toBeFocused();
     if (originalSidebar) {
       expect(await sidebar.evaluate((element, original) => element === original, originalSidebar)).toBe(true);
     }
