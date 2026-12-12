@@ -455,6 +455,20 @@ export function workTotal(groups: WorkGroups): number {
   return workGroupKeys.reduce((sum, key) => sum + groups[key].total, 0);
 }
 
+/**
+ * The items a group holds, counted as records: a row that stands for several records (one task across
+ * many controls) counts all of them, so My work for one member and for everyone add up the same way.
+ * Only the rows the first page lists are known to be grouped, so the count never changes while paging.
+ */
+export function groupItemTotal(group: WorkGroup): number {
+  return group.total + group.items.reduce((extra, item) => extra + item.count - 1, 0);
+}
+
+/** Total items across every group, counted as records (see `groupItemTotal`). */
+export function workItemTotal(groups: WorkGroups): number {
+  return workGroupKeys.reduce((sum, key) => sum + groupItemTotal(groups[key]), 0);
+}
+
 /** True when the row stands for every item of its kind in its group: the same task across many records. */
 export function isGroupedRow(item: WorkItem): boolean {
   return item.count > 1;

@@ -44,8 +44,9 @@ import {
   isBulkSelectable,
   MyWorkScopeError,
   workGroupKeys,
+  groupItemTotal,
   workItemKey,
-  workTotal,
+  workItemTotal,
   type BulkWorkSkipReason,
   type MyWork as MyWorkData,
   type WorkGroupKey,
@@ -54,10 +55,9 @@ import {
   type WorkScope,
   type WorkState,
 } from "./transport";
-import { useMyWork, type GroupPageView } from "./useMyWork";
+import { useMyWork, type GroupPages, type GroupPageView } from "./useMyWork";
 import WorkItemPeek, { workItemPeekKey, workPeekSearch } from "./WorkItemPeek";
 import {
-  hasReason,
   kindLabels,
   opensTaskInPlace,
   queueRows,
@@ -70,15 +70,6 @@ import {
 } from "./WorkTable";
 
 export { askedDescription, kindLabels, queueRows, Why, WorkTable, type OpenItem, type OpenMode, type QueueRow };
-
-/** The one line under the page title, shared by every shell that hosts this view. */
-export const MY_WORK_DESCRIPTION = "Everything assigned to you, most urgent first.";
-
-const SCOPE_DESCRIPTIONS: Record<WorkScope, string> = {
-  mine: MY_WORK_DESCRIPTION,
-  everyone: "Open work across the workspace, most urgent first.",
-  no_owner: "Open work without an owner, most urgent first.",
-};
 
 const WORK_KIND_SET: ReadonlySet<string> = new Set(allWorkKinds);
 
@@ -104,8 +95,54 @@ type ParsedMyWorkSearch = {
   scope: WorkScope;
   kinds: WorkKind[];
   urgencies: WorkGroupKey[];
+  /** The later pages of long groups, so Back, reload and a shared link return to the page that was open. */
+  pages: GroupPages;
   needsScopeNormalization: boolean;
 };
+
+const PAGES_PARAM = "pages";
+
+/** Reads the `pages` parameter; anything that is not a list of cursors starts that group on its first page. */
+function parseGroupPages(raw: string | null): GroupPages {
+  if (!raw) return {};
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return {};
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
+  const pages: GroupPages = {};
+  for (const [token, entries] of Object.entries(value)) {
+    const key = URGENCY_KEY_BY_TOKEN.get(token);
+    if (!key || !Array.isArray(entries)) continue;
+    const chain: { startIndex: number; cursor: string }[] = [];
+    for (const entry of entries) {
+      if (!Array.isArray(entry) || entry.length !== 2) {
+        chain.length = 0;
+        break;
+      }
+      const [startIndex, cursor] = entry as unknown[];
+      if (typeof startIndex !== "number" || !Number.isSafeInteger(startIndex) || startIndex < 2
+        || typeof cursor !== "string" || cursor.length === 0) {
+        chain.length = 0;
+        break;
+      }
+      chain.push({ startIndex, cursor });
+    }
+    if (chain.length > 0) pages[key] = chain;
+  }
+  return pages;
+}
+
+function encodeGroupPages(pages: GroupPages): string | null {
+  const encoded: Record<string, [number, string][]> = {};
+  for (const key of workGroupKeys) {
+    const chain = pages[key];
+    if (chain && chain.length > 0) encoded[URGENCY_PARAM_BY_KEY[key]] = chain.map((entry) => [entry.startIndex, entry.cursor]);
+  }
+  return Object.keys(encoded).length > 0 ? JSON.stringify(encoded) : null;
+}
 
 function readSearchTokens(params: URLSearchParams, key: string): string[] {
   const tokens: string[] = [];
@@ -145,18 +182,22 @@ function parseMyWorkSearch(search: string, canManageTeam: boolean): ParsedMyWork
     URGENCY_PARAM_BY_KEY[a].localeCompare(URGENCY_PARAM_BY_KEY[b]),
   );
 
-  return { scope, kinds, urgencies, needsScopeNormalization };
+  const pages = parseGroupPages(params.get(PAGES_PARAM));
+
+  return { scope, kinds, urgencies, pages, needsScopeNormalization };
 }
 
 function buildMyWorkViewSearch({
   scope,
   kinds,
   urgencies,
+  pages,
   peek,
 }: {
   scope: WorkScope;
   kinds: readonly WorkKind[];
   urgencies: readonly WorkGroupKey[];
+  pages?: GroupPages;
   peek?: string | null;
 }): string {
   const params = new URLSearchParams({ view: "my-work" });
@@ -172,6 +213,10 @@ function buildMyWorkViewSearch({
     .sort();
   if (sortedUrgencies.length > 0) {
     params.set("urgency", sortedUrgencies.join(","));
+  }
+  const encodedPages = pages ? encodeGroupPages(pages) : null;
+  if (encodedPages) {
+    params.set(PAGES_PARAM, encodedPages);
   }
   if (peek) {
     params.set("peek", peek);
@@ -216,7 +261,7 @@ function groupCountLabel(view: GroupPageView): string {
   const { page, startIndex, group } = view;
   const shown = group.items.length;
   if (page === 1 && group.nextCursor === null && shown === group.total) {
-    return itemCount(group.total);
+    return itemCount(groupItemTotal(group));
   }
   if (shown === 0) {
     return `0 of ${group.total}`;
@@ -259,6 +304,7 @@ function WorkGroupSection({
   showOwner,
   selectedKeys,
   onSelectedKeysChange,
+  hasSelectionColumn,
   onPageChange,
   onRetryPage,
   onOpen,
@@ -275,6 +321,7 @@ function WorkGroupSection({
   showOwner: boolean;
   selectedKeys?: Set<string>;
   onSelectedKeysChange?: (updater: Set<string> | ((previous: Set<string>) => Set<string>)) => void;
+  hasSelectionColumn: boolean;
   onPageChange: (key: WorkGroupKey, page: number) => void;
   onRetryPage: (key: WorkGroupKey) => void;
   onOpen: OpenItem;
@@ -285,7 +332,7 @@ function WorkGroupSection({
   const headingId = `my-work-${groupKey}`;
   const title = groupTitle(groupKey, scope);
   const rows = useMemo(() => queueRows(view.group.items, groupKey), [view.group.items, groupKey]);
-  const showPagination = view.page > 1 || view.group.nextCursor !== null;
+  const showPagination = !view.isRestoring && (view.page > 1 || view.group.nextCursor !== null);
   const pagination = showPagination ? (
     <Pagination
       variant="none"
@@ -301,12 +348,14 @@ function WorkGroupSection({
     <Region
       title={title}
       headingId={headingId}
-      meta={groupCountLabel(view)}
+      meta={view.isRestoring ? undefined : groupCountLabel(view)}
       description={groupKey === "dueSoon" && dueSoonDays !== null
         ? `Due within ${dueSoonDays} ${dueSoonDays === 1 ? "day" : "days"}`
         : undefined}
     >
-      {rows.length === 0 && view.page > 1 ? (
+      {view.isRestoring ? (
+        <RegionSkeleton label={`Loading ${title}`} rows={5} />
+      ) : rows.length === 0 && view.page > 1 ? (
         <EmptyState
           isCompact
           headingLevel={3}
@@ -322,10 +371,11 @@ function WorkGroupSection({
           access={access}
           onOpen={onOpen}
           activePeekKey={activePeekKey}
-          showWhy={groupKey !== "noDate" || rows.some((row) => hasReason(row, showOwner))}
+          showWhy={groupKey !== "noDate"}
           showOwner={showOwner}
           selectedKeys={selectedKeys}
           onSelectedKeysChange={onSelectedKeysChange}
+          hasSelectionColumn={hasSelectionColumn}
           pagination={pagination}
           tableRef={tableRef}
           isBusy={isBusy || view.status === "loading"}
@@ -364,11 +414,11 @@ export default function MyWork({
     scope: activeScope,
     kinds: selectedKinds,
     urgencies: selectedUrgencies,
+    pages: groupPages,
     needsScopeNormalization,
   } = parsed;
   const queryFilterKey = `${activeScope}|${selectedKinds.join(",")}`;
   const urgencyFilterKey = selectedUrgencies.join(",");
-  const scopeDescription = SCOPE_DESCRIPTIONS[activeScope];
   const peekKey = new URLSearchParams(activeSearch).get("peek") || null;
 
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
@@ -418,10 +468,11 @@ export default function MyWork({
       scope: "mine",
       kinds: selectedKinds,
       urgencies: selectedUrgencies,
+      pages: groupPages,
       peek: peekKey,
     });
     navigateSearch(normalized, { replace: true, settled: true });
-  }, [needsScopeNormalization, selectedKinds, selectedUrgencies, peekKey, navigateSearch]);
+  }, [needsScopeNormalization, selectedKinds, selectedUrgencies, groupPages, peekKey, navigateSearch]);
 
   const prevFilterKeysRef = useRef<{ query: string; urgency: string } | null>(null);
   useEffect(() => {
@@ -434,6 +485,14 @@ export default function MyWork({
       setSelectedKeys(new Set());
     }
   }, [queryFilterKey, urgencyFilterKey, clearInteractionState]);
+
+  /** The pages of long groups live in the address, so Back, reload and a refresh keep the one that was open. */
+  const changePages = useCallback((next: GroupPages) => {
+    navigateSearch(
+      buildMyWorkViewSearch({ scope: activeScope, kinds: selectedKinds, urgencies: selectedUrgencies, pages: next }),
+      { replace: true, settled: true },
+    );
+  }, [activeScope, navigateSearch, selectedKinds, selectedUrgencies]);
 
   const {
     data,
@@ -449,6 +508,8 @@ export default function MyWork({
     onAccessChange,
     scope: activeScope,
     kinds: selectedKinds,
+    pages: groupPages,
+    onPagesChange: changePages,
   });
 
   if (data) {
@@ -646,11 +707,8 @@ export default function MyWork({
     commitSearch({ scope: activeScope, kinds: [], urgencies: [] });
   }
 
+  // Paging one group replaces only that group's rows; selections in other groups stay, and rows that leave the screen are pruned from the selection.
   function handleGroupPageChange(key: WorkGroupKey, page: number) {
-    setSelectedKeys(new Set());
-    if (peekKey !== null) {
-      navigateSearch(workPeekSearch(activeSearch, null), { unwindPeek: true, settled: true });
-    }
     goToGroupPage(key, page);
   }
 
@@ -691,7 +749,7 @@ export default function MyWork({
 
   if (status === "unavailable") {
     return (
-      <Page type="overview" description={scopeDescription} headingRef={headingRef}>
+      <Page type="overview" headingRef={headingRef}>
         <PageFailure kind="denied" title="My work is not available in this workspace" />
       </Page>
     );
@@ -701,7 +759,7 @@ export default function MyWork({
   }
   if (!data && !hasLoaded && status === "error" && !canManageTeam && !hasFilters) {
     return (
-      <Page type="overview" description={scopeDescription} headingRef={headingRef}>
+      <Page type="overview" headingRef={headingRef}>
         <PageFailure
           kind="load"
           title="Could not load your work"
@@ -711,14 +769,16 @@ export default function MyWork({
     );
   }
 
-  const total = data ? workTotal(data.groups) : 0;
-  const visibleTotal = data ? visibleGroupKeys.reduce((sum, key) => sum + data.groups[key].total, 0) : 0;
+  const total = data ? workItemTotal(data.groups) : 0;
+  const visibleTotal = data ? visibleGroupKeys.reduce((sum, key) => sum + groupItemTotal(data.groups[key]), 0) : 0;
   const showOwner = activeScope !== "mine";
   const presentKinds = allVisibleRows.map((row) => row.kind);
   const asked = data?.asked ?? (activeScope === "mine" ? (lastSessionAsked.current?.asked ?? []) : []);
   const kindOptions = availableKindOptions(activeScope, asked, presentKinds, selectedKinds);
   const showFilterBar = canManageTeam || total > 0 || hasFilters || (!data && kindOptions.length > 1);
   const nextStep = activeScope === "mine" ? emptyNextSteps[access.role] : undefined;
+  // One group with something to select gives every group the selection column, so the item columns of all groups line up.
+  const hasSelectionColumn = allVisibleRows.some(isBulkSelectable);
 
   const refreshBanner = data && status === "error" && loadedAt ? (
     <PageFailure
@@ -808,7 +868,6 @@ export default function MyWork({
           onClearFilters={clearFilters}
           total={total}
           visibleTotal={visibleTotal}
-          asOf={data?.asOf}
           isLoaded={Boolean(data)}
           hasFilters={hasFilters}
         />
@@ -822,7 +881,6 @@ export default function MyWork({
       title="No items match"
       description="Change or clear the filters to see more work."
       headingLevel={2}
-      actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
     />
   ) : activeScope === "no_owner" ? (
     <EmptyState
@@ -852,7 +910,7 @@ export default function MyWork({
       <WorkItemPeek
         access={access}
         rows={allVisibleRows}
-        ready={Boolean(data)}
+        ready={Boolean(data) && !visibleViews.some(({ view }) => view.isRestoring)}
         peekKey={dialog !== null ? null : peekKey}
         actionItem={actionItem}
         originLabel="My work"
@@ -915,6 +973,7 @@ export default function MyWork({
       showOwner={showOwner}
       selectedKeys={canManageTeam ? selectedKeys : undefined}
       onSelectedKeysChange={canManageTeam ? setSelectedKeys : undefined}
+      hasSelectionColumn={hasSelectionColumn}
       onPageChange={handleGroupPageChange}
       onRetryPage={retryGroupPage}
       onOpen={open}
@@ -927,7 +986,6 @@ export default function MyWork({
   return (
     <Page
       type="overview"
-      description={scopeDescription}
       headingRef={headingRef}
       toolbar={filterBarNode}
       notice={notice}
