@@ -1,5 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
+import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { DateText } from "../DateText";
 import { parseInstant } from "../format";
@@ -30,9 +31,9 @@ export type PageFailureProps = {
   /** Optional custom end-content action (e.g. `Recheck access` button on `denied`). */
   action?: ReactNode;
   /**
-   * Optional visual heading level inside the banner (`2` for page-level failure/denied states that
-   * need an `<h2>`, `3` inside a region/drawer). When omitted, passes plain string `title` to
-   * `<Banner>` so compact refresh banners in `Page`'s `notice` slot stay at banner title size.
+   * Optional heading level of the notice's title in the page outline (`2` for page-level failure/denied states that
+   * need an `<h2>`, `3` inside a region/drawer). The title keeps the notice's own size either way. When omitted, the
+   * title is plain text, so compact refresh notices in `Page`'s `notice` slot carry no heading.
    */
   headingLevel?: 2 | 3;
   /** Optional semantic ARIA heading level when `headingLevel` is set inside a nested outline. */
@@ -105,11 +106,16 @@ export function PageFailure({
   const status = kind === "load" ? "error" : "warning";
   const role = announcement ?? (kind === "refresh" ? "status" : "alert");
   const normalizedTitle = normalizePageFailureTitle(title);
-  const bannerTitle = headingLevel ? (
+  // The title keeps its place in the page outline (h2 for a page, h3 inside a region or drawer) and the notice's own
+  // title size and weight, so a failure reads as one sentence and not as a second page heading.
+  const outlineLevel = accessibilityLevel ?? headingLevel;
+  const bannerTitle = !headingLevel ? normalizedTitle : outlineLevel === 2 || outlineLevel === 3 ? (
+    <Text as={outlineLevel === 2 ? "h2" : "h3"} type="inherit" color="inherit">{normalizedTitle}</Text>
+  ) : (
     <Heading level={headingLevel} accessibilityLevel={accessibilityLevel}>
       {normalizedTitle}
     </Heading>
-  ) : normalizedTitle;
+  );
 
   const loadedAtIso = kind === "refresh" ? normalizeLoadedAt(loadedAt) : null;
   const loadedAtLine = loadedAtIso !== null ? (
