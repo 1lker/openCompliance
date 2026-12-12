@@ -573,16 +573,14 @@ async fn certificate_documented_and_question_finding_titles_are_returned() {
     assert!(!questions.is_empty());
     for q in questions {
         let title = q["findingTitle"].as_str().unwrap();
-        assert!(!title.is_empty() && title.chars().count() <= TITLE_MAX, "{q}");
+        assert!(
+            !title.is_empty() && title.chars().count() <= TITLE_MAX,
+            "{q}"
+        );
     }
 }
 
-async fn post_raw(
-    app: &Router,
-    path: &str,
-    cookie: &str,
-    body: Value,
-) -> (StatusCode, Vec<u8>) {
+async fn post_raw(app: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode, Vec<u8>) {
     let request = Request::builder()
         .method("POST")
         .uri(path)
@@ -600,12 +598,7 @@ async fn post_raw(
     (status, bytes)
 }
 
-async fn put_draft(
-    app: &Router,
-    path: &str,
-    cookie: &str,
-    body: Value,
-) -> (StatusCode, Value) {
+async fn put_draft(app: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode, Value) {
     let request = Request::builder()
         .method("PUT")
         .uri(path)
@@ -975,8 +968,7 @@ async fn owner_and_reopen_enforce_full_refusal_matrix() {
     let omar = sign_in(&fx.pool, &fx.app, &fx.workspace, "omar", Role::Operator).await;
     let reviewer = sign_in(&fx.pool, &fx.app, &fx.workspace, "auditor", Role::Reviewer).await;
     let tester = sign_in(&fx.pool, &fx.app, &fx.workspace, "qa", Role::Tester).await;
-    let participant =
-        sign_in(&fx.pool, &fx.app, &fx.workspace, "staff", Role::Participant).await;
+    let participant = sign_in(&fx.pool, &fx.app, &fx.workspace, "staff", Role::Participant).await;
 
     let other_ws = access::random_token().unwrap();
     let other_op = sign_in(&fx.pool, &fx.app, &other_ws, "foreign-op", Role::Operator).await;
@@ -1185,8 +1177,13 @@ async fn owner_and_reopen_enforce_full_refusal_matrix() {
         "expectedRevision": ended["revision"],
         "reason": "Cross-workspace attempt.",
     });
-    let (foreign_status, foreign_bytes) =
-        post_raw(&fx.app, &reopen_path, &other_op, foreign_reopen_body.clone()).await;
+    let (foreign_status, foreign_bytes) = post_raw(
+        &fx.app,
+        &reopen_path,
+        &other_op,
+        foreign_reopen_body.clone(),
+    )
+    .await;
     let (missing_status, missing_bytes) = post_raw(
         &fx.app,
         &format!("{VENDORS}/999999999/reopen"),
