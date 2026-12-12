@@ -190,22 +190,24 @@ test("at 1440 px /tests returns to wide columns when active frameworks load and 
   await page.route(/\/api\/test-catalog\/custom-rules(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, rules: [], total: 0 } }),
   );
+  const activeSoc2: components["schemas"]["PackSummary"] = {
+    origin: "shipped",
+    framework: soc2.framework,
+    edition: soc2.edition,
+    name: soc2.frameworkName,
+    active: true,
+    requirementCount: 1,
+    mappedRequirementCount: 1,
+    sourceNote: "Bundled starter pack",
+    licenceNote: "Reference only",
+    readiness: null,
+  };
   await page.route(/\/api\/framework-packs(?:\?|$)/, async (route) => {
     await packsGate;
     await route.fulfill({
       json: {
         access: operator,
-        packs: [{
-          framework: soc2.framework,
-          edition: soc2.edition,
-          name: soc2.frameworkName,
-          version: "1.0.0",
-          active: true,
-          activatedAt: "2026-01-01T00:00:00Z",
-          requirementCount: 1,
-          mappedControlCount: 1,
-          coveredControlCount: 1,
-        }],
+        packs: [activeSoc2],
         nextBefore: null,
       },
     });
