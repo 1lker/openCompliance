@@ -156,6 +156,13 @@ type BlockTextRun = {
   full: string;
 };
 
+function isInsideTime(element: Element | null, cell: Element): boolean {
+  for (let el = element; el && el !== cell; el = el.parentElement) {
+    if (el.tagName === "TIME") return true;
+  }
+  return false;
+}
+
 function isHiddenSeparator(element: Element | null, cell: Element): boolean {
   for (let el = element; el && el !== cell; el = el.parentElement) {
     if (el.classList.contains("oc-fact-mark") || el.getAttribute("aria-hidden") === "true") {
@@ -244,8 +251,9 @@ function cellOverflows(cell: HTMLTableCellElement, range: Range): boolean {
     if (!text) continue;
     const { clip, clipsText } = clippingState(node.parentElement, cell);
     const hiddenSeparator = isHiddenSeparator(node.parentElement, cell);
+    const insideTime = isInsideTime(node.parentElement, cell);
     if (!text.trim()) {
-      if (blockRun && !clipsText && !hiddenSeparator && blockAncestor(node, cell) === blockRun.block) {
+      if (blockRun && !clipsText && !hiddenSeparator && !insideTime && blockAncestor(node, cell) === blockRun.block) {
         const start = blockRun.full.length;
         blockRun.nodes.push({ node, start, end: start + text.length });
         blockRun.full += text;
@@ -307,10 +315,15 @@ function cellOverflows(cell: HTMLTableCellElement, range: Range): boolean {
     }
 
     if (!hiddenSeparator) {
-      if (!blockRun) blockRun = { block, nodes: [], full: "" };
-      const start = blockRun.full.length;
-      blockRun.nodes.push({ node, start, end: start + text.length });
-      blockRun.full += text;
+      if (insideTime) {
+        if (blockRun && blockRunSplitsUnit(blockRun, range)) return true;
+        blockRun = null;
+      } else {
+        if (!blockRun) blockRun = { block, nodes: [], full: "" };
+        const start = blockRun.full.length;
+        blockRun.nodes.push({ node, start, end: start + text.length });
+        blockRun.full += text;
+      }
 
       for (let i = text.length - 1; i >= 0; i -= 1) {
         if (!/\s/.test(text[i]!)) {

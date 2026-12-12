@@ -85,8 +85,19 @@ export function splitTrailingUnit(label: string): { head: string; tail: string }
   };
 }
 
+function flattenFragments(children: ReactNode, out: ReactNode[] = []): ReactNode[] {
+  for (const child of Children.toArray(children)) {
+    if (isValidElement<{ children?: ReactNode }>(child) && child.type === Fragment) {
+      flattenFragments(child.props.children, out);
+    } else {
+      out.push(child);
+    }
+  }
+  return out;
+}
+
 function transformChildList(children: ReactNode): { items: ReactNode[]; changed: boolean } {
-  const raw = Children.toArray(children);
+  const raw = flattenFragments(children);
   const items: ReactNode[] = [];
   let changed = false;
   let index = 0;
