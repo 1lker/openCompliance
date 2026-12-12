@@ -453,6 +453,19 @@ test("names the breaches past the 72-hour deadline in the count line only while 
   await expect(page.getByText("past the 72-hour deadline")).toHaveCount(0);
 });
 
+test("the narrow row says an owner who left the workspace left it", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await mockSession(page, () => operator);
+  await page.route(/\/api\/incidents(?:\?|$)/, (route) => route.fulfill({
+    json: pagePayload(operator, [{ ...securityIncident, owner: { ...omar, active: false }, ownerActive: false }]),
+  }));
+
+  await page.goto("/incidents");
+  await expect(page.getByRole("link", { name: securityIncident.title })).toBeVisible();
+  await expect(page.getByText("Left the workspace")).toBeVisible();
+  await expect(page.getByText("No longer an operator")).toHaveCount(0);
+});
+
 test("pages server-side by cursor and keeps loaded rows under the error banner on Retry", async ({ page }) => {
   await mockSession(page, () => operator);
   let failSecondPage = true;

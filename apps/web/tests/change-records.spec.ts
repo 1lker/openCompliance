@@ -388,6 +388,30 @@ test("an active period date counts toward the toolbar's Filters button", async (
   ).toBeVisible();
 });
 
+test("the change peek has no Time fact when an emergency change has no planned date", async ({ page }) => {
+  const emergencyWithoutDate: ChangeRecord = {
+    ...awaitingApprovalOtherRequester,
+    id: "303",
+    title: "Emergency firewall isolation without a planned date",
+    changeType: "emergency",
+    plannedAt: null,
+    actualAt: null,
+    approvedAt: null,
+    emergencyApprovalDueAt: null,
+    emergencyApprovalStatus: "not_applicable",
+  };
+  await mockSession(page, operator);
+  await mockChangeRoutes(page, operator, {
+    pages: () => ({ changes: [emergencyWithoutDate], total: 1, nextAfter: null }),
+    details: { "303": { change: emergencyWithoutDate } },
+  });
+
+  await page.goto("/changes?peek=change%3A303");
+  const peek = page.getByRole("dialog", { name: emergencyWithoutDate.title });
+  await expect(peek.getByText("Category", { exact: true })).toBeVisible();
+  await expect(peek.getByText("Time", { exact: true })).toHaveCount(0);
+});
+
 test("pages forward and backward through cursor pagination and keeps loaded rows under a warning banner on refresh failure", async ({ page }) => {
   await mockSession(page, operator);
   let failFilteredRefresh = true;
