@@ -9,7 +9,6 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { ApiError } from "../shared/apiError";
 import { testHref } from "../test-catalog/display";
@@ -35,7 +34,7 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import AddDomainDrawer from "./AddDomainDrawer";
 import ResultDrawer from "./ResultDrawer";
 import type { EmailDomain, EmailDomainResult, EmailDomains as EmailDomainsState } from "./transport";
-import { dnssecText, emailDomainsHealth, resolverLabel } from "./text";
+import { dnssecText } from "./text";
 import { isFailure, useEmailDomains } from "./useEmailDomains";
 
 export const ADD_DOMAIN_BUTTON_ID = "add-email-domain";
@@ -92,17 +91,24 @@ function DomainState({ domain }: { domain: EmailDomain }) {
   );
 }
 
+function emailDomainsHeaderStatus(state: EmailDomainsState) {
+  const count = state.domains.length === 1 ? "1 domain" : `${state.domains.length} domains`;
+  if (!state.lastRun) return <Text color="secondary">{count} · Not checked yet</Text>;
+  if (!state.lastRun.complete) return <ConnectorHealthText state="degraded" />;
+  const results = state.domains.flatMap((domain) => domain.results);
+  const summary = domainOutcomeSummary(results);
+  return <Text color="secondary">{summary ? `${count} · ${summary}` : count}</Text>;
+}
+
 /** The one notice the page shows (DESIGN.md pattern 18), most pressing first. */
 function PageNotice({
   loadError,
   actionError,
-  running,
   lastRun,
   onRetry,
 }: {
   loadError: boolean;
   actionError: string;
-  running: boolean;
   lastRun: EmailDomainsState["lastRun"];
   onRetry: () => void;
 }) {
@@ -119,9 +125,6 @@ function PageNotice({
   }
   if (actionError) {
     return <Banner status="error" role="alert" title={actionError} />;
-  }
-  if (running) {
-    return <Banner status="info" role="status" title="A run is in progress. Results update here when it ends." />;
   }
   if (lastRun && !lastRun.complete) {
     return (
@@ -149,46 +152,40 @@ function TestsTable({
     key: "test",
     header: "Test",
     width: proportional(1),
-    renderCell: (row) => {
-      const record = row.result.observations[0];
-      return (
-        <TightStack>
-          <Link href={testHref(row.result.ruleId)} hasUnderline>{row.result.title}</Link>
-          <Text type="supporting" color="secondary">
-            {multipleDomains && <>{row.domain} · </>}
-            <DateText value={row.result.checkedAt} withTime />
-          </Text>
-          {record && <Text type="supporting" color="secondary">{record.label}: {record.detail}</Text>}
-          <InlineRow justify="between">
-            <CheckResultBadge result={row.result.outcome as CheckResult} />
-            <Button
-              label="Records"
-              aria-label={`Records for ${row.result.title} on ${row.domain}`}
-              variant="ghost"
-              onClick={() => onOpen(row.domain, row.result)}
-            />
-          </InlineRow>
-        </TightStack>
-      );
-    },
+    renderCell: (row) => (
+      <TightStack>
+        <Link href={testHref(row.result.ruleId)} hasUnderline>{row.result.title}</Link>
+        <Text type="supporting" color="secondary">
+          {multipleDomains && <>{row.domain} · </>}
+          <DateText value={row.result.checkedAt} withTime />
+        </Text>
+        {row.result.description && <Text type="supporting" color="secondary">{row.result.description}</Text>}
+        <InlineRow justify="between">
+          <CheckResultBadge result={row.result.outcome as CheckResult} />
+          <Button
+            label="Records"
+            aria-label={`Records for ${row.result.title} on ${row.domain}`}
+            variant="ghost"
+            onClick={() => onOpen(row.domain, row.result)}
+          />
+        </InlineRow>
+      </TightStack>
+    ),
   }];
   const columns: TableColumn<TestRow>[] = [
     {
       key: "test",
       header: "Test",
       width: proportional(2, { minWidth: 0 }),
-      renderCell: (row) => {
-        const record = row.result.observations[0];
-        return (
-          <TightStack>
-            <InlineRow>
-              <Link href={testHref(row.result.ruleId)} hasUnderline>{row.result.title}</Link>
-              {multipleDomains && <Text type="supporting" color="secondary">{row.domain}</Text>}
-            </InlineRow>
-            {record && <Text type="supporting" color="secondary">{record.label}: {record.detail}</Text>}
-          </TightStack>
-        );
-      },
+      renderCell: (row) => (
+        <TightStack>
+          <InlineRow>
+            <Link href={testHref(row.result.ruleId)} hasUnderline>{row.result.title}</Link>
+            {multipleDomains && <Text type="supporting" color="secondary">{row.domain}</Text>}
+          </InlineRow>
+          {row.result.description && <Text type="supporting" color="secondary">{row.result.description}</Text>}
+        </TightStack>
+      ),
     },
     {
       key: "result",
@@ -361,10 +358,8 @@ export default function EmailDomains({ access, onAccessChange }: {
     const outcome = await vmRef.current.run();
     if (isFailure(outcome)) {
       if (outcome.message) setError(outcome.message);
-      return;
     }
-    toast.done("The run started. Results appear here when it ends.");
-  }, [toast]);
+  }, []);
 
   const disableSchedule = useCallback(async () => {
     const outcome = await vmRef.current.clearSchedule();
@@ -373,7 +368,7 @@ export default function EmailDomains({ access, onAccessChange }: {
       return;
     }
     toast.clearFailures();
-    toast.done("Schedule turned off.");
+    toast.done("Schedule turned off");
   }, [toast]);
 
   async function add(domain: { name: string; sendsMail: boolean; selectors: string[] }) {
@@ -385,7 +380,7 @@ export default function EmailDomains({ access, onAccessChange }: {
     }
     setDrawer(undefined);
     markSaved(domain.name);
-    toast.done(`${domain.name} is listed. Run now reads it.`);
+    toast.done(`${domain.name} listed`);
   }
 
   async function update(domain: { name: string; sendsMail: boolean; selectors: string[] }) {
@@ -397,7 +392,7 @@ export default function EmailDomains({ access, onAccessChange }: {
     }
     setDrawer(undefined);
     markSaved(domain.name);
-    toast.done(`${domain.name} saved. ${runLabel} reads it with the updated settings.`);
+    toast.done(`${domain.name} saved`);
   }
 
   async function saveInterval(hours: number) {
@@ -407,7 +402,7 @@ export default function EmailDomains({ access, onAccessChange }: {
       return;
     }
     setDrawer(undefined);
-    toast.done(schedule ? "Schedule saved." : "Schedule enabled.");
+    toast.done(schedule ? "Schedule saved" : "Schedule enabled");
   }
 
   async function remove(name: string) {
@@ -417,7 +412,7 @@ export default function EmailDomains({ access, onAccessChange }: {
       return;
     }
     setRemoving(undefined);
-    toast.done(`${name} is no longer listed.`);
+    toast.done(`${name} removed`);
   }
 
   if (vm.status === "unavailable") {
@@ -494,17 +489,7 @@ export default function EmailDomains({ access, onAccessChange }: {
       <Page
         type="connection"
         mark={EMAIL_MARK}
-        status={<ConnectorHealthText state="not_configured" />}
-        primaryAction={(
-          <Button
-            id={ADD_DOMAIN_BUTTON_ID}
-            label="Add domain"
-            variant="primary"
-            isDisabled={vm.busy}
-            onClick={() => openDrawer("add")}
-          />
-        )}
-        secondaryActions={<PageHeaderMenu label="Email domains actions" items={connectionHeaderLinks} />}
+        status={<Text color="secondary">No domains yet</Text>}
         overlays={drawers}
       >
         <Region title="Domains">
@@ -513,54 +498,58 @@ export default function EmailDomains({ access, onAccessChange }: {
             title="No email domains yet"
             headingLevel={3}
             description={EMPTY_DOMAINS_DESCRIPTION}
+            actions={(
+              <Button
+                id={ADD_DOMAIN_BUTTON_ID}
+                label="Add domain"
+                variant="primary"
+                isDisabled={vm.busy}
+                onClick={() => openDrawer("add")}
+              />
+            )}
           />
         </Region>
       </Page>
     );
   }
 
-  const headerActions = (
-    <>
-      {!scheduleOn && (
-        <Button label="Enable schedule" variant="secondary" isDisabled={vm.busy} onClick={() => openDrawer("schedule")} />
-      )}
-      <Button
-        label={runLabel}
-        variant="secondary"
-        isLoading={running || vm.busy}
-        isDisabled={running || vm.busy}
-        onClick={() => void runNow()}
-      />
-      <PageHeaderMenu
-        label="Email domains actions"
-        items={[
-          ...(scheduleOn ? [
-            { label: "Edit schedule", isDisabled: vm.busy, onClick: () => openDrawer("schedule") },
-            { label: "Disable schedule", isDisabled: vm.busy, onClick: () => void disableSchedule() },
-            { type: "divider" as const },
-          ] : []),
-          ...connectionHeaderLinks,
-        ]}
-      />
-    </>
+  const runButton = (
+    <Button
+      label={runLabel}
+      variant={lastRun ? "secondary" : "primary"}
+      isLoading={running || vm.busy}
+      isDisabled={running || vm.busy}
+      onClick={() => void runNow()}
+    />
   );
+
+  const scheduleMenu = scheduleOn ? (
+    <PageHeaderMenu
+      label="Email domains actions"
+      items={[
+        { label: "Edit schedule", isDisabled: vm.busy, onClick: () => openDrawer("schedule") },
+        { label: "Disable schedule", isDisabled: vm.busy, onClick: () => void disableSchedule() },
+      ]}
+    />
+  ) : undefined;
+
+  const secondaryHeaderActions = !scheduleOn ? (
+    <Button label="Enable schedule" variant="secondary" isDisabled={vm.busy} onClick={() => openDrawer("schedule")} />
+  ) : scheduleMenu;
 
   const facts = (
     <Facts placement="page">
-      <MetadataListItem label="Domains">
-        {state.domains.length === 1 ? "1 domain" : `${state.domains.length} domains`}
-      </MetadataListItem>
       <MetadataListItem label="Schedule">
         {schedule ? intervalText(schedule.intervalHours) : "Off"}
       </MetadataListItem>
       <MetadataListItem label="Latest run">
-        {running ? <LifecycleText kind="connector_run" state="running" />
-          : lastRun ? <DateText value={lastRun.finishedAt} withTime /> : "No run yet"}
+        {lastRun ? <DateText value={lastRun.finishedAt} withTime /> : "No run yet"}
       </MetadataListItem>
-      <MetadataListItem label="Next run">
-        {schedule ? <DateText value={schedule.nextRunAt} withTime /> : "Not scheduled"}
-      </MetadataListItem>
-      <MetadataListItem label="Resolver">{resolverLabel(state.resolver)}</MetadataListItem>
+      {schedule && (
+        <MetadataListItem label="Next run">
+          <DateText value={schedule.nextRunAt} withTime />
+        </MetadataListItem>
+      )}
     </Facts>
   );
 
@@ -592,13 +581,22 @@ export default function EmailDomains({ access, onAccessChange }: {
     <Page
       type="connection"
       mark={EMAIL_MARK}
-      status={<ConnectorHealthText state={emailDomainsHealth(state)} />}
-      actions={headerActions}
+      status={emailDomainsHeaderStatus(state)}
+      primaryAction={!lastRun ? runButton : undefined}
+      secondaryActions={!lastRun ? secondaryHeaderActions : undefined}
+      actions={lastRun ? (
+        <>
+          {!scheduleOn && (
+            <Button label="Enable schedule" variant="secondary" isDisabled={vm.busy} onClick={() => openDrawer("schedule")} />
+          )}
+          {runButton}
+          {scheduleMenu}
+        </>
+      ) : undefined}
       notice={(
         <PageNotice
           loadError={vm.status === "error"}
           actionError={error}
-          running={running}
           lastRun={lastRun}
           onRetry={() => void vm.reload()}
         />
@@ -616,7 +614,7 @@ export default function EmailDomains({ access, onAccessChange }: {
             headingLevel={3}
             title="Not checked yet"
             description={running
-              ? "A run is in progress. Results appear here when it ends."
+              ? "Results appear here when the run ends."
               : "Choose Run now to read each listed domain."}
           />
         ) : (
