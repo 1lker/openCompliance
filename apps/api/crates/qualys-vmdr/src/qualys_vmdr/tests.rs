@@ -887,3 +887,63 @@ fn large_fleet_fits_64kib_replays_offline_and_rejects_tampering() {
     assert!(!exported.contains(PASSWORD));
     assert!(!exported.contains(UNKNOWN_XML_SENTINEL));
 }
+
+#[test]
+fn empty_host_inventory_never_marks_scan_complete_and_fixed_short_hostname_matches() {
+    let now = Utc::now();
+    let empty_hosts = Inputs {
+        platform: QualysPlatform::Us1,
+        observed_at: now,
+        parameters: QualysVmdrParameters::uniform(Some(7), Some(14), Some(30), Vec::new()),
+        register_dispositions: Vec::new(),
+        missing_permissions: Vec::new(),
+        hosts_error: None,
+        detections_error: None,
+        hosts: Vec::new(),
+        detections: Vec::new(),
+    };
+    assert!(!scan_complete_for_feed(&empty_hosts, None));
+    assert_eq!(
+        assess_scanned(&empty_hosts).outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        assess_sla(&empty_hosts).outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // When asset/host/ fails and in_scope_hosts uses a short hostname, fixed detections still
+    // match consistently with open detections.
+    let mut partial_fixed = empty_hosts;
+    partial_fixed.hosts_error = Some(SourceError::Unavailable);
+    partial_fixed.parameters = QualysVmdrParameters::uniform(
+        Some(7),
+        Some(14),
+        Some(30),
+        vec!["prod-web-01".to_owned()],
+    );
+    partial_fixed.detections.push(QualysDetection {
+        host_id: "1001".to_owned(),
+        host_ip: Some("10.10.1.11".to_owned()),
+        host_dns: Some("prod-web-01.corp.example".to_owned()),
+        unique_vuln_id: Some("8888".to_owned()),
+        qid: "38173".to_owned(),
+        title: None,
+        detection_type: QualysDetectionType::Confirmed,
+        severity_level: Some(5),
+        qds: Some(95),
+        severity: QualysSeverity::Critical,
+        status: QualysDetectionStatus::Fixed,
+        first_found: Some(now - ChronoDuration::days(20)),
+        last_found: Some(now - ChronoDuration::days(5)),
+        last_fixed: Some(now - ChronoDuration::days(1)),
+        last_test: None,
+        port: Some(443),
+        protocol: Some("tcp".to_owned()),
+        is_ignored: false,
+        is_disabled: false,
+    });
+    let sla = assess_sla(&partial_fixed);
+    assert_eq!(sla.fixed_count, 1);
+    assert!(sla.latest_closure_at.is_some());
+}

@@ -683,6 +683,34 @@ struct DeduplicatedOpenDetection {
     is_disabled: bool,
 }
 
+fn host_fields_match_override(
+    host_id: &str,
+    host_ip: Option<&str>,
+    host_dns: Option<&str>,
+    normalized_override: &str,
+) -> bool {
+    if host_id.trim().eq_ignore_ascii_case(normalized_override) {
+        return true;
+    }
+    if let Some(ip) = host_ip
+        && ip.trim().eq_ignore_ascii_case(normalized_override)
+    {
+        return true;
+    }
+    if let Some(dns) = host_dns {
+        let trimmed = dns.trim();
+        if trimmed.eq_ignore_ascii_case(normalized_override) {
+            return true;
+        }
+        if let Some((short, _)) = trimmed.split_once('.')
+            && short.trim().eq_ignore_ascii_case(normalized_override)
+        {
+            return true;
+        }
+    }
+    false
+}
+
 impl DeduplicatedOpenDetection {
     fn identifier(&self) -> String {
         format!("QID-{}", self.qid)
@@ -695,30 +723,12 @@ impl DeduplicatedOpenDetection {
     }
 
     fn matches_override(&self, normalized_override: &str) -> bool {
-        if self
-            .host_id
-            .trim()
-            .eq_ignore_ascii_case(normalized_override)
-        {
-            return true;
-        }
-        if let Some(ip) = self.host_ip.as_deref()
-            && ip.trim().eq_ignore_ascii_case(normalized_override)
-        {
-            return true;
-        }
-        if let Some(dns) = self.host_dns.as_deref() {
-            let trimmed = dns.trim();
-            if trimmed.eq_ignore_ascii_case(normalized_override) {
-                return true;
-            }
-            if let Some((short, _)) = trimmed.split_once('.')
-                && short.trim().eq_ignore_ascii_case(normalized_override)
-            {
-                return true;
-            }
-        }
-        false
+        host_fields_match_override(
+            &self.host_id,
+            self.host_ip.as_deref(),
+            self.host_dns.as_deref(),
+            normalized_override,
+        )
     }
 }
 
@@ -1510,15 +1520,12 @@ fn assess_sla_from_scanned(
             } else {
                 in_scope_host_ids.contains(det.host_id.as_str())
                     || sla_overrides.iter().any(|entry| {
-                        det.host_id.trim().eq_ignore_ascii_case(entry)
-                            || det
-                                .host_ip
-                                .as_deref()
-                                .is_some_and(|ip| ip.trim().eq_ignore_ascii_case(entry))
-                            || det
-                                .host_dns
-                                .as_deref()
-                                .is_some_and(|dns| dns.trim().eq_ignore_ascii_case(entry))
+                        host_fields_match_override(
+                            &det.host_id,
+                            det.host_ip.as_deref(),
+                            det.host_dns.as_deref(),
+                            entry,
+                        )
                     })
             };
             if in_scope {
@@ -1716,10 +1723,13 @@ pub fn reader_permission_granted(inputs: &Inputs, failure: Option<Failure>) -> O
 }
 
 /// Whether the run achieved full, internally consistent visibility across both Qualys VMDR
-/// endpoints (`asset/host/` and `asset/host/vm/detection/`), allowing complete-scan vulnerability
-/// auto-closure when the workspace policy enables it.
+/// endpoints (`asset/host/` and `asset/host/vm/detection/`) with at least one observed host,
+/// allowing complete-scan vulnerability auto-closure when the workspace policy enables it.
 pub fn scan_complete_for_feed(inputs: &Inputs, failure: Option<Failure>) -> bool {
-    failure.is_none() && inputs.all_listings_complete() && inputs.missing_permissions.is_empty()
+    failure.is_none()
+        && inputs.all_listings_complete()
+        && inputs.missing_permissions.is_empty()
+        && !inputs.hosts.is_empty()
 }
 
 /// Converts every open Confirmed/Potential Qualys VMDR detection across the entire platform export
