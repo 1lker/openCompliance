@@ -166,9 +166,9 @@ test("vendor detail uses a summary region with five facts, H1->H2->H3 headings w
   await expect(summary.getByRole("term")).toHaveCount(5);
   await expect(summary.getByText("Valid until 30 Sep 2027")).toBeVisible();
 
-  // Heading hierarchy on Reviews: H1 -> H2 (Review of <date>) -> H3 (Findings), no H4.
-  await expect(page.getByRole("heading", { level: 2, name: /Review of 20 Nov 2026/ })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 3, name: "Findings" })).toBeVisible();
+  // Heading hierarchy on Reviews: calm H3 visual scale with aria-level=2 for Review headings, label for Findings, no H4.
+  await expect(page.getByRole("heading", { name: /Review of 20 Nov 2026/ })).toHaveAttribute("aria-level", "2");
+  await expect(page.getByText("Findings", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { level: 4 })).toHaveCount(0);
 
   // ARIA tabs: role="tablist", role="tab", aria-selected, aria-controls -> visible role="tabpanel", keyboard arrows.
@@ -198,8 +198,8 @@ test("vendor detail uses a summary region with five facts, H1->H2->H3 headings w
   await historyTab.click();
   await expect(page).toHaveURL(/tab=history/);
   await expect(historyTab).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("heading", { level: 2, name: /Revision 5/ })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2, name: /Revision 4/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Revision 5/ })).toHaveAttribute("aria-level", "2");
+  await expect(page.getByRole("heading", { name: /Revision 4/ })).toHaveAttribute("aria-level", "2");
   await expect(page.getByRole("heading", { level: 4 })).toHaveCount(0);
   const rev5 = page.getByRole("list", { name: "Revisions" }).getByRole("listitem").filter({ hasText: "Revision 5" });
   await expect(factValue(rev5, "Last reviewed")).toContainText("20 Nov 2026");
@@ -735,8 +735,8 @@ test("failed earlier vendor revisions page retries in place without re-reading v
   const banner = panel.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
   const retry = banner.getByRole("button", { name: "Retry", exact: true });
 
-  await expect(list.getByRole("heading", { level: 2, name: /Revision 5/ })).toBeVisible();
-  await expect(list.getByRole("heading", { level: 2, name: /Revision 4/ })).toBeVisible();
+  await expect(list.getByRole("heading", { name: /Revision 5/ })).toBeVisible();
+  await expect(list.getByRole("heading", { name: /Revision 4/ })).toBeVisible();
   await expect(showEarlier).toBeVisible();
   expect(detailReads).toBe(1);
 
@@ -744,8 +744,8 @@ test("failed earlier vendor revisions page retries in place without re-reading v
   await expect(alert).toBeVisible();
   await expect(retry).toBeVisible();
   await expect(showEarlier).toHaveCount(0);
-  await expect(list.getByRole("heading", { level: 2, name: /Revision 5/ })).toBeVisible();
-  await expect(list.getByRole("heading", { level: 2, name: /Revision 4/ })).toBeVisible();
+  await expect(list.getByRole("heading", { name: /Revision 5/ })).toBeVisible();
+  await expect(list.getByRole("heading", { name: /Revision 4/ })).toBeVisible();
   expect(revisionCursors).toEqual(["cursor-4"]);
   expect(detailReads).toBe(1);
 
@@ -755,22 +755,22 @@ test("failed earlier vendor revisions page retries in place without re-reading v
   await expect(alert).toBeVisible();
   await expect(retry).toBeVisible();
   await expect(showEarlier).toHaveCount(0);
-  await expect(list.getByRole("heading", { level: 2, name: /Revision 5/ })).toBeVisible();
-  await expect(list.getByRole("heading", { level: 2, name: /Revision 4/ })).toBeVisible();
+  await expect(list.getByRole("heading", { name: /Revision 5/ })).toBeVisible();
+  await expect(list.getByRole("heading", { name: /Revision 4/ })).toBeVisible();
   expect(revisionCursors).toEqual(["cursor-4", "cursor-4"]);
   expect(detailReads).toBe(1);
 
   await retry.click();
   await expect(alert).toHaveCount(0);
-  await expect(list.getByRole("heading", { level: 2, name: /Revision 5/ })).toBeVisible();
-  await expect(list.getByRole("heading", { level: 2, name: /Revision 4/ })).toBeVisible();
-  await expect(list.getByRole("heading", { level: 2, name: /Revision 3/ })).toBeVisible();
+  await expect(list.getByRole("heading", { name: /Revision 5/ })).toBeVisible();
+  await expect(list.getByRole("heading", { name: /Revision 4/ })).toBeVisible();
+  await expect(list.getByRole("heading", { name: /Revision 3/ })).toBeVisible();
   expect(revisionCursors).toEqual(["cursor-4", "cursor-4", "cursor-4"]);
   expect(detailReads).toBe(1);
   await expect(showEarlier).toBeVisible();
 
   await showEarlier.click();
-  await expect(list.getByRole("heading", { level: 2, name: /Revision 2/ })).toBeVisible();
+  await expect(list.getByRole("heading", { name: /Revision 2/ })).toBeVisible();
   await expect(showEarlier).toHaveCount(0);
   await expect(alert).toHaveCount(0);
   expect(revisionCursors).toEqual(["cursor-4", "cursor-4", "cursor-4", "cursor-3"]);

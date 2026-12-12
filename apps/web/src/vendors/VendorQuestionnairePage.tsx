@@ -185,21 +185,33 @@ function QuestionField({
             )}
           </TightStack>
         );
-      case "single_choice":
+      case "single_choice": {
+        const choiceOptions = (question.options ?? []).map((option) => ({ value: option.id, label: option.label }));
+        if (isReadOnly) {
+          return (
+            <Selector
+              label={label}
+              placeholder="Choose an answer"
+              value={scalarValue}
+              isDisabled
+              options={choiceOptions}
+            />
+          );
+        }
         return (
           <Selector
             label={label}
             placeholder="Choose an answer"
             value={scalarValue || null}
-            isDisabled={isReadOnly}
-            hasClear={!isReadOnly}
-            options={(question.options ?? []).map((option) => ({ value: option.id, label: option.label }))}
+            hasClear
+            options={choiceOptions}
             onChange={(next) => {
               if (next) onChange(next);
               else onClear();
             }}
           />
         );
+      }
       case "multi_choice":
         return (
           <CheckboxList

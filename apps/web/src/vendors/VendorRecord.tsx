@@ -267,7 +267,6 @@ export function VendorRecord({
           <Reviews
             detail={detail}
             access={access}
-            route={route}
             primary={primary}
             canOpenQuestionnaire={canOpenQuestionnaire}
             item={route.item}
@@ -286,10 +285,9 @@ export function VendorRecord({
   );
 }
 
-function Reviews({ detail, access, route, primary, canOpenQuestionnaire, item, onRecord, onSaved, onAccessChange }: {
+function Reviews({ detail, access, primary, canOpenQuestionnaire, item, onRecord, onSaved, onAccessChange }: {
   detail: VendorDetail;
   access: WorkspaceAccess;
-  route: VendorRoute;
   primary: VendorTask | null;
   canOpenQuestionnaire: boolean;
   item: string | null;
@@ -312,9 +310,9 @@ function Reviews({ detail, access, route, primary, canOpenQuestionnaire, item, o
     const action = !canManage || ended
       ? undefined
       : !detail.vendor.tier
-        ? <Button label="Answer tier questions" variant="secondary" onClick={onRecord} />
-        : primary === "review" && canOpenQuestionnaire
-          ? <Button label="Review questionnaire" variant="secondary" href={vendorQuestionnaireHref(route, detail.vendor.id)} />
+        ? (primary === "tier" ? undefined : <Button label="Answer tier questions" variant="secondary" onClick={onRecord} />)
+        : primary === "review"
+          ? undefined
           : <Button label="Record review" variant="secondary" onClick={onRecord} />;
     return (
       <EmptyState headingLevel={2} title={ended ? "No reviews recorded" : "No reviews yet"}
@@ -351,7 +349,7 @@ function ReviewItem({ review, access, item, onSaved, onAccessChange }: {
     <ListItem
       label={(
         <InlineRow>
-          <Heading level={4} accessibilityLevel={2}>Review of <DateText value={review.reviewedOn} /></Heading>
+          <Heading level={3} accessibilityLevel={2}>Review of <DateText value={review.reviewedOn} /></Heading>
           <Text type="supporting" color="secondary">{decisionLabels[review.decision]}</Text>
         </InlineRow>
       )}
@@ -409,7 +407,7 @@ function ReviewItem({ review, access, item, onSaved, onAccessChange }: {
           {review.decisionNotes && <Text>{review.decisionNotes}</Text>}
           {review.findings.length > 0 && (
             <ContentStack>
-              <Heading level={5} accessibilityLevel={3}>Findings</Heading>
+              <Text type="label" color="secondary">Findings</Text>
               {review.findings.map((finding) => (
                 <FindingRemediation key={finding.id} finding={finding} access={access} linked={item}
                   onSaved={onSaved} onAccessChange={onAccessChange} />

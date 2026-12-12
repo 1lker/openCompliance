@@ -1372,7 +1372,7 @@ test("Medium-tier review accepts in-app questionnaire draft answers without uplo
     certificate: null,
     useQuestionnaireDraft: true,
   });
-  await expect(page.getByRole("list", { name: "Reviews" })).toContainText("In-app questionnaire (1 answer)");
+  await expect(page.getByRole("list", { name: "Reviews" })).toContainText("Questionnaire: 1 answer recorded in app");
 });
 
 test("enforces role permissions, hides entry for untiered vendors, and handles errors and retries", async ({ page }) => {

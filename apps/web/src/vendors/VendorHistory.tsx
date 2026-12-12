@@ -163,7 +163,7 @@ function Revision({ revision, previous, rows }: { revision: Vendor; previous: Ve
   return (
     <ContentStack>
       <TightStack>
-        <Heading level={4} accessibilityLevel={2}>Revision {revision.revision} · {changeLabels[revision.change]}</Heading>
+        <Heading level={3} accessibilityLevel={2}>Revision {revision.revision} · {changeLabels[revision.change]}</Heading>
         <Person person={revision.revisedBy} secondary={<DateText value={revision.revisedAt} withTime />} inline />
       </TightStack>
       {previous && changed.length > 0 && (

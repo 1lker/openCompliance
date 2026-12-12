@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { listRisks, type Risk } from "../risk-register/transport";
 import { isAuthError, type ApiError } from "../shared/apiError";
-import { reachesSection } from "../workspace-session/capabilities";
+import { meets, viewRequirements } from "../workspace-session/capabilities";
 
 type RiskItem = SearchableItem;
 
@@ -30,7 +30,8 @@ export function VendorRiskPicker({
   onChange: (riskId: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const canReadRisks = reachesSection(access, "risk-register");
+  const riskRequirement = viewRequirements["risk-register"]?.requires;
+  const canReadRisks = riskRequirement !== undefined && meets(access, riskRequirement);
   const [selected, setSelected] = useState<RiskItem | null>(null);
   const cacheRef = useRef<Map<string, RiskItem>>(new Map());
   const controllerRef = useRef<AbortController | null>(null);

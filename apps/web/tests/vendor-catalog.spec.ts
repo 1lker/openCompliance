@@ -131,8 +131,10 @@ function catalogPicker(drawer: Locator) {
 
 /** Picks a catalog vendor, as an operator would: a vendor picked before is opened for a new search first. */
 async function expandCatalogDetails(drawer: Locator) {
+  const control = drawer.getByRole("button", { name: /^(View|Hide) catalog details/ });
+  await expect(control).toBeVisible();
   const toggle = drawer.getByRole("button", { name: /^View catalog details/ });
-  if (await toggle.count() > 0) await toggle.click();
+  if (await toggle.isVisible()) await toggle.click();
 }
 
 async function pickVendor(page: Page, drawer: Locator, name: string) {

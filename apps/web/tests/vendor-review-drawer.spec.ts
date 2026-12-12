@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
-import type { components } from "../src/generated/schema";
+import type { components, paths } from "../src/generated/schema";
 import { discardDialog } from "./support/discard";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
@@ -380,7 +380,7 @@ test("the in-drawer document picker retries a failed document load and restores 
 test("finding risk picker queries /api/program/risks?q= to link risks beyond page 1", async ({ page }) => {
   const riskQueries: Array<string | null> = [];
   const writes: Array<Record<string, unknown>> = [];
-  const searchedRisk: components["schemas"]["Risk"] = {
+  const searchedRisk: paths["/api/program/risks"]["get"]["responses"][200]["content"]["application/json"]["risks"][number] = {
     id: "risk-42",
     title: "Unnotified subprocessor change",
     riskStatement: "A subprocessor changes without prior notice.",
