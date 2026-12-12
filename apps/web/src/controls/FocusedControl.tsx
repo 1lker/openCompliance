@@ -23,7 +23,6 @@ import { ControlRecordSkeleton } from "./ControlRecordSkeleton";
 import {
   CONTROL_TAB_LABELS,
   CONTROL_TABS,
-  controlLegacyRecordSearch,
   controlRecordSearch,
   controlsBackHref,
   isControlTab,
@@ -321,9 +320,7 @@ export default function FocusedControl({
 
   function navigateRecord(next: { tab?: ControlTab; revision?: number }) {
     if (!controlId || !focus) return;
-    const nextSearch = focus.canonicalPath
-      ? controlRecordSearch(controlId, { tab: next.tab, revision: next.revision, from: focus.from })
-      : controlLegacyRecordSearch(controlId, { tab: next.tab, revision: next.revision, from: focus.from });
+    const nextSearch = controlRecordSearch(controlId, { tab: next.tab, revision: next.revision, from: focus.from });
     onNavigateSearch(nextSearch, { replace: true, settled: true });
   }
 

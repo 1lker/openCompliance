@@ -137,10 +137,11 @@ test("adopts the previewed starter set for the active frameworks with one owner"
 
   await expect(drawer.getByText("5 of 5 selected")).toBeVisible();
   const option = (name: string) => drawer.getByRole("listitem").filter({ has: page.getByRole("checkbox", { name, exact: true }) });
-  await expect(option("Periodic access review")).toContainText("Recurring evidence · Every quarter");
+  await expect(option("Periodic access review")).toContainText("Quarterly review");
+  await expect(option("Periodic access review")).toContainText("Recurring evidence");
   await expect(option("Independent approval of production changes")).toContainText("Automated test");
   await expect(option("Security roles and responsibilities")).toContainText("Policy");
-  await expect(option("Physical access to sites")).toContainText("Record");
+  await expect(option("Physical access to sites")).toContainText("Event record");
   await drawer.getByRole("checkbox", { name: "Security roles and responsibilities" }).uncheck();
   await expect(drawer.getByText("4 of 5 selected")).toBeVisible();
   await drawer.getByRole("button", { name: "Continue" }).click();
@@ -248,11 +249,12 @@ test("imports a control list and lists row problems when it is malformed", async
       { code: "unknown_requirement", line: 4, identifier: "CC99.1" },
     ] },
   }));
-  await page.goto("/?view=frameworks");
-  await expect(page.getByRole("table")).toBeVisible();
-  await pageHeader(page).getByRole("button", { name: "Add starter controls" }).click();
-  const drawer = page.getByRole("dialog", { name: "Add starter controls" });
-  await drawer.getByRole("radio", { name: "Import a list" }).click();
+  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, controls: [], nextBefore: null, hasMore: false, totalCount: 0, owners: [], frameworks: [] } }));
+  await page.goto("/controls");
+  await pageHeader(page).getByRole("button", { name: /control register actions/i }).click();
+  await page.getByRole("menuitem", { name: "Import controls", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Import controls" });
   await expect(drawer.getByText("Choose a file to import.")).toBeVisible();
   await drawer.locator('input[type="file"]').setInputFiles({
     name: "controls.csv", mimeType: "text/csv",
@@ -283,7 +285,7 @@ test("offers the mappings of a framework activated after adoption as a new revis
   await expect(page.getByRole("table")).toBeVisible();
   await pageHeader(page).getByRole("button", { name: "Add starter controls" }).click();
   const drawer = page.getByRole("dialog", { name: "Add starter controls" });
-  await expect(drawer.getByText("2 controls already in this workspace can also be mapped to ISO/IEC 27001.")).toBeVisible();
+  await expect(drawer.getByText("2 controls already in this workspace can be mapped to ISO/IEC 27001.")).toBeVisible();
   await drawer.getByRole("button", { name: "Review mappings" }).click();
   await expect(drawer.getByText("2 of 2 selected")).toBeVisible();
   await expect(drawer.getByText("ISO/IEC 27001: A.5.19, A.5.20")).toBeVisible();
@@ -469,9 +471,10 @@ test("control list import reports 1 problem in singular form and clears the atta
     });
   });
 
-  await page.goto("/controls?starter=frameworks");
-  const drawer = page.getByRole("dialog", { name: "Add starter controls" });
-  await drawer.getByRole("radio", { name: "Import a list" }).click();
+  await page.goto("/controls");
+  await pageHeader(page).getByRole("button", { name: /control register actions/i }).click();
+  await page.getByRole("menuitem", { name: "Import controls", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Import controls" });
 
   await drawer.locator('input[type="file"]').setInputFiles({
     name: "bad-controls.csv",
@@ -627,22 +630,20 @@ test("imports a JSON control list from a populated Controls register without rea
 
   const header = pageHeader(page);
   const menuButton = header.getByRole("button", { name: /control register actions/i });
-  const drawer = page.getByRole("dialog", { name: "Add starter controls" });
+  const drawer = page.getByRole("dialog", { name: "Import controls" });
 
-  // Opening and cancelling Import a list must never fetch /api/starter-controls, even while exiting.
+  // Opening and cancelling Import controls must never fetch /api/starter-controls, even while exiting.
   await menuButton.click();
-  await page.getByRole("menuitem", { name: "Import a list", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Import controls", exact: true }).click();
   await expect(drawer).toBeVisible();
-  await expect(drawer.getByRole("radio", { name: "Import a list" })).toBeChecked();
   await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(drawer).toBeHidden();
   expect(starterReads).toBe(0);
 
   // Import a JSON list directly from the populated Controls register without fetching /api/starter-controls.
   await menuButton.click();
-  await page.getByRole("menuitem", { name: "Import a list", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Import controls", exact: true }).click();
   await expect(drawer).toBeVisible();
-  await expect(drawer.getByRole("radio", { name: "Import a list" })).toBeChecked();
 
   await drawer.getByRole("radio", { name: "JSON", exact: true }).click();
   await drawer.locator('input[type="file"]').setInputFiles({
@@ -659,14 +660,14 @@ test("imports a JSON control list from a populated Controls register without rea
   expect(starterReads).toBe(0);
 
   // Starter set remains reachable from the populated Controls header menu too.
+  const starterDrawer = page.getByRole("dialog", { name: "Add starter controls" });
   await menuButton.click();
   await page.getByRole("menuitem", { name: "Add starter controls", exact: true }).click();
-  await expect(drawer).toBeVisible();
-  await expect(drawer.getByRole("radio", { name: "Starter set" })).toBeChecked();
-  await expect(drawer.getByRole("group", { name: "Frameworks" })).toBeVisible();
+  await expect(starterDrawer).toBeVisible();
+  await expect(starterDrawer.getByRole("group", { name: "Frameworks" })).toBeVisible();
   expect(starterReads).toBe(1);
-  await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(drawer).toBeHidden();
+  await starterDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(starterDrawer).toBeHidden();
 
   // Security boundary: an operator without program management sees no starter/import menu and ?starter= opens no drawer and fetches nothing.
   await page.unrouteAll();
@@ -679,6 +680,7 @@ test("imports a JSON control list from a populated Controls register without rea
   await expect(page.getByRole("link", { name: existingControl.title })).toBeVisible();
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await expect(header.getByRole("button", { name: /control register actions/i })).toHaveCount(0);
+  await expect(starterDrawer).toHaveCount(0);
   await expect(drawer).toHaveCount(0);
   expect(controlOwnerStarterReads).toBe(0);
 });
