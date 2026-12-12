@@ -28,17 +28,58 @@
 }
 
 /*
- * R4: Light horizontal toolbar inside the 960 px frame — ghost selectors already carry horizontal
- * padding, so a tighter gap and 192 px search floor let registers fit filters and count on one row.
+ * R4: Light horizontal toolbar inside the 960 px frame — single-row controls with dynamic overflow
+ * into a "Filters" popover, quiet trailing sort, and non-wrapping result count.
  */
+.oc-filter-popover {
+  min-inline-size: calc(var(--spacing-12) * 5);
+}
+
 @media (width >= 40rem) {
   .oc-filter-bar-controls {
     gap: var(--spacing-2);
   }
 
+  .oc-filter-bar-end {
+    white-space: nowrap;
+  }
+
+  .oc-filter-bar[data-overflow-managed="true"] {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+
+  .oc-filter-bar[data-overflow-managed="true"] .oc-filter-bar-controls {
+    flex-wrap: nowrap;
+    align-items: center;
+    min-inline-size: 0;
+  }
+
+  .oc-filter-bar[data-overflow-managed="true"] .oc-filter-bar-end {
+    flex-wrap: nowrap;
+    gap: var(--spacing-2);
+  }
+
+  .oc-filter-bar-item {
+    flex: none;
+  }
+
   .oc-filter-bar-controls > :has(input[type="search"]) {
     min-inline-size: calc(var(--spacing-12) * 4);
   }
+}
+
+/*
+ * R2/R4: Eliminate the double vertical gap between LayoutHeader (paddingBlockEnd={3}) and
+ * LayoutContent (padding={6}) so tables under a toolbar or tabs start at the same 16 px rhythm
+ * as in-body filter bars (12 px + 4 px = 16 px), and headers without a toolbar/tabs hand off at 28 px.
+ */
+.oc-page-content-compact-top {
+  padding-block-start: var(--spacing-1);
+}
+
+.oc-page-content-after-header {
+  padding-block-start: var(--spacing-4);
 }
 
 /*

@@ -485,13 +485,25 @@ export function Page({
   ) : undefined;
 
   const bodyClassName = isAutoHeight ? "oc-page-body-narrow" : undefined;
+  const hasCompactHeaderHandoff = showHeader && Boolean(toolbar || resolvedAreaTabs || resolvedTabs);
+  const contentClassName = hasCompactHeaderHandoff
+    ? "oc-page-content-compact-top"
+    : showHeader
+      ? "oc-page-content-after-header"
+      : undefined;
 
   const contentSlot = effectiveType === "split" ? (
     <div className="oc-page-split-frame">
       <Layout height={isAutoHeight ? "auto" : "fill"} content={children} />
     </div>
   ) : (
-    <LayoutContent ref={setScrollEl} padding={6} isScrollable={!isAutoHeight} role={contentRole}>
+    <LayoutContent
+      ref={setScrollEl}
+      padding={6}
+      className={contentClassName}
+      isScrollable={!isAutoHeight}
+      role={contentRole}
+    >
       <VStack ref={setBodyEl} gap={6} aria-busy={isBusy || undefined} className={bodyClassName}>
         {shell?.banners}
         {notice}
