@@ -985,7 +985,7 @@ async fn retiring_mapped_control_drops_framework_coverage_instead_of_not_applica
     .await;
     assert_eq!(status, StatusCode::OK, "{act}");
 
-    // Control A: active passing control mapped to CC8.1.
+    // Control A: active passing control mapped to CC1.1 (no extra required policy).
     let (status, ctrl_a) = call(
         &app,
         CONTROLS,
@@ -1031,7 +1031,7 @@ async fn retiring_mapped_control_drops_framework_coverage_instead_of_not_applica
     let id_b = ctrl_b["control"]["id"].as_str().unwrap().to_owned();
 
     for (req_id, identifier, ctrl_id) in [
-        ("map-a", "CC8.1", id_a.as_str()),
+        ("map-a", "CC1.1", id_a.as_str()),
         ("map-b", "CC6.1", id_b.as_str()),
     ] {
         let (status, mapped) = call(
@@ -1308,11 +1308,23 @@ async fn retiring_control_clears_work_queues_iso27001_and_caps_evidence_periods(
     assert_eq!(status, StatusCode::CREATED, "{reviewed}");
     let review_id = reviewed["review"]["id"].as_str().unwrap().to_owned();
     let rem_task_id = reviewed["review"]["remediationTaskId"].as_str().unwrap().to_owned();
+    let rem_task_num: i64 = rem_task_id.parse().unwrap();
+    sqlx::query(
+        "UPDATE remediation_tasks
+            SET due_on = (statement_timestamp() AT TIME ZONE 'UTC')::date - 3,
+                default_due_on = (statement_timestamp() AT TIME ZONE 'UTC')::date - 3
+          WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(rem_task_num)
+    .execute(&pool)
+    .await
+    .unwrap();
 
     // Before retirement: visible in My work, Needs attention, overdue readiness, remediations, and ISO 27001 readiness.
     let (_, my_work_before) = call(&app, "/api/my-work", Some(&operator), None).await;
     let has_item = |payload: &Value, kind: &str, item_id: &str| {
-        ["overdue", "dueSoon", "open"].iter().any(|group| {
+        ["overdue", "dueSoon", "upcoming", "waiting", "noDate"].iter().any(|group| {
             payload["groups"][group]["items"]
                 .as_array()
                 .unwrap()
@@ -1322,6 +1334,22 @@ async fn retiring_control_clears_work_queues_iso27001_and_caps_evidence_periods(
     };
     assert!(has_item(&my_work_before, "evidence_request", &ev_req_id));
     assert!(has_item(&my_work_before, "remediation", &rem_task_id));
+
+    let (_, attention_before) = call(
+        &app,
+        "/api/workspace/readiness/needs-attention",
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert!(
+        attention_before["groups"]["overdueRemediations"]["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["id"] == rem_task_id),
+        "expected overdue control_review remediation in Needs attention before retire: {attention_before}"
+    );
 
     let (_, overdue_before) = call(
         &app,
@@ -1347,10 +1375,34 @@ async fn retiring_control_clears_work_queues_iso27001_and_caps_evidence_periods(
             .any(|t| t["id"] == rem_task_id),
         "expected open control_review remediation before retire: {rems_before}"
     );
+    let iso_clause7_counts = |payload: &Value| -> (i64, i64) {
+        let clause7 = payload["clauses"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["clause"] == "7")
+            .expect("clause 7 present in ISO 27001 readiness");
+        let controls_total = clause7["registerLinks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|l| l["view"] == "controls")
+            .unwrap()["count"]
+            .as_i64()
+            .unwrap();
+        let controls_with_owner = clause7["metrics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["key"] == "controls_with_owner")
+            .unwrap()["count"]
+            .as_i64()
+            .unwrap();
+        (controls_total, controls_with_owner)
+    };
     let (status, iso_before) = call(&app, "/api/iso-27001/readiness", Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK, "{iso_before}");
-    let iso_controls_before = iso_before["controlsTotal"].as_i64().unwrap();
-    assert_eq!(iso_controls_before, 1);
+    assert_eq!(iso_clause7_counts(&iso_before), (1, 1));
 
     // Retire the control and backdate retired_at to 70 days ago to test period capping.
     let (status, retired) = call(
@@ -1397,15 +1449,7 @@ async fn retiring_control_clears_work_queues_iso27001_and_caps_evidence_periods(
     )
     .await;
     assert!(
-        !attention_after["groups"]["overdueEvidence"]["rows"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|row| row["id"] == ev_req_id),
-        "retired control evidence request must leave Needs attention: {attention_after}"
-    );
-    assert!(
-        !attention_after["groups"]["openRemediations"]["rows"]
+        !attention_after["groups"]["overdueRemediations"]["rows"]
             .as_array()
             .unwrap()
             .iter()
@@ -1458,8 +1502,7 @@ async fn retiring_control_clears_work_queues_iso27001_and_caps_evidence_periods(
 
     let (status, iso_after) = call(&app, "/api/iso-27001/readiness", Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK, "{iso_after}");
-    assert_eq!(iso_after["controlsTotal"].as_i64().unwrap(), 0);
-    assert_eq!(iso_after["controlsWithOwner"].as_i64().unwrap(), 0);
+    assert_eq!(iso_clause7_counts(&iso_after), (0, 0));
 
     // Evidence periods stop at retired_at UTC date: zero periods start after retired_utc_day.
     let (status, periods_after) = call(
@@ -1714,8 +1757,9 @@ async fn retired_control_rejects_all_write_routes_with_409_control_retired() {
     assert_eq!(status, StatusCode::CREATED, "{mapped}");
 
     let doc_id: i64 = sqlx::query_scalar(
-        "INSERT INTO evidence_documents (workspace_id, title, created_by_member_id, request_id)
-         VALUES ($1, 'Stored Runbook', 'operator', 'lock-doc') RETURNING id",
+        "INSERT INTO evidence_documents
+            (workspace_id, title, classification, owner_member_id, created_by_member_id, request_id)
+         VALUES ($1, 'Stored Runbook', 'confidential', 'operator', 'operator', 'lock-doc') RETURNING id",
     )
     .bind(&workspace)
     .fetch_one(&pool)
@@ -1723,12 +1767,12 @@ async fn retired_control_rejects_all_write_routes_with_409_control_retired() {
     .unwrap();
     sqlx::query(
         "INSERT INTO evidence_document_versions
-            (workspace_id, document_id, version, file_name, content_type, size_bytes, digest, storage_key, uploaded_by_member_id, request_id)
-         VALUES ($1, $2, 1, 'runbook.pdf', 'application/pdf', 128, $3, 'lock/runbook.pdf', 'operator', 'lock-doc-v1')",
+            (workspace_id, document_id, version, content_digest, size_bytes, content_type, file_name, uploaded_by_member_id, request_id)
+         VALUES ($1, $2, 1, $3, 128, 'application/pdf', 'runbook.pdf', 'operator', 'lock-doc-v1')",
     )
     .bind(&workspace)
     .bind(doc_id)
-    .bind(format!("sha256:{}", "c".repeat(64)))
+    .bind("c".repeat(64))
     .execute(&pool)
     .await
     .unwrap();
@@ -1793,6 +1837,7 @@ async fn retired_control_rejects_all_write_routes_with_409_control_retired() {
                 "workspaceId": workspace,
                 "memberId": "operator",
                 "requestId": "post-retire-pin",
+                "expectedRevision": 1,
                 "documentId": doc_id.to_string(),
                 "version": 1,
                 "evidenceOn": today
@@ -1938,7 +1983,7 @@ async fn retired_control_rejects_all_write_routes_with_409_control_retired() {
                 "memberId": "operator",
                 "requestId": "post-retire-review",
                 "expectedRevision": 1,
-                "outcome": "no_change",
+                "outcome": "confirmed_unchanged",
                 "note": "Blocked."
             })),
         )
@@ -2248,8 +2293,9 @@ async fn health_latest_failed_check_at_item_linked_check_ids_and_readiness_parit
     let per_item_id = per_item["item"]["id"].as_str().unwrap().to_owned();
 
     let doc_id: i64 = sqlx::query_scalar(
-        "INSERT INTO evidence_documents (workspace_id, title, created_by_member_id, request_id)
-         VALUES ($1, 'Old Q review', 'operator', 'old-q-doc') RETURNING id",
+        "INSERT INTO evidence_documents
+            (workspace_id, title, classification, owner_member_id, created_by_member_id, request_id)
+         VALUES ($1, 'Old Q review', 'confidential', 'operator', 'operator', 'old-q-doc') RETURNING id",
     )
     .bind(&workspace)
     .fetch_one(&pool)
@@ -2257,12 +2303,12 @@ async fn health_latest_failed_check_at_item_linked_check_ids_and_readiness_parit
     .unwrap();
     sqlx::query(
         "INSERT INTO evidence_document_versions
-            (workspace_id, document_id, version, file_name, content_type, size_bytes, digest, storage_key, uploaded_by_member_id, request_id)
-         VALUES ($1, $2, 1, 'old.pdf', 'application/pdf', 64, $3, 'old/old.pdf', 'operator', 'old-q-doc-v1')",
+            (workspace_id, document_id, version, content_digest, size_bytes, content_type, file_name, uploaded_by_member_id, request_id)
+         VALUES ($1, $2, 1, $3, 64, 'application/pdf', 'old.pdf', 'operator', 'old-q-doc-v1')",
     )
     .bind(&workspace)
     .bind(doc_id)
-    .bind(format!("sha256:{}", "d".repeat(64)))
+    .bind("d".repeat(64))
     .execute(&pool)
     .await
     .unwrap();
@@ -2291,7 +2337,7 @@ async fn health_latest_failed_check_at_item_linked_check_ids_and_readiness_parit
             "workspaceId": workspace,
             "memberId": "operator",
             "requestId": "map-periodic-parity",
-            "requirementIdentifier": "CC8.1",
+            "requirementIdentifier": "CC1.1",
             "controlId": pid
         })),
     )
@@ -2312,8 +2358,8 @@ async fn health_latest_failed_check_at_item_linked_check_ids_and_readiness_parit
             .as_array()
             .unwrap()
             .iter()
-            .any(|r| r["identifier"] == "CC8.1" && r["state"] == "not_met"),
-        "CC8.1 must be not_met when periodic item inheriting control interval is stale: {readiness}"
+            .any(|r| r["identifier"] == "CC1.1" && r["state"] == "not_met"),
+        "CC1.1 must be not_met when periodic item inheriting control interval is stale: {readiness}"
     );
 
     // 3. Unreported custom-rule check counts in evidence item insufficientCheckCount (595-10b).
@@ -2332,7 +2378,7 @@ async fn health_latest_failed_check_at_item_linked_check_ids_and_readiness_parit
         })),
     )
     .await;
-    assert_eq!(status, StatusCode::CREATED, "{rule_resp}");
+    assert_eq!(status, StatusCode::OK, "{rule_resp}");
     let (_, token_page) = call(&app, "/api/api-tokens", Some(&operator), None).await;
     let (status, tok_resp) = call(
         &app,

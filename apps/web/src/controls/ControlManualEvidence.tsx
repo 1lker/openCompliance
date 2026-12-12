@@ -190,7 +190,7 @@ export default function ControlManualEvidence({
       {vm.page?.evidence.length ? (
         <Rows aria-label="Manual evidence records">
           {vm.page.evidence.map((item) => {
-            const submitterName = item.submittedBy?.displayName ?? item.submittedByMemberId;
+            const submitterName = item.submittedBy?.displayName ?? "Unknown member";
             const metaText = [
               submitterName,
               `Evidence date ${formatDate(item.evidenceOn)}`,

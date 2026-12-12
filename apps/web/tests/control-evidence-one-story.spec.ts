@@ -285,7 +285,7 @@ test("automated evidence items covered by linked checks are not missing and expo
   await expect(coveredRow.getByText("Missing", { exact: true })).toHaveCount(0);
 
   // Clicking the uncovered automated row opens Link check directly (and MoreMenu carries it too).
-  const linkCheckTrigger = uncoveredRow.getByRole("button", { name: /Branch protection settings/ });
+  const linkCheckTrigger = uncoveredRow.getByRole("button", { name: /^Branch protection settings/ });
   await expect(linkCheckTrigger).toBeVisible();
   await linkCheckTrigger.click();
 
@@ -430,7 +430,7 @@ test("an evidence item covered by a pinned document is not missing, exposes a di
   await expect(periodsRegion.getByText("Not covered yet")).toBeVisible();
 
   // Clicking the row opens Link document directly without stacked per-row buttons.
-  const linkDocTrigger = row.getByRole("button", { name: /Completed user access review/ });
+  const linkDocTrigger = row.getByRole("button", { name: /^Completed user access review/ });
   await expect(linkDocTrigger).toBeVisible();
   await linkDocTrigger.click();
 
@@ -714,7 +714,7 @@ test("uploads a file in place from Evidence items, Pin document, and Evidence pe
   // 1. Evidence items -> Link document -> Upload a file in place.
   const itemsRegion = page.getByRole("region", { name: "Evidence items", exact: true });
   const itemRow = itemsRegion.getByRole("listitem").filter({ hasText: "Completed user access review" });
-  await itemRow.getByRole("button", { name: /Completed user access review/ }).click();
+  await itemRow.getByRole("button", { name: /^Completed user access review/ }).click();
   const linkDrawer = page.getByRole("dialog", { name: "Link document", exact: true });
   await expect(linkDrawer).toBeVisible();
   const uploadRadio = linkDrawer.getByRole("radio", { name: "Upload a file" });
@@ -743,7 +743,7 @@ test("uploads a file in place from Evidence items, Pin document, and Evidence pe
   await expect(pinDrawer).toHaveCount(0);
   expect(uploads).toHaveLength(2);
   expect(pinWrites[1]).toEqual(expect.objectContaining({ documentId: "52", version: 1, evidenceOn: "2026-11-28", expectedRevision: 2 }));
-  await expect(page.getByText(/^Revision 2 ·/)).toBeVisible();
+  await expect(page.getByLabel("Control facts")).toContainText("Revision 2");
   const pinnedRegion = page.getByRole("region", { name: "Pinned documents", exact: true });
   await expect(pinnedRegion).toContainText("firewall-ruleset");
 

@@ -137,7 +137,7 @@ test("failing control shows Check failed across register, peek, header and item 
 
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route("**/api/test-catalog", (route) => route.fulfill({ json: catalog }));
+  await page.route("**/api/test-catalog", (route) => route.fulfill({ json: { ...catalog, access: nonAdmin } }));
   await page.route("**/api/workspace/members*", (route) =>
     route.fulfill({ json: { access: operator, memberIds: ["priya-shah"], people: [priya], nextAfter: null } }),
   );
@@ -390,6 +390,7 @@ test("failing control shows Check failed across register, peek, header and item 
   await retireDialog.getByRole("button", { name: "Retire control", exact: true }).click();
 
   await expect(notifications(page).getByText("Control retired.")).toBeVisible();
+  await expect(retireDialog).toHaveCount(0);
   expect(retireCalls).toEqual([
     expect.objectContaining({ reason: "Replaced by automated IAM audit." }),
   ]);
@@ -447,7 +448,7 @@ test("non-admin never sees connector setup links (595-6), and manual evidence re
 
   await page.route("**/api/session", (route) => route.fulfill({ json: nonAdmin }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route("**/api/test-catalog", (route) => route.fulfill({ json: catalog }));
+  await page.route("**/api/test-catalog", (route) => route.fulfill({ json: { ...catalog, access: nonAdmin } }));
   await page.route("**/api/workspace/members*", (route) =>
     route.fulfill({ json: { access: nonAdmin, memberIds: ["priya-shah"], people: [priya], nextAfter: null } }),
   );
@@ -526,7 +527,7 @@ test("non-admin never sees connector setup links (595-6), and manual evidence re
     route.fulfill({
       json: {
         access: nonAdmin,
-        schedule: { intervalMonths: 6, dueOn: "2027-06-01", state: "upcoming", revision: 1, intervalMonthsMax: 95_676 },
+        schedule: { intervalMonths: 6, dueOn: "2027-06-01", state: null, revision: 1, intervalMonthsMax: 95_676 },
         reviews: [],
         nextBefore: null,
       },
@@ -546,10 +547,11 @@ test("non-admin never sees connector setup links (595-6), and manual evidence re
   await expect(receipt).toBeVisible();
   await expect(receipt).toContainText("q4-access-review-v2.pdf");
   await expect(receipt).toContainText("application/pdf");
-  await expect(receipt).toContainText("2.0 KB");
+  await expect(receipt).toContainText("2.0 KiB");
   await expect(receipt).toContainText("CI Evidence Bot");
   await expect(receipt.getByRole("button", { name: "Copy Stored file SHA-256 hash", exact: true })).toBeVisible();
   await receipt.getByRole("button", { name: "Close" }).click();
+  await expect(receipt).toHaveCount(0);
 
   // Details > Automated test also withholds Open GitHub connection for non-admins.
   await page.getByRole("button", { name: "Details", exact: true }).click();

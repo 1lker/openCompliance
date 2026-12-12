@@ -573,7 +573,7 @@ export default function FocusedControl({
       status="info"
       title="Retired control"
       description={[
-        `Retired ${formatDate(control.retirement.retiredAt)} by ${control.retirement.retiredBy?.displayName ?? control.retirement.retiredByMemberId}.`,
+        `Retired ${formatDate(control.retirement.retiredAt)} by ${control.retirement.retiredBy?.displayName ?? "Unknown member"}.`,
         "Excluded from active readiness and recurring requests; history and evidence stay readable.",
         control.retirement.reason ? `Reason: ${control.retirement.reason}` : null,
       ].filter(Boolean).join(" ")}
