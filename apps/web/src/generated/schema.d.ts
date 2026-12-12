@@ -38323,7 +38323,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReviewErrorBody"];
                 };
             };
-            /** @description Stale revision, ineligible check or conflicting proposal */
+            /** @description Stale revision, ineligible check, retired compensating control (control_retired) or conflicting proposal */
             409: {
                 headers: {
                     [name: string]: unknown;

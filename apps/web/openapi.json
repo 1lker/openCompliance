@@ -7676,7 +7676,7 @@
             }
           },
           "409": {
-            "description": "Stale revision, ineligible check or conflicting proposal",
+            "description": "Stale revision, ineligible check, retired compensating control (control_retired) or conflicting proposal",
             "content": {
               "application/json": {
                 "schema": {
