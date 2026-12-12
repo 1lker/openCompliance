@@ -146,8 +146,13 @@ pub async fn list(
          ), matching AS NOT MATERIALIZED (
             SELECT request.workspace_id,request.control_id,request.id,request.control_revision,request.later_control_revision,
                    request.prompt,request.assignee_member_id,request.due_on,request.requested_at,request.requested_by_member_id
-            FROM control_evidence_requests request CROSS JOIN input
-            WHERE request.workspace_id=$1 AND {overdue} {assignee_filter}
+            FROM control_evidence_requests request
+            JOIN program_controls control
+              ON (control.workspace_id,control.id)=(request.workspace_id,request.control_id)
+            CROSS JOIN input
+            WHERE request.workspace_id=$1
+              AND control.retired_at IS NULL
+              AND {overdue} {assignee_filter}
               AND {REQUEST_AWAITING_SUBMISSION}
          ), page AS MATERIALIZED (
             SELECT request.* FROM matching request CROSS JOIN input {cursor_filter}

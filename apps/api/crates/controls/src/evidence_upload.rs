@@ -30,6 +30,7 @@ use crate::{
     control_register::{
         PAGE_SIZE, document_pins,
         evidence_requests::{self, PreparedTokenSubmission},
+        retirement::require_not_retired,
         revisions::{current_revision, require_control},
     },
     custom_rules::IDEMPOTENCY_KEY_HEADER,
@@ -644,8 +645,9 @@ async fn upload(
             )),
         ));
     }
-    // Validate evidence-request eligibility, period dates and upload-date rules BEFORE writing
-    // bytes to private storage or staging document rows.
+    // Validate control is not retired and evidence-request eligibility, period dates and
+    // upload-date rules BEFORE writing bytes to private storage or staging document rows.
+    require_not_retired(&mut tx, &actor, control_id).await?;
     let prepared = match evidence_request {
         Some(request_id) => Some(
             evidence_requests::prepare_token_upload(

@@ -534,8 +534,9 @@ export default function ControlRegister({
     )
   );
 
+  const changesRow = (control: Control) => !control.retirement && changesControl(access, control);
   const rowActions = (control: Control) => {
-    if (!changesControl(access, control)) return null;
+    if (!changesRow(control)) return null;
     return (
       <RowHoverActions>
         <MoreMenu
@@ -554,7 +555,7 @@ export default function ControlRegister({
     );
   };
 
-  const hasRowActions = controls.some((control) => changesControl(access, control));
+  const hasRowActions = controls.some(changesRow);
   const actionsColumn: TableColumn<Control> = {
     key: "actions",
     header: <VisuallyHidden>Actions</VisuallyHidden>,
