@@ -112,19 +112,19 @@ export default function AuditEngagements({
   const handleSelectedEvidenceFocused = useCallback(() => setSampleFocusTarget(undefined), []);
 
   function selectItem(selection?: AuditSelection, focusEvidence = false) {
-    const target = buildEngagementsSearch({
-      engagementId: recordEngagementId,
-      item: selection,
-      followUpId: requestedFollowUpId,
-    });
-    const params = new URLSearchParams(target);
-    if (selection) params.set("section", "evidence");
     setSampleFocusTarget(
       focusEvidence && recordEngagementId && selection
         ? { engagementId: recordEngagementId, itemKey: selectionKey(selection) }
         : undefined,
     );
-    onNavigateSearch(`?${params.toString()}`, { settled: true });
+    onNavigateSearch(
+      buildEngagementsSearch({
+        engagementId: recordEngagementId,
+        section: "evidence",
+        item: selection,
+      }),
+      { settled: true },
+    );
   }
 
   const reviewerDescription = access.role === "reviewer"
@@ -181,21 +181,20 @@ export default function AuditEngagements({
         onSelectItem={selectItem}
         onSelectSample={(selection) => selectItem(selection, true)}
         onOpenFollowUp={(followUpId) => {
-          const params = new URLSearchParams(
+          onNavigateSearch(
             buildEngagementsSearch({
               engagementId: recordEngagementId,
-              item: requestedItem === "invalid" ? undefined : requestedItem,
+              section: "feedback",
               followUpId,
             }),
+            { settled: true },
           );
-          params.set("section", "feedback");
-          onNavigateSearch(`?${params.toString()}`, { settled: true });
         }}
         onCloseFollowUp={() => {
           onNavigateSearch(
             buildEngagementsSearch({
               engagementId: recordEngagementId,
-              item: requestedItem === "invalid" ? undefined : requestedItem,
+              section: "feedback",
             }),
             { replace: true, settled: true },
           );
@@ -338,7 +337,7 @@ export default function AuditEngagements({
           onPrevious={previousEngagement ? () => stepPeek(previousEngagement) : undefined}
           onNext={nextEngagement ? () => stepPeek(nextEngagement) : undefined}
           hasNavigation={peekIndex >= 0 && engagements.length > 1}
-          onOpenFullRecord={() => onNavigateSearch(buildEngagementsSearch({ engagementId: requestedPeekId }))}
+          onOpenFullRecord={(section) => onNavigateSearch(buildEngagementsSearch({ engagementId: requestedPeekId, section }))}
           onMissing={removeStaleEngagement}
           onAuthFailure={handleAuthFailure}
         />

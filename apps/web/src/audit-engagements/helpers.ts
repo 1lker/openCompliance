@@ -20,6 +20,7 @@ import { personName } from "../ui/personName";
 import {
   EngagementApiError,
   type AuditEngagement,
+  type AuditEngagementDetail,
   type AuditFeedbackEvent,
   type AuditFeedbackKind,
   type AuditSelection,
@@ -460,6 +461,16 @@ export function selectionMatches(a: AuditSelection, b: AuditSelection): boolean 
   return selectionKey(a) === selectionKey(b);
 }
 
+/** True when a reviewer can inspect a pinned check or external report (not withdrawn or awaiting redaction). */
+export function isReviewerInspectableSelection(selection: PinnedSelection): boolean {
+  return !selection.withdrawnAt && !(selection.kind === "check" && Boolean(selection.redactionMissing));
+}
+
+/** True when a pinned check's original receipt was tombstoned under retention with no redacted derivative. */
+export function isTombstonedUnredactedCheck(selection: PinnedSelection): boolean {
+  return selection.kind === "check" && Boolean(selection.tombstonedAt) && !selection.redacted;
+}
+
 function compareStrings(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
@@ -633,22 +644,61 @@ export function parseEngagementParams(search: string): ParsedEngagementParams {
   return { engagementId, peekId, after, item, followUpId };
 }
 
+export const ENGAGEMENT_SECTIONS = [
+  "overview",
+  "team",
+  "evidence",
+  "governance",
+  "feedback",
+  "details",
+] as const;
+
+export type EngagementSectionId = (typeof ENGAGEMENT_SECTIONS)[number];
+
+export function parseEngagementSection(raw: string | null): EngagementSectionId | null {
+  if (!raw) return null;
+  return (ENGAGEMENT_SECTIONS as readonly string[]).includes(raw) ? (raw as EngagementSectionId) : null;
+}
+
+/**
+ * Counts only the items rendered inside an engagement's `Selected evidence` section (checks,
+ * external reports, manual evidence, Prowler results, document versions, and controls), never
+ * policies, rosters, risks, or scope records that live under `Policies & scope`.
+ */
+export function countSelectedEvidence(
+  detail: Pick<
+    AuditEngagementDetail,
+    "selections" | "manualEvidenceSelections" | "prowlerEvidence" | "documentVersions" | "controls"
+  >,
+  canReadPinned: boolean,
+): number {
+  return detail.selections.length
+    + (canReadPinned ? (detail.manualEvidenceSelections?.length ?? 0) : 0)
+    + (canReadPinned ? (detail.prowlerEvidence?.length ?? 0) : 0)
+    + (canReadPinned ? (detail.documentVersions?.length ?? 0) : 0)
+    + (canReadPinned ? (detail.controls?.length ?? 0) : 0);
+}
+
 export function buildEngagementsSearch({
   engagementId,
+  section,
   peekId,
   after,
   item,
   followUpId,
 }: {
   engagementId?: string;
+  section?: EngagementSectionId;
   peekId?: string;
   after?: string;
   item?: AuditSelection;
   followUpId?: string;
 }): string {
   const params = new URLSearchParams({ view: "engagements" });
-  if (engagementId) params.set("engagement", engagementId);
-  else {
+  if (engagementId) {
+    params.set("engagement", engagementId);
+    if (section && section !== "overview") params.set("section", section);
+  } else {
     if (after) params.set("after", after);
     if (peekId) params.set("peek", peekId);
   }
@@ -667,9 +717,10 @@ export function buildEngagementsSearch({
   return `?${params.toString()}`;
 }
 
-/** Path URL for an audit engagement view, peek, record page or pinned item. */
+/** Path URL for an audit engagement view, peek, record page, section or pinned item. */
 export function engagementHref(params: {
   engagementId?: string;
+  section?: EngagementSectionId;
   peekId?: string;
   after?: string;
   item?: AuditSelection;

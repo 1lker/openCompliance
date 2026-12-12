@@ -897,3 +897,322 @@ async fn bulk_reassign_policy_owners_updates_active_skips_unchanged_and_retired_
         (StatusCode::CONFLICT, json!({"error": "request_id_reused"}))
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn policy_owner_changes_on_its_own_preserves_interval_and_records_revision_and_activity() {
+    use crate::capabilities::Preset;
+
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let alice = sign_in(&pool, &app, &workspace, "alice", Role::Operator).await;
+    let bob = sign_in(&pool, &app, &workspace, "bob", Role::Operator).await;
+    let _carol = sign_in(&pool, &app, &workspace, "carol", Role::Operator).await;
+    let approver = sign_in(&pool, &app, &workspace, "approver", Role::Operator).await;
+    sqlx::query(
+        "UPDATE workspace_members SET presets = $3 WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(&workspace)
+    .bind("approver")
+    .bind(&[Preset::Approver][..])
+    .execute(&pool)
+    .await
+    .unwrap();
+    let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
+    let participant = sign_in(&pool, &app, &workspace, "staff", Role::Participant).await;
+    let foreign = sign_in(&pool, &app, &other_workspace, "foreign", Role::Operator).await;
+
+    let (status, created) = call(
+        &app,
+        POLICIES,
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "owner-pol-1",
+            "title": "Incident Response Policy",
+            "content": "Respond to security incidents promptly.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let id = created["revision"]["policyId"].as_str().unwrap().to_owned();
+
+    let (status, foreign_created) = call(
+        &app,
+        POLICIES,
+        Some(&foreign),
+        Some(json!({
+            "workspaceId": other_workspace,
+            "memberId": "foreign",
+            "requestId": "owner-pol-foreign",
+            "title": "Foreign Policy",
+            "content": "Foreign body.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{foreign_created}");
+    let foreign_id = foreign_created["revision"]["policyId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let owner_path = format!("{POLICIES}/{id}/owner");
+    let gov_revisions_path = format!("{POLICIES}/{id}/governance/revisions");
+
+    // Colleague sets a 6-month review interval while another viewer has the page open.
+    let (status, set_interval) = call(
+        &app,
+        &format!("{POLICIES}/{id}/governance"),
+        Some(&bob),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "bob",
+            "ownerMemberId": "alice",
+            "reviewIntervalMonths": 6,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{set_interval}");
+    assert_eq!(set_interval["policy"]["reviewIntervalMonths"], 6);
+
+    // Extra fields (such as an older reviewIntervalMonths) are refused by the owner endpoint.
+    let (status, _) = call(
+        &app,
+        &owner_path,
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "owner-reject-extra",
+            "ownerMemberId": "bob",
+            "reviewIntervalMonths": 12,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Wrong roles are refused on POST .../owner (403); Reviewer and Participant cannot read governance revisions.
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error": "role_not_allowed"}));
+    for (member, cookie) in [
+        ("approver", &approver),
+        ("reviewer", &reviewer),
+        ("staff", &participant),
+    ] {
+        assert_eq!(
+            call(
+                &app,
+                &owner_path,
+                Some(cookie),
+                Some(json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "owner-refused",
+                    "ownerMemberId": "bob",
+                })),
+            )
+            .await,
+            wrong_role
+        );
+    }
+    for cookie in [&reviewer, &participant] {
+        assert_eq!(
+            call(&app, &gov_revisions_path, Some(cookie), None).await,
+            wrong_role
+        );
+    }
+
+    // Foreign workspace policy returns byte-identical 404 as a missing policy on both routes.
+    let missing_post = call(
+        &app,
+        &format!("{POLICIES}/999999999/owner"),
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "owner-missing",
+            "ownerMemberId": "bob",
+        })),
+    )
+    .await;
+    let foreign_post = call(
+        &app,
+        &format!("{POLICIES}/{foreign_id}/owner"),
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "owner-foreign",
+            "ownerMemberId": "bob",
+        })),
+    )
+    .await;
+    assert_eq!(
+        missing_post,
+        (StatusCode::NOT_FOUND, json!({"error": "not_found"}))
+    );
+    assert_eq!(foreign_post, missing_post);
+
+    let missing_get = call(
+        &app,
+        &format!("{POLICIES}/999999999/governance/revisions"),
+        Some(&alice),
+        None,
+    )
+    .await;
+    let foreign_get = call(
+        &app,
+        &format!("{POLICIES}/{foreign_id}/governance/revisions"),
+        Some(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(
+        missing_get,
+        (StatusCode::NOT_FOUND, json!({"error": "not_found"}))
+    );
+    assert_eq!(foreign_get, missing_get);
+
+    // Non-operator target owner is refused with 404.
+    let (status, _) = call(
+        &app,
+        &owner_path,
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "owner-non-op",
+            "ownerMemberId": "reviewer",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Changing only the owner preserves the 6-month interval, keeps document revision 1 intact,
+    // writes a governance revision naming who made it, and records a policy_owner_changed Activity entry.
+    let change_body = json!({
+        "workspaceId": workspace,
+        "memberId": "alice",
+        "requestId": "owner-change-1",
+        "ownerMemberId": "bob",
+    });
+    let (status, changed) = call(&app, &owner_path, Some(&alice), Some(change_body.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{changed}");
+    assert_eq!(changed["policy"]["ownerMemberId"], "bob");
+    assert_eq!(changed["policy"]["reviewIntervalMonths"], 6);
+    assert_eq!(changed["policy"]["currentRevision"], 1);
+
+    // Governance revisions list records the owner change with actor, previous/new owner and kept interval.
+    let (status, gov_revs) = call(&app, &gov_revisions_path, Some(&approver), None).await;
+    assert_eq!(status, StatusCode::OK, "{gov_revs}");
+    let revs = gov_revs["revisions"].as_array().unwrap();
+    assert_eq!(revs.len(), 2, "{gov_revs}");
+    assert_eq!(revs[0]["revision"], 2);
+    assert_eq!(revs[0]["previousOwnerMemberId"], "alice");
+    assert_eq!(revs[0]["ownerMemberId"], "bob");
+    assert_eq!(revs[0]["previousReviewIntervalMonths"], 6);
+    assert_eq!(revs[0]["reviewIntervalMonths"], 6);
+    assert_eq!(revs[0]["changedByMemberId"], "alice");
+    assert_eq!(revs[0]["changedBy"]["id"], "alice");
+    assert_eq!(revs[0]["owner"]["id"], "bob");
+    assert_eq!(revs[0]["previousOwner"]["id"], "alice");
+
+    // Activity records policy_owner_changed naming the actor and policy.
+    let (status, activity) = call(&app, "/api/workspace/activity", Some(&alice), None).await;
+    assert_eq!(status, StatusCode::OK, "{activity}");
+    let owner_events: Vec<&Value> = activity["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| event["kind"] == "policy_owner_changed")
+        .collect();
+    assert_eq!(owner_events.len(), 1, "{activity}");
+    assert_eq!(owner_events[0]["policyId"], id);
+    assert_eq!(owner_events[0]["policyTitle"], "Incident Response Policy");
+    assert_eq!(owner_events[0]["memberId"], "alice");
+
+    // Exact retry replays 200 without adding a second governance revision or Activity entry.
+    let (status, replayed) = call(&app, &owner_path, Some(&alice), Some(change_body.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    assert_eq!(replayed["policy"]["ownerMemberId"], "bob");
+    assert_eq!(replayed["policy"]["reviewIntervalMonths"], 6);
+    let (status, gov_revs_after) = call(&app, &gov_revisions_path, Some(&alice), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(gov_revs_after["revisions"].as_array().unwrap().len(), 2);
+    let event_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events WHERE workspace_id = $1 AND kind = 'policy_owner_changed'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(event_count, 1);
+
+    // Reusing the same request ID for a different owner is refused with 409 request_id_reused.
+    let (status, reused) = call(
+        &app,
+        &owner_path,
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "owner-change-1",
+            "ownerMemberId": "carol",
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, reused),
+        (StatusCode::CONFLICT, json!({"error": "request_id_reused"}))
+    );
+
+    // Setting the already-current owner with a fresh request ID is a 200 no-op.
+    let (status, unchanged) = call(
+        &app,
+        &owner_path,
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "owner-unchanged",
+            "ownerMemberId": "bob",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{unchanged}");
+    let (status, gov_revs_noop) = call(&app, &gov_revisions_path, Some(&alice), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(gov_revs_noop["revisions"].as_array().unwrap().len(), 2);
+
+    // Retiring the policy refuses new owner changes with 409 policy_retired.
+    let (status, _) = call(
+        &app,
+        &format!("{POLICIES}/{id}/retire"),
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "retire-owner-pol",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, retired_refused) = call(
+        &app,
+        &owner_path,
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "owner-after-retire",
+            "ownerMemberId": "carol",
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, retired_refused),
+        (StatusCode::CONFLICT, json!({"error": "policy_retired"}))
+    );
+}

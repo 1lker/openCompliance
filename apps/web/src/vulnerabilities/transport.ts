@@ -1,5 +1,6 @@
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError, isControlDate } from "../controls/transport";
+import type { components } from "../generated/schema";
 import { isProgramRecordId } from "../program-scope/transport";
 import { sameMemberScope } from "../shared/access";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
@@ -580,6 +581,29 @@ export async function updateVulnerability(
   const { payload, status } = await postJson(
     `${BASE_PATH}/${encodeURIComponent(id)}`,
     { workspaceId: access.workspaceId, memberId: access.memberId, requestId, ...input },
+    signal,
+  );
+  requireMatchingScope(payload, access, ["operator"]);
+  return { status: assertWriteStatus(status), access, vulnerability: decodeVulnerability(payload.vulnerability) };
+}
+
+/** Change only a vulnerability's owner (operator) without resending other editable fields. */
+export async function changeVulnerabilityOwner(
+  access: WorkspaceAccess,
+  id: string,
+  ownerMemberId: string,
+  requestId: string,
+  signal?: AbortSignal,
+): Promise<VulnerabilityWriteResult> {
+  const body: components["schemas"]["ChangeVulnerabilityOwner"] = {
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+    requestId,
+    ownerMemberId,
+  };
+  const { payload, status } = await postJson(
+    `${BASE_PATH}/${encodeURIComponent(id)}/owner`,
+    body,
     signal,
   );
   requireMatchingScope(payload, access, ["operator"]);
