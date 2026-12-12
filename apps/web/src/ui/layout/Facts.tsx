@@ -66,31 +66,63 @@ function filledFacts(nodes: ReactNode, keyPrefix = ""): ReactElement[] {
   return facts;
 }
 
-/** True when a fact value in `root` runs onto a second line: its text rects start more than one line apart. */
+/** True when `rects`, the boxes of one run of content, stand on more than one line. */
+function onSeveralLines(rects: DOMRect[]): boolean {
+  rects.sort((a, b) => a.top - b.top);
+  let lineBottom = Number.NEGATIVE_INFINITY;
+  let lines = 0;
+  for (const rect of rects) {
+    if (rect.top >= lineBottom - SCROLL_EPSILON_PX) {
+      lines += 1;
+      if (lines > 1) return true;
+      lineBottom = rect.bottom;
+    } else {
+      lineBottom = Math.max(lineBottom, rect.bottom);
+    }
+  }
+  return false;
+}
+
+/** The box whose lines hold the text of `node`: its nearest ancestor that is not an inline box. */
+function lineOwner(node: Node, boundary: Element): Element {
+  let owner = node.parentElement;
+  while (owner && owner !== boundary) {
+    const { display } = getComputedStyle(owner);
+    if (display !== "inline" && display !== "contents") break;
+    owner = owner.parentElement;
+  }
+  return owner ?? boundary;
+}
+
+/**
+ * True when a fact value in `root` runs onto a second line because its column is too narrow: one run of text breaks
+ * over two lines, or a row of items that may wrap (`flex-wrap`) wraps. A value that stacks blocks on purpose, such
+ * as a status over its supporting line, is not a wrapped value: each block is read on its own.
+ */
 function factValueWraps(root: Element): boolean {
   const range = document.createRange();
   for (const value of root.querySelectorAll("dd")) {
-    const rects: DOMRect[] = [];
+    const runs = new Map<Element, DOMRect[]>();
     const walker = document.createTreeWalker(value, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       if (!node.textContent?.trim()) continue;
       range.selectNodeContents(node);
+      const owner = lineOwner(node, value);
+      const rects = runs.get(owner) ?? [];
       for (const rect of range.getClientRects()) {
         // Visually hidden text is a one-pixel box; it is not a line the reader sees.
         if (rect.width > SCROLL_EPSILON_PX && rect.height > SCROLL_EPSILON_PX) rects.push(rect);
       }
+      runs.set(owner, rects);
     }
-    rects.sort((a, b) => a.top - b.top);
-    let lineBottom = Number.NEGATIVE_INFINITY;
-    let lines = 0;
-    for (const rect of rects) {
-      if (rect.top >= lineBottom - SCROLL_EPSILON_PX) {
-        lines += 1;
-        if (lines > 1) return true;
-        lineBottom = rect.bottom;
-      } else {
-        lineBottom = Math.max(lineBottom, rect.bottom);
-      }
+    for (const rects of runs.values()) if (onSeveralLines(rects)) return true;
+    for (const box of [value, ...value.querySelectorAll("*")]) {
+      const { display, flexDirection, flexWrap } = getComputedStyle(box);
+      if (!display.endsWith("flex") || flexWrap === "nowrap" || !flexDirection.startsWith("row")) continue;
+      const items = [...box.children]
+        .map((item) => item.getBoundingClientRect())
+        .filter((rect) => rect.width > SCROLL_EPSILON_PX && rect.height > SCROLL_EPSILON_PX);
+      if (onSeveralLines(items)) return true;
     }
   }
   return false;
