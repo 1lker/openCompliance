@@ -3,7 +3,7 @@ import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { Text } from "@astryxdesign/core/Text";
 import { Children, isValidElement, type ReactNode, type Ref } from "react";
 import "../ui.css";
-import { keepWholeUnitsInNode } from "../wholeUnits";
+import { keepWholeUnitsInNode, useInWideRegister } from "../wholeUnits";
 
 /**
  * One fact inside `InlineFacts`. Kept alongside `InlineFacts` so callers can pass explicit items
@@ -12,7 +12,8 @@ import { keepWholeUnitsInNode } from "../wholeUnits";
  * Find in page, or accessible text.
  */
 export function InlineFact({ children }: { children: ReactNode }) {
-  return <span className="oc-fact">{keepWholeUnitsInNode(children)}</span>;
+  const inWideRegister = useInWideRegister();
+  return <span className="oc-fact">{inWideRegister ? keepWholeUnitsInNode(children) : children}</span>;
 }
 
 export type InlineFactsProps = {
@@ -106,6 +107,7 @@ export function InlineRow({
   "aria-describedby"?: string;
   children?: ReactNode;
 }) {
+  const inWideRegister = useInWideRegister();
   const className = [
     "oc-inline-row",
     wrap === "nowrap" ? "oc-inline-row-nowrap" : undefined,
@@ -126,7 +128,7 @@ export function InlineRow({
       aria-describedby={ariaDescribedBy}
       className={className}
     >
-      {children}
+      {inWideRegister ? keepWholeUnitsInNode(children) : children}
     </HStack>
   );
 }

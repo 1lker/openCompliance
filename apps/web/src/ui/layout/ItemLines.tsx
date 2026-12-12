@@ -1,6 +1,7 @@
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
+import { keepWholeUnitsInNode, useInWideRegister } from "../wholeUnits";
 
 export type ItemLinesProps = {
   /** Primary line of the entry: plain strings render as semibold body Text; pass a Link or heading node directly. */
@@ -18,24 +19,26 @@ export type ItemLinesProps = {
  * tight `VStack gap={1}` binding lead, supporting metadata line, and body ([spacing] Rhythm, [T:work-item-detail:741]).
  */
 export function ItemLines({ lead, supporting, body, children }: ItemLinesProps) {
+  const inWideRegister = useInWideRegister();
+  const format = (node: ReactNode) => (inWideRegister ? keepWholeUnitsInNode(node) : node);
   return (
     <VStack gap={1}>
       {lead !== undefined && lead !== null && lead !== false && (
         typeof lead === "string" || typeof lead === "number"
-          ? <Text weight="semibold">{lead}</Text>
-          : lead
+          ? <Text weight="semibold">{format(String(lead))}</Text>
+          : format(lead)
       )}
       {supporting !== undefined && supporting !== null && supporting !== false && (
         typeof supporting === "string" || typeof supporting === "number"
-          ? <Text type="supporting" color="secondary">{supporting}</Text>
-          : supporting
+          ? <Text type="supporting" color="secondary">{format(String(supporting))}</Text>
+          : format(supporting)
       )}
       {body !== undefined && body !== null && body !== false && (
         typeof body === "string" || typeof body === "number"
-          ? <Text>{body}</Text>
-          : body
+          ? <Text>{format(String(body))}</Text>
+          : format(body)
       )}
-      {children}
+      {format(children)}
     </VStack>
   );
 }

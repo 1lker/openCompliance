@@ -1,8 +1,9 @@
 import { Text, type TextProps } from "@astryxdesign/core/Text";
 import "./ui.css";
-import { keepWholeUnitsInNode } from "./wholeUnits";
+import { keepWholeUnitsInNode, useInWideRegister } from "./wholeUnits";
 
-/** Text a person wrote, such as a request or a review reason: its line breaks stay, long words wrap, and short units stay whole. */
+/** Text a person wrote, such as a request or a review reason: its line breaks stay, long words wrap, and inside wide registers short units stay whole. */
 export function WrittenText({ children, ...props }: TextProps) {
-  return <Text {...props} className="oc-written-text">{keepWholeUnitsInNode(children)}</Text>;
+  const inWideRegister = useInWideRegister();
+  return <Text {...props} className="oc-written-text">{inWideRegister ? keepWholeUnitsInNode(children) : children}</Text>;
 }

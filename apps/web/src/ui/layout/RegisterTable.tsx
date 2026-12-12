@@ -14,7 +14,13 @@ import {
   type Ref,
 } from "react";
 import { NARROW_BREAKPOINT_PX, useIsNarrow } from "../breakpoints";
-import { LABEL_NUMBER_SOURCE, PERSON_WHOLE_CLASS, WHOLE_UNIT_CLASS } from "../wholeUnits";
+import {
+  keepWholeUnitsInNode,
+  LABEL_NUMBER_SOURCE,
+  PERSON_WHOLE_CLASS,
+  WHOLE_UNIT_CLASS,
+  WideRegisterProvider,
+} from "../wholeUnits";
 import { usePageHostContext } from "./PageHostContext";
 import "../ui.css";
 
@@ -144,12 +150,40 @@ function boxWidth(container: HTMLElement): number {
 const LABEL_NUMBER_UNIT = new RegExp(LABEL_NUMBER_SOURCE, "g");
 const WHOLE_UNIT_SELECTOR = `.${WHOLE_UNIT_CLASS}, .${PERSON_WHOLE_CLASS}`;
 
-function textLines(range: Range): number {
-  const tops = new Set<number>();
-  for (const rect of range.getClientRects()) {
-    if (rect.width > 0 && rect.height > 0) tops.add(Math.round(rect.top));
+type BlockTextRun = {
+  block: Element;
+  nodes: Array<{ node: Text; start: number; end: number }>;
+  full: string;
+};
+
+function isHiddenSeparator(element: Element | null, cell: Element): boolean {
+  for (let el = element; el && el !== cell; el = el.parentElement) {
+    if (el.classList.contains("oc-fact-mark") || el.getAttribute("aria-hidden") === "true") {
+      return true;
+    }
   }
-  return tops.size;
+  return false;
+}
+
+function blockRunSplitsUnit(run: BlockTextRun, range: Range): boolean {
+  if (!/\d/.test(run.full)) return false;
+  for (const match of run.full.matchAll(LABEL_NUMBER_UNIT)) {
+    const matchStart = match.index ?? 0;
+    const matchEnd = matchStart + match[0].length;
+    const tops = new Set<number>();
+    for (const entry of run.nodes) {
+      if (entry.end <= matchStart || entry.start >= matchEnd) continue;
+      const localStart = Math.max(0, matchStart - entry.start);
+      const localEnd = Math.min(entry.node.data.length, matchEnd - entry.start);
+      range.setStart(entry.node, localStart);
+      range.setEnd(entry.node, localEnd);
+      for (const rect of range.getClientRects()) {
+        if (rect.width > 0 && rect.height > 0) tops.add(Math.round(rect.top));
+      }
+    }
+    if (tops.size > 1) return true;
+  }
+  return false;
 }
 
 function blockAncestor(node: Node, stopAt: Element): Element {
@@ -203,14 +237,26 @@ function cellOverflows(cell: HTMLTableCellElement, range: Range): boolean {
 
   const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
   let prevVisible: { node: Text; index: number; block: Element } | null = null;
+  let blockRun: BlockTextRun | null = null;
   for (let current = walker.nextNode(); current; current = walker.nextNode()) {
     const node = current as Text;
     const text = node.textContent ?? "";
-    if (!text.trim()) continue;
+    if (!text) continue;
     const { clip, clipsText } = clippingState(node.parentElement, cell);
+    const hiddenSeparator = isHiddenSeparator(node.parentElement, cell);
+    if (!text.trim()) {
+      if (blockRun && !clipsText && !hiddenSeparator && blockAncestor(node, cell) === blockRun.block) {
+        const start = blockRun.full.length;
+        blockRun.nodes.push({ node, start, end: start + text.length });
+        blockRun.full += text;
+      }
+      continue;
+    }
     if (clip) {
       if (overflowsRight && clip.getBoundingClientRect().right > contentRight) return true;
       if (clipsText) {
+        if (blockRun && blockRunSplitsUnit(blockRun, range)) return true;
+        blockRun = null;
         prevVisible = null;
         continue;
       }
@@ -223,16 +269,12 @@ function cellOverflows(cell: HTMLTableCellElement, range: Range): boolean {
       }
     }
 
-    let hiddenSeparator = false;
-    for (let el = node.parentElement; el && el !== cell; el = el.parentElement) {
-      if (el.classList.contains("oc-fact-mark") || el.getAttribute("aria-hidden") === "true") {
-        hiddenSeparator = true;
-        break;
-      }
-    }
-
     const block = blockAncestor(node, cell);
     if (prevVisible && prevVisible.block !== block) prevVisible = null;
+    if (blockRun && blockRun.block !== block) {
+      if (blockRunSplitsUnit(blockRun, range)) return true;
+      blockRun = null;
+    }
 
     if (!hiddenSeparator && text.includes("·")) {
       for (let i = 0; i < text.length; i += 1) {
@@ -264,16 +306,12 @@ function cellOverflows(cell: HTMLTableCellElement, range: Range): boolean {
       }
     }
 
-    if (/\d/.test(text)) {
-      for (const match of text.matchAll(LABEL_NUMBER_UNIT)) {
-        const start = match.index ?? 0;
-        range.setStart(node, start);
-        range.setEnd(node, start + match[0].length);
-        if (textLines(range) > 1) return true;
-      }
-    }
-
     if (!hiddenSeparator) {
+      if (!blockRun) blockRun = { block, nodes: [], full: "" };
+      const start = blockRun.full.length;
+      blockRun.nodes.push({ node, start, end: start + text.length });
+      blockRun.full += text;
+
       for (let i = text.length - 1; i >= 0; i -= 1) {
         if (!/\s/.test(text[i]!)) {
           prevVisible = { node, index: i, block };
@@ -282,6 +320,7 @@ function cellOverflows(cell: HTMLTableCellElement, range: Range): boolean {
       }
     }
   }
+  if (blockRun && blockRunSplitsUnit(blockRun, range)) return true;
   return false;
 }
 
@@ -406,10 +445,15 @@ export function RegisterTable<T extends Record<string, unknown>>({
     };
   }, [canStack]);
 
-  const activeColumns = useMemo(
-    () => (narrow && narrowColumns ? alignNarrowColumnKeys(columns, narrowColumns) : columns),
-    [narrow, narrowColumns, columns],
-  );
+  const activeColumns = useMemo(() => {
+    const base = narrow && narrowColumns ? alignNarrowColumnKeys(columns, narrowColumns) : columns;
+    if (!keepsWholeWords) return base;
+    return base.map((column) =>
+      column.renderCell
+        ? { ...column, renderCell: (item: T) => keepWholeUnitsInNode(column.renderCell!(item)) }
+        : column,
+    );
+  }, [narrow, narrowColumns, columns, keepsWholeWords]);
   const stacked = narrow && Boolean(narrowColumns);
   const hidesHeaderRow = narrow && !plugins && activeColumns.length === 1;
   const density = kind === "log" ? "compact" : "balanced";
@@ -536,7 +580,10 @@ export function RegisterTable<T extends Record<string, unknown>>({
       });
       nextPlugins.ocWholeWords = {
         rowModel: "flat",
-        transformHeaderCell: wholeWordCell,
+        transformHeaderCell: (props) => ({
+          ...wholeWordCell(props),
+          content: keepWholeUnitsInNode(props.content),
+        }),
         transformBodyCell: wholeWordCell,
       };
     }
@@ -579,26 +626,28 @@ export function RegisterTable<T extends Record<string, unknown>>({
         className="oc-whole-times oc-register-table"
         data-oc-whole-words={keepsWholeWords ? "true" : undefined}
       >
-        <Table<T>
-          ref={tableRef}
-          tabIndex={tableRef ? -1 : undefined}
-          aria-label={ariaLabel}
-          aria-labelledby={ariaLabelledBy}
-          aria-busy={ariaBusy}
-          data={[...data]}
-          columns={activeColumns}
-          idKey={idKey}
-          density={density}
-          dividers="rows"
-          hasHover={hasHover}
-          verticalAlign={verticalAlign}
-          textOverflow={textOverflow}
-          isStriped={isStriped}
-          plugins={resolvedPlugins}
-          rowIndexStart={rowIndexStart}
-          rowCount={rowCount}
-          emptyState={emptyState}
-        />
+        <WideRegisterProvider value={keepsWholeWords}>
+          <Table<T>
+            ref={tableRef}
+            tabIndex={tableRef ? -1 : undefined}
+            aria-label={ariaLabel}
+            aria-labelledby={ariaLabelledBy}
+            aria-busy={ariaBusy}
+            data={[...data]}
+            columns={activeColumns}
+            idKey={idKey}
+            density={density}
+            dividers="rows"
+            hasHover={hasHover}
+            verticalAlign={verticalAlign}
+            textOverflow={textOverflow}
+            isStriped={isStriped}
+            plugins={resolvedPlugins}
+            rowIndexStart={rowIndexStart}
+            rowCount={rowCount}
+            emptyState={emptyState}
+          />
+        </WideRegisterProvider>
       </div>
     </SizeProvider>
   );
