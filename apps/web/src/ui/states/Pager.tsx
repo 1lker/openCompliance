@@ -1,5 +1,6 @@
 import { HStack } from "@astryxdesign/core/HStack";
-import { Pagination } from "@astryxdesign/core/Pagination";
+import { Icon } from "@astryxdesign/core/Icon";
+import { IconButton } from "@astryxdesign/core/IconButton";
 import { Text } from "@astryxdesign/core/Text";
 import { useIsNarrow } from "../breakpoints";
 
@@ -46,41 +47,52 @@ export function pagerRange({ page, pageSize, totalItems, itemCount }: Pick<Pager
   return totalItems === undefined ? span : `${span} of ${totalItems}`;
 }
 
-function hasOnePage({ page, pageSize, totalItems, totalPages, hasMore }: PagerProps): boolean {
-  if (page > 1 || hasMore) return false;
-  if (totalPages !== undefined) return totalPages <= 1;
-  return totalItems === undefined || totalItems <= pageSize;
+function lastPageOf({ pageSize, totalItems, totalPages }: PagerProps): number | undefined {
+  if (totalItems !== undefined) return Math.max(1, Math.ceil(totalItems / pageSize));
+  return totalPages;
+}
+
+function hasOnePage(props: PagerProps): boolean {
+  if (props.page > 1 || props.hasMore) return false;
+  const last = lastPageOf(props);
+  return last === undefined || last <= 1;
 }
 
 /**
  * Pages through a register longer than one page (pagination.md): the range as muted text at the left of the content
  * line, previous and next as ghost icon buttons at the right, under the last row. Only a register with more than one
  * page draws it, so a short one keeps its count in the toolbar. Previous is disabled, not hidden, on the first page and
- * next on the last, so the buttons never move. It forwards the register's own paging (links, cursor, totals) to the
- * Astryx `Pagination`; it adds the range and decides nothing about which rows a page holds. Pass it through the
+ * next on the last, so the buttons never move; each carries a tooltip with its accessible name. It follows the
+ * register's own paging (links, cursor, totals) and decides nothing about which rows a page holds. Pass it through the
  * `RegisterTable` `pagination` slot.
  */
 export function Pager(props: PagerProps) {
   const narrow = useIsNarrow();
   if (hasOnePage(props)) return null;
-  const { page, pageSize, totalItems, totalPages, hasMore, label, onChange, getPageHref, isDisabled } = props;
+  const { page, hasMore, label, onChange, getPageHref, isDisabled } = props;
+  const last = lastPageOf(props);
+  const hasPrevious = page > 1;
+  const hasNext = hasMore === true || (last !== undefined && page < last);
   const range = pagerRange(props);
+  const step = (target: number, name: string, icon: "chevronLeft" | "chevronRight", enabled: boolean) => (
+    <IconButton
+      label={name}
+      tooltip={name}
+      icon={<Icon icon={icon} size="sm" />}
+      variant="ghost"
+      size={narrow ? "md" : "sm"}
+      isDisabled={!enabled || isDisabled}
+      href={enabled && !isDisabled && getPageHref ? getPageHref(target) : undefined}
+      onClick={() => onChange(target)}
+    />
+  );
   return (
     <HStack gap={3} vAlign="center" justify={range ? "between" : "end"}>
       {range && <Text type="supporting" color="secondary" hasTabularNumbers role="status">{range}</Text>}
-      <Pagination
-        variant="none"
-        size={narrow ? "md" : "sm"}
-        label={label}
-        page={page}
-        pageSize={pageSize}
-        totalItems={totalItems}
-        totalPages={totalPages}
-        hasMore={hasMore}
-        onChange={onChange}
-        getPageHref={getPageHref}
-        isDisabled={isDisabled}
-      />
+      <HStack as="nav" aria-label={label} gap={1} vAlign="center">
+        {step(page - 1, "Previous page", "chevronLeft", hasPrevious)}
+        {step(page + 1, "Next page", "chevronRight", hasNext)}
+      </HStack>
     </HStack>
   );
 }
