@@ -1,28 +1,24 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { ApiError as SessionApiError, WorkspaceAccess } from "../api";
 import ControlPeekById from "../controls/ControlPeekById";
 import { controlHref } from "../controls/links";
 import { ControlScopeError } from "../controls/transport";
-import { MemberPerson } from "../people/useMemberPeople";
+import { personInSentence } from "../program-scope/ScopeRecords";
 import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, DividerRows, InlineRow, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
+import { ContentStack, InlineFacts, ListRow, PageFailure, Region, Rows } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import LinkControlsDrawer from "./LinkControlsDrawer";
@@ -135,36 +131,6 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
   }
 
   const canOpenControls = !lacksViewCapability(access, "controls");
-  const control = (link: PolicyControlLink) => (
-    <TightStack>
-      {canOpenControls ? (
-        <OriginScope origin={policy.title}>
-          <Link
-            href={controlHref(link.controlId)}
-            aria-current={peekControlId === link.controlId ? "true" : undefined}
-            hasUnderline
-            onClick={!narrow ? (event) => {
-              if (!isPlainLinkClick(event)) return;
-              event.preventDefault();
-              setPeekControlId(link.controlId);
-            } : undefined}
-          >
-            {link.controlTitle}
-          </Link>
-        </OriginScope>
-      ) : (
-        <Text as="span" dir="auto">{link.controlTitle}</Text>
-      )}
-      <RequirementCodes requirements={link.requirements} />
-    </TightStack>
-  );
-  const linked = (link: PolicyControlLink) => (
-    <InlineRow>
-      <Text as="span" type="supporting" color="secondary"><DateText value={link.linkedAt} /> by</Text>
-      <MemberPerson person={link.linkedBy} />
-      <Text as="span" type="supporting" color="secondary">at revision {link.policyRevision}</Text>
-    </InlineRow>
-  );
   const menu = (link: PolicyControlLink) => (
     <MoreMenu label={`More actions for ${link.controlTitle}`}
       items={[{
@@ -181,24 +147,6 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
         },
       }]} />
   );
-  const wideColumns: TableColumn<PolicyControlLink>[] = [
-    { key: "control", header: "Control", width: proportional(2, { minWidth: 220 }), renderCell: control },
-    { key: "linked", header: "Linked", width: proportional(1, { minWidth: 200 }), renderCell: linked },
-    ...(canManage ? [{ key: "actions", header: "Actions", width: pixel(96), renderCell: menu }] : []),
-  ];
-  const narrowColumns: TableColumn<PolicyControlLink>[] = [
-    {
-      key: "control",
-      header: "Control",
-      width: proportional(1),
-      renderCell: (link) => (
-        <InlineRow justify="between" vAlign="start">
-          <TightStack>{control(link)}{linked(link)}</TightStack>
-          {canManage && menu(link)}
-        </InlineRow>
-      ),
-    },
-  ];
 
   return (
     <Region
@@ -233,31 +181,53 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
             } />
         )}
         {current.length > 0 && (
-          <RegisterTable
-            kind="records"
-            aria-label="Linked controls"
-            data={current}
-            idKey="id"
-            emptyState={false}
-            columns={wideColumns}
-            narrowColumns={narrowColumns}
-          />
+          <OriginScope origin={canOpenControls ? policy.title : undefined}>
+            <Rows aria-label="Linked controls">
+              {current.map((link) => (
+                <ListRow
+                  key={link.id}
+                  title={link.controlTitle}
+                  href={canOpenControls ? controlHref(link.controlId) : undefined}
+                  onActivate={canOpenControls && !narrow ? () => setPeekControlId(link.controlId) : undefined}
+                  isCurrent={peekControlId === link.controlId}
+                  meta={(
+                    <InlineFacts
+                      items={[
+                        <Fragment key="linked">Linked <DateText value={link.linkedAt} /> by <bdi>{personInSentence(link.linkedBy)}</bdi></Fragment>,
+                        `at revision ${link.policyRevision}`,
+                      ]}
+                    />
+                  )}
+                  body={<RequirementCodes requirements={link.requirements} />}
+                  menu={canManage ? menu(link) : undefined}
+                />
+              ))}
+            </Rows>
+          </OriginScope>
         )}
         {ended.length > 0 && (
           <Region title="Earlier links" headingId="policy-controls-ended-heading" level={3}>
-            <DividerRows>
+            <Rows aria-label="Ended links">
               {ended.map((link) => (
-                <TightStack key={link.id}>
-                  <Text as="span" dir="auto">{link.controlTitle}</Text>
-                  <InlineRow>
-                    <Text as="span" type="supporting" color="secondary">
-                      Linked <DateText value={link.linkedAt} />, unlinked {link.unlinkedAt && <DateText value={link.unlinkedAt} />} by
-                    </Text>
-                    <MemberPerson person={link.unlinkedBy} />
-                  </InlineRow>
-                </TightStack>
+                <ListRow
+                  key={link.id}
+                  title={link.controlTitle}
+                  meta={(
+                    <InlineFacts
+                      items={[
+                        <Fragment key="linked">Linked <DateText value={link.linkedAt} /></Fragment>,
+                        link.unlinkedAt && (
+                          <Fragment key="unlinked">
+                            Unlinked <DateText value={link.unlinkedAt} />
+                            {link.unlinkedBy && <> by <bdi>{personInSentence(link.unlinkedBy)}</bdi></>}
+                          </Fragment>
+                        ),
+                      ]}
+                    />
+                  )}
+                />
               ))}
-            </DividerRows>
+            </Rows>
           </Region>
         )}
       </ContentStack>
