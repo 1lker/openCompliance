@@ -12,7 +12,9 @@ import type {
   TrustCenterDocumentStatus,
   TrustCenterOverview,
   TrustCenterSettings,
+  UpdatePublishedDocumentInput,
   UpdateSettingsInput,
+  UpdateTrustCenterDocumentBody,
   UpdateTrustCenterSettingsBody,
   WithdrawTrustCenterDocumentBody,
 } from "./types";
@@ -71,6 +73,8 @@ function isTrustCenterDocument(value: unknown): value is TrustCenterDocument {
     && isDocumentStatus(value.status)
     && isTimestamp(value.publishedAt)
     && isPerson(value.publishedBy)
+    && (value.updatedAt === undefined || value.updatedAt === null || isTimestamp(value.updatedAt))
+    && (value.updatedBy === undefined || value.updatedBy === null || isPerson(value.updatedBy))
     && (value.withdrawnAt === null || isTimestamp(value.withdrawnAt))
     && (value.withdrawnBy === null || isPerson(value.withdrawnBy));
 }
@@ -170,6 +174,32 @@ export async function publishTrustCenterDocument(
     signal,
   });
   if (!isTrustCenterDocument(payload.document)) throw new Error("Invalid published Trust Center document response");
+  return payload.document;
+}
+
+/** Updates a published Trust Center document's display metadata or publishes a newer version in place. */
+export async function updateTrustCenterDocument(
+  access: WorkspaceAccess,
+  input: UpdatePublishedDocumentInput,
+  signal: AbortSignal,
+): Promise<TrustCenterDocument> {
+  const body: UpdateTrustCenterDocumentBody = {
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+    ...(input.version !== undefined ? { version: input.version } : {}),
+    ...(input.publicTitle !== undefined ? { publicTitle: input.publicTitle } : {}),
+    ...(input.publicSummary !== undefined ? { publicSummary: input.publicSummary } : {}),
+    ...(input.confirmNonPublicDisclosure ? { confirmNonPublicDisclosure: true } : {}),
+  };
+  const payload = await requestJson(`${TRUST_CENTER_PATH}/documents/${encodeURIComponent(input.id)}`, access, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!isTrustCenterDocument(payload.document) || payload.document.id !== input.id) {
+    throw new Error("Invalid updated Trust Center document response");
+  }
   return payload.document;
 }
 

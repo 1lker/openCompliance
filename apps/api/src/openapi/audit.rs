@@ -173,6 +173,7 @@ define_openapi! {
         trust_center::overview,
         trust_center::update_settings,
         trust_center::publish_document,
+        trust_center::update_document,
         trust_center::withdraw_document,
         trust_center::public_view,
         trust_center::public_download,

@@ -197,6 +197,12 @@ const KIND_PREDICATES: Record<string, { withTarget: string; withoutTarget: strin
   risk_acceptance_approved: { withTarget: "approved a risk acceptance for", withoutTarget: "approved a risk acceptance" },
   risk_acceptance_rejected: { withTarget: "rejected a risk acceptance for", withoutTarget: "rejected a risk acceptance" },
   risk_acceptance_withdrawn: { withTarget: "withdrew a risk acceptance for", withoutTarget: "withdrew a risk acceptance" },
+  risk_closed: { withTarget: "closed", withoutTarget: "closed a risk" },
+  risk_reopened: { withTarget: "reopened", withoutTarget: "reopened a risk" },
+  risk_treatment_item_cancelled: {
+    withTarget: "cancelled a treatment plan item on",
+    withoutTarget: "cancelled a risk treatment plan item",
+  },
   document_uploaded: { withTarget: "uploaded", withoutTarget: "uploaded a document" },
   document_downloaded: { withTarget: "downloaded", withoutTarget: "downloaded a document" },
   document_access_denied: { withTarget: "was refused access to", withoutTarget: "was refused document access" },

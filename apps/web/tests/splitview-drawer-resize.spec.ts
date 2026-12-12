@@ -778,8 +778,13 @@ test(
     await expect(isoNav).toBeVisible();
     await expect(page.getByRole("heading", { level: 2, name: /A\.5\.15 Access control/ })).toBeVisible();
 
-    // With outer rail + inner sidebar at 1024 px, surface width is below LIST_MIN_WIDTH + PANE_MIN_WIDTH (640 px),
+    // With the outer rail auto-collapsed beside the ISO sidebar at 1024 px, both panes fit side-by-side.
+    await expect(page.getByRole("separator", { name: "Resize selected requirement", exact: true })).toBeVisible();
+    // Expanding the outer rail beside the inner sidebar drops surface width below LIST_MIN_WIDTH + PANE_MIN_WIDTH (640 px),
     // so SplitView collapses out of side-by-side mode instead of crushing the tree beside the detail pane.
+    await page.getByRole("navigation", { name: "Workspace navigation", exact: true })
+      .getByRole("button", { name: "Expand sidebar", exact: true })
+      .click();
     await expect(page.getByRole("separator", { name: "Resize selected requirement", exact: true })).toHaveCount(0);
     await expect(page.getByRole("tree")).toHaveCount(0);
     const backLink = page.getByRole("link", { name: "Back to requirements", exact: true });

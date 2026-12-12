@@ -80,6 +80,13 @@ export type DisclosureAcknowledgementDetail = {
   classification: Classification;
 };
 
+export type TrustCenterDocumentChangedField = "title" | "summary" | "version";
+
+export type TrustCenterDocumentUpdateDetail = {
+  changedFields: TrustCenterDocumentChangedField[];
+  previousDocumentVersion: number | null;
+};
+
 export type ActivityEvent = Omit<
   components["schemas"]["ActivityEvent"],
   | "member"
@@ -101,11 +108,13 @@ export type ActivityEvent = Omit<
   | "riskId"
   | "riskTitle"
   | "riskAcceptance"
+  | "riskLifecycleReason"
   | "retentionDueAt"
   | "lifecycleEvent"
   | "restoreDrill"
   | "signInThrottle"
   | "disclosureAcknowledgement"
+  | "trustCenterDocumentUpdate"
   | "incidentId"
   | "incidentTitle"
   | "vulnerabilityId"
@@ -199,6 +208,8 @@ export type ActivityEvent = Omit<
   riskId: string | null;
   riskTitle: string | null;
   riskAcceptance: RiskAcceptanceEventDetail | null;
+  /** Written reason recorded when closing or reopening a risk. */
+  riskLifecycleReason: string | null;
   /** Scheduled deletion date for this activity event when an `activity_log` retention rule is set. */
   retentionDueAt: string | null;
   /** Structured non-sensitive metadata for retention, hold, redaction, withdrawal and erasure events. */
@@ -207,8 +218,10 @@ export type ActivityEvent = Omit<
   signInThrottle: SignInThrottleDetail | null;
   /** Restore drill details for `restore_drill_recorded`. */
   restoreDrill: RestoreDrillDetail | null;
-  /** Explicit non-public disclosure acknowledgement for `trust_center_document_published`. */
+  /** Explicit non-public disclosure acknowledgement for `trust_center_document_published` or version-switching `trust_center_document_updated`. */
   disclosureAcknowledgement: DisclosureAcknowledgementDetail | null;
+  /** Changed fields (and previous version when replaced) for `trust_center_document_updated`. */
+  trustCenterDocumentUpdate: TrustCenterDocumentUpdateDetail | null;
   /** Incident, vulnerability, DSR, and governance targets resolved by the server. */
   incidentId: string | null;
   incidentTitle: string | null;
@@ -278,6 +291,12 @@ export const riskAcceptanceEventLabels = new Map([
 export const riskRevisionEventLabels = new Map([
   ["risk_revised", "Risk revised"],
 ]);
+/** Risk close and reopen events carrying the risk and the recorded reason. */
+export const riskLifecycleEventLabels = new Map([
+  ["risk_closed", "Risk closed"],
+  ["risk_reopened", "Risk reopened"],
+]);
+export const riskTreatmentItemCancelled = "risk_treatment_item_cancelled";
 export const policyEventLabels = new Map([
   ["policy_revision_recorded", "Policy revision recorded"],
   ["policy_revision_reviewed", "Policy revision reviewed"],
@@ -309,6 +328,7 @@ export const documentEventLabels = new Map([
 
 export const trustCenterDocumentEventKinds: ReadonlySet<string> = new Set([
   "trust_center_document_published",
+  "trust_center_document_updated",
   "trust_center_document_withdrawn",
 ]);
 
@@ -545,12 +565,17 @@ function decodeRestoreDrill({ restoreDrill }: Record<string, unknown>): RestoreD
   };
 }
 
+const trustCenterChangedFields: ReadonlySet<string> = new Set(["title", "summary", "version"]);
+
 function decodeDisclosureAcknowledgement(
   kind: string,
   { disclosureAcknowledgement }: Record<string, unknown>,
 ): DisclosureAcknowledgementDetail | null {
   if (disclosureAcknowledgement === undefined || disclosureAcknowledgement === null) return null;
-  if (kind !== "trust_center_document_published" || !isRecord(disclosureAcknowledgement)) {
+  if (
+    (kind !== "trust_center_document_published" && kind !== "trust_center_document_updated")
+    || !isRecord(disclosureAcknowledgement)
+  ) {
     throw new Error("Invalid activity disclosure acknowledgement");
   }
   const { confirmedBy, classification } = disclosureAcknowledgement;
@@ -563,6 +588,37 @@ function decodeDisclosureAcknowledgement(
   return {
     confirmedBy: confirmer,
     classification: classification as Classification,
+  };
+}
+
+function decodeTrustCenterDocumentUpdate(
+  kind: string,
+  { trustCenterDocumentUpdate }: Record<string, unknown>,
+): TrustCenterDocumentUpdateDetail | null {
+  if (trustCenterDocumentUpdate === undefined || trustCenterDocumentUpdate === null) return null;
+  if (kind !== "trust_center_document_updated" || !isRecord(trustCenterDocumentUpdate)) {
+    throw new Error("Invalid activity Trust Center document update");
+  }
+  const { changedFields, previousDocumentVersion } = trustCenterDocumentUpdate;
+  if (
+    !Array.isArray(changedFields)
+    || changedFields.length === 0
+    || !changedFields.every((field): field is TrustCenterDocumentChangedField =>
+      typeof field === "string" && trustCenterChangedFields.has(field))
+  ) {
+    throw new Error("Invalid activity Trust Center document update");
+  }
+  const previous = previousDocumentVersion === undefined || previousDocumentVersion === null
+    ? null
+    : isRevision(previousDocumentVersion)
+      ? previousDocumentVersion
+      : undefined;
+  if (previous === undefined) {
+    throw new Error("Invalid activity Trust Center document update");
+  }
+  return {
+    changedFields,
+    previousDocumentVersion: previous,
   };
 }
 
@@ -622,10 +678,13 @@ function decodeEvent(value: unknown): ActivityEvent {
   const exceptionDecision = decodeExceptionDecision(kind, value);
   const exceptionReason = decodeExceptionReason(kind, value);
   const risk = decodeRiskAcceptanceEvent(kind, memberId, value);
-  // A risk acceptance event is about its risk alone.
+  // Risk events name their risk alone, except treatment item cancellation which also names the item.
   if (risk.riskId !== null && (checkId !== null || externalFindingId !== null || auditEngagementId !== null
-    || auditItemId !== null)) {
+    || (auditItemId !== null && kind !== riskTreatmentItemCancelled))) {
     throw new Error("Invalid activity risk acceptance target");
+  }
+  if (kind === riskTreatmentItemCancelled && !isPositiveId(auditItemId)) {
+    throw new Error("Invalid activity risk treatment item target");
   }
   if (kind === statementExported || kind === auditStatementRead) {
     const engagementValid = kind === auditStatementRead
@@ -692,6 +751,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     signInThrottle: decodeSignInThrottle(kind, value),
     restoreDrill: decodeRestoreDrill(value),
     disclosureAcknowledgement: decodeDisclosureAcknowledgement(kind, value),
+    trustCenterDocumentUpdate: decodeTrustCenterDocumentUpdate(kind, value),
     ...decodeExtendedTargets(value),
   };
 }
@@ -831,20 +891,28 @@ function decodeExceptionDecision(kind: string, { exceptionDecision, auditItemId 
   throw new Error("Invalid activity exception decision");
 }
 
-/** The risk a risk acceptance event is about, by its title, and the proposal it names. Only an approval can be without an independent approver. */
+/** The risk a risk event is about, by its title, plus acceptance or closure/reopen reason when applicable. */
 function decodeRiskAcceptanceEvent(
-  kind: string, memberId: string, { riskId, riskTitle, riskAcceptance }: Record<string, unknown>,
-): Pick<ActivityEvent, "riskId" | "riskTitle" | "riskAcceptance"> {
-  if (riskRevisionEventLabels.has(kind)) {
+  kind: string, memberId: string, { riskId, riskTitle, riskAcceptance, riskLifecycleReason }: Record<string, unknown>,
+): Pick<ActivityEvent, "riskId" | "riskTitle" | "riskAcceptance" | "riskLifecycleReason"> {
+  if (riskLifecycleEventLabels.has(kind)) {
     const title = optionalText(riskTitle);
-    if (isPositiveId(riskId) && title !== null && (riskAcceptance ?? null) === null) {
-      return { riskId, riskTitle: title, riskAcceptance: null };
+    const reason = optionalText(riskLifecycleReason);
+    if (isPositiveId(riskId) && title !== null && reason !== null && (riskAcceptance ?? null) === null) {
+      return { riskId, riskTitle: title, riskAcceptance: null, riskLifecycleReason: reason };
+    }
+  } else if (riskRevisionEventLabels.has(kind) || kind === riskTreatmentItemCancelled) {
+    const title = optionalText(riskTitle);
+    if (isPositiveId(riskId) && title !== null && (riskAcceptance ?? null) === null
+      && (riskLifecycleReason ?? null) === null) {
+      return { riskId, riskTitle: title, riskAcceptance: null, riskLifecycleReason: null };
     }
   } else if (!riskAcceptanceEventLabels.has(kind)) {
-    if ((riskId ?? null) === null && (riskTitle ?? null) === null && (riskAcceptance ?? null) === null) {
-      return { riskId: null, riskTitle: null, riskAcceptance: null };
+    if ((riskId ?? null) === null && (riskTitle ?? null) === null
+      && (riskAcceptance ?? null) === null && (riskLifecycleReason ?? null) === null) {
+      return { riskId: null, riskTitle: null, riskAcceptance: null, riskLifecycleReason: null };
     }
-  } else if (isPositiveId(riskId) && isRecord(riskAcceptance)) {
+  } else if (isPositiveId(riskId) && isRecord(riskAcceptance) && (riskLifecycleReason ?? null) === null) {
     const title = optionalText(riskTitle);
     const { proposedBy, reasonCode, reviewOn, singleOperator } = riskAcceptance;
     const proposer = isRecord(proposedBy) && isValidId(proposedBy.id) ? personOf(proposedBy, proposedBy.id) : undefined;
@@ -857,6 +925,7 @@ function decodeRiskAcceptanceEvent(
       return {
         riskId, riskTitle: title,
         riskAcceptance: { proposedBy: proposer, reasonCode: reasonCode as RiskAcceptanceReason, reviewOn, singleOperator },
+        riskLifecycleReason: null,
       };
     }
   }

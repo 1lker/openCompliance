@@ -2,7 +2,7 @@
 export type RecordNoun = { one: string; many: string };
 
 /** A selected record an owner batch left as it was, and why. */
-export type SkippedOwnerItem = { id: string; title: string; reason: "unchanged" | "retired" };
+export type SkippedOwnerItem = { id: string; title: string; reason: "unchanged" | "retired" | "closed" };
 
 /** What an owner batch did, for the notice under the register. */
 export type SkippedOwnerNotice = { updatedCount: number; skipped: SkippedOwnerItem[] };
@@ -25,14 +25,19 @@ export function skippedNoticeTitle({ updatedCount, skipped }: SkippedOwnerNotice
   if (skipped.every((item) => item.reason === "retired")) {
     return count === 1 ? `1 retired ${one} was left unchanged` : `All ${count} selected ${many} are retired`;
   }
+  if (skipped.every((item) => item.reason === "closed")) {
+    return count === 1 ? `1 closed ${one} was left unchanged` : `All ${count} selected ${many} are closed`;
+  }
   return `All ${count} selected ${many} were left unchanged`;
 }
 
 export function skippedNoticeDescription(skipped: readonly SkippedOwnerItem[], { many }: RecordNoun): string {
   const unchanged = skipped.filter((item) => item.reason === "unchanged");
   const retired = skipped.filter((item) => item.reason === "retired");
+  const closed = skipped.filter((item) => item.reason === "closed");
   const parts: string[] = [];
   if (unchanged.length > 0) parts.push(`Already had that owner: ${namedList(unchanged)}.`);
   if (retired.length > 0) parts.push(`Retired ${many} cannot change owner: ${namedList(retired)}.`);
+  if (closed.length > 0) parts.push(`Closed ${many} cannot change owner: ${namedList(closed)}.`);
   return parts.join(" ");
 }

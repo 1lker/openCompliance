@@ -91,10 +91,7 @@ const operatorViews: ViewCase[] = [
   },
   { name: "Setup check", path: viewPaths["setup-check"], title: "Workspace" },
   { name: "Migrations", path: viewPaths.migrations, title: "Import", primary: "New import" },
-  {
-    name: "Trust Center", path: viewPaths["trust-center"], primary: "Publish document",
-    actions: ["Publish document", "More Trust Center actions"],
-  },
+  { name: "Trust Center", path: viewPaths["trust-center"], primary: "Publish document" },
   { name: "Activity", path: viewPaths.activity, title: "Activity log" },
   { name: "Tests", path: viewPaths.tests },
   // DESIGN.md 4.6 & G4-20: check export actions live inside CheckDetail's header beside Place legal hold.
@@ -361,11 +358,12 @@ function actionLabels(header: Locator) {
 }
 
 async function openNavigation(page: Page) {
-  if ((page.viewportSize()?.width ?? 0) >= NAV_RAIL_MIN_WIDTH) {
-    return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  }
-  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-  return page.getByRole("dialog", { name: "Navigation", exact: true });
+  const nav = (page.viewportSize()?.width ?? 0) >= NAV_RAIL_MIN_WIDTH
+    ? page.getByRole("navigation", { name: "Workspace navigation", exact: true })
+    : (await page.getByRole("button", { name: "Open navigation", exact: true }).click(),
+      page.getByRole("dialog", { name: "Navigation", exact: true }));
+  await expect(nav.getByRole("group").getByRole("link").first()).toBeVisible();
+  return nav;
 }
 
 const PENDING_STATUS = /^(?:Loading (?!the starter set)|Running the setup check)/;

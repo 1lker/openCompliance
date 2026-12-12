@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 155] {
+fn writers() -> [Writer; 156] {
     [
         Writer {
             name: "record a remediation fix",
@@ -1479,6 +1479,19 @@ fn writers() -> [Writer; 155] {
             path: "/api/people-joins/runs",
             body: |_, _| json!({}),
             event: Some(crate::people_joins::COLLECTED),
+        },
+        Writer {
+            name: "update a published Trust Center document",
+            method: Method::PUT,
+            path: "/api/trust-center/documents/missing-doc",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "publicTitle": "Policy lock update",
+                })
+            },
+            event: Some("trust_center_document_updated"),
         },
     ]
 }

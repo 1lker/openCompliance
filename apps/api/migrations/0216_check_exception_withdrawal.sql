@@ -32,7 +32,7 @@ CREATE UNIQUE INDEX check_exception_renewed_once
     WHERE renews_exception_id IS NOT NULL AND withdrawn_at IS NULL;
 
 -- Restate access_events_kind_check with the exact union of every kind on main
--- (0204_notifications_foundation.sql) plus 'check_exception_withdrawn'.
+-- (0210_program_risk_closure.sql) plus 'check_exception_withdrawn'.
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
     'access_issued', 'access_revoked', 'signed_in', 'signed_out', 'evidence_read',
@@ -77,7 +77,8 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'dsr_created', 'dsr_updated', 'dsr_identity_updated', 'dsr_clock_paused',
     'dsr_clock_resumed', 'dsr_deadline_extended', 'dsr_closed', 'dsr_anonymised',
     'dsr_retention_run', 'dsr_exported', 'dsr_settings_updated', 'audit_dsr_read',
-    'trust_center_document_published', 'trust_center_document_withdrawn',
+    'trust_center_document_published', 'trust_center_document_updated',
+    'trust_center_document_withdrawn',
     'trust_center_settings_updated',
     'audit_incident_read', 'incident_breach_updated', 'incident_closed',
     'incident_created', 'incident_engagement_pinned', 'incident_engagement_unpinned',
@@ -144,6 +145,7 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'iso27001_soa_draft_created', 'iso27001_soa_draft_updated',
     'iso27001_soa_approved', 'iso27001_soa_exported',
     'risk_method_updated', 'risk_treatment_item_created', 'risk_treatment_item_updated',
+    'risk_treatment_item_cancelled',
     'risk_snapshot_created', 'risk_snapshot_exported', 'isms_objective_recorded',
     'audit_iso27001_soa_selected', 'audit_iso27001_soa_removed', 'audit_iso27001_soa_read',
     'audit_risk_snapshot_selected', 'audit_risk_snapshot_removed', 'audit_risk_snapshot_read',
@@ -165,7 +167,8 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'notification_email_updated', 'notification_email_removed',
     'notification_destination_created', 'notification_destination_updated',
     'notification_destination_removed', 'notification_destination_secret_rotated',
-    'notification_settings_updated', 'notification_delivery_retried'
+    'notification_settings_updated', 'notification_delivery_retried',
+    'risk_closed', 'risk_reopened'
 ));
 
 -- Restate access_events_check_exception_target_check from 0123_internal_exception_approval.sql

@@ -215,6 +215,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("risk_acceptance_rejected", "Risk acceptance rejected"),
     ("risk_acceptance_withdrawn", "Risk acceptance withdrawn"),
     ("risk_revised", "Risk revised"),
+    ("risk_closed", "Risk closed"),
+    ("risk_reopened", "Risk reopened"),
     (
         "remediation_closed_without_proof",
         "Remediation closed without proof",
@@ -227,6 +229,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     (
         "trust_center_document_published",
         "Trust Center document published",
+    ),
+    (
+        "trust_center_document_updated",
+        "Trust Center document updated",
     ),
     (
         "trust_center_document_withdrawn",
@@ -609,6 +615,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     (
         "risk_treatment_item_updated",
         "Risk treatment plan item updated",
+    ),
+    (
+        "risk_treatment_item_cancelled",
+        "Risk treatment plan item cancelled",
     ),
     ("risk_snapshot_created", "Risk assessment snapshot frozen"),
     (

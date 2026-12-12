@@ -1,132 +1,28 @@
 import { useCallback, useMemo, type ReactNode } from "react";
-import type { WorkspaceAccess } from "../api";
-import { governanceHref, parseGovernanceRoute } from "../internal-audits/route";
-import { workspaceHref } from "../routes/paths";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { useIsCompact } from "../ui/breakpoints";
 import { InnerNavLayout, type InnerNavGroup } from "../ui/layout/InnerNavLayout";
 import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostContext";
-import { reachesSection } from "../workspace-session/capabilities";
-import { isRoleRestricted } from "../workspace-session/selectors";
-import type { WorkspaceView } from "../workspace-session/types";
+import {
+  isAuditsDetailSearch,
+  resolveActiveSectionId,
+  sectionLabel,
+  visibleAuditsSections,
+  type AuditsView,
+} from "./sections";
 
-export type AuditsView = "engagements" | "internal-audits" | "findings";
-
-type AuditsSectionId =
-  | "engagements"
-  | "internal-audits"
-  | "management-reviews"
-  | "corrective-actions"
-  | "findings";
-
-type AuditsNavItem = {
-  id: AuditsSectionId;
-  label: string;
-  href: string;
-  search: string;
-};
-
-const AUDITS_VIEW_ORDER: readonly AuditsView[] = [
-  "engagements",
-  "internal-audits",
-  "findings",
-];
+export {
+  auditsRouteShowsInnerSidebar,
+  firstAllowedAuditsHref,
+  firstAllowedAuditsView,
+  isAuditsDetailSearch,
+  isAuditsView,
+  type AuditsView,
+} from "./sections";
 
 const EMPTY_BREADCRUMBS: readonly BreadcrumbSegment[] = [];
 const EMPTY_GROUPS: readonly InnerNavGroup[] = [];
 const DETAIL_BREADCRUMBS: readonly BreadcrumbSegment[] = [{ label: "Audits" }];
-
-export function isAuditsView(view: WorkspaceView | undefined): view is AuditsView {
-  return view === "engagements" || view === "internal-audits" || view === "findings";
-}
-
-export function firstAllowedAuditsView(access: WorkspaceAccess | undefined): AuditsView | undefined {
-  if (!access) return undefined;
-  return AUDITS_VIEW_ORDER.find((view) => !isRoleRestricted(access, view));
-}
-
-export function firstAllowedAuditsHref(access: WorkspaceAccess | undefined): string | undefined {
-  const first = firstAllowedAuditsView(access);
-  return first ? workspaceHref(first) : undefined;
-}
-
-function visibleAuditsSections(access: WorkspaceAccess | undefined): readonly AuditsNavItem[] {
-  if (!access) return [];
-  const items: AuditsNavItem[] = [];
-  if (!isRoleRestricted(access, "engagements")) {
-    items.push({
-      id: "engagements",
-      label: "Audit engagements",
-      href: workspaceHref("engagements"),
-      search: "?view=engagements",
-    });
-  }
-  if (!isRoleRestricted(access, "internal-audits")) {
-    if (access.role === "reviewer" || reachesSection(access, "internalAuditsRegister")) {
-      items.push({
-        id: "internal-audits",
-        label: "Internal audits",
-        href: governanceHref({ section: "audits" }),
-        search: "?view=internal-audits",
-      });
-    }
-    if (access.role === "reviewer" || reachesSection(access, "managementReviewsRegister")) {
-      items.push({
-        id: "management-reviews",
-        label: "Management reviews",
-        href: governanceHref({ section: "reviews" }),
-        search: "?view=internal-audits&section=reviews",
-      });
-    }
-    items.push({
-      id: "corrective-actions",
-      label: "Corrective actions",
-      href: governanceHref({ section: "corrective-actions" }),
-      search: "?view=internal-audits&section=corrective-actions",
-    });
-  }
-  if (!isRoleRestricted(access, "findings")) {
-    items.push({
-      id: "findings",
-      label: "External findings",
-      href: workspaceHref("findings"),
-      search: "?view=findings",
-    });
-  }
-  return items;
-}
-
-function resolveActiveSectionId(
-  view: AuditsView,
-  search: string,
-  access: WorkspaceAccess | undefined,
-): AuditsSectionId {
-  if (view === "engagements") return "engagements";
-  if (view === "findings") return "findings";
-  const canReadProgramRecords = Boolean(
-    access && (access.role === "reviewer" || reachesSection(access, "internalAuditsRegister")),
-  );
-  if (!canReadProgramRecords) return "corrective-actions";
-  const { section } = parseGovernanceRoute(search);
-  if (section === "reviews") return "management-reviews";
-  if (section === "corrective-actions") return "corrective-actions";
-  return "internal-audits";
-}
-
-function sectionLabel(id: AuditsSectionId): string {
-  switch (id) {
-    case "engagements":
-      return "Audit engagements";
-    case "internal-audits":
-      return "Internal audits";
-    case "management-reviews":
-      return "Management reviews";
-    case "corrective-actions":
-      return "Corrective actions";
-    case "findings":
-      return "External findings";
-  }
-}
 
 /**
  * Area host for Audits views (`Audit engagements`, `Internal audits`, `Management reviews`,
@@ -152,20 +48,7 @@ export default function AuditsShell({
   const { access, search, onNavigateSearch } = useWorkspaceRoute();
   const isCompact = useIsCompact();
 
-  const isDetail = useMemo(() => {
-    const params = new URLSearchParams(search);
-    if (view === "engagements") {
-      return Boolean(params.get("engagement")?.trim());
-    }
-    if (view === "internal-audits") {
-      return Boolean(
-        params.get("audit")?.trim()
-        || params.get("review")?.trim()
-        || params.get("nonconformity")?.trim(),
-      );
-    }
-    return Boolean(params.get("finding")?.trim());
-  }, [search, view]);
+  const isDetail = useMemo(() => isAuditsDetailSearch(view, search), [search, view]);
 
   const visibleSections = useMemo(() => visibleAuditsSections(access), [access]);
   const activeId = useMemo(() => resolveActiveSectionId(view, search, access), [access, search, view]);
@@ -215,6 +98,7 @@ export default function AuditsShell({
       groups={isDetail ? EMPTY_GROUPS : navGroups}
       activeId={activeId}
       onSelect={handleSelect}
+      reportPresence={!isDetail}
     >
       <PageHostProvider
         title={compactTopLevel ? "Audits" : undefined}

@@ -242,6 +242,10 @@ pub(crate) struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[sqlx(json(nullable))]
     pub(crate) risk_acceptance: Option<ActivityRiskAcceptance>,
+    /// Written reason recorded when closing or reopening a risk.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) risk_lifecycle_reason: Option<String>,
     /// The restore drill recorded by a `restore_drill_recorded` event.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
@@ -327,11 +331,16 @@ pub(crate) struct ActivityEvent {
     #[schema(required = false)]
     pub(crate) scope_first_day_reason: Option<String>,
     /// Explicit operator disclosure acknowledgement recorded on `trust_center_document_published`
-    /// when publishing a non-public evidence document.
+    /// or a version-switching `trust_center_document_updated` for a non-public evidence document.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     #[sqlx(json(nullable))]
     pub(crate) disclosure_acknowledgement: Option<ActivityDisclosureAcknowledgement>,
+    /// What changed in an in-place `trust_center_document_updated` event (title, summary, or version).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    #[sqlx(json(nullable))]
+    pub(crate) trust_center_document_update: Option<ActivityTrustCenterDocumentUpdate>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -341,6 +350,25 @@ pub(crate) struct ActivityDisclosureAcknowledgement {
     pub(crate) confirmed_by: PersonRef,
     /// The evidence document's classification at the time it was published.
     pub(crate) classification: crate::evidence_documents::Classification,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum TrustCenterDocumentChangedField {
+    Title,
+    Summary,
+    Version,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ActivityTrustCenterDocumentUpdate {
+    /// Which fields changed in the in-place update (`title`, `summary`, or `version`).
+    pub(crate) changed_fields: Vec<TrustCenterDocumentChangedField>,
+    /// The previously published evidence document version when `version` changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) previous_document_version: Option<i32>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -659,6 +687,7 @@ fn select_prefix() -> String {
                 a.risk_id::text AS risk_id,
                 resolved.risk_title,
                 {risk_acceptance},
+                risk_lifecycle_event.reason AS risk_lifecycle_reason,
                 {restore_drill},
                 a.retention_due_at,
                 {lifecycle_event},
@@ -680,7 +709,8 @@ fn select_prefix() -> String {
                 scope_correction.previous_in_scope_from,
                 scope_correction.in_scope_from,
                 scope_correction.reason AS scope_first_day_reason,
-                {disclosure_acknowledgement}
+                {disclosure_acknowledgement},
+                {trust_center_document_update}
          FROM access_events a
          LEFT JOIN checks check_record
            ON (check_record.workspace_id, check_record.id) = (a.workspace_id, a.check_id)
@@ -783,6 +813,9 @@ fn select_prefix() -> String {
            ON a.kind = 'risk_acceptance_approved'
           AND (risk_decision.workspace_id, risk_decision.risk_id, risk_decision.acceptance_id)
             = (risk_acceptance.workspace_id, risk_acceptance.risk_id, risk_acceptance.id)
+         LEFT JOIN program_risk_lifecycle_events risk_lifecycle_event
+           ON (risk_lifecycle_event.workspace_id, risk_lifecycle_event.risk_id, risk_lifecycle_event.id)
+            = (a.workspace_id, a.risk_id, a.risk_lifecycle_event_id)
          LEFT JOIN restore_drills restore_drill
            ON (restore_drill.workspace_id, restore_drill.id) = (a.workspace_id, a.restore_drill_id)
          LEFT JOIN evidence_lifecycle_event_details led
@@ -816,7 +849,11 @@ fn select_prefix() -> String {
                      THEN (SELECT snapshot.title FROM program_risk_snapshots snapshot
                            WHERE (snapshot.workspace_id, snapshot.risk_id, snapshot.revision)
                                = (risk_acceptance.workspace_id, risk_acceptance.risk_id, risk_acceptance.risk_revision))
-                     WHEN a.kind = 'risk_revised'
+                     WHEN risk_lifecycle_event.risk_id IS NOT NULL
+                     THEN (SELECT snapshot.title FROM program_risk_snapshots snapshot
+                           WHERE (snapshot.workspace_id, snapshot.risk_id, snapshot.revision)
+                               = (risk_lifecycle_event.workspace_id, risk_lifecycle_event.risk_id, risk_lifecycle_event.risk_revision))
+                     WHEN a.kind IN ('risk_revised', 'risk_closed', 'risk_reopened', 'risk_treatment_item_cancelled')
                      THEN (SELECT snapshot.title FROM program_risk_snapshots snapshot
                            WHERE (snapshot.workspace_id, snapshot.risk_id) = (a.workspace_id, a.risk_id)
                            ORDER BY snapshot.revision DESC LIMIT 1)
@@ -864,7 +901,7 @@ fn select_prefix() -> String {
                      THEN (SELECT snap.title FROM program_risk_assessment_snapshots snap
                            WHERE (snap.workspace_id, snap.id) = (a.workspace_id, a.audit_item_id::bigint))
                 END AS risk_snapshot_title,
-                CASE WHEN a.kind IN ('risk_treatment_item_created', 'risk_treatment_item_updated')
+                CASE WHEN a.kind IN ('risk_treatment_item_created', 'risk_treatment_item_updated', 'risk_treatment_item_cancelled')
                       AND a.audit_item_id ~ '^[1-9][0-9]*$'
                      THEN (SELECT item.title FROM program_risk_treatment_items item
                            WHERE (item.workspace_id, item.id) = (a.workspace_id, a.audit_item_id::bigint))
@@ -932,7 +969,7 @@ fn select_prefix() -> String {
             person_json("a.workspace_id", "a.audit_item_id")
         ),
         disclosure_acknowledgement = format_args!(
-            "CASE WHEN a.kind = 'trust_center_document_published'
+            "CASE WHEN a.kind IN ('trust_center_document_published', 'trust_center_document_updated')
                        AND a.disclosure_confirmed_by_member_id IS NOT NULL
                        AND a.disclosure_document_classification IS NOT NULL
                   THEN jsonb_build_object(
@@ -941,6 +978,12 @@ fn select_prefix() -> String {
              END AS disclosure_acknowledgement",
             person_json("a.workspace_id", "a.disclosure_confirmed_by_member_id")
         ),
+        trust_center_document_update = "CASE WHEN a.kind = 'trust_center_document_updated'
+                       AND a.trust_center_changed_fields IS NOT NULL
+                  THEN jsonb_strip_nulls(jsonb_build_object(
+                        'changedFields', to_jsonb(a.trust_center_changed_fields),
+                        'previousDocumentVersion', a.trust_center_previous_document_version))
+             END AS trust_center_document_update",
     )
 }
 
@@ -1181,6 +1224,7 @@ mod tests {
             risk_id: None,
             risk_title: None,
             risk_acceptance: None,
+            risk_lifecycle_reason: None,
             restore_drill: None,
             sign_in_throttle: None,
             incident_id: None,
@@ -1203,6 +1247,7 @@ mod tests {
             in_scope_from: None,
             scope_first_day_reason: None,
             disclosure_acknowledgement: None,
+            trust_center_document_update: None,
         }
     }
 
