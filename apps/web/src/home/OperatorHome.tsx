@@ -69,7 +69,7 @@ export default function OperatorHome({
             <HomeRecentActivity key={`activity:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
           )
         )}
-        {reachesSection(access, "githubRemediations") && (
+        {!isDemoWorkspace && reachesSection(access, "remediationTasks") && (
           <OverviewRemediationSection
             key={`remediation:${sessionKey}`}
             access={access}

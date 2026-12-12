@@ -188,6 +188,7 @@ const KIND_PREDICATES: Record<string, { withTarget: string; withoutTarget: strin
   check_exception_proposed: { withTarget: "proposed a check exception for", withoutTarget: "proposed a check exception" },
   check_exception_approved: { withTarget: "approved a check exception for", withoutTarget: "approved a check exception" },
   check_exception_rejected: { withTarget: "rejected a check exception for", withoutTarget: "rejected a check exception" },
+  check_exception_withdrawn: { withTarget: "withdrew a check exception for", withoutTarget: "withdrew a check exception" },
   check_exception_retest_linked: {
     withTarget: "linked a verified retest for",
     withoutTarget: "linked a verified exception retest",

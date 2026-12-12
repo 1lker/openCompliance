@@ -137,13 +137,31 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
         const others = current.phase === "loading" ? [] : (current.tasks ?? []).filter((item) => item.id !== task.id);
         return { phase: "ready", tasks: [task, ...others] };
       });
-      toast.done("Owner assigned.");
+      toast.done("Owner assigned");
       return null;
     } catch (error) {
       if (authFailure(error)) return "failed";
       return failureOf(error);
     }
   }, [access, authFailure, checkId, queryClient, toast]);
+
+  const changeOwner = useCallback(async (ownerMemberId: string, severity: Severity, requestId: string) => {
+    const task = await assignTask(access, {
+      requestId,
+      sourceKind: "connector_check",
+      sourceId: checkId,
+      ownerMemberId,
+      severity,
+    });
+    queryClient.setQueryData<RemediationTask[]>(taskKeyRef.current, (current) => [
+      task,
+      ...(current ?? []).filter((item) => item.id !== task.id),
+    ]);
+    setState((current) => {
+      const others = current.phase === "loading" ? [] : (current.tasks ?? []).filter((item) => item.id !== task.id);
+      return { phase: "ready", tasks: [task, ...others] };
+    });
+  }, [access, checkId, queryClient]);
 
   const [verifying, setVerifying] = useState(false);
   const verifyRequest = useRef<AbortController | null>(null);
@@ -167,7 +185,7 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
           : (current.tasks ?? []).map((item) => (item.id === task.id ? task : item));
         return { phase: "ready", tasks: nextTasks };
       });
-      toast.done("Fix verified. The task is closed.");
+      toast.done("Fix verified");
     } catch (error) {
       if (controller.signal.aborted || authFailure(error)) return;
       if (error instanceof ApiError && (error.status === 404 || error.status === 409)) void load();
@@ -198,7 +216,7 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
           : (current.tasks ?? []).map((item) => (item.id === task.id ? task : item));
         return { phase: "ready", tasks: nextTasks };
       });
-      toast.done("Fix sent back. The task returned to its assignee.");
+      toast.done("Fix sent back");
       return "sent";
     } catch (error) {
       if (controller.signal.aborted || authFailure(error)) return "closed";
@@ -212,7 +230,7 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
     }
   }, [access, authFailure, load, queryClient, toast]);
 
-  return { state: effectiveState, reload: load, assign, dueDates, verify, verifying, sendBack, sendingBack };
+  return { state: effectiveState, reload: load, assign, changeOwner, dueDates, verify, verifying, sendBack, sendingBack };
 }
 
 export type ConnectorRemediationController = ReturnType<typeof useConnectorRemediation>;

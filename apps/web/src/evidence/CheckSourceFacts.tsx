@@ -46,8 +46,6 @@ function formatReason(
   return reasons[reason];
 }
 
-const UNAVAILABLE = "Not available";
-
 const selfReportedCoverage: Record<string, Coverage> = {
   complete: "covered",
   incomplete: "partial",
@@ -172,9 +170,11 @@ export function CheckSourceFacts({
   return (
     <>
       {location}
-      <MetadataListItem label="Connection">
-        {source.health ? <ConnectorHealthText state={source.health} /> : <Text color="secondary">{UNAVAILABLE}</Text>}
-      </MetadataListItem>
+      {source.health && (
+        <MetadataListItem label="Connection">
+          <ConnectorHealthText state={source.health} />
+        </MetadataListItem>
+      )}
       <MetadataListItem label="Coverage">
         {settingsHref ? (
           <TightStack>

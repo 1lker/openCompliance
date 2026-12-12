@@ -67,8 +67,7 @@ export function useCheckDetailData({
     && reachesSection(access, "remediationTasks")
     && onAccessChange
     && check.status === "failed"
-    && check.source
-    && check.source.provider !== "github",
+    && check.source,
   );
   const showGithubRemediation = Boolean(
     check
@@ -79,7 +78,7 @@ export function useCheckDetailData({
     && (access.role !== "operator"
       || (reachesSection(access, "githubRemediations") && reachesSection(access, "githubSchedule")))
     && !check.selfReported
-    && (!check.source || check.source.provider === "github"),
+    && !check.source,
   );
   const showAuditorReview = Boolean(
     check

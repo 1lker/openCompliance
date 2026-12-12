@@ -12,7 +12,7 @@ import { ExceptionScopeError, loadCheckException, type ExceptionResponse } from 
 import { ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useRecordTitle } from "../ui/documentTitle";
-import { Page, PageFailure, Region } from "../ui/layout";
+import { Page, PageFailure } from "../ui/layout";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { views } from "../workspace-nav";
 import type { ExceptionTarget } from "./exceptionRoute";
@@ -95,6 +95,8 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
     );
   }
 
+  const pageTitle = state.kind === "ready" ? state.receipt.evidence.title : "Exception evidence";
+
   return (
     <Page
       type="record"
@@ -104,7 +106,7 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
           <BreadcrumbItem isCurrent>Exception evidence</BreadcrumbItem>
         </Breadcrumbs>
       )}
-      title="Exception evidence"
+      title={pageTitle}
       headingId="focused-exception-heading"
       headingRef={headingRef}
     >
@@ -116,21 +118,24 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
           onRetry={retry}
         />
       ) : state.kind === "ready" && target ? (
-        <Region title={state.receipt.evidence.title}>
-          <HistoricalSnapshotBody receipt={state.receipt} />
+        <>
+          <HistoricalSnapshotBody receipt={state.receipt} headingLevel={2} />
           <Divider />
           <ExceptionGovernance
             access={access}
             checkId={target.checkId}
+            checkTitle={state.receipt.evidence.title}
             digest={target.digest}
             expectedExceptionId={target.exceptionId}
             initial={state.exception}
             historical
+            factsPlacement="page"
+            level={2}
             revalidateSession={revalidateSession}
             onCheckUnavailable={unavailable}
             reloadEvidence={retry}
           />
-        </Region>
+        </>
       ) : (
         <PageSkeleton kind="record" label="Loading exception evidence" />
       )}

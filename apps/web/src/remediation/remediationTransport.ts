@@ -341,6 +341,35 @@ export async function readRemediationTask(id: string, signal?: AbortSignal): Pro
   return decodeRemediationTask(await parseJson(response), id);
 }
 
+/** Lists workspace remediation tasks across every source, newest first. Returns null when unavailable (404 / non-JSON). */
+export async function listWorkspaceRemediationTasks(
+  access: WorkspaceAccess,
+  signal?: AbortSignal,
+): Promise<RemediationTaskRecord[] | null> {
+  const response = await fetch(TASKS_PATH, {
+    cache: "no-store",
+    credentials: "same-origin",
+    mode: "same-origin",
+    signal,
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    throw await readApiError(response);
+  }
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!contentType.includes("application/json")) return null;
+  const payload: unknown = await response.json();
+  if (
+    !isRecord(payload)
+    || payload.workspaceId !== access.workspaceId
+    || payload.memberId !== access.memberId
+    || !Array.isArray(payload.tasks)
+  ) {
+    throw new ApiError(500);
+  }
+  return payload.tasks.map((item) => decodeRemediationTask(item));
+}
+
 /**
  * Uploads a fix document to the task and records it as the fix (initial or replacement).
  * Reusing `requestId` on retry after a refusal reuses the stored document.

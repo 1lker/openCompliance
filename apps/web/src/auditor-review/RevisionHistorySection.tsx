@@ -35,7 +35,13 @@ function SnapshotSource({ evidence }: { evidence: Check }) {
 }
 
 /** The retained check as it was reviewed: its outcome, rule, observations and fingerprints. */
-export function HistoricalSnapshotBody({ receipt }: { receipt: ReviewedEvidenceReceipt }) {
+export function HistoricalSnapshotBody({
+  receipt,
+  headingLevel = 3,
+}: {
+  receipt: ReviewedEvidenceReceipt;
+  headingLevel?: 2 | 3;
+}) {
   const { evidence } = receipt;
   return (
     <ContentStack>
@@ -49,15 +55,11 @@ export function HistoricalSnapshotBody({ receipt }: { receipt: ReviewedEvidenceR
         </MetadataListItem>
       </Facts>
 
-      <TightStack>
-        <Text as="span" type="label">Rule at review time</Text>
+      <Region title="Rule at review time" level={headingLevel}>
         <Text as="p">{evidence.rule}</Text>
-      </TightStack>
+      </Region>
 
-      <TightStack>
-        <Text as="span" type="label">
-          Observations in snapshot ({evidence.observations.length})
-        </Text>
+      <Region title="Observations in snapshot" level={headingLevel} meta={String(evidence.observations.length)}>
         {evidence.observations.length > 0 ? (
           <Rows listStyle="decimal">
             {evidence.observations.map((observation) => (
@@ -84,10 +86,13 @@ export function HistoricalSnapshotBody({ receipt }: { receipt: ReviewedEvidenceR
         ) : (
           <Text as="p" color="secondary">No observations were recorded in this snapshot.</Text>
         )}
-      </TightStack>
-      <TightStack>
-        <Text as="span" type="label">Details</Text>
-        <Facts placement="peek">
+      </Region>
+
+      <Collapsible
+        defaultIsOpen={false}
+        trigger={<Text as="span" type="label" weight="semibold">Details</Text>}
+      >
+        <Facts placement="page">
           <MetadataListItem label="Revision fingerprint">
             <Identifier value={receipt.evidenceRevisionDigest} label="revision fingerprint" />
           </MetadataListItem>
@@ -98,7 +103,7 @@ export function HistoricalSnapshotBody({ receipt }: { receipt: ReviewedEvidenceR
           )}
           {observationIdentifierItems(evidence.observations)}
         </Facts>
-      </TightStack>
+      </Collapsible>
     </ContentStack>
   );
 }

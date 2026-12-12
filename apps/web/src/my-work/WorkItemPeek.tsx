@@ -231,7 +231,13 @@ export default function WorkItemPeek({
     [rows, access],
   );
 
-  const remediationTask = actionItem?.kind === "remediation_task" ? actionItem : null;
+  const peekRemediationTaskId = !actionItem && peekKey?.startsWith("remediation_task:")
+    ? peekKey.slice("remediation_task:".length).trim() || null
+    : null;
+  const remediationTaskId = actionItem?.kind === "remediation_task"
+    ? actionItem.id
+    : peekRemediationTaskId;
+  const remediationOpenedViaPeek = actionItem?.kind !== "remediation_task" && peekRemediationTaskId !== null;
   const evidenceRequest = useMemo(
     () => (actionItem?.kind === "evidence_request" && actionItem.parentId
       ? { id: actionItem.id, parentId: actionItem.parentId }
@@ -241,7 +247,7 @@ export default function WorkItemPeek({
 
   // Transient form-drawer actions (`Upload evidence`, `RemediationTaskDrawer`) replace any open peek (DESIGN.md §1.6).
   const activePeek = useMemo(() => {
-    if (actionItem || !peekKey || !ready) return null;
+    if (actionItem || peekRemediationTaskId || !peekKey || !ready) return null;
     const peekItem = rows.find((row) => workItemPeekKey(row) === peekKey)
       ?? unlistedRows?.find((row) => workItemPeekKey(row) === peekKey);
     if (!peekItem || !isPeekableWorkItem(peekItem, access)) {
@@ -262,20 +268,21 @@ export default function WorkItemPeek({
       hasNavigation,
       openHref,
     };
-  }, [access, actionItem, peekKey, ready, rows, steppableRows, unlistedRows]);
+  }, [access, actionItem, peekKey, peekRemediationTaskId, ready, rows, steppableRows, unlistedRows]);
 
   return (
     <>
-      <OverlayPresence value={remediationTask}>
-        {(activeItem) => (
+      <OverlayPresence value={remediationTaskId}>
+        {(taskId) => (
           <RemediationTaskDrawer
             access={access}
-            taskId={activeItem.id}
+            taskId={taskId}
             originLabel={originLabel}
-            onClose={onCloseAction}
+            onClose={remediationOpenedViaPeek ? onClosePeek : onCloseAction}
             onAccessError={onAccessError}
             onFixed={(message) => {
-              onCloseAction();
+              if (remediationOpenedViaPeek) onClosePeek();
+              else onCloseAction();
               onMutated(message, false);
             }}
           />

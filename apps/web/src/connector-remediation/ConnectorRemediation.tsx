@@ -14,6 +14,7 @@ import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { Actions, ContentStack, Facts, InlineRow, PageFailure, TightStack } from "../ui/layout";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { OwnerField } from "../ui/people/OwnerField";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
@@ -60,7 +61,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
   const internalController = useConnectorRemediation({
     access, checkId: check.id, onAccessChange, enabled: controller === undefined,
   });
-  const { state, reload, assign, dueDates, verify, verifying, sendBack, sendingBack } = controller ?? internalController;
+  const { state, reload, assign, changeOwner, dueDates, verify, verifying, sendBack, sendingBack } = controller ?? internalController;
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [sendBackOpen, setSendBackOpen] = useState(false);
   const [sendBackError, setSendBackError] = useState("");
@@ -127,7 +128,8 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
     setSendBackError("");
   }
 
-  const showAssign = Boolean(mayAssign && tasks !== undefined && assignable);
+  const canInlineOwner = Boolean(mayAssign && open && task?.severity);
+  const showAssign = Boolean(mayAssign && tasks !== undefined && (task === null || failedAgain || (open && !task.severity)));
   const hasActions = showAssign || Boolean((mayVerify || maySendBack) && task);
   const actionControls = (
     <>
@@ -158,11 +160,6 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
           </Actions>
         )}
       </InlineRow>
-      <Text as="p" color="secondary">
-        {byFix
-          ? "The failed result stays recorded. The task closes when program management verifies the fix its assignee records."
-          : "The failed result stays recorded. The task is fixed when a later complete run of the same check passes."}
-      </Text>
 
       {state.phase === "error" && (
         <PageFailure
@@ -185,11 +182,22 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
       )}
 
       {task && !failedAgain && (
-        <Facts placement="stack">
+        <Facts placement="peek">
           <MetadataListItem label="Status"><RemediationStatusText status={task.status} /></MetadataListItem>
           {!fixFacts && (
             <MetadataListItem label="Owner">
-              <Person person={open && task.unowned ? null : task.owner} />
+              {canInlineOwner && task.severity ? (
+                <OwnerField
+                  access={access}
+                  owner={task.unowned ? null : task.owner}
+                  canChange
+                  onSave={(memberId, requestId) => changeOwner(memberId, task.severity!, requestId)}
+                  onReload={() => void reload()}
+                  onAuthFailure={onAccessChange}
+                />
+              ) : (
+                <Person person={open && task.unowned ? null : task.owner} />
+              )}
             </MetadataListItem>
           )}
           {task.severity && (

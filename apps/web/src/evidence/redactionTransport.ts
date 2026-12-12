@@ -7,16 +7,110 @@ import {
 import type { components } from "../generated/schema";
 import { sessionScopeKey } from "../shared/access";
 import { readApiError } from "../shared/apiError";
-import { withRequestTimeout } from "../shared/timeouts";
+import { isRecord } from "../shared/decoders";
+import { EXPORT_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 
 export type CheckRedactionListResponse = components["schemas"]["CheckRedactionListResponse"];
+
+export const CHECK_REDACTION_PRESET_FIELDS = [
+  { value: "observations.detail", label: "Observation details" },
+  { value: "observations.source", label: "Observation sources" },
+  { value: "observations.label", label: "Observation labels" },
+  { value: "repository", label: "Repository or subject" },
+  { value: "description", label: "Description" },
+  { value: "title", label: "Title" },
+] as const;
+
+const FIELD_LABEL_BY_PATH: ReadonlyMap<string, string> = new Map(
+  CHECK_REDACTION_PRESET_FIELDS.map((field) => [field.value, field.label]),
+);
+
+export function redactedFieldLabel(path: string): string {
+  return FIELD_LABEL_BY_PATH.get(path) ?? path;
+}
+
+export function formatRedactedFieldList(paths: readonly string[]): string {
+  return paths.map(redactedFieldLabel).join(", ");
+}
 
 export const checkRedactionKeys = {
   all: (access: WorkspaceAccess) =>
     ["check-redactions", ...sessionScopeKey(access)] as const,
   revision: (access: WorkspaceAccess, checkId: string, digest: string) =>
     ["check-redactions", ...sessionScopeKey(access), checkId, digest] as const,
+  content: (access: WorkspaceAccess, checkId: string, digest: string, redactionId: string) =>
+    ["check-redaction-content", ...sessionScopeKey(access), checkId, digest, redactionId] as const,
 };
+
+export function checkRedactionDownloadUrl(checkId: string, digest: string, redactionId: string): string {
+  return `/api/checks/${encodeURIComponent(checkId)}/revisions/${encodeURIComponent(digest)}/redactions/${encodeURIComponent(redactionId)}/download`;
+}
+
+function fileNameFromDisposition(header: string | null, fallback: string): string {
+  if (!header) return fallback;
+  const match = /filename="([^"]+)"/i.exec(header);
+  return match?.[1]?.trim() || fallback;
+}
+
+export type CheckRedactionContent = {
+  text: string;
+  parsed: Record<string, unknown> | null;
+  fileName: string;
+};
+
+export async function readCheckRedactionContent(
+  checkId: string,
+  digest: string,
+  redactionId: string,
+  signal: AbortSignal,
+): Promise<CheckRedactionContent> {
+  const response = await fetch(checkRedactionDownloadUrl(checkId, digest, redactionId), {
+    cache: "no-store",
+    credentials: "same-origin",
+    mode: "same-origin",
+    signal: withRequestTimeout(signal, EXPORT_TIMEOUT_MS),
+  });
+  if (!response.ok) throw await readApiError(response);
+  const text = await response.text();
+  let parsed: Record<string, unknown> | null = null;
+  try {
+    const raw: unknown = JSON.parse(text);
+    if (isRecord(raw)) parsed = raw;
+  } catch {
+    parsed = null;
+  }
+  const fileName = fileNameFromDisposition(
+    response.headers.get("content-disposition"),
+    `check-redacted-${redactionId}.json`,
+  );
+  return { text, parsed, fileName };
+}
+
+export async function downloadCheckRedactionFile(
+  checkId: string,
+  digest: string,
+  redactionId: string,
+  signal: AbortSignal,
+): Promise<void> {
+  const response = await fetch(checkRedactionDownloadUrl(checkId, digest, redactionId), {
+    cache: "no-store",
+    credentials: "same-origin",
+    mode: "same-origin",
+    signal: withRequestTimeout(signal, EXPORT_TIMEOUT_MS),
+  });
+  if (!response.ok) throw await readApiError(response);
+  const blob = await response.blob();
+  const fileName = fileNameFromDisposition(
+    response.headers.get("content-disposition"),
+    `check-redacted-${redactionId}.json`,
+  );
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+}
 
 export async function readCheckRevisionRedactions(
   access: WorkspaceAccess,

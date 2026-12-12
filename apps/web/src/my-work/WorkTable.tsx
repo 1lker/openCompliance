@@ -169,9 +169,9 @@ function setupStepActionLabel(item: Pick<WorkItem, "id" | "parentId">): string {
   }
 }
 
-/** A remediation item opened from a record rather than a check opens that record. */
+/** Remediation rows use one consistent action label across My work. */
 function recordItemLabel(item: WorkItem): string | undefined {
-  return item.kind === "remediation_task" && !item.checkId && item.parentId ? "Open item" : undefined;
+  return item.kind === "remediation_task" && !item.checkId && item.parentId ? "Open task" : undefined;
 }
 
 /** The view a remediation task's record opens in: its check's, its DSR's, its control's (a control review names a revision), its vendor's or a finding's. */

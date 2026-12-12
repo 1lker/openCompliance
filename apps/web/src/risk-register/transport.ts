@@ -53,7 +53,7 @@ export type RiskTreatmentItemInput = {
   status: RiskTreatmentItemStatus;
   controlId: string | null;
 };
-export const riskExceptionStates = ["pending", "approved", "rejected", "expired", "lapsed", "undecidable"] as const;
+export const riskExceptionStates = ["pending", "approved", "rejected", "withdrawn", "expired", "lapsed", "undecidable"] as const;
 export type RiskExceptionState = (typeof riskExceptionStates)[number];
 /** A check exception that names the risk. */
 export type RiskException = {

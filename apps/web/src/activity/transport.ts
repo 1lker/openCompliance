@@ -265,6 +265,7 @@ export const checkExceptionEventLabels = new Map([
   ["check_exception_proposed", "Check exception proposed"],
   ["check_exception_approved", "Check exception approved"],
   ["check_exception_rejected", "Check exception rejected"],
+  ["check_exception_withdrawn", "Check exception withdrawn"],
   ["check_exception_retest_linked", "Verified exception retest linked"],
 ]);
 export const riskAcceptanceEventLabels = new Map([
@@ -615,7 +616,7 @@ function decodeEvent(value: unknown): ActivityEvent {
   }
   if (checkExceptionEventLabels.has(kind) && (checkId === null || checkId.startsWith("sha256:")
     || externalFindingId !== null || auditEngagementId !== null
-    || (auditItemId !== null && !(exceptionDecisionKinds.has(kind) && isPositiveId(auditItemId))))) {
+    || (auditItemId !== null && !((exceptionDecisionKinds.has(kind) || kind === "check_exception_withdrawn") && isPositiveId(auditItemId))))) {
     throw new Error("Invalid activity exception target");
   }
   const exceptionDecision = decodeExceptionDecision(kind, value);
@@ -791,6 +792,7 @@ const exceptionReasonKinds: ReadonlySet<string> = new Set([
   "check_exception_proposed",
   "check_exception_approved",
   "check_exception_rejected",
+  "check_exception_withdrawn",
 ]);
 
 function decodeExceptionReason(

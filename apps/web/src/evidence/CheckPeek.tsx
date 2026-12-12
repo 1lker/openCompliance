@@ -15,6 +15,7 @@ import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { WrittenText } from "../ui/WrittenText";
+import { reachesSection } from "../workspace-session/capabilities";
 import { CheckSourceFacts, checkSubjectText } from "./CheckSourceFacts";
 import { observationDetail } from "./observationDetail";
 
@@ -83,9 +84,31 @@ export default function CheckPeek({
     ? checkSubjectText({ repository: check.repository, selfReported: check.selfReported })
     : fallbackSubtitle;
 
+  const canAssignRemediation = Boolean(
+    check?.status === "failed"
+    && access.role === "operator"
+    && reachesSection(access, "assignRemediation"),
+  );
+  const canProposeException = Boolean(
+    check?.status === "failed"
+    && access.role === "operator"
+    && access.workspaceId !== "demo"
+    && reachesSection(access, "proposeException"),
+  );
+  const primaryActionLabel = canAssignRemediation
+    ? "Assign owner"
+    : canProposeException
+      ? "Propose exception"
+      : undefined;
+
   const footer = check ? (
     <OriginScope origin={originLabel}>
-      <Button label="Open full record" variant="secondary" href={openHref} />
+      <>
+        <Button label="Open full record" variant="secondary" href={openHref} />
+        {primaryActionLabel && (
+          <Button label={primaryActionLabel} variant="primary" href={openHref} />
+        )}
+      </>
     </OriginScope>
   ) : undefined;
 

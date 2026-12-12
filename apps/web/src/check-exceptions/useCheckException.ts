@@ -30,6 +30,9 @@ export function useCheckException(
   const [data, setData] = useState(initial);
   const [status, setStatus] = useState<"loading" | "ready" | "error" | "unavailable">(initial ? "ready" : "loading");
   const [formOpen, setFormOpen] = useState(false);
+  const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [withdrawError, setWithdrawError] = useState("");
   const [saving, setSaving] = useState(false);
   const [rechecking, setRechecking] = useState(false);
   const [error, setError] = useState("");
@@ -55,6 +58,8 @@ export function useCheckException(
     pending.current = null;
     setData(undefined);
     setFormOpen(false);
+    setWithdrawOpen(false);
+    setWithdrawing(false);
     setSaving(false);
     setStatus("unavailable");
     if ((failure instanceof ApiError && failure.status === 404)
@@ -131,15 +136,23 @@ export function useCheckException(
   }, [watchedExpiry, clockOffset, status, saving, conflict, reload]);
 
   // A decided or expired exception is renewed by a new proposal that names it. A later run of the
-  // same rule and target with no exception of its own renews the newest exception of an earlier run,
-  // and waits while the server says one proposed on another run can still be decided. A proposal
-  // that can no longer be decided is not renewed: a new proposal stands in for it.
-  const newest = proposal ? undefined : data?.earlier[0];
-  const pendingElsewhere = proposal ? undefined : data?.earlier.find((item) => item.id === data.proposalWaitsFor);
-  const renewalOf = proposal ?? newest;
-  const renewable = !!renewalOf && renewalOf.state !== "pending" && renewalOf.state !== "undecidable";
-  const canPropose = !historical && status === "ready" && data?.eligible && (!proposal || renewable)
+  // same rule and target with no exception of its own renews the newest non-withdrawn exception of
+  // an earlier run, and waits while the server says one proposed on another run can still be
+  // decided. A proposal that was withdrawn or can no longer be decided is not renewed: a new
+  // proposal stands in for it (renewing the newest earlier non-withdrawn exception if one exists).
+  const newest = (!proposal || proposal.state === "withdrawn")
+    ? data?.earlier.find((item) => item.state !== "withdrawn")
+    : undefined;
+  const pendingElsewhere = (!proposal || proposal.state === "withdrawn")
+    ? data?.earlier.find((item) => item.id === data.proposalWaitsFor)
+    : undefined;
+  const renewalOf = proposal && proposal.state !== "withdrawn" ? proposal : newest;
+  const renewable = !!renewalOf && renewalOf.state !== "pending" && renewalOf.state !== "undecidable" && renewalOf.state !== "withdrawn";
+  const canPropose = !historical && status === "ready" && data?.eligible
+    && (!proposal || proposal.state === "withdrawn" || renewable)
     && !pendingElsewhere && !coveredInForce && scope.followsUp === true && !conflict;
+  const canWithdraw = !historical && status === "ready" && data?.eligible && proposal?.state === "pending"
+    && proposal.proposedByMemberId === scope.access.memberId && scope.followsUp === true && !conflict;
   const canDecide = !historical && status === "ready" && data?.eligible && proposal?.state === "pending"
     && reachesSection(scope.access, "decideException") && !conflict;
   // The proposer and the exception owner are known from the proposal; a control owner only from the server's refusal.
@@ -147,7 +160,8 @@ export function useCheckException(
     : scope.access.memberId === proposal.proposedByMemberId ? "proposer"
     : scope.access.memberId === proposal.ownerMemberId ? "owner"
     : refusedApprover?.exceptionId === proposal.id ? refusedApprover.reason : undefined;
-  const canLinkRetest = status === "ready" && !!proposal && !proposal.verifiedRetest && scope.followsUp === true && !conflict;
+  const canLinkRetest = status === "ready" && !!proposal && proposal.state !== "withdrawn"
+    && !proposal.verifiedRetest && scope.followsUp === true && !conflict;
 
   async function save(input: ExceptionDraft) {
     if (!formOpen) return;
@@ -172,9 +186,9 @@ export function useCheckException(
         maximumMonths: result.maximumMonths ?? data?.maximumMonths ?? null,
       });
       setFormOpen(false);
-      toast.done(input.kind === "retest" ? "Verified retest linked."
-        : input.kind === "proposal" ? (input.proposal.renewsExceptionId ? "Renewal proposal recorded." : "Exception proposal recorded.")
-        : "Exception decision recorded.");
+      toast.done(input.kind === "retest" ? "Verified retest linked"
+        : input.kind === "proposal" ? (input.proposal.renewsExceptionId ? "Renewal proposal recorded" : "Exception proposal recorded")
+        : "Exception decision recorded");
       if (input.kind !== "retest" && !result.eligible) setConflict("revision");
     } catch (failure) {
       if (signal.aborted) return;
@@ -218,8 +232,66 @@ export function useCheckException(
     }
   }
 
+  async function withdraw() {
+    if (!withdrawOpen || !canWithdraw || !proposal) return;
+    const operation = beginOperation();
+    if (!operation) return;
+    const { controller, signal } = operation;
+    setWithdrawing(true);
+    setWithdrawError("");
+    const key = JSON.stringify(["withdraw", proposal.id]);
+    const requestId = requests.current.get(key) ?? createRequestId();
+    requests.current.set(key, requestId);
+    try {
+      const result = await saveCheckException(
+        scope,
+        { kind: "withdraw", exceptionId: proposal.id, exception: proposal },
+        requestId,
+        withRequestTimeout(signal),
+      );
+      if (signal.aborted) return;
+      requests.current.delete(key);
+      setData({
+        ...result,
+        latestExpiresAt: result.latestExpiresAt ?? data?.latestExpiresAt ?? null,
+        maximumMonths: result.maximumMonths ?? data?.maximumMonths ?? null,
+      });
+      setWithdrawOpen(false);
+      toast.done("Exception proposal withdrawn");
+      if (!result.eligible) setConflict("revision");
+    } catch (failure) {
+      if (signal.aborted) return;
+      if (failure instanceof ApiError && failure.status === 403 && failure.code === "not_exception_proposer") {
+        setWithdrawError("Only the member who proposed this exception can withdraw it.");
+        return;
+      }
+      if (await rejectScope(failure, signal)) return;
+      if (failure instanceof ApiError && failure.status === 409) {
+        if (failure.code === "request_id_reused") {
+          requests.current.delete(key);
+          setWithdrawError("This request conflicts with a previous submission. Try again.");
+        } else {
+          setWithdrawOpen(false);
+          setConflict(!historical && (failure.code === "revision_changed" || failure.code === "exception_not_eligible")
+            ? "revision"
+            : "proposal");
+        }
+      } else {
+        setWithdrawError("Could not withdraw the exception proposal. Try again.");
+      }
+    } finally {
+      if (pending.current === controller) {
+        pending.current = null;
+        if (!signal.aborted) setWithdrawing(false);
+      }
+    }
+  }
+
   return {
-    data, status, formOpen, saving, rechecking, error, approverError, conflict, canPropose, canDecide, canLinkRetest, reload, save,
+    data, status, formOpen, saving, rechecking, error, approverError, conflict,
+    canPropose, canWithdraw, canDecide, canLinkRetest,
+    withdrawOpen, withdrawing, withdrawError,
+    reload, save, withdraw,
     notIndependent,
     pendingElsewhere,
     renewsExceptionId: renewable ? renewalOf?.id : undefined,
@@ -231,6 +303,12 @@ export function useCheckException(
       setFormOpen(false);
       setApproverError("");
       setRefusedApprover(undefined);
+    },
+    openWithdraw: () => { setWithdrawError(""); setWithdrawOpen(true); },
+    closeWithdraw: () => {
+      if (pending.current) return;
+      setWithdrawOpen(false);
+      setWithdrawError("");
     },
     ownerAccessError,
   };

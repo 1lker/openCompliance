@@ -518,6 +518,11 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   .oc-drawer-content .oc-filter-bar-controls > :has(input[type="search"]) {
     flex: 1 1 auto;
   }
+
+  .oc-split-list-pane .oc-filter-bar-controls > :has(input[type="search"]) {
+    min-inline-size: calc(var(--spacing-12) * 3);
+    flex: 1 1 auto;
+  }
 }
 
 @media (width < 40rem) {
