@@ -939,6 +939,7 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
             jira_interval_hours: None,
             linear_interval_hours: None,
             snyk_interval_hours: None,
+            snowflake_interval_hours: None,
         },
         &rules,
         shipped_library(),

@@ -54,6 +54,7 @@ const PROVIDER_NAMES: &[(&str, &str)] = &[
     ("jira", "Jira Cloud"),
     ("linear", "Linear"),
     ("snyk", "Snyk"),
+    ("snowflake", "Snowflake"),
     ("people_joins", "People joins"),
 ];
 

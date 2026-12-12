@@ -91,6 +91,7 @@ pub(crate) fn provider_display_name(provider: Provider) -> &'static str {
         Provider::Linear => "Linear",
         Provider::Snyk => "Snyk",
         Provider::PeopleJoins => "People joins",
+        Provider::Snowflake => "Snowflake",
     }
 }
 
@@ -134,6 +135,7 @@ pub(crate) fn provider_connection_path(provider: Provider) -> &'static str {
         Provider::Linear => "/linear",
         Provider::Snyk => "/snyk",
         Provider::PeopleJoins => "/connectors",
+        Provider::Snowflake => "/connectors",
     }
 }
 

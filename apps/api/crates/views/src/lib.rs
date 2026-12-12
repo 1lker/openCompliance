@@ -68,6 +68,7 @@ use open_compliance_onepassword::onepassword;
 use open_compliance_pagerduty::pagerduty_connector;
 use open_compliance_remediation::remediation_tasks;
 use open_compliance_render::render_connector;
+use open_compliance_snowflake::snowflake;
 use open_compliance_snyk::snyk;
 use open_compliance_supabase::supabase;
 use open_compliance_vercel::vercel;

@@ -268,6 +268,12 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     category: "security",
     setup: { href: workspaceHref("snyk"), label: "Open Snyk", guideAnchor: "snyk-setup" },
   },
+  snowflake: {
+    label: "Snowflake",
+    resources: "Account and users",
+    category: "cloud",
+    setup: { href: null, label: "Open setup guide", guideAnchor: "snowflake-setup" },
+  },
   people_joins: {
     label: "People joins",
     resources: "HR roster, screening and training imports",

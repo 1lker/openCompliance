@@ -107,7 +107,7 @@ test("every connector has the glyph for what it reads, only non-brand connectors
     bamboohr: "directory", deel: "directory", people_joins: "directory",
     google_cloud: "cloud", azure: "cloud", aws: "cloud",
     supabase: "cloud", vercel: "cloud", cloudflare: "cloud", netlify: "cloud",
-    heroku: "cloud", render: "cloud", digitalocean: "cloud", mongodb_atlas: "cloud", datadog: "cloud", pagerduty: "cloud",
+    heroku: "cloud", render: "cloud", digitalocean: "cloud", mongodb_atlas: "cloud", datadog: "cloud", pagerduty: "cloud", snowflake: "cloud",
     slack: "chat", email_domain: "mail",
   } as const;
   expect(Object.keys(connectorMarks).sort()).toEqual([...connectorProviders].sort());

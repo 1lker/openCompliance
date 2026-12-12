@@ -227,6 +227,10 @@ async fn only_an_operator_reads_the_setup_check_for_its_own_workspace() {
         status_of(&own, "snyk_connection"),
         ("skipped", "not_enabled")
     );
+    assert_eq!(
+        status_of(&own, "snowflake_connection"),
+        ("skipped", "not_enabled")
+    );
     assert_eq!(status_of(&own, "tls_certificate").0, "skipped");
     assert_eq!(status_of(&own, "clock_skew").0, "ok");
     assert_eq!(own["ready"], true);
@@ -366,6 +370,7 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        snowflake: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -607,6 +612,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
+            snowflake: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -650,6 +656,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        snowflake: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -989,6 +996,7 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
+            snowflake: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1032,6 +1040,7 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        snowflake: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1230,6 +1239,7 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
+            snowflake: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1273,6 +1283,7 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        snowflake: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1425,6 +1436,7 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
+            snowflake: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1468,6 +1480,7 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        snowflake: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1618,6 +1631,7 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
+            snowflake: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1661,6 +1675,7 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        snowflake: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1807,6 +1822,7 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
+            snowflake: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1850,6 +1866,7 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        snowflake: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -2011,6 +2028,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
             jira: live::jira::load_with(&policy, true, find(&jira_entries)),
             linear: live::linear::load_with(&policy, true, find(&linear_entries)),
             snyk: ConnectorSetup::Disabled,
+            snowflake: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -2054,6 +2072,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        snowflake: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -2208,6 +2227,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
                     .find_map(|(name, value)| (*name == key).then(|| (*value).to_owned()))
             }),
             snyk: ConnectorSetup::Disabled,
+            snowflake: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -2376,6 +2396,7 @@ async fn snyk_setup_check_probes_scope_to_workspace_and_never_leak_secrets() {
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             snyk,
+            snowflake: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }

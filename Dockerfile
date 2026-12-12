@@ -55,11 +55,12 @@ COPY apps/api/crates/pagerduty/Cargo.toml apps/api/crates/pagerduty/
 COPY apps/api/crates/jira/Cargo.toml apps/api/crates/jira/
 COPY apps/api/crates/linear/Cargo.toml apps/api/crates/linear/
 COPY apps/api/crates/snyk/Cargo.toml apps/api/crates/snyk/
+COPY apps/api/crates/snowflake/Cargo.toml apps/api/crates/snowflake/
 # Cache dependencies independently of application sources and SQL migrations. Every workspace
 # member gets a stub source so cargo can load the workspace.
 RUN mkdir -p apps/api/src && printf 'fn main() {}\n' > apps/api/src/main.rs \
     && touch apps/api/src/lib.rs \
-    && for member in core github-client google-workspace migrations connectors github google azure google-cloud email-domain slack identity controls remediation audit views aws entra okta hr jumpcloud supabase vercel cloudflare netlify heroku render digitalocean mongodb-atlas intune jamf-pro kandji azure-devops bitbucket gitlab crowdstrike-falcon microsoft-defender-endpoint datadog knowbe4 onepassword pagerduty jira linear snyk; do \
+    && for member in core github-client google-workspace migrations connectors github google azure google-cloud email-domain slack identity controls remediation audit views aws entra okta hr jumpcloud supabase vercel cloudflare netlify heroku render digitalocean mongodb-atlas intune jamf-pro kandji azure-devops bitbucket gitlab crowdstrike-falcon microsoft-defender-endpoint datadog knowbe4 onepassword pagerduty jira linear snyk snowflake; do \
         mkdir -p apps/api/crates/$member/src && touch apps/api/crates/$member/src/lib.rs; \
     done \
     && cargo build --locked --release -p open-compliance-api \
@@ -81,6 +82,7 @@ RUN mkdir -p apps/api/src && printf 'fn main() {}\n' > apps/api/src/main.rs \
         -p open-compliance-datadog -p open-compliance-knowbe4 \
         -p open-compliance-onepassword -p open-compliance-pagerduty \
         -p open-compliance-jira -p open-compliance-linear -p open-compliance-snyk \
+        -p open-compliance-snowflake \
     && rm -r apps/api/src apps/api/crates/*/src
 COPY apps/api/ apps/api/
 COPY deploy/github/app-manifest.json deploy/github/

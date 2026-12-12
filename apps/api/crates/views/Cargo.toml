@@ -48,6 +48,7 @@ open-compliance-pagerduty.workspace = true
 open-compliance-jira.workspace = true
 open-compliance-linear.workspace = true
 open-compliance-snyk.workspace = true
+open-compliance-snowflake.workspace = true
 open-compliance-google-cloud.workspace = true
 open-compliance-controls.workspace = true
 open-compliance-remediation.workspace = true

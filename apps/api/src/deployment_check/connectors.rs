@@ -27,6 +27,7 @@ pub(super) struct AsyncConnectorChecks {
     pub(super) jira: OptionalConfiguration,
     pub(super) linear: OptionalConfiguration,
     pub(super) snyk: OptionalConfiguration,
+    pub(super) snowflake: OptionalConfiguration,
 }
 
 impl AsyncConnectorChecks {
@@ -54,6 +55,7 @@ impl AsyncConnectorChecks {
             jira: state,
             linear: state,
             snyk: state,
+            snowflake: state,
         }
     }
 }
@@ -89,6 +91,7 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     jira,
                     linear,
                     snyk,
+                    snowflake,
                 ) = tokio::join!(
                     OptionalConfiguration::entra(crate::entra::Config::load(&runtime.policy, oidc)),
                     OptionalConfiguration::okta(crate::okta_connector::Config::load(
@@ -168,6 +171,10 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                         oidc,
                     )),
                     OptionalConfiguration::snyk(crate::snyk::Config::load(&runtime.policy, oidc)),
+                    OptionalConfiguration::snowflake(crate::snowflake::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
                 );
                 AsyncConnectorChecks {
                     entra,
@@ -192,6 +199,7 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     jira,
                     linear,
                     snyk,
+                    snowflake,
                 }
             }
             Err(_) => AsyncConnectorChecks::all(OptionalConfiguration::NotChecked),

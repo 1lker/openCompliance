@@ -446,6 +446,15 @@ impl TestHarness {
             &workspace,
             crate::snyk::Region::Us01,
             Some(crate::snyk::test_support::ORG_NORTHWIND_ID),
+            synthetic_origin.clone(),
+            secret_path.clone(),
+        )))
+        .layer(Extension(crate::snowflake::Config::with_origin_for_test(
+            &workspace,
+            crate::snowflake::test_support::ACCOUNT,
+            crate::snowflake::test_support::USER,
+            crate::snowflake::test_support::ROLE,
+            crate::snowflake::test_support::WAREHOUSE,
             synthetic_origin,
             secret_path,
         )));

@@ -612,6 +612,7 @@ define_error_codes! {
     SlackTeamMismatch => "slack_team_mismatch",
     SlackTokenRefused => "slack_token_refused",
     SlackUnavailable => "slack_unavailable",
+    SnowflakeRunInProgress => "snowflake_run_in_progress",
     SnykRunInProgress => "snyk_run_in_progress",
     SourceAuthenticationFailed => "source_authentication_failed",
     SourceCoverageIncomplete => "source_coverage_incomplete",

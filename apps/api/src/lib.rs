@@ -92,6 +92,7 @@ mod rippling;
 mod setup_checklist;
 mod signin_throttle;
 mod slack_connector;
+mod snowflake;
 mod snyk;
 mod supabase;
 mod test_catalog;

@@ -679,6 +679,11 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ),
     ("snyk_collected", "Snyk check run"),
     ("snyk_schedule_configured", "Snyk schedule updated"),
+    ("snowflake_collected", "Snowflake check run"),
+    (
+        "snowflake_schedule_configured",
+        "Snowflake schedule updated",
+    ),
     (
         "people_joins_screening_imported",
         "Pre-employment screening import recorded",

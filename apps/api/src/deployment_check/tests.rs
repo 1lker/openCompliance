@@ -48,6 +48,7 @@ fn base_report() -> Report {
         jira: OptionalConfiguration::Disabled,
         linear: OptionalConfiguration::Disabled,
         snyk: OptionalConfiguration::Disabled,
+        snowflake: OptionalConfiguration::Disabled,
     }
 }
 

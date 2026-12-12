@@ -299,4 +299,17 @@ impl OptionalConfiguration {
             Self::Invalid
         }
     }
+
+    pub(super) async fn snowflake(
+        result: io::Result<Option<Arc<crate::snowflake::Config>>>,
+    ) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::snowflake::key_readable(Path::new(&config.private_key_file())).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
 }

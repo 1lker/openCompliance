@@ -64,6 +64,7 @@ pub enum Provider {
     Linear,
     Snyk,
     PeopleJoins,
+    Snowflake,
 }
 
 impl Provider {
@@ -106,6 +107,7 @@ impl Provider {
             Self::Linear => "linear",
             Self::Snyk => "snyk",
             Self::PeopleJoins => "people_joins",
+            Self::Snowflake => "snowflake",
         }
     }
 

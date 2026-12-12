@@ -178,6 +178,7 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   jira: "jira",
   linear: "linear",
   snyk: "snyk",
+  snowflake: "connectors",
   people_joins: "connectors",
 };
 
