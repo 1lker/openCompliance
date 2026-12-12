@@ -11,7 +11,8 @@ export type PageFailureKind = "denied" | "refresh" | "load";
 
 export type PageFailureProps = {
   /**
-   * - `"denied"`: viewer lacks access (`status="warning"`, names who grants access, optional action).
+   * - `"denied"`: viewer lacks access (`status="warning"`, names who grants access, optional action). Being replaced by
+   *   `EmptyState variant="no-permission"`; the call sites that have not moved yet still use it.
    * - `"refresh"`: previous data remains visible below while reload failed (`status="warning"`, shows `loadedAt` + `Retry`).
    * - `"load"`: initial load failed and nothing is on screen (`status="error"`, shows `Retry`).
    */

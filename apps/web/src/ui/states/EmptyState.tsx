@@ -35,7 +35,7 @@ export type EmptyStateProps = EmptyStateBase & (
     children?: ReactNode;
   }
   | {
-    /** A place the reader cannot see or add to. A whole view the role does not include stays `PageFailure kind="denied"`. */
+    /** A whole view or a place the reader may not see or add to. `PageFailure kind="denied"` still draws the call sites that have not moved here. */
     variant: "no-permission";
     /** The line; defaults to the sentence that names who grants access. */
     children?: ReactNode;
