@@ -241,8 +241,8 @@
 /*
  * Shared ListRow inside Rows (IAN-857 R5 + Addendum 1; list-row spec): valid <li> block row with zero
  * dead padding around the click target, a title that wraps rather than being cut, the end slot (status
- * on the title line, date on the metadata line), the "⋯" menu last on the title line, a metadata line
- * that wraps rather than cutting a fact off, and ink-coloured non-underlined row links.
+ * on the title line, date on the metadata line), the "⋯" menu last on the title line, a single-line
+ * truncating metadata line preserving "·" separators, and ink-coloured non-underlined row links.
  * Two-line rows have no dividers. Hover and the selected row fill the row with rounded ends; the fill
  * reaches `--spacing-3` past the text on both sides, so the text stays on the content line. Log rows
  * keep their dividers and no fill reach.
@@ -409,10 +409,60 @@ button.oc-list-row-trigger {
 }
 
 .oc-list-row-meta {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow: hidden;
+}
+
+.oc-list-row-meta > * {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.oc-list-row-meta .oc-person {
   flex: 1 1 auto;
   min-inline-size: 0;
   max-inline-size: 100%;
-  overflow-wrap: break-word;
+}
+
+.oc-list-row-meta > span,
+.oc-list-row-meta .oc-facts-line,
+.oc-list-row-meta .oc-person-text {
+  display: block;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.oc-list-row-meta .oc-person-lead,
+.oc-list-row-meta .oc-person-name {
+  display: inline;
+  white-space: nowrap;
+}
+
+.oc-list-row-meta .oc-facts-line .oc-fact {
+  display: inline;
+  position: static;
+  margin-inline-start: 0;
+  padding-inline-start: 0;
+  white-space: nowrap;
+}
+
+.oc-list-row-meta .oc-facts-line .oc-fact:not(:has(> .oc-fact-mark))::before {
+  content: "· ";
+  content: "· " / "";
+  position: static;
+  inline-size: auto;
+}
+
+.oc-list-row-meta .oc-facts-line:not(.oc-person-inline) > .oc-fact:first-child:not(:has(> .oc-fact-mark))::before {
+  content: none;
 }
 
 .oc-list-row-body {

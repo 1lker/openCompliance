@@ -142,9 +142,9 @@ export type ListRowProps = {
   title: ReactNode;
   /** Optional status mark in the end slot of the title line, so status marks share one x down a list. */
   status?: ReactNode;
-  /** Muted metadata line: pass the facts as `<InlineFacts items={[...]} />`, which renders the separators. It wraps instead of cutting a fact off. */
+  /** Single-line muted metadata line (`role · timestamp · selection`); truncates on one line with full text on hover. */
   meta?: ReactNode;
-  /** Plain-text string shown on hover over the metadata line. */
+  /** Plain-text string shown on hover over the truncated metadata line. */
   metaTitle?: string;
   /** Optional date (`DateText`) in the end slot of the metadata line. */
   date?: ReactNode;
@@ -172,7 +172,7 @@ export type ListRowProps = {
  * - The title wraps rather than being cut; the end slot holds the `status` mark on the
  *   title line and the `date` on the metadata line. The overflow `menu` (`MoreMenu`) sits last on the
  *   title line instead of a fixed side column so narrow screens keep full content width.
- * - `meta` wraps onto a second line rather than cutting a fact off, and never starts a line with "·".
+ * - `meta` stays on one line and truncates with ellipsis, revealing `metaTitle` on hover.
  * - Rows have no dividers; hover and the selected row fill the row with rounded ends that reach past
  *   the text on both sides, so the text stays on the content line.
  * - Links inside `body` use primary ink with hover-only underline and clean word wrapping.

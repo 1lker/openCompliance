@@ -2223,63 +2223,6 @@ test(
 );
 
 test(
-  "a list row's facts wrap onto a second line on a narrow screen instead of being cut off",
-  { tag: ["@narrow"] },
-  async ({ page }) => {
-    await mockBaseWorkspace(page, operator);
-    const owner: OperatorPerson = { id: priya.id, displayName: "Alexandra Konstantinopoulou", active: true };
-    const review = sampleReviewDetail([], {
-      id: "2",
-      title: "Q2 ISMS management review",
-      status: "draft",
-      actions: [{
-        id: "901",
-        reviewId: "2",
-        title: "Refresh the supplier risk assessment",
-        description: "",
-        ownerMemberId: owner.id,
-        owner,
-        dueOn: "2026-11-30",
-        overdue: true,
-        status: "open",
-        completedBy: null,
-        completedAt: null,
-        createdByMemberId: priya.id,
-        createdBy: priya,
-        createdAt: "2026-11-05T14:00:00Z",
-      }],
-    });
-    await page.route("**/api/management-reviews/2", (route) =>
-      route.fulfill({ json: { access: operator, review } }));
-
-    await page.goto("/internal-audits?review=2&tab=decisions");
-    const row = page.getByRole("list", { name: "Management review actions" }).getByRole("listitem");
-    const meta = row.locator(".oc-list-row-meta");
-    await expect(meta).toContainText("Alexandra Konstantinopoulou");
-    await expect(meta).toContainText("30 Nov 2026");
-
-    // Every fact stays readable inside the row: none is cut off or hidden behind an ellipsis.
-    const hidden = await meta.evaluate((element) => {
-      const box = element.getBoundingClientRect();
-      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-      const outside: string[] = [];
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        if (!(node.nodeValue ?? "").trim()) continue;
-        const range = document.createRange();
-        range.selectNodeContents(node);
-        if (Array.from(range.getClientRects()).some((rect) => rect.right > box.right + 1 || rect.left < box.left - 1)) {
-          outside.push(node.nodeValue ?? "");
-        }
-      }
-      return outside;
-    });
-    expect(hidden, "every fact of the row stays inside its metadata line").toEqual([]);
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    expect(overflow).toBeLessThanOrEqual(0);
-  },
-);
-
-test(
   "a list row shows a long title in full at every width instead of cutting it off",
   { tag: ["@narrow", "@tablet"] },
   async ({ page }) => {
