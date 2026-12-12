@@ -592,10 +592,11 @@ nav > ol > li > span:not([aria-hidden="true"]) {
  * keeps its rule) and paint the fill on their cells, so it has rounded ends and reaches `--spacing-3`
  * past the first and last cell's content; every cell keeps its width, so text stays on the content
  * line. The edge cell turns the part of Astryx's container edge padding beyond `--spacing-3` into a
- * transparent border the fill does not paint.
+ * transparent border the fill does not paint. As with Astryx's own row hover, the empty-state row
+ * (a plain `tr`, not `.astryx-table-row`) takes no hover fill.
  */
 @media (hover: hover) {
-  .oc-register-table[data-oc-row-hover="true"] tbody tr:hover {
+  .oc-register-table[data-oc-row-hover="true"] tbody tr.astryx-table-row:hover {
     --oc-row-fill: var(--color-overlay-hover);
   }
 }
