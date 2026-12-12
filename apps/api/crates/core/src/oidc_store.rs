@@ -344,7 +344,7 @@ pub async fn sync_sign_in_profile(
          ON CONFLICT (workspace_id, member_id) DO UPDATE SET
              display_name = COALESCE(workspace_member_profiles.display_name, EXCLUDED.display_name),
              contact_email = COALESCE(workspace_member_profiles.contact_email, EXCLUDED.contact_email)
-         WHERE workspace_member_profiles.display_name IS NULL
+         WHERE (workspace_member_profiles.display_name IS NULL AND EXCLUDED.display_name IS NOT NULL)
             OR (workspace_member_profiles.contact_email IS NULL AND EXCLUDED.contact_email IS NOT NULL)",
     )
     .bind(workspace)
