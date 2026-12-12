@@ -3,7 +3,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
@@ -262,9 +262,13 @@ export default function ControlEvidenceItems({ access, controlId, canChange, onA
     queryKey: changesKey,
     queryFn: ({ signal }) => readLibraryChanges(access, controlId, withRequestTimeout(signal)),
   });
+  const onNonAuthScopeError = useCallback((failure: unknown) => {
+    if (!isAuthError(failure)) onAccessError(failure);
+  }, [onAccessError]);
   const policyLinks = useLinkQuery(
     policyLinkKeys.controlPolicies(access, controlId),
     (signal) => listControlPolicies(access, controlId, signal),
+    onNonAuthScopeError,
   );
   const inForcePolicies = useMemo(
     () => (policyLinks.data ?? []).filter((link) => link.current && link.policy.inForceRevision !== null),

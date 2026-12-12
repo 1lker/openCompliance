@@ -296,3 +296,81 @@ test("a member without policy management rights sees no bulk selection or owner 
   await expect(table.getByRole("checkbox")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Reassign owner" })).toHaveCount(0);
 });
+
+test("register filters show selected labels and keep workspace-wide owner options across empty search", async ({ page }) => {
+  const dana = person("dana-okafor", "Dana Okafor");
+  const requestedUrls: string[] = [];
+  await page.route("**/api/session", (route) => route.fulfill({ json: actor }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
+    const url = new URL(route.request().url());
+    requestedUrls.push(url.search);
+    const q = url.searchParams.get("q") ?? "";
+    const state = url.searchParams.get("state") ?? "";
+    const owner = url.searchParams.get("owner") ?? "";
+    const review = url.searchParams.get("review") ?? "";
+    const all = [overduePolicy, draftPolicy, inReviewPolicy, inForcePolicy];
+    const filtered = q
+      ? []
+      : all.filter((item) => {
+        if (state && !state.split(",").includes(item.currentState)) return false;
+        if (owner && !owner.split(",").includes(item.ownerMemberId)) return false;
+        if (review === "overdue" && !item.reviewDue) return false;
+        return true;
+      });
+    // Server returns workspace-wide owners including Dana Okafor even when Dana's policies are on page 2 or filtered out.
+    return route.fulfill({
+      json: {
+        access: actor,
+        policies: filtered,
+        nextBefore: null,
+        owners: [priya, dana],
+      },
+    });
+  });
+  await page.route(/\/api\/program\/policies\/required(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: actor, required: [], notAdopted: [], nextAfter: null } }));
+  await page.route("**/api/program/policies/templates", (route) =>
+    route.fulfill({ json: { access: actor, licenceNote: "Licence.", sourceNote: "Sources.", templates: [] } }));
+  await page.route("**/api/starter-controls", (route) =>
+    route.fulfill({
+      json: {
+        access: actor,
+        version: 2,
+        name: "Starter controls",
+        note: "Starter note.",
+        packs: [],
+        entries: [],
+        mappingUpdates: [],
+      },
+    }));
+
+  // Direct empty-search URL still offers the Owner filter with workspace-wide owners.
+  await page.goto("/policies?q=nonexistent");
+  await expect(page.getByText("No policies match")).toBeVisible();
+  const ownerTrigger = page.getByRole("button", { name: /^Owner/ });
+  await expect(ownerTrigger).toBeVisible();
+  await ownerTrigger.click();
+  await expect(page.getByRole("option", { name: "Dana Okafor" })).toBeVisible();
+  await page.getByRole("option", { name: "Dana Okafor" }).click();
+  await page.keyboard.press("Escape");
+  await expect(ownerTrigger).toContainText("Dana Okafor");
+  await expect(ownerTrigger).not.toContainText("1 selected");
+
+  // Clear filters and select State = In force and Next review = Overdue: pills show readable labels.
+  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  const stateTrigger = page.getByRole("button", { name: /^State/ });
+  await stateTrigger.click();
+  await page.getByRole("option", { name: "In force" }).click();
+  await page.keyboard.press("Escape");
+  await expect(stateTrigger).toContainText("In force");
+  await expect(stateTrigger).not.toContainText("1 selected");
+
+  const reviewTrigger = page.getByRole("button", { name: /^Next review/ });
+  await reviewTrigger.click();
+  await page.getByRole("option", { name: "Overdue" }).click();
+  await page.keyboard.press("Escape");
+  await expect(reviewTrigger).toContainText("Overdue");
+  await expect(reviewTrigger).not.toContainText("1 selected");
+  expect(requestedUrls.some((qs) => qs.includes("state=in_force") && qs.includes("review=overdue"))).toBe(true);
+});

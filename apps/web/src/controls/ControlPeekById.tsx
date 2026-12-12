@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useLayoutEffect, useRef } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
@@ -23,6 +24,7 @@ export default function ControlPeekById({
   onNext,
   hasNavigation,
   onClose,
+  onAccessError,
 }: {
   access: WorkspaceAccess;
   controlId: string;
@@ -34,6 +36,7 @@ export default function ControlPeekById({
   onNext?: () => void;
   hasNavigation?: boolean;
   onClose: () => void;
+  onAccessError?: (failure: unknown) => void;
 }) {
   const validId = isProgramRecordId(controlId);
   const query = useQuery({
@@ -42,6 +45,15 @@ export default function ControlPeekById({
     queryFn: ({ signal }) => listControlRevisions(access, controlId, null, withRequestTimeout(signal)),
     retry: false,
   });
+
+  const onAccessErrorRef = useRef(onAccessError);
+  onAccessErrorRef.current = onAccessError;
+  const scopeFailure = query.isError && (query.error instanceof ControlScopeError || isAuthError(query.error))
+    ? query.error
+    : null;
+  useLayoutEffect(() => {
+    if (scopeFailure) onAccessErrorRef.current?.(scopeFailure);
+  }, [scopeFailure]);
 
   const unavailable = query.isError && (
     query.error instanceof ControlScopeError

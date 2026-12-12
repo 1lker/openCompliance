@@ -534,3 +534,53 @@ test("a dismissed template draft notice stays dismissed after opening and cancel
   await expect(unlinked).toHaveCount(0);
   await expect(dismiss).toHaveCount(0);
 });
+
+test("editing template draft text then typing a placeholder letter by letter updates only exact tokens and clearing restores them", async ({ page }) => {
+  await fixture(page);
+  const accessWithTokens = template(
+    "access-org-policy",
+    "Access Policy for [Organization Name]",
+    "Access governance rules.",
+    ["access-control-rules"],
+    ["[Organization Name]", "[Policy Owner Role - e.g., Chief Information Security Officer / Head of Security]", "[Policy Owner Role]"],
+    "Access Control Policy\n\nAll staff at [Organization Name] follow Annual Access reviews.\nOwner: [Policy Owner Role - e.g., Chief Information Security Officer / Head of Security] ([Policy Owner Role]).",
+  );
+  await page.route("**/api/program/policies/templates", (route) =>
+    route.fulfill({ json: { access: actor, licenceNote: "Licence.", sourceNote: "Sources.", templates: [accessWithTokens] } }));
+
+  await page.getByRole("button", { name: "Start from template", exact: true }).click();
+  const dialog = drawer(page);
+  await dialog.getByRole("button", { name: /^Template/ }).click();
+  await page.getByRole("option", { name: "Access Policy for [Organization Name]" }).click();
+
+  // Concise placeholder fields omit redundant [Token] placeholder repetition and group duplicate labels.
+  const orgInput = dialog.getByRole("textbox", { name: /^Organization Name/ });
+  await expect(orgInput).not.toHaveAttribute("placeholder", "[Organization Name]");
+  await expect(dialog.getByRole("textbox", { name: /^Policy Owner Role/ })).toHaveCount(1);
+
+  // Expand draft text and make a manual edit before typing into the placeholder.
+  await dialog.getByRole("button", { name: "Review and edit draft text" }).click();
+  const titleInput = dialog.getByRole("textbox", { name: "Policy title", exact: true });
+  const textArea = dialog.getByRole("textbox", { name: "Policy text", exact: true });
+  const initialContent = await textArea.inputValue();
+  await textArea.fill(`${initialContent}\n\nApproved by All security leads.`);
+
+  // Type "Acme" letter by letter into Organization Name: no other capital A changes, and title + content update together.
+  await orgInput.click();
+  await orgInput.pressSequentially("Acme");
+  await expect(titleInput).toHaveValue("Access Policy for Acme");
+  const afterAcme = await textArea.inputValue();
+  expect(afterAcme).toContain("Access Control Policy");
+  expect(afterAcme).toContain("All staff at Acme follow Annual Access reviews.");
+  expect(afterAcme).toContain("Approved by All security leads.");
+  expect(afterAcme).not.toContain("Acccess");
+  expect(afterAcme).not.toContain("Acll");
+  expect(afterAcme).not.toContain("Acnnual");
+
+  // Clearing the placeholder value restores the exact token in both title and content while keeping the manual edit.
+  await orgInput.fill("");
+  await expect(titleInput).toHaveValue("Access Policy for [Organization Name]");
+  const afterClear = await textArea.inputValue();
+  expect(afterClear).toContain("All staff at [Organization Name] follow Annual Access reviews.");
+  expect(afterClear).toContain("Approved by All security leads.");
+});

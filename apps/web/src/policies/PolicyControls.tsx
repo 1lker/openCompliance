@@ -5,23 +5,20 @@ import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import ControlPeek from "../controls/ControlPeek";
+import ControlPeekById from "../controls/ControlPeekById";
 import { controlHref } from "../controls/links";
-import { ControlScopeError, listControlRevisions } from "../controls/transport";
-import type { PeekedControlState } from "../controls/useControlRegister";
-import { sessionScopeKey } from "../data/queryClient";
 import { MemberPerson } from "../people/useMemberPeople";
-import { isProgramRecordId } from "../program-scope/transport";
-import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
+import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, DividerRows, InlineRow, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
+import { OriginScope } from "../ui/layout/OriginScope";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -33,90 +30,21 @@ import { invalidateLinkReads, policyLinkKeys, useLinkQuery } from "./queries";
 import { RequirementCodes } from "./RequiredPolicies";
 import type { Policy } from "./transport";
 
-function LinkedControlPeek({
-  access,
-  controlId,
-  originLabel,
-  onPrevious,
-  onNext,
-  hasNavigation,
-  onClose,
-}: {
-  access: WorkspaceAccess;
-  controlId: string;
-  originLabel: string;
-  onPrevious?: () => void;
-  onNext?: () => void;
-  hasNavigation: boolean;
-  onClose: () => void;
-}) {
-  const validId = isProgramRecordId(controlId);
-  const query = useQuery({
-    queryKey: ["policy-linked-control-peek", ...sessionScopeKey(access), controlId] as const,
-    enabled: validId,
-    queryFn: ({ signal }) => listControlRevisions(access, controlId, null, withRequestTimeout(signal)),
-    retry: false,
-  });
-
-  const unavailable = query.isError && (
-    query.error instanceof ControlScopeError
-    || isNotFoundError(query.error)
-    || isAuthError(query.error)
-    || (query.error instanceof ApiError && query.error.status === 400)
-  );
-  const latest = !unavailable ? query.data?.revisions[0] : undefined;
-  const loadedControl = latest && latest.id === controlId ? latest : undefined;
-
-  let peekState: Exclude<PeekedControlState, { kind: "closed" }>;
-  if (!validId) {
-    peekState = { kind: "unavailable" };
-  } else if (query.isPending && !loadedControl) {
-    peekState = { kind: "loading" };
-  } else if (unavailable) {
-    peekState = { kind: "unavailable" };
-  } else if (loadedControl) {
-    peekState = {
-      kind: "ready",
-      control: loadedControl,
-      refreshFailure: query.isError
-        ? {
-          loadedAt: query.dataUpdatedAt > 0 ? query.dataUpdatedAt : undefined,
-          onRetry: () => void query.refetch(),
-          isRetrying: query.isRefetching,
-        }
-        : undefined,
-    };
-  } else if (query.isError) {
-    peekState = { kind: "error", onRetry: () => void query.refetch() };
-  } else {
-    peekState = { kind: "unavailable" };
-  }
-
-  return (
-    <ControlPeek
-      access={access}
-      peek={peekState}
-      originLabel={originLabel}
-      focusKey={controlId}
-      onPrevious={onPrevious}
-      onNext={onNext}
-      hasNavigation={hasNavigation}
-      onClose={onClose}
-    />
-  );
-}
-
 /** The controls a policy supports, with the requirements each is mapped to, and the links that were ended. */
-export default function PolicyControls({ access, policy, canWrite, canManage = true }: {
+export default function PolicyControls({ access, policy, canWrite, canManage = true, onAccessError }: {
   access: WorkspaceAccess;
   policy: Policy;
   canWrite: boolean;
   canManage?: boolean;
+  onAccessError?: (failure: unknown) => void;
 }) {
   const narrow = useIsNarrow();
   const queryClient = useQueryClient();
-  const links = useLinkQuery(policyLinkKeys.policyControls(access, policy.id),
-    (signal) => listPolicyControls(access, policy.id, signal));
+  const links = useLinkQuery(
+    policyLinkKeys.policyControls(access, policy.id),
+    (signal) => listPolicyControls(access, policy.id, signal),
+    onAccessError,
+  );
   const lifetime = useRef<AbortController | null>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -208,18 +136,20 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
   const control = (link: PolicyControlLink) => (
     <TightStack>
       {canOpenControls ? (
-        <Link
-          href={controlHref(link.controlId)}
-          aria-current={peekControlId === link.controlId ? "true" : undefined}
-          hasUnderline
-          onClick={!narrow ? (event) => {
-            if (!isPlainLinkClick(event)) return;
-            event.preventDefault();
-            setPeekControlId(link.controlId);
-          } : undefined}
-        >
-          {link.controlTitle}
-        </Link>
+        <OriginScope origin={policy.title}>
+          <Link
+            href={controlHref(link.controlId)}
+            aria-current={peekControlId === link.controlId ? "true" : undefined}
+            hasUnderline
+            onClick={!narrow ? (event) => {
+              if (!isPlainLinkClick(event)) return;
+              event.preventDefault();
+              setPeekControlId(link.controlId);
+            } : undefined}
+          >
+            {link.controlTitle}
+          </Link>
+        </OriginScope>
       ) : (
         <Text as="span" dir="auto">{link.controlTitle}</Text>
       )}
@@ -331,14 +261,16 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
       </ContentStack>
       <OverlayPresence value={!narrow && canOpenControls && peekControlId ? peekControlId : null}>
         {(activeControlId) => (
-          <LinkedControlPeek
+          <ControlPeekById
             access={access}
             controlId={activeControlId}
             originLabel={policy.title}
+            focusKey={activeControlId}
             hasNavigation={current.length > 1}
             onPrevious={previousControlId ? () => setPeekControlId(previousControlId) : undefined}
             onNext={nextControlId ? () => setPeekControlId(nextControlId) : undefined}
             onClose={() => setPeekControlId(null)}
+            onAccessError={onAccessError}
           />
         )}
       </OverlayPresence>

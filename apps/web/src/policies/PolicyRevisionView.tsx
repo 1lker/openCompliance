@@ -9,7 +9,7 @@ import type { PersonRecord } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
 import { PolicyDate } from "./dates";
 import PolicyStatus from "./PolicyStatus";
-import type { PolicyRevision } from "./transport";
+import type { Policy, PolicyRevision } from "./transport";
 
 function RecordLine({ label, member, timestamp }: { label: string; member: PersonRecord | string; timestamp: string }) {
   return (
@@ -19,16 +19,26 @@ function RecordLine({ label, member, timestamp }: { label: string; member: Perso
   );
 }
 
-function PolicyPublication({ revision }: { revision: PolicyRevision }) {
+function PolicyPublication({
+  revision,
+  policy,
+}: {
+  revision: PolicyRevision;
+  policy?: Pick<Policy, "inForceRevision" | "nextReviewOn">;
+}) {
   const publication = revision.publication;
   if (!publication) return null;
+  const nextReviewOn =
+    policy && revision.state === "in_force" && policy.inForceRevision === revision.revision
+      ? policy.nextReviewOn
+      : publication.nextReviewOn;
   return (
     <TightStack>
       <RecordLine label="Scheduled by" member={publication.publishedBy ?? publication.publishedByMemberId} timestamp={publication.publishedAt} />
       <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
         Effective from <PolicyDate value={publication.effectiveFrom} missing="" /> ·{" "}
-        {publication.nextReviewOn ? (
-          <>Next review <PolicyDate value={publication.nextReviewOn} missing="" /></>
+        {nextReviewOn ? (
+          <>Next review <PolicyDate value={nextReviewOn} missing="" /></>
         ) : (
           "No review date"
         )}
@@ -56,6 +66,7 @@ function PolicyApproval({ revision }: { revision: PolicyRevision }) {
 
 export default function PolicyRevisionView({
   revision,
+  policy,
   headingRef,
   headingLevel = 2,
   headingText,
@@ -63,6 +74,7 @@ export default function PolicyRevisionView({
   showDraftLine = true,
 }: {
   revision: PolicyRevision;
+  policy?: Pick<Policy, "inForceRevision" | "nextReviewOn">;
   headingRef?: Ref<HTMLHeadingElement>;
   headingLevel?: 2 | 3;
   headingText?: string;
@@ -102,7 +114,7 @@ export default function PolicyRevisionView({
               <RecordLine label="Submitted for review by" member={revision.submission.submittedBy ?? revision.submission.submittedByMemberId} timestamp={revision.submission.submittedAt} />
             )}
             <PolicyApproval revision={revision} />
-            <PolicyPublication revision={revision} />
+            <PolicyPublication revision={revision} policy={policy} />
           </TightStack>
         </>
       )}

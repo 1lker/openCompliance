@@ -426,7 +426,10 @@ export default function PolicyRecord({
           policy={policy}
           isOpen
           onClose={() => setIntervalDialogOpen(false)}
-          onSaved={(updated) => vm.showPolicy(updated)}
+          onSaved={(updated) => {
+            vm.showPolicy(updated);
+            if (scheduledFuture) vm.reload();
+          }}
           onScopeError={vm.rejectScope}
         />
       </OverlayPresence>
@@ -536,7 +539,7 @@ export default function PolicyRecord({
     >
       {tab === "revision" && (
         <ContentStack as="section" aria-label="Current revision">
-          <PolicyRevisionView revision={currentRevision} headingLevel={2} showStatus={false} />
+          <PolicyRevisionView revision={currentRevision} policy={policy} headingLevel={2} showStatus={false} />
           {inForceRevision && inForceRevision.revision !== currentRevision.revision && (
             <PolicyComparison
               access={access}
@@ -572,6 +575,7 @@ export default function PolicyRecord({
           policy={policy}
           canWrite={!disabled}
           canManage={canManage}
+          onAccessError={vm.rejectScope}
         />
       )}
       {tab === "history" && (

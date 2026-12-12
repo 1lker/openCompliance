@@ -5,15 +5,13 @@ import { isScopeFailure, merge } from "../program-scope/useScopeRecords";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useScopeWithdrawal } from "./useScopeWithdrawal";
 
-type PagedData<T> = InfiniteData<ScopePage<T>, string | null>;
-
 /**
  * A newest-first, cursor-paged record list held in the query cache. A failed refetch or
  * older-page read keeps the records already shown; a scope failure withdraws the list.
  */
-export function usePagedRecordsQuery<T extends { id: string }>(
+export function usePagedRecordsQuery<T extends { id: string }, P extends ScopePage<T> = ScopePage<T>>(
   queryKey: QueryKey,
-  read: (before: string | null, signal: AbortSignal) => Promise<ScopePage<T>>,
+  read: (before: string | null, signal: AbortSignal) => Promise<P>,
   onAccessError?: (failure: unknown) => void,
 ) {
   const queryClient = useQueryClient();
@@ -66,6 +64,7 @@ export function usePagedRecordsQuery<T extends { id: string }>(
 
   return {
     page,
+    pages: data?.pages,
     loadedAt,
     status,
     /** Whether a read is in flight, the first page's refresh included, while `status` still says `ready`. */
@@ -78,7 +77,7 @@ export function usePagedRecordsQuery<T extends { id: string }>(
     /** Reads the list again after a write the server accepted, which shows the member's access is back. */
     reinstate: () => { if (outOfScope) setReinstated((count) => count + 1); },
     mutationSignal: () => busy ? undefined : lifetime.current?.signal,
-    remember: (item: T) => queryClient.setQueryData<PagedData<T>>(queryKey, (current) => current && {
+    remember: (item: T) => queryClient.setQueryData<InfiniteData<P, string | null>>(queryKey, (current) => current && {
       ...current,
       pages: current.pages.map((entry, index) => ({
         ...entry,

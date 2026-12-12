@@ -1119,7 +1119,7 @@ pub async fn for_controls_on_for_test(
         workspace_id: workspace_id.to_owned(),
         member_id: member_id.to_owned(),
         role: crate::access::Role::Operator,
-        presets: vec![crate::access::Preset::Administrator],
+        presets: Vec::new(),
     };
     let by_control = for_controls_on(connection, &member, controls, day, before).await?;
     Ok(by_control

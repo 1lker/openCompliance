@@ -58,7 +58,12 @@ export default function PolicyDraftForm({
     setErrors(found);
     const draft = normalizePolicyDraft(title, content);
     if (draft && Object.keys(found).length === 0) {
-      onSave(draft, needsChangeClass && changeClass ? { changeClass, changeReason: changeReason ?? null } : undefined);
+      onSave(
+        draft,
+        needsChangeClass && changeClass
+          ? { changeClass, changeReason: changeClass === "minor" ? (changeReason ?? null) : null }
+          : undefined,
+      );
     }
   }
 

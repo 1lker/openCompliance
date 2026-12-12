@@ -10,9 +10,8 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use super::{
-    PolicyLifecycleState, PolicyReviewDecision, PolicyRevision, PolicyRevisionResponse, bind_actor,
-    record_event, require_current, require_policy, revision, revision_number,
-    validate_calendar_date,
+    PolicyLifecycleState, PolicyReviewDecision, PolicyRevisionResponse, bind_actor, record_event,
+    require_current, require_policy, revision, revision_number, validate_calendar_date,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,

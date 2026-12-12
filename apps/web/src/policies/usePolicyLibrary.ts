@@ -68,6 +68,10 @@ export function usePolicyLibrary(
   const hasPolicies = every.page
     ? every.page.items.length > 0
     : (records.page?.items.length ?? 0) > 0 ? true : undefined;
+  const owners = useMemo(
+    () => records.pages?.[0]?.owners ?? every.pages?.[0]?.owners ?? [],
+    [every.pages, records.pages],
+  );
   const canChoose = Boolean(records.page) && records.status !== "loading" && !writing;
 
   useLayoutEffect(() => () => active.current?.abort(), []);
@@ -116,6 +120,7 @@ export function usePolicyLibrary(
 
   return {
     records,
+    owners,
     /** Whether the workspace has any policy, whatever the search; undefined until that read is back. */
     hasPolicies,
     creating,

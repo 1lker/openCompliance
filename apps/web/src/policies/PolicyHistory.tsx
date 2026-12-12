@@ -28,7 +28,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { localTodayIso } from "./dates";
+import { defaultPolicyHistoryDates } from "./dates";
 import { policyRecordHref } from "./policyRoute";
 import PolicyRevisionView from "./PolicyRevisionView";
 import PolicyStatus from "./PolicyStatus";
@@ -60,11 +60,10 @@ export default function PolicyHistory({
   onAccessError: (failure: unknown) => void;
 }) {
   const [mode, setMode] = useState<LookupMode>("all");
-  const [asOfDate, setAsOfDate] = useState<ISODateString | undefined>(() => localTodayIso());
-  const [fromDate, setFromDate] = useState<ISODateString | undefined>(
-    () => (policy.effectiveFrom ?? localTodayIso()) as ISODateString,
-  );
-  const [toDate, setToDate] = useState<ISODateString | undefined>(() => localTodayIso());
+  const [defaultDates] = useState(() => defaultPolicyHistoryDates(policy.effectiveFrom));
+  const [asOfDate, setAsOfDate] = useState<ISODateString | undefined>(defaultDates.asOfDate);
+  const [fromDate, setFromDate] = useState<ISODateString | undefined>(defaultDates.fromDate);
+  const [toDate, setToDate] = useState<ISODateString | undefined>(defaultDates.toDate);
 
   const read = useCallback(
     (before: string | null, signal: AbortSignal) => listPolicyRevisions(access, policy.id, before, signal),
@@ -354,6 +353,7 @@ export default function PolicyHistory({
                     <ContentStack as="section" aria-label={`Policy revision ${revision.revision}`}>
                       <PolicyRevisionView
                         revision={revision}
+                        policy={policy}
                         headingLevel={3}
                         headingText={revision.title}
                         showStatus={false}

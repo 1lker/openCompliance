@@ -1,17 +1,17 @@
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { DateInput } from "@astryxdesign/core/DateInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState } from "react";
+import { DateField } from "../ui/DateField";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { dateInputFormat, effectiveDateForServer, localTodayIso } from "./dates";
+import { localTodayIso, validatePolicyDecisionDates } from "./dates";
 import PlaceholderRefusal from "./PlaceholderRefusal";
 import { normalizePolicyReason, type PolicyReview, type PolicyRevision } from "./transport";
 
 type DecisionProps = { revision: PolicyRevision; busy: boolean; error: string; onCancel: () => void };
-type Errors = { decision?: string; reason?: string; effectiveFrom?: string };
+type Errors = { decision?: string; reason?: string; effectiveFrom?: string; nextReviewOn?: string };
 
 const DISMISS_CONFIRM_CODES = new Set([
   "effective_date_before_scheduled_revision",
@@ -25,7 +25,9 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
   /** The placeholders the server listed when it refused to approve the revision. */
   refusal?: string[];
 }) {
-  const own = revision.createdByMemberId === memberId;
+  const authoredByMember = revision.createdByMemberId === memberId;
+  const editedByMember = revision.editedByMemberIds?.includes(memberId) ?? false;
+  const own = authoredByMember || editedByMember;
   const [defaultEffectiveFrom] = useState<ISODateString>(() => localTodayIso());
   const [decision, setDecision] = useState<PolicyReview["decision"]>();
   const [reason, setReason] = useState("");
@@ -75,7 +77,13 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
     const found: Errors = {};
     if (!decision) found.decision = "Choose approve or request changes.";
     if (!normalized) found.reason = "Enter a review reason of up to 2,000 characters.";
-    if (approving && !effectiveFrom) found.effectiveFrom = "Choose the date this revision takes effect.";
+    let serverEffective: ISODateString | undefined;
+    if (approving) {
+      const checked = validatePolicyDecisionDates(effectiveFrom, nextReviewOn);
+      if (checked.effectiveFromError) found.effectiveFrom = checked.effectiveFromError;
+      if (checked.nextReviewOnError) found.nextReviewOn = checked.nextReviewOnError;
+      serverEffective = checked.serverEffective;
+    }
     setErrors(found);
     if (disabledReason || !decision || !normalized || Object.keys(found).length > 0) return;
     if (approving && own) {
@@ -83,11 +91,11 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
       setConfirming(true);
       return;
     }
-    onSave(approving && effectiveFrom
+    onSave(approving && serverEffective
       ? {
           decision,
           reason: normalized,
-          effectiveFrom: effectiveDateForServer(effectiveFrom),
+          effectiveFrom: serverEffective,
           nextReviewOn: nextReviewOn ?? null,
           singleOperator: false,
         }
@@ -114,7 +122,11 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
               setEffectiveRejected(false);
               setNextReviewRejected(false);
             }
-            setErrors((current) => ({ ...current, decision: undefined, ...(next !== "approved" ? { effectiveFrom: undefined } : {}) }));
+            setErrors((current) => ({
+              ...current,
+              decision: undefined,
+              ...(next !== "approved" ? { effectiveFrom: undefined, nextReviewOn: undefined } : {}),
+            }));
           }}>
           <RadioListItem value="approved" label="Approve" description="The revision can take effect on a date you choose." align="first-line" />
           <RadioListItem value="changes_requested" label="Request changes" description="The author writes a new revision." align="first-line" />
@@ -125,14 +137,16 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
           status={errors.reason ? { type: "error", message: errors.reason } : undefined} />
         {decision === "approved" && (
           <>
-            <DateInput label="Effective from" description="Today or later. The earlier revision stays in force until this date."
-              presentation="popover" format={dateInputFormat} value={effectiveFrom} isDisabled={busy}
-              onChange={(value) => { setEffectiveFrom(value); setErrors((current) => ({ ...current, effectiveFrom: undefined })); }}
+            <DateField label="Effective from" description="Today or later. The earlier revision stays in force until this date."
+              value={effectiveFrom} isDisabled={busy}
+              onChange={(value) => { setEffectiveFrom(value); setErrors((current) => ({ ...current, effectiveFrom: undefined, nextReviewOn: undefined })); }}
               onEntryErrorChange={(entry) => setEffectiveRejected(entry !== null)}
               status={errors.effectiveFrom ? { type: "error", message: errors.effectiveFrom } : undefined} />
-            <DateInput label="Next review" isOptional description="Leave empty to use the policy review interval, if one is set."
-              presentation="popover" format={dateInputFormat} value={nextReviewOn} onChange={setNextReviewOn}
-              onEntryErrorChange={(entry) => setNextReviewRejected(entry !== null)} isDisabled={busy} />
+            <DateField label="Next review" isOptional description="Leave empty to use the policy review interval, if one is set."
+              value={nextReviewOn}
+              onChange={(value) => { setNextReviewOn(value); setErrors((current) => ({ ...current, nextReviewOn: undefined })); }}
+              onEntryErrorChange={(entry) => setNextReviewRejected(entry !== null)} isDisabled={busy}
+              status={errors.nextReviewOn ? { type: "error", message: errors.nextReviewOn } : undefined} />
           </>
         )}
       </FormDrawer>
@@ -140,18 +154,33 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
         isOpen={confirmOpen}
         onClose={() => { setConfirming(false); setConfirmFailed(false); }}
         title={`Approve your own revision of ${revision.title}?`}
-        description={`You wrote revision ${revision.revision}. Approving without an independent approver marks it as a single-operator approval in every view and export, and cannot be undone.`}
+        description={
+          !authoredByMember && editedByMember
+            ? `You edited revision ${revision.revision}. Approving without an independent approver marks it as a single-operator approval in every view and export, and cannot be undone.`
+            : `You wrote revision ${revision.revision}. Approving without an independent approver marks it as a single-operator approval in every view and export, and cannot be undone.`
+        }
         error={confirmFailed ? error : undefined}
         actionLabel={confirmFailed && error ? "Retry approval" : "Approve revision"}
         actionVariant="primary"
         isBusy={busy}
         onConfirm={() => {
-          if (!normalized || !effectiveFrom || busy) return;
+          if (!normalized || busy) return;
+          const checked = validatePolicyDecisionDates(effectiveFrom, nextReviewOn);
+          if (checked.effectiveFromError || checked.nextReviewOnError || !checked.serverEffective) {
+            setConfirming(false);
+            setConfirmFailed(false);
+            setErrors((current) => ({
+              ...current,
+              effectiveFrom: checked.effectiveFromError,
+              nextReviewOn: checked.nextReviewOnError,
+            }));
+            return;
+          }
           setConfirmFailed(false);
           onSave({
             decision: "approved",
             reason: normalized,
-            effectiveFrom: effectiveDateForServer(effectiveFrom),
+            effectiveFrom: checked.serverEffective,
             nextReviewOn: nextReviewOn ?? null,
             singleOperator: true,
           });

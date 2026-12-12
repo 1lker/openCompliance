@@ -1,5 +1,4 @@
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { DateInput } from "@astryxdesign/core/DateInput";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -12,9 +11,11 @@ import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { apiErrorCode } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
+import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
+import { formatDate } from "../ui/format";
 import { FormDialog } from "../ui/overlay/Dialogs";
-import { dateInputFormat, effectiveDateForServer, localTodayIso, utcTodayIso } from "./dates";
+import { effectiveDateForServer, localTodayIso, utcTodayIso } from "./dates";
 import {
   MAX_POLICY_REVIEW_INTERVAL_MONTHS,
   recordPolicyPeriodicReview,
@@ -358,11 +359,9 @@ export function MarkPolicyReviewedDialog({
         status={errorStatus(noteError)}
       />
       {!hasInterval && (
-        <DateInput
+        <DateField
           label="Next review"
           description="UTC date after today. Set a review interval to compute this date automatically."
-          presentation="popover"
-          format={dateInputFormat}
           value={nextReviewOn}
           isDisabled={busy}
           onChange={(value) => {
@@ -525,11 +524,9 @@ export function ChangeEffectiveDateDialog({
       error={serverError || undefined}
       formRef={formRef}
     >
-      <DateInput
+      <DateField
         label="Effective from"
         description="Today or later. The earlier revision stays in force until this date."
-        presentation="popover"
-        format={dateInputFormat}
         value={effectiveFrom}
         isDisabled={busy}
         onChange={(value) => {
@@ -547,7 +544,7 @@ export function ChangeEffectiveDateDialog({
       />
       {revision.publication?.effectiveFrom && (
         <Text type="supporting" color="secondary">
-          Currently scheduled for {dateInputFormat(revision.publication.effectiveFrom as ISODateString)}.
+          Currently scheduled for {formatDate(revision.publication.effectiveFrom)}.
         </Text>
       )}
     </FormDialog>

@@ -308,6 +308,7 @@ export default function PolicyRegister({
         label="State"
         isLabelHidden
         placeholder="Any state"
+        triggerDisplay="labels"
         hasClear
         value={[...stateFilter]}
         options={STATE_OPTIONS}
@@ -321,6 +322,7 @@ export default function PolicyRegister({
           label="Owner"
           isLabelHidden
           placeholder="Any owner"
+          triggerDisplay="labels"
           hasClear
           value={[...ownerFilter]}
           options={[...ownerOptions]}
@@ -334,6 +336,7 @@ export default function PolicyRegister({
         label="Next review"
         isLabelHidden
         placeholder="Any review date"
+        triggerDisplay="labels"
         hasClear
         value={[...reviewFilter]}
         options={REVIEW_OPTIONS}

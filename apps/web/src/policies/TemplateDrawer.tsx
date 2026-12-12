@@ -18,6 +18,12 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { linkPolicyControls } from "./linksTransport";
 import { invalidateLinkReads, invalidatePolicyData } from "./queries";
+import {
+  applyManualTemplateEdit,
+  parsePlaceholderFields,
+  renderTemplateText,
+  type PlaceholderField,
+} from "./templatePlaceholders";
 import { planTemplate, type SkippedControl } from "./templatePlan";
 import type { PolicyTemplate } from "./templatesTransport";
 import { normalizePolicyDraft, writePolicy, type PolicyDraft, type PolicyRevision } from "./transport";
@@ -45,21 +51,6 @@ type Attempt = {
   reported?: boolean;
 };
 
-function placeholderLabel(token: string) {
-  return token.replace(/^\[/, "").replace(/\]$/, "");
-}
-
-function applyPlaceholders(text: string, values: Record<string, string>): string {
-  let result = text;
-  for (const [token, raw] of Object.entries(values)) {
-    const replacement = raw.trim();
-    if (replacement) {
-      result = result.replaceAll(token, replacement);
-    }
-  }
-  return result;
-}
-
 /**
  * Starts a policy from a starter template: an ordinary draft whose placeholders and text can be edited before
  * Revision 1 is created, linked to the adopted starter controls the template names.
@@ -80,8 +71,8 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
   const queryClient = useQueryClient();
   const [chosen, setChosen] = useState<string>();
   const [placeholderValues, setPlaceholderValues] = useState<Record<string, string>>({});
-  const [customTitle, setCustomTitle] = useState<string | null>(null);
-  const [customContent, setCustomContent] = useState<string | null>(null);
+  const [baseTitle, setBaseTitle] = useState<string | null>(null);
+  const [baseContent, setBaseContent] = useState<string | null>(null);
   const [error, setError] = useState("");
   const attempts = useRef(new Map<string, Attempt>());
   const lifetime = useRef<AbortController | null>(null);
@@ -107,8 +98,8 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
     lifetime.current = controller;
     setChosen(initialId);
     setPlaceholderValues({});
-    setCustomTitle(null);
-    setCustomContent(null);
+    setBaseTitle(null);
+    setBaseContent(null);
     setError("");
     attempts.current = new Map();
     create.reset();
@@ -120,17 +111,23 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
   const plan = template && library.data ? planTemplate(template, library.data) : undefined;
   const options = (templates.data ?? []).map(({ id, title }) => ({ value: id, label: title }));
 
+  const placeholderFields = useMemo(
+    () => (template ? parsePlaceholderFields(template.placeholders) : []),
+    [template],
+  );
+
+  const effectiveBaseTitle = baseTitle ?? template?.title ?? "";
+  const effectiveBaseContent = baseContent ?? template?.content ?? "";
+
   const resolvedTitle = useMemo(() => {
     if (!template) return "";
-    if (customTitle !== null) return customTitle;
-    return applyPlaceholders(template.title, placeholderValues);
-  }, [customTitle, placeholderValues, template]);
+    return renderTemplateText(effectiveBaseTitle, template.placeholders, placeholderValues).text;
+  }, [effectiveBaseTitle, placeholderValues, template]);
 
   const resolvedContent = useMemo(() => {
     if (!template) return "";
-    if (customContent !== null) return customContent;
-    return applyPlaceholders(template.content, placeholderValues);
-  }, [customContent, placeholderValues, template]);
+    return renderTemplateText(effectiveBaseContent, template.placeholders, placeholderValues).text;
+  }, [effectiveBaseContent, placeholderValues, template]);
 
   const remainingPlaceholders = useMemo(() => {
     if (!template) return [];
@@ -159,31 +156,37 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
   const canRetry = failedReads.length > 0 && failedReads.every(({ read }) => read.status === "error");
 
   const hasEdits = Object.values(placeholderValues).some((value) => value.trim() !== "")
-    || (customTitle !== null && customTitle !== template?.title)
-    || (customContent !== null && customContent !== template?.content);
+    || (baseTitle !== null && baseTitle !== template?.title)
+    || (baseContent !== null && baseContent !== template?.content);
 
   function selectTemplate(nextId: string | undefined) {
     setChosen(nextId);
     setPlaceholderValues({});
-    setCustomTitle(null);
-    setCustomContent(null);
+    setBaseTitle(null);
+    setBaseContent(null);
     setError("");
   }
 
-  function updatePlaceholder(token: string, value: string) {
+  function updatePlaceholder(tokens: readonly string[], value: string) {
     setPlaceholderValues((current) => {
-      const next = { ...current, [token]: value };
-      if (template && customContent !== null) {
-        const previous = current[token]?.trim();
-        const replacement = value.trim();
-        if (previous && replacement) {
-          setCustomContent((text) => (text ? text.replaceAll(previous, replacement) : text));
-        } else if (replacement) {
-          setCustomContent((text) => (text ? text.replaceAll(token, replacement) : text));
-        }
+      const next = { ...current };
+      for (const token of tokens) {
+        next[token] = value;
       }
       return next;
     });
+    setError("");
+  }
+
+  function handleTitleChange(nextValue: string) {
+    if (!template) return;
+    setBaseTitle(applyManualTemplateEdit(effectiveBaseTitle, template.placeholders, placeholderValues, nextValue));
+    setError("");
+  }
+
+  function handleContentChange(nextValue: string) {
+    if (!template) return;
+    setBaseContent(applyManualTemplateEdit(effectiveBaseContent, template.placeholders, placeholderValues, nextValue));
     setError("");
   }
 
@@ -251,14 +254,15 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
         <TemplateSummary
           template={template}
           plan={plan}
+          placeholderFields={placeholderFields}
           placeholderValues={placeholderValues}
           remainingCount={remainingPlaceholders.length}
           title={resolvedTitle}
           content={resolvedContent}
           busy={create.isPending}
           onPlaceholderChange={updatePlaceholder}
-          onTitleChange={(value) => { setCustomTitle(value); setError(""); }}
-          onContentChange={(value) => { setCustomContent(value); setError(""); }}
+          onTitleChange={handleTitleChange}
+          onContentChange={handleContentChange}
         />
       )}
     </FormDrawer>
@@ -268,6 +272,7 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
 function TemplateSummary({
   template,
   plan,
+  placeholderFields,
   placeholderValues,
   remainingCount,
   title,
@@ -279,12 +284,13 @@ function TemplateSummary({
 }: {
   template: PolicyTemplate;
   plan: ReturnType<typeof planTemplate>;
+  placeholderFields: readonly PlaceholderField[];
   placeholderValues: Record<string, string>;
   remainingCount: number;
   title: string;
   content: string;
   busy: boolean;
-  onPlaceholderChange: (token: string, value: string) => void;
+  onPlaceholderChange: (tokens: readonly string[], value: string) => void;
   onTitleChange: (value: string) => void;
   onContentChange: (value: string) => void;
 }) {
@@ -316,21 +322,21 @@ function TemplateSummary({
           },
         ]}
       />
-      {template.placeholders.length > 0 && (
+      {placeholderFields.length > 0 && (
         <PeekBlock title="Placeholders">
           <Text as="p" color="secondary">
             Fill in any placeholder now, or leave it to finish in the draft before submitting for review.
           </Text>
           <ContentStack>
-            {template.placeholders.map((token) => (
+            {placeholderFields.map((field) => (
               <TextInput
-                key={token}
-                label={placeholderLabel(token)}
-                placeholder={token}
+                key={field.id}
+                label={field.label}
+                description={field.description}
                 isOptional
                 isDisabled={busy}
-                value={placeholderValues[token] ?? ""}
-                onChange={(value) => onPlaceholderChange(token, value)}
+                value={placeholderValues[field.tokens[0]!] ?? ""}
+                onChange={(value) => onPlaceholderChange(field.tokens, value)}
               />
             ))}
           </ContentStack>

@@ -151,7 +151,8 @@ export default function PolicyLibrary({
   const cursor = records.page?.nextBefore ?? null;
   const policies = records.page?.items ?? EMPTY_POLICIES;
 
-  // Keep owner options observed in this workspace across filtered views so unselected owners stay pickable.
+  // Combine workspace-wide policy owners from the server with owners observed on loaded rows so
+  // page-2+ owners stay selectable on page 1 and direct empty-search URLs still show the Owner filter.
   const [knownOwners, setKnownOwners] = useState<{ scope: string; entries: Map<string, string> }>(() => ({
     scope: scopeKey,
     entries: new Map(),
@@ -161,6 +162,13 @@ export default function PolicyLibrary({
       const base = previous.scope === scopeKey ? previous.entries : new Map<string, string>();
       let changed = previous.scope !== scopeKey;
       const next = new Map(base);
+      for (const owner of vm.owners) {
+        const label = personName(owner);
+        if (next.get(owner.id) !== label) {
+          next.set(owner.id, label);
+          changed = true;
+        }
+      }
       for (const policy of policies) {
         const label = policy.owner ? personName(policy.owner) : policy.ownerMemberId;
         if (next.get(policy.ownerMemberId) !== label) {
@@ -170,17 +178,20 @@ export default function PolicyLibrary({
       }
       return changed ? { scope: scopeKey, entries: next } : previous;
     });
-  }, [policies, scopeKey]);
+  }, [policies, scopeKey, vm.owners]);
 
   const ownerOptions: PolicyOwnerOption[] = useMemo(() => {
     const map = new Map<string, string>(knownOwners.scope === scopeKey ? knownOwners.entries : undefined);
+    for (const owner of vm.owners) {
+      map.set(owner.id, personName(owner));
+    }
     for (const policy of policies) {
       map.set(policy.ownerMemberId, policy.owner ? personName(policy.owner) : policy.ownerMemberId);
     }
     return [...map.entries()]
       .map(([value, label]) => ({ value, label }))
       .sort((left, right) => left.label.localeCompare(right.label));
-  }, [knownOwners, policies, scopeKey]);
+  }, [knownOwners, policies, scopeKey, vm.owners]);
 
   /** Whether the workspace has a policy at all; no search says it has none. Unknown until the unsearched list is read. */
   const hasPolicies = vm.hasPolicies === true;

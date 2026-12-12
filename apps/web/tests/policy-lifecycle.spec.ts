@@ -10,6 +10,11 @@ import type {
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 import { notifications } from "./support/toast";
+import {
+  defaultPolicyHistoryDates,
+  effectiveDateForServer,
+  validatePolicyDecisionDates,
+} from "../src/policies/dateHelpers";
 
 type Schemas = components["schemas"];
 type Policy = Schemas["PolicySummary"];
@@ -192,6 +197,9 @@ test("changing review interval and marking an in-force policy reviewed persist a
   await expect(facts).toContainText("10 Jul 2026");
   await expect(facts).toContainText("every 6 months");
   await expect(facts).toContainText("Dana Okafor");
+  const currentRevisionSection = page.getByRole("region", { name: "Current revision" });
+  await expect(currentRevisionSection).toContainText("Next review 10 Jul 2026");
+  await expect(currentRevisionSection).not.toContainText("No review date");
 
   // 2. Record a periodic review; the server computes the next review date from the interval.
   await page.getByRole("button", { name: "More policy actions", exact: true }).click();
@@ -210,6 +218,8 @@ test("changing review interval and marking an in-force policy reviewed persist a
   expect(reviewBodies[0]).not.toHaveProperty("nextReviewOn");
   await expect(facts).toContainText("12 Jun 2027");
   await expect(facts).toContainText("every 6 months");
+  await expect(currentRevisionSection).toContainText("Next review 12 Jun 2027");
+  await expect(currentRevisionSection).not.toContainText("No review date");
 
   // 3. Reload the page and verify both the review interval and computed Next review date persist.
   await page.reload();
@@ -483,4 +493,155 @@ test("assigning an operator to an in-force policy lets the operator acknowledge 
   await page.goto(`/policies/${POLICY_ID}?tab=acknowledgements`);
   const recipientsTable = page.getByRole("table", { name: "Policy acknowledgement recipients" });
   await expect(recipientsTable.getByRole("row").filter({ hasText: "Priya Shah" })).toContainText("Acknowledged");
+});
+
+test("west-of-UTC PolicyHistory lookup and PolicyReviewForm date validation handle timezone and midnight boundaries", async ({ browser }) => {
+  // Pure helper boundary assertions (UTC clock reference: 2026-12-12T04:00:00Z).
+  const refInstant = new Date("2026-12-12T04:00:00Z");
+  expect(defaultPolicyHistoryDates("2026-12-12", refInstant)).toEqual({
+    asOfDate: "2026-12-12",
+    fromDate: "2026-12-12",
+    toDate: "2026-12-12",
+  });
+  expect(defaultPolicyHistoryDates("2026-12-15", refInstant)).toEqual({
+    asOfDate: "2026-12-15",
+    fromDate: "2026-12-15",
+    toDate: "2026-12-15",
+  });
+  expect(effectiveDateForServer("2027-01-10", refInstant)).toBe("2027-01-10");
+  expect(validatePolicyDecisionDates("2026-01-01", undefined, refInstant).effectiveFromError).toBeTruthy();
+
+  // Browser context in America/Los_Angeles (UTC-8): 2026-12-12T04:00:00Z is 2026-12-11 20:00 local time.
+  const context = await browser.newContext({ timezoneId: "America/Los_Angeles" });
+  const page = await context.newPage();
+  try {
+    await page.clock.install({ time: new Date("2026-12-12T04:00:00Z") });
+    const policyToday: Policy = {
+      ...basePolicy(),
+      effectiveFrom: "2026-12-12",
+      nextReviewOn: null,
+    };
+    const rev1Today: Revision = {
+      ...baseRevision(),
+      publication: { ...baseRevision().publication!, effectiveFrom: "2026-12-12" },
+    };
+    const draftRev2: Revision = {
+      ...baseRevision(),
+      revision: 2,
+      state: "draft",
+      change: { class: "minor", reason: "Fix typo" },
+      createdByMemberId: "dana-okafor",
+      createdBy: person("dana-okafor", "Dana Okafor"),
+      submission: null,
+      review: null,
+      publication: null,
+    };
+    const timelineQueries: string[] = [];
+    const reviewSubmissions: Array<Record<string, unknown>> = [];
+    const editSubmissions: Array<Record<string, unknown>> = [];
+
+    await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+    await page.route("**/api/session", (route) => route.fulfill({ json: admin }));
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+    await page.route(`**/api/program/policies/${POLICY_ID}`, (route) =>
+      route.fulfill({
+        json: {
+          access: admin,
+          policy: { ...policyToday, currentRevision: 2, currentState: "draft" },
+          currentRevision: draftRev2,
+          lastPublishedRevision: rev1Today,
+          inForceRevision: rev1Today,
+        },
+      }),
+    );
+    await page.route(new RegExp(`/api/program/policies/${POLICY_ID}/revisions(?:\\?|$)`), (route) => {
+      if (route.request().method() === "POST") {
+        const body = route.request().postDataJSON() as Record<string, unknown>;
+        editSubmissions.push(body);
+        return route.fulfill({
+          status: 200,
+          json: {
+            access: admin,
+            revision: { ...draftRev2, change: { class: "material", reason: null } },
+          },
+        });
+      }
+      return route.fulfill({ json: { access: admin, revisions: [draftRev2, rev1Today], nextBefore: null } });
+    });
+    await page.route(new RegExp(`/api/program/policies/${POLICY_ID}/timeline(?:\\?|$)`), (route) => {
+      const url = new URL(route.request().url());
+      timelineQueries.push(url.search);
+      return route.fulfill({
+        json: {
+          access: admin,
+          policyId: POLICY_ID,
+          query: {
+            asOf: url.searchParams.get("asOf"),
+            from: url.searchParams.get("from"),
+            to: url.searchParams.get("to"),
+          },
+          versions: [
+            {
+              revision: 1,
+              title: POLICY_TITLE,
+              state: "in_force",
+              change: null,
+              createdAt: rev1Today.createdAt,
+              effectiveFrom: "2026-12-12",
+              supersededOn: null,
+              inForceForQuery: true,
+              approval: null,
+              revisionDigest: REVISION_DIGEST,
+            },
+          ],
+        },
+      });
+    });
+    await page.route(`**/api/program/policies/${POLICY_ID}/revisions/2/review`, (route) => {
+      reviewSubmissions.push(route.request().postDataJSON() as Record<string, unknown>);
+      return route.fulfill({ status: 201, json: { access: admin, revision: { ...draftRev2, state: "in_force" } } });
+    });
+
+    // 1. PolicyHistory On date & In period default to UTC 2026-12-12 with no start > end error west of UTC.
+    await page.goto(`/policies/${POLICY_ID}?tab=history`);
+    await page.getByRole("radio", { name: "On date" }).click();
+    await expect.poll(() => timelineQueries.some((qs) => qs.includes("asOf=2026-12-12"))).toBe(true);
+    await expect(page.getByText("1 version in force on 12 Dec 2026")).toBeVisible();
+
+    await page.getByRole("radio", { name: "In period" }).click();
+    await expect(page.getByText("Start date must be on or before the end date.")).toHaveCount(0);
+    await expect.poll(() => timelineQueries.some((qs) => qs.includes("from=2026-12-12") && qs.includes("to=2026-12-12"))).toBe(true);
+
+    // 2. PolicyDraftForm switching from Minor (with reason) to Material clears changeReason on submit (586-9).
+    await page.getByRole("button", { name: "More policy actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Edit draft", exact: true }).click();
+    const editDrawer = page.getByRole("dialog", { name: "Edit draft" });
+    await editDrawer.getByRole("radio", { name: /^Material/ }).check();
+    await editDrawer.getByRole("button", { name: "Save draft", exact: true }).click();
+    await expect(editDrawer).toBeHidden();
+    expect(editSubmissions).toHaveLength(1);
+    expect(editSubmissions[0]).toMatchObject({ changeClass: "material", changeReason: null });
+
+    // 3. PolicyReviewForm west of UTC: local today (11 Dec) + local tomorrow (12 Dec) caught client-side; past local midnight caught too.
+    await page.getByRole("button", { name: "More policy actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Review revision", exact: true }).click();
+    const reviewDrawer = page.getByRole("dialog", { name: "Review revision" });
+    await reviewDrawer.getByRole("radio", { name: /^Approve/ }).check();
+    await reviewDrawer.getByLabel("Review reason").fill("Approved west of UTC.");
+    await reviewDrawer.getByLabel("Next review").fill("12 Dec 2026");
+    await reviewDrawer.getByLabel("Next review").press("Enter");
+    await reviewDrawer.getByRole("button", { name: "Record review", exact: true }).click();
+    await expect(reviewDrawer.getByText("Choose a next review date after the effective date.")).toBeVisible();
+    expect(reviewSubmissions).toHaveLength(0);
+
+    // Advance past local midnight (2026-12-12 00:05 LA = 2026-12-12T08:05:00Z): stale default Effective from (11 Dec) is refused client-side.
+    await page.clock.setFixedTime(new Date("2026-12-12T08:05:00Z"));
+    await reviewDrawer.getByLabel("Next review").fill("20 Dec 2026");
+    await reviewDrawer.getByLabel("Next review").press("Enter");
+    await reviewDrawer.getByRole("button", { name: "Record review", exact: true }).click();
+    await expect(reviewDrawer.getByText("Choose today or a later date.")).toBeVisible();
+    expect(reviewSubmissions).toHaveLength(0);
+  } finally {
+    await context.close();
+  }
 });
