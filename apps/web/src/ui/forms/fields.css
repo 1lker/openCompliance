@@ -1,0 +1,89 @@
+/*
+ * Form fields as claude.ai draws them (product owner decision D7, 12 Dec 2026): filled and borderless, one gap between
+ * fields and one between a label and its field.
+ *
+ * Every value is an Astryx token. The three measurements Astryx has no token for are defined once, below, each with the
+ * claude.ai measurement it comes from. The rules sit in Astryx's own theme layer, so they replace the shipped field
+ * look the way a `defineTheme` component entry does, and no screen carries a class or a number. When the shared theme
+ * layer (`appearance.tsx`) takes the measured tokens, this file moves there as `defineTheme` component entries for
+ * `text-input`, `text-area`, `selector`, `multi-selector`, `typeahead`, `date-input`, `number-input`, `field`,
+ * `form-layout` and `field-status`, and goes away.
+ *
+ * Targets are the class names Astryx documents for each component (`*.doc.mjs`, "parts"). `selector` and
+ * `multi-selector` are filled only as a form field (`data-variant="input"`); the quiet filter dropdown (`ghost`) and the
+ * ghost owner trigger keep their own look.
+ */
+
+@layer astryx-theme {
+  :root {
+    /*
+     * Field fill: claude.ai `fill-field`, ink 5% in light and white 5% in dark, no border (create dialog and library
+     * search, measured 12 Dec 2026). Astryx's hover overlay is those same two values.
+     */
+    --oc-field-fill: var(--color-overlay-hover);
+    /* Between two fields of a form: claude.ai's create dialog puts 28 between field groups (`gap-lg`). */
+    --oc-field-gap: var(--spacing-7);
+    /* From a label to its field: claude.ai's create dialog puts 12 between them (`gap-sm`). */
+    --oc-field-label-gap: var(--spacing-3);
+  }
+
+  /*
+   * Filled, no border. The border and the hover ring Astryx draws read `--color-border-emphasized`, so the field takes
+   * that token as transparent: nothing is drawn at rest, and the focus ring (accent border plus halo) and the status
+   * borders (`--color-border-error`, `--color-border-warning`) keep their own colours.
+   */
+  .astryx-text-input,
+  .astryx-text-area,
+  .astryx-typeahead,
+  .astryx-date-input,
+  .astryx-date-time-input,
+  .astryx-number-input,
+  .astryx-selector[data-variant="input"],
+  .astryx-multi-selector[data-variant="input"] {
+    --color-border-emphasized: transparent;
+    background-color: var(--oc-field-fill);
+  }
+
+  /* One gap between the fields of a form, and one from a label to its field. */
+  .astryx-form-layout[data-direction="vertical"] {
+    gap: var(--oc-field-gap);
+  }
+
+  .astryx-field {
+    gap: var(--oc-field-label-gap);
+  }
+
+  /*
+   * A field's message sits under the field in the error ink, with no tinted box: the field itself shows the error
+   * border, and the words say what is wrong and how to fix it.
+   */
+  .astryx-field-status[data-variant="attached"] {
+    margin-block-start: var(--spacing-1);
+    padding: 0;
+    background-color: transparent;
+  }
+
+  .astryx-field-status[data-variant="attached"][data-type="error"] {
+    color: var(--color-text-error);
+  }
+
+  .astryx-field-status[data-variant="attached"][data-type="warning"] {
+    color: var(--color-on-warning-muted);
+  }
+
+  .astryx-field-status[data-variant="attached"][data-type="success"] {
+    color: var(--color-text-success);
+  }
+
+  /*
+   * The one-time value (`OneTimeValueField`) is a field too: one filled box holding the value and its copy button at
+   * the end, with no chip of its own inside it.
+   */
+  .oc-one-time-value {
+    padding-block: var(--spacing-1);
+    padding-inline: var(--spacing-3) var(--spacing-1);
+    border-radius: var(--radius-element);
+    background-color: var(--oc-field-fill);
+    --color-background-muted: transparent;
+  }
+}

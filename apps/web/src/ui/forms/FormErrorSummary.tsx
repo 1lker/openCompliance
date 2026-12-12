@@ -2,6 +2,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { useId, type RefObject } from "react";
+import "./fields.css";
 
 export interface FormErrorSummaryItem {
   key: string;
