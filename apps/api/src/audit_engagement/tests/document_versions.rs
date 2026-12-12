@@ -592,13 +592,7 @@ async fn withdrawn_access_denies_download_and_lists_who_and_when() {
     assert_eq!(status, StatusCode::OK, "{withdrawn}");
     assert_eq!(withdrawn["selection"]["withdrawnByMemberId"], "operator");
     assert!(withdrawn["selection"]["withdrawnAt"].is_string());
-    let (status, again) = call(
-        &f.app,
-        &f.withdraw(1),
-        &f.operator,
-        Some(operator_withdraw),
-    )
-    .await;
+    let (status, again) = call(&f.app, &f.withdraw(1), &f.operator, Some(operator_withdraw)).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(again["selection"], withdrawn["selection"]);
 

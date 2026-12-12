@@ -15,9 +15,7 @@ use sqlx::{FromRow, PgConnection};
 
 use super::{
     AuditSelection, AuditTarget,
-    document_versions::{
-        self, DownloadVariant, DownloadVariantQuery, DownloadableDocument,
-    },
+    document_versions::{self, DownloadVariant, DownloadVariantQuery, DownloadableDocument},
     engagement_in_scope, event, team,
 };
 use crate::{

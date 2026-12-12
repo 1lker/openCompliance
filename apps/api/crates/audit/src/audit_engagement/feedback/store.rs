@@ -367,10 +367,9 @@ pub(super) async fn resolve_attachments(
             att.version,
         )
         .await?;
-        let parent_withdrawn =
-            parent_selection_withdrawn(connection, engagement, &entry.selection)
-                .await?
-                .is_some();
+        let parent_withdrawn = parent_selection_withdrawn(connection, engagement, &entry.selection)
+            .await?
+            .is_some();
         let withdrawn =
             parent_withdrawn || policy.as_ref().is_some_and(|p| p.withdrawn_at.is_some());
         let redaction_id = policy.and_then(|p| p.redaction_id);

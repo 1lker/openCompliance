@@ -85,6 +85,9 @@ export async function mockOperatorWorld(page: Page, world: TeamWorld) {
     },
   }));
   await page.route("**/api/external-findings", (route) => route.fulfill({ json: { findings: [], nextAfter: null } }));
+  await page.route(/\/api\/documents(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, documents: [], limits: null, nextBefore: null, total: 0 },
+  }));
   await page.route("**/api/audit-engagements", async (route) => {
     if (route.request().method() === "POST") {
       const body = route.request().postDataJSON() as Record<string, unknown>;

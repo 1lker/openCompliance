@@ -1122,8 +1122,15 @@ async fn attachment_download_enforces_withdrawal_per_pin_redaction_isolation_and
 
     // 1. Security headers on attachment download.
     let pinned_path = format!("{ENGAGEMENTS}/{eng_1}/feedback/{resp_pinned_id}/attachment");
-    let (status, headers, bytes) =
-        raw_response(&app, Method::GET, &pinned_path, &auditor_1, None, Vec::new()).await;
+    let (status, headers, bytes) = raw_response(
+        &app,
+        Method::GET,
+        &pinned_path,
+        &auditor_1,
+        None,
+        Vec::new(),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(bytes, PINNED_PDF);
     assert_eq!(headers[header::CONTENT_TYPE], "application/pdf");
@@ -1145,12 +1152,26 @@ async fn attachment_download_enforces_withdrawal_per_pin_redaction_isolation_and
     assert_eq!(headers[header::CACHE_CONTROL], "no-store");
 
     // 2. Cross-engagement isolation & IDOR swap & cross-workspace isolation.
-    let (status, _) =
-        raw_request(&app, Method::GET, &pinned_path, &auditor_2, None, Vec::new()).await;
+    let (status, _) = raw_request(
+        &app,
+        Method::GET,
+        &pinned_path,
+        &auditor_2,
+        None,
+        Vec::new(),
+    )
+    .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     let swapped_path = format!("{ENGAGEMENTS}/{eng_2}/feedback/{resp_pinned_id}/attachment");
-    let (status, _) =
-        raw_request(&app, Method::GET, &swapped_path, &auditor_2, None, Vec::new()).await;
+    let (status, _) = raw_request(
+        &app,
+        Method::GET,
+        &swapped_path,
+        &auditor_2,
+        None,
+        Vec::new(),
+    )
+    .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     let (status, _) =
         raw_request(&app, Method::GET, &pinned_path, &foreign, None, Vec::new()).await;
@@ -1170,10 +1191,20 @@ async fn attachment_download_enforces_withdrawal_per_pin_redaction_isolation_and
         .iter()
         .find(|entry| entry["id"] == resp_per_pin_id)
         .unwrap();
-    assert_eq!(per_pin_entry["attachment"]["redacted"], true, "{per_pin_entry}");
+    assert_eq!(
+        per_pin_entry["attachment"]["redacted"], true,
+        "{per_pin_entry}"
+    );
     let per_pin_path = format!("{ENGAGEMENTS}/{eng_1}/feedback/{resp_per_pin_id}/attachment");
-    let (status, headers, red_bytes) =
-        raw_response(&app, Method::GET, &per_pin_path, &auditor_1, None, Vec::new()).await;
+    let (status, headers, red_bytes) = raw_response(
+        &app,
+        Method::GET,
+        &per_pin_path,
+        &auditor_1,
+        None,
+        Vec::new(),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(red_bytes, REDACTED_PDF);
     assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
@@ -1192,8 +1223,15 @@ async fn attachment_download_enforces_withdrawal_per_pin_redaction_isolation_and
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{wd_doc}");
-    let (status, denied_raw) =
-        raw_request(&app, Method::GET, &pinned_path, &auditor_1, None, Vec::new()).await;
+    let (status, denied_raw) = raw_request(
+        &app,
+        Method::GET,
+        &pinned_path,
+        &auditor_1,
+        None,
+        Vec::new(),
+    )
+    .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     let denied: Value = serde_json::from_slice(&denied_raw).unwrap();
     assert_eq!(denied["error"], "audit_record_withdrawn", "{denied}");
@@ -1231,8 +1269,15 @@ async fn attachment_download_enforces_withdrawal_per_pin_redaction_isolation_and
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    let (status, parent_denied_raw) =
-        raw_request(&app, Method::GET, &unpinned_path, &auditor_1, None, Vec::new()).await;
+    let (status, parent_denied_raw) = raw_request(
+        &app,
+        Method::GET,
+        &unpinned_path,
+        &auditor_1,
+        None,
+        Vec::new(),
+    )
+    .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     let parent_denied: Value = serde_json::from_slice(&parent_denied_raw).unwrap();
     assert_eq!(
@@ -1425,7 +1470,11 @@ async fn attachment_download_enforces_withdrawal_per_pin_redaction_isolation_and
         // Session stays alive on eng_keep.
         let (keep_status, _) =
             call(&app, &format!("{ENGAGEMENTS}/{eng_keep}"), &auditor_1, None).await;
-        assert_eq!(keep_status, StatusCode::OK, "mode {mode} must keep session alive");
+        assert_eq!(
+            keep_status,
+            StatusCode::OK,
+            "mode {mode} must keep session alive"
+        );
     }
 }
 
@@ -1771,7 +1820,11 @@ async fn document_version_withdrawal_requires_non_empty_reason() {
         json!({ "workspaceId": workspace, "memberId": "operator", "reason": "   \t " }),
     ] {
         let (status, body) = call(&app, &wd_path, &operator, Some(payload.clone())).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "payload {payload} returned {body}");
+        assert_eq!(
+            status,
+            StatusCode::BAD_REQUEST,
+            "payload {payload} returned {body}"
+        );
     }
 
     // Valid reason is trimmed and stored verbatim in selection and Activity lifecycle event.
@@ -1856,7 +1909,11 @@ async fn engagement_list_review_progress_matches_review_summary_when_items_withd
     assert_eq!(status, StatusCode::OK);
 
     // Accept chk-p-1 & chk-p-2, flag chk-p-3, leave chk-p-4 waiting.
-    for (idx, disp) in [(0usize, "accepted"), (1, "accepted"), (2, "exception_noted")] {
+    for (idx, disp) in [
+        (0usize, "accepted"),
+        (1, "accepted"),
+        (2, "exception_noted"),
+    ] {
         let (status, _) = call(
             &app,
             &format!("{ENGAGEMENTS}/{eng_id}/feedback"),
@@ -1901,14 +1958,21 @@ async fn engagement_list_review_progress_matches_review_summary_when_items_withd
 
     let (_, list) = call(&app, ENGAGEMENTS, &operator, None).await;
     let listed = &list["engagements"][0];
-    assert_eq!(listed["reviewedItems"], 1, "reviewedItems must match accepted+flagged: {listed}");
+    assert_eq!(
+        listed["reviewedItems"], 1,
+        "reviewedItems must match accepted+flagged: {listed}"
+    );
     assert_eq!(listed["itemsToReview"], 1, "{listed}");
-    assert_eq!(listed["flaggedItems"], 0, "flaggedItems must exclude withdrawn items: {listed}");
+    assert_eq!(
+        listed["flaggedItems"], 0,
+        "flaggedItems must exclude withdrawn items: {listed}"
+    );
 }
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn handoff_package_bundles_readable_and_redacted_response_attachments_and_withholds_withdrawn() {
+async fn handoff_package_bundles_readable_and_redacted_response_attachments_and_withholds_withdrawn()
+ {
     let pool = crate::test_support::connect_and_migrate_env(
         "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
@@ -2193,7 +2257,10 @@ async fn handoff_package_bundles_readable_and_redacted_response_attachments_and_
     .await;
     assert_eq!(status, StatusCode::CONFLICT);
     let blocked: Value = serde_json::from_slice(&blocked_raw).unwrap();
-    assert_eq!(blocked["error"], "redacted_derivative_required", "{blocked}");
+    assert_eq!(
+        blocked["error"], "redacted_derivative_required",
+        "{blocked}"
+    );
 
     // Upload redacted derivative -> export succeeds with redacted bytes and passes offline verification.
     let _ = upload_doc_redaction(

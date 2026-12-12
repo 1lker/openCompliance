@@ -1351,10 +1351,8 @@ pub async fn export(
             let doc_id = version.selection.document_id()?;
             let ver = version.selection.version();
             if recorded_downloads.insert((doc_id, ver)) {
-                evidence_documents::record_engagement_download(
-                    &mut tx, &member, &id, doc_id, ver,
-                )
-                .await?;
+                evidence_documents::record_engagement_download(&mut tx, &member, &id, doc_id, ver)
+                    .await?;
             }
         }
     }
