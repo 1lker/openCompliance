@@ -450,6 +450,15 @@ button.oc-list-row-trigger {
   white-space: nowrap;
 }
 
+/*
+ * A status that leads a row's meta line (list-row spec: status first when it varies) flows in the line like the other
+ * facts. As a flex box it took the whole line and pushed the facts after it onto lines that began with "·".
+ */
+.oc-list-row-meta .oc-facts-line .oc-fact > .oc-status-text {
+  display: inline-flex;
+  vertical-align: bottom;
+}
+
 .oc-list-row-meta .oc-facts-line .oc-fact:not(:has(> .oc-fact-mark))::before {
   content: "· ";
   content: "· " / "";
