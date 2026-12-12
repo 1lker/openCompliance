@@ -17,7 +17,7 @@ export function isControlTab(value: string | null | undefined): value is Control
 }
 
 /** Query parameters belonging to the controls register, preserved by the record page's Controls breadcrumb. */
-const REGISTER_BACK_PARAMS = ["q", "owner", "review", "applicability", "evidence", "freshness", "sort", "page"] as const;
+const REGISTER_BACK_PARAMS = ["q", "owner", "review", "applicability", "evidence", "freshness", "framework", "sort", "page"] as const;
 
 /** Extracts only valid controls-register query params from a raw search string for the `from` breadcrumb param. */
 export function sanitizeControlsFrom(raw: string | null | undefined): string | undefined {
@@ -50,7 +50,7 @@ export function controlSearch(controlId: string, revision?: number): string {
  * one, it opens the current revision and says when it is newer than the revision the link was made from.
  */
 export function controlHref(controlId: string, revision?: number): string {
-  return hrefForViewSearch(controlSearch(controlId, revision));
+  return controlRecordHref(controlId, revision !== undefined ? { revision } : undefined);
 }
 
 export type ControlRecordLinkOptions = {

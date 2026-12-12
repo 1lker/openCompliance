@@ -57,10 +57,11 @@ test("a toast raised by a save from a peek stays clear of the peek's footer butt
   await page.goto(`/controls?peek=control%3A${original.id}`);
   const peek = page.getByRole("dialog", { name: original.title, exact: true });
   await expect(peek).toBeVisible();
-  await peek.getByRole("button", { name: "Edit control", exact: true }).click();
-  const form = page.getByRole("dialog", { name: "Edit control definition" });
+  await peek.getByRole("button", { name: `Actions for ${original.title}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Edit control" });
   await form.getByLabel("Objective").fill(saved.objective);
-  await form.getByRole("button", { name: "Save revision" }).click();
+  await form.getByRole("button", { name: "Save changes" }).click();
 
   const toast = notifications(page).locator(".astryx-toast").filter({ hasText: "Control revision saved." });
   await expect(toast).toBeVisible();
@@ -196,10 +197,11 @@ test("opening a FormDialog clears active toasts", async ({ page }) => {
   await page.goto(`/controls?peek=control%3A${original.id}`);
   const peek = page.getByRole("dialog", { name: original.title, exact: true });
   await expect(peek).toBeVisible();
-  await peek.getByRole("button", { name: "Edit control", exact: true }).click();
-  const form = page.getByRole("dialog", { name: "Edit control definition" });
+  await peek.getByRole("button", { name: `Actions for ${original.title}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Edit control", exact: true });
   await form.getByLabel("Objective").fill(saved.objective);
-  await form.getByRole("button", { name: "Save revision" }).click();
+  await form.getByRole("button", { name: "Save changes" }).click();
 
   const toast = notifications(page).locator(".astryx-toast").filter({ hasText: "Control revision saved." });
   await expect(toast).toBeVisible();
@@ -250,10 +252,11 @@ test("keeping a peek open after a toast does not churn ResizeObservers or run a 
   await page.goto(`/controls?peek=control%3A${original.id}`);
   const peek = page.getByRole("dialog", { name: original.title, exact: true });
   await expect(peek).toBeVisible();
-  await peek.getByRole("button", { name: "Edit control", exact: true }).click();
-  const form = page.getByRole("dialog", { name: "Edit control definition" });
+  await peek.getByRole("button", { name: `Actions for ${original.title}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Edit control", exact: true });
   await form.getByLabel("Objective").fill(saved.objective);
-  await form.getByRole("button", { name: "Save revision" }).click();
+  await form.getByRole("button", { name: "Save changes" }).click();
 
   const toast = notifications(page).locator(".astryx-toast").filter({ hasText: "Control revision saved." });
   await expect(toast).toBeVisible();
