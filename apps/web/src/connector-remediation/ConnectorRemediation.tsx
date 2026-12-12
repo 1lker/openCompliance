@@ -182,6 +182,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
     }] : []),
   ];
   const soleOpenAction = openRetrospectiveActions.length === 1 ? openRetrospectiveActions[0] : undefined;
+  const onlyMenuAction = !showAssign && openRetrospectiveActions.length >= 2 && !(mayVerify || maySendBack);
   const hasActions = showAssign || openRetrospectiveActions.length > 0 || Boolean((mayVerify || maySendBack) && task);
   const actionControls = (
     <>
@@ -231,10 +232,10 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
 
   return (
     <ContentStack as="section" aria-labelledby="connector-remediation-heading">
-      <InlineRow justify="between">
+      <InlineRow justify="between" wrap={onlyMenuAction ? "nowrap" : "wrap"}>
         <Heading level={3} id="connector-remediation-heading" tabIndex={-1} ref={headingRef}>Remediation</Heading>
         {hasActions && (
-          <Actions align="end" stretchBelow="narrow">
+          <Actions align="end" stretchBelow={onlyMenuAction ? undefined : "narrow"}>
             {actionControls}
           </Actions>
         )}

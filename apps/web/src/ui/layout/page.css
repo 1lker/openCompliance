@@ -230,6 +230,12 @@ button.oc-list-row-trigger {
   white-space: normal;
 }
 
+.oc-list-row-meta .oc-facts-line > .oc-fact::before {
+  inset-block: 0;
+  display: grid;
+  place-items: center;
+}
+
 .oc-list-row-body {
   display: flex;
   flex-direction: column;
