@@ -456,12 +456,12 @@ async fn proposer_withdraws_pending_exception_records_activity_and_can_propose_a
     };
     state.access.approval_example = true;
     let app = crate::app(state, Path::new("unused"));
-    let proposer = login(&pool, &app, &workspace, "proposer", Role::Operator, None).await;
-    let other_op = login(&pool, &app, &workspace, "other-op", Role::Operator, None).await;
-    let reviewer = login(&pool, &app, &workspace, "reviewer", Role::Reviewer, None).await;
+    let proposer = login(&app, &pool, &workspace, "proposer", Role::Operator, None).await;
+    let other_op = login(&app, &pool, &workspace, "other-op", Role::Operator, None).await;
+    let reviewer = login(&app, &pool, &workspace, "reviewer", Role::Reviewer, None).await;
     let foreign = login(
-        &pool,
         &app,
+        &pool,
         &other_workspace,
         "foreign-op",
         Role::Operator,

@@ -1384,7 +1384,7 @@ async fn failed_github_change_approval_check_assigns_on_shared_remediation_path_
             name: "approval-demo",
         },
         NonZeroU64::new(102).unwrap(),
-        crate::github_store::Capture {
+        crate::github_transport::Capture {
             repository_id: NonZeroU64::new(42),
             snapshot,
             review_failure: None,

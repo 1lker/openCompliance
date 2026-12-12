@@ -3171,31 +3171,32 @@ async fn failed_spf_inherited_dmarc_and_dnssec_source_report_plain_reasons() {
         sends_mail: true,
         selectors: Vec::new(),
     };
-    let report = run_domain(&resolver, &domain, deadline()).await;
+    let report = run_domain(&resolver, domain, deadline()).await;
 
     let find = |rule: Rule| {
         report
             .results
             .iter()
-            .find(|result| result.collection.rule.id == rule.identity().id)
+            .find(|result| result.collection().rule.id == rule.identity().id)
             .expect("rule result present")
     };
 
     // Failed SPF must state why it failed, never a passing claim.
     let spf = find(Rule::SpfPublished);
-    assert_eq!(spf.outcome, Outcome::Failed);
+    assert_eq!(spf.outcome(), Outcome::Failed);
     assert!(
-        spf.summary.contains("No SPF record is published at sub.example.com"),
-        "unexpected SPF failure summary: {}",
-        spf.summary
+        spf.description()
+            .contains("No SPF record is published at sub.example.com"),
+        "unexpected SPF failure description: {}",
+        spf.description()
     );
     assert!(
-        !spf.summary.starts_with("SPF record published"),
+        !spf.description().starts_with("SPF record published"),
         "failed SPF printed passing claim: {}",
-        spf.summary
+        spf.description()
     );
     let dnssec = spf
-        .observations
+        .observations()
         .iter()
         .find(|obs| obs.label == "DNSSEC")
         .expect("DNSSEC observation");
@@ -3211,27 +3212,28 @@ async fn failed_spf_inherited_dmarc_and_dnssec_source_report_plain_reasons() {
 
     // Inherited DMARC passes with an explicit parent-domain explanation, not NXDOMAIN.
     let dmarc = find(Rule::DmarcPublished);
-    assert_eq!(dmarc.outcome, Outcome::Passed);
+    assert_eq!(dmarc.outcome(), Outcome::Passed);
     assert!(
         dmarc
-            .summary
+            .description()
             .contains("Inherited DMARC record from example.com"),
-        "unexpected inherited DMARC summary: {}",
-        dmarc.summary
+        "unexpected inherited DMARC description: {}",
+        dmarc.description()
     );
     assert!(
-        !dmarc.summary.contains("NXDOMAIN"),
-        "passed DMARC summary must not print NXDOMAIN: {}",
-        dmarc.summary
+        !dmarc.description().contains("NXDOMAIN"),
+        "passed DMARC description must not print NXDOMAIN: {}",
+        dmarc.description()
     );
 
     // Missing rua on inherited DMARC states the exact failing reason.
     let rua = find(Rule::DmarcAggregateAddress);
-    assert_eq!(rua.outcome, Outcome::Failed);
+    assert_eq!(rua.outcome(), Outcome::Failed);
     assert!(
-        rua.summary.contains("Inherited DMARC record from example.com")
-            && rua.summary.contains("no aggregate report (rua)"),
-        "unexpected rua failure summary: {}",
-        rua.summary
+        rua.description()
+            .contains("Inherited DMARC record from example.com")
+            && rua.description().contains("no aggregate report (rua)"),
+        "unexpected rua failure description: {}",
+        rua.description()
     );
 }

@@ -1745,16 +1745,15 @@ async fn check_redaction_download_returns_masked_json_headers_and_enforces_acces
     )
     .await;
 
-    insert_check(
-        &pool,
-        &workspace,
-        "chk-dl-red",
-        "SPF record published",
-        "No SPF record is published at sub.example.com.",
-        "sub.example.com",
-        "failed",
+    sqlx::query(
+        "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+         VALUES ($1, 'chk-dl-red', 'SPF record published', 'No SPF record is published at sub.example.com.',
+                 'sub.example.com', '2026-01-10T00:00:00Z'::timestamptz, 'failed', 'email-domain-spf-record-published')",
     )
-    .await;
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
     sqlx::query(
         "INSERT INTO observations (workspace_id, id, check_id, label, detail, recorded_at, source)
          VALUES ($1, 'obs-dl-1', 'chk-dl-red', 'SPF record', 'secret.internal@example.com', '2026-01-10T00:00:00Z', 'DNS TXT')",
