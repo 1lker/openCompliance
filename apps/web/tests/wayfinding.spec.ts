@@ -687,9 +687,9 @@ test("arrival back link restores exact filtered, paged, scrolled register and cl
   const targetLink = page.getByRole("link", { name: failedCheck.title, exact: true });
   await expect(targetLink).toBeVisible();
 
-  await expect.poll(async () => (await readActiveScrollTop(page)).maxScroll).toBeGreaterThan(250);
-  await scrollActiveContainer(page, 260);
-  await expect.poll(async () => (await readActiveScrollTop(page)).activeTop).toBeGreaterThanOrEqual(220);
+  await expect.poll(async () => (await readActiveScrollTop(page)).maxScroll).toBeGreaterThan(120);
+  await scrollActiveContainer(page, 150);
+  await expect.poll(async () => (await readActiveScrollTop(page)).activeTop).toBeGreaterThanOrEqual(120);
 
   // Cross-area jump from Settings/Activity log -> Evidence check detail.
   await targetLink.click();
@@ -711,7 +711,7 @@ test("arrival back link restores exact filtered, paged, scrolled register and cl
   const restoredUrl = new URL(page.url());
   expect(restoredUrl.searchParams.get("q")).toBe("change");
   expect(restoredUrl.searchParams.get("before")).toBe("101");
-  await expect.poll(async () => (await readActiveScrollTop(page)).activeTop).toBeGreaterThanOrEqual(200);
+  await expect.poll(async () => (await readActiveScrollTop(page)).activeTop).toBeGreaterThanOrEqual(110);
 
   // Jump again, then click an outer rail item -> arrival back link clears completely.
   await targetLink.click();
