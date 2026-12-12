@@ -1564,7 +1564,13 @@ async fn unpublished_drafts_edit_in_place_without_change_class_and_diff_ignores_
         "content": "Classify all customer data and encrypt exports.",
         "inPlace": true
     });
-    let (status, edited) = call(&app, &revisions_path, Some(&author), Some(edit_body.clone())).await;
+    let (status, edited) = call(
+        &app,
+        &revisions_path,
+        Some(&author),
+        Some(edit_body.clone()),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{edited}");
     assert_eq!(edited["revision"]["revision"], 1);
     assert_eq!(

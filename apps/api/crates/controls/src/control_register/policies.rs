@@ -687,11 +687,15 @@ pub async fn revise(
             optional_change.as_ref(),
         )?;
         if let Some((saved_rev, saved_digest)) = previous_edit {
-            if saved_rev != input.expected_revision || saved_digest.as_deref() != Some(digest.as_slice())
+            if saved_rev != input.expected_revision
+                || saved_digest.as_deref() != Some(digest.as_slice())
             {
                 return Err(errors::conflict(ErrorCode::RequestIdReused));
             }
-            (StatusCode::OK, revision(&mut tx, &member, id, saved_rev).await?)
+            (
+                StatusCode::OK,
+                revision(&mut tx, &member, id, saved_rev).await?,
+            )
         } else {
             require_current(&mut tx, &member, id, input.expected_revision).await?;
             let current = revision(&mut tx, &member, id, input.expected_revision).await?;

@@ -205,7 +205,10 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
     let ack_path = format!("{detail_path}/acknowledge");
     assert_eq!(call(&app, &detail_path, Some(&second), None).await, hidden);
     assert_eq!(call(&app, &detail_path, Some(&foreign), None).await, hidden);
-    assert_eq!(call(&app, &detail_path, Some(&operator), None).await, hidden);
+    assert_eq!(
+        call(&app, &detail_path, Some(&operator), None).await,
+        hidden
+    );
     assert_eq!(
         call(&app, &policy, Some(&participant), None).await,
         (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}))
@@ -708,12 +711,9 @@ async fn any_workspace_member_can_read_and_acknowledge_only_their_own_assignment
 
     // Directly assign reviewer and tester too.
     let mut direct_ids = Vec::new();
-    for (idx, (member_id, cookie)) in [
-        ("assigned-rev", &reviewer),
-        ("assigned-test", &tester),
-    ]
-    .into_iter()
-    .enumerate()
+    for (idx, (member_id, cookie)) in [("assigned-rev", &reviewer), ("assigned-test", &tester)]
+        .into_iter()
+        .enumerate()
     {
         let (status, assigned) = call(
             &app,
@@ -747,11 +747,17 @@ async fn any_workspace_member_can_read_and_acknowledge_only_their_own_assignment
                         && item["id"] == op_assignment_id.as_str()
                 })
         });
-    assert!(has_ack_in_my_work, "operator must see own policy assignment in /api/my-work: {my_work}");
+    assert!(
+        has_ack_in_my_work,
+        "operator must see own policy assignment in /api/my-work: {my_work}"
+    );
 
     // Admin (not the assignee) cannot read or acknowledge the operator's assignment.
     let op_detail_path = format!("{MINE}/{op_assignment_id}");
-    assert_eq!(call(&app, &op_detail_path, Some(&admin), None).await, hidden);
+    assert_eq!(
+        call(&app, &op_detail_path, Some(&admin), None).await,
+        hidden
+    );
     assert_eq!(
         call(
             &app,
@@ -769,8 +775,9 @@ async fn any_workspace_member_can_read_and_acknowledge_only_their_own_assignment
     );
 
     // Operator reads and acknowledges their own assignment; reviewer and tester do the same.
-    for (member_id, cookie, aid) in std::iter::once(("assigned-op", &operator, op_assignment_id.clone()))
-        .chain(direct_ids.into_iter())
+    for (member_id, cookie, aid) in
+        std::iter::once(("assigned-op", &operator, op_assignment_id.clone()))
+            .chain(direct_ids.into_iter())
     {
         let (status, mine) = call(&app, MINE, Some(cookie), None).await;
         assert_eq!(status, StatusCode::OK, "{mine}");
