@@ -546,7 +546,8 @@ test("opens authorized control detail by keyboard, flags a changed revision, and
   await expect(page.getByText(/^Revision 2\b/)).toBeVisible();
   await expect(page.getByRole("alert").filter({ hasText: "The control revision changed." })).toHaveCount(0);
 
-  await expect(page.getByRole("region", { name: "Manual evidence", exact: true }).getByText("No manual evidence has been recorded.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Evidence items", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Manual evidence", exact: true })).toHaveCount(0);
 
   await page.goBack();
   await expect(panel(page)).toBeVisible();

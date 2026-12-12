@@ -3,13 +3,14 @@ import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
-import { Actions, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
+import { Actions, InlineFacts, PageFailure, Region, RegisterTable, RowHoverActions, TightStack } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person, personName } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -19,7 +20,7 @@ import { changesControl } from "../workspace-session/capabilities";
 import { DocumentPinDrawer } from "./DocumentPinDrawer";
 import { canUploadDocuments } from "./DocumentVersionPicker";
 import type { EvidencePeriod } from "./evidencePeriodsTransport";
-import { evidenceLabel, evidenceTypeLabel } from "./evidenceType";
+import { evidenceLabelParts, evidenceTypeLabel } from "./evidenceType";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 import RequestSubmissionDrawer from "./RequestSubmissionDrawer";
 import type { Control } from "./transport";
@@ -124,7 +125,7 @@ export default function ControlEvidencePeriods({
   const toast = useActionToast();
   const [localRefresh, setLocalRefresh] = useState(0);
   const [task, setTask] = useState<PeriodTask>();
-  const canUpload = changesControl(access, control) && canUploadDocuments(access);
+  const canUpload = !control.retirement && changesControl(access, control) && canUploadDocuments(access);
   const pinAction = useDocumentPinAction({
     access,
     control,
@@ -144,13 +145,15 @@ export default function ControlEvidencePeriods({
     (refreshToken ?? 0) + localRefresh,
   );
 
-  const hasAnyAction = state.kind === "ready"
+  const hasAnyAction = !control.retirement
+    && state.kind === "ready"
     && state.periods.some((period) =>
       openRequestForUser(period, access.memberId) !== null
       || canUploadForPeriod(period, canUpload, access.memberId));
 
   const { wideColumns, stackedColumns } = useMemo(() => {
     function renderAction(period: PeriodRow, describedBy: string) {
+      if (control.retirement) return null;
       const requestId = openRequestForUser(period, access.memberId);
       if (requestId !== null) {
         return (
@@ -200,10 +203,13 @@ export default function ControlEvidencePeriods({
     if (hasAnyAction) {
       baseWide.push({
         key: "actions",
-        header: "Actions",
+        header: <VisuallyHidden>Actions</VisuallyHidden>,
         width: proportional(0.9),
         align: "end",
-        renderCell: (period) => renderAction(period, `evidence-period-${period.start}`),
+        renderCell: (period) => {
+          const action = renderAction(period, `evidence-period-${period.start}`);
+          return action ? <RowHoverActions>{action}</RowHoverActions> : null;
+        },
       });
     }
 
@@ -228,14 +234,14 @@ export default function ControlEvidencePeriods({
     ];
 
     return { wideColumns: baseWide, stackedColumns: narrow };
-  }, [access.memberId, busy, canUpload, hasAnyAction, task]);
+  }, [access.memberId, busy, canUpload, control.retirement, hasAnyAction, task]);
 
   return (
     <Region
       title="Evidence periods"
       level={sectionLevel}
       headingId="control-evidence-periods-heading"
-      meta={evidenceLabel(control)}
+      meta={<InlineFacts items={evidenceLabelParts(control)} />}
     >
       {state.kind === "loading" && (
         <RegionSkeleton label="Loading evidence periods" rows={3} />
@@ -307,7 +313,7 @@ export default function ControlEvidencePeriods({
             error={pinAction.error}
             label="Upload evidence"
             subtitle={`${formatDate(activeTask.period.start)} – ${formatDate(activeTask.period.end)}`}
-            submitLabel="Pin version"
+            submitLabel="Pin document"
             uploadSubmitLabel="Upload and pin"
             initialMode="upload"
             periodRange={{

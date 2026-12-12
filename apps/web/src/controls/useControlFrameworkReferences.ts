@@ -3,7 +3,13 @@ import type { WorkspaceAccess } from "../api";
 import { ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
-import { attachFrameworkReference, listFrameworkReferences, type FrameworkCitation, type FrameworkReference } from "./frameworkReferenceTransport";
+import {
+  attachFrameworkReference,
+  listFrameworkReferences,
+  removeFrameworkReference,
+  type FrameworkCitation,
+  type FrameworkReference,
+} from "./frameworkReferenceTransport";
 import type { Control } from "./transport";
 
 function mergeReferences(existing: FrameworkReference[], incoming: FrameworkReference[]) {
@@ -103,8 +109,31 @@ export function useControlFrameworkReferences(
     });
   }
 
+  function remove(reference: FrameworkReference) {
+    if (!page || needsReload) return;
+    void act(async (signal) => {
+      await removeFrameworkReference(access, id, reference.id, withRequestTimeout(signal));
+      if (signal.aborted) return;
+      setPage((previous) => previous && {
+        ...previous,
+        references: previous.references.filter((item) => item.id !== reference.id),
+      });
+      toast.done(`Removed ${reference.referenceCode}.`);
+    }, (failure) => {
+      if (failure instanceof ApiError && failure.status === 404) {
+        setPage((previous) => previous && {
+          ...previous,
+          references: previous.references.filter((item) => item.id !== reference.id),
+        });
+        toast.done(`${reference.referenceCode} was already removed.`);
+      } else {
+        toast.failed(`Could not remove ${reference.referenceCode}.`, { retry: () => remove(reference) });
+      }
+    });
+  }
+
   return {
-    page, listStatus, formOpen, busy, error, load, save,
+    page, listStatus, formOpen, busy, error, load, save, remove,
     openForm: () => {
       if (needsReload || !page || reading.current || acting.current) return;
       setError("");
