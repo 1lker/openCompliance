@@ -20,7 +20,7 @@ import {
 import type { Loaded } from "./useVendors";
 import type { VendorTask } from "./VendorDrawers";
 import { CertificateText, ReviewDue, VendorStatusText } from "./VendorFacts";
-import { primaryLabel, primaryTask, tierActionLabel } from "./VendorRecord";
+import { primaryLabels, primaryTask } from "./VendorRecord";
 
 /**
  * Side peek over the Vendors register (DESIGN.md 1.2 & 1.3): shows the vendor's lifecycle state,
@@ -75,7 +75,7 @@ export function VendorPeek({
       ? [{ label: "Reopen vendor", onClick: () => onTask("reopen") }]
       : [
         { label: "Edit details", onClick: () => onTask("edit") },
-        ...(primary !== "tier" ? [{ label: tierActionLabel(vendor, detail.tiering), onClick: () => onTask("tier") }] : []),
+        ...(primary !== "tier" ? [{ label: primaryLabels.tier ?? "", onClick: () => onTask("tier") }] : []),
         ...(primary !== "review" && vendor.tier ? [{ label: "Record review", onClick: () => onTask("review") }] : []),
         { type: "divider" as const },
         { label: "Offboard", variant: "destructive" as const, onClick: () => onTask("offboard") },
@@ -93,7 +93,7 @@ export function VendorPeek({
       </NavigationRoot>
       {primary && (
         <Button
-          label={detail ? primaryLabel(primary, vendor, detail.tiering) : ""}
+          label={primaryLabels[primary] ?? ""}
           variant="primary"
           onClick={() => onTask(primary)}
         />

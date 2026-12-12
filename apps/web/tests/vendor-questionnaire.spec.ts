@@ -1538,7 +1538,7 @@ test("enforces role permissions, hides entry for untiered vendors, and handles e
   await page.goto(`/?view=vendors&vendor=${mediumVendor.id}&tab=questionnaire`);
   const conflictMain = questionnaireMain(page);
   await conflictMain.getByRole("button", { name: "Answer tier questions", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Answer tier questions", exact: true })).toBeVisible();
+  await expect(page.getByRole("alertdialog", { name: "Set tier to Medium?", exact: true })).toBeVisible();
 
   await page.unrouteAll();
   await routeBase(page, operator, mediumVendor, () => makeDetail(operator, mediumVendor));
@@ -2297,5 +2297,6 @@ test("downgrading a vendor from High/personal to Medium/internal drops out-of-sc
 
   expect(reviewPayloads).toHaveLength(1);
   expect(reviewPayloads[0]).toMatchObject({ useQuestionnaireDraft: true });
-  await expect(page.getByText("Questionnaire: 1 answer recorded in app", { exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Reviews" }).getByRole("term").filter({ hasText: "Questionnaire" }).locator("+ dd"))
+    .toContainText("1 answer recorded in app");
 });

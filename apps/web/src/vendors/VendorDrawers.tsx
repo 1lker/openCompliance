@@ -417,7 +417,7 @@ function higherTier(left: VendorTier, right: VendorTier): VendorTier {
 }
 
 /** The tier questions that can still raise the tier above what the data shared already sets. */
-export function applicableTierQuestions(vendor: Vendor, tiering: Tiering) {
+function applicableTierQuestions(vendor: Vendor, tiering: Tiering) {
   const baselineTier: VendorTier = tiering.dataShared.tiers[vendor.dataShared] ?? "low";
   return tiering.questions.filter((question) =>
     question.options.some((option) => TIER_RANK[option.tier] > TIER_RANK[baselineTier]),

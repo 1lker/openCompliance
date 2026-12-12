@@ -58,7 +58,7 @@ import {
   type VendorTier,
 } from "./transport";
 import type { Loaded } from "./useVendors";
-import { applicableTierQuestions, type VendorTask } from "./VendorDrawers";
+import type { VendorTask } from "./VendorDrawers";
 import { CertificateText, ReviewDue, VendorStatusText } from "./VendorFacts";
 import { History } from "./VendorHistory";
 
@@ -88,15 +88,6 @@ export const primaryLabels: Partial<Record<VendorTask, string>> = {
   use: "Mark in use",
   review: "Record review",
 };
-
-/** A vendor whose data shared leaves no tier question to ask has its tier set, not answered. */
-export function tierActionLabel(vendor: Vendor, tiering: Tiering): string {
-  return applicableTierQuestions(vendor, tiering).length === 0 ? "Set tier" : primaryLabels.tier ?? "";
-}
-
-export function primaryLabel(task: VendorTask, vendor: Vendor, tiering: Tiering): string {
-  return task === "tier" ? tierActionLabel(vendor, tiering) : primaryLabels[task] ?? "";
-}
 
 export interface VendorRecordProps {
   route: VendorRoute;
@@ -181,7 +172,7 @@ export function VendorRecord({
       ? [{ label: "Reopen vendor", onClick: () => runTask("reopen") }]
       : [
         { label: "Edit details", onClick: () => runTask("edit") },
-        ...(primary !== "tier" ? [{ label: tierActionLabel(vendor, detail.tiering), onClick: () => runTask("tier") }] : []),
+        ...(primary !== "tier" ? [{ label: primaryLabels.tier ?? "", onClick: () => runTask("tier") }] : []),
         ...(primary !== "review" && vendor.tier ? [{ label: "Record review", onClick: () => runTask("review") }] : []),
         { type: "divider" as const },
         { label: "Offboard", variant: "destructive" as const, onClick: () => runTask("offboard") },
@@ -267,7 +258,7 @@ export function VendorRecord({
       title={vendor.name}
       mark={mark}
       headingRef={heading}
-      primaryAction={primary ? <Button label={primaryLabel(primary, vendor, detail.tiering)} variant="primary" onClick={() => runTask(primary)} /> : undefined}
+      primaryAction={primary ? <Button label={primaryLabels[primary] ?? ""} variant="primary" onClick={() => runTask(primary)} /> : undefined}
       secondaryActions={secondaryActions}
       tabs={tabs}
       facts={summaryFacts}
@@ -322,7 +313,7 @@ function Reviews({ detail, access, primary, canOpenQuestionnaire, item, onRecord
     const action = !canManage || ended
       ? undefined
       : !detail.vendor.tier
-        ? (primary === "tier" ? undefined : <Button label={tierActionLabel(detail.vendor, detail.tiering)} variant="secondary" onClick={onRecord} />)
+        ? (primary === "tier" ? undefined : <Button label={primaryLabels.tier ?? ""} variant="secondary" onClick={onRecord} />)
         : primary === "review"
           ? undefined
           : <Button label="Record review" variant="secondary" onClick={onRecord} />;
