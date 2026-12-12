@@ -79,17 +79,26 @@ pub(crate) async fn fix_document_owner(
     member: &Member,
     id: i64,
 ) -> Result<String, Error> {
-    let (kind, source_id, owner, assigned_by, failure_check_id, closed) =
-        sqlx::query_as::<_, (SourceKind, String, Option<String>, String, Option<String>, bool)>(
-            "SELECT source_kind, source_id, owner_member_id, assigned_by, failure_check_id,
+    let (kind, source_id, owner, assigned_by, failure_check_id, closed) = sqlx::query_as::<
+        _,
+        (
+            SourceKind,
+            String,
+            Option<String>,
+            String,
+            Option<String>,
+            bool,
+        ),
+    >(
+        "SELECT source_kind, source_id, owner_member_id, assigned_by, failure_check_id,
                     verified_at IS NOT NULL OR closure_note IS NOT NULL
              FROM remediation_tasks WHERE workspace_id = $1 AND id = $2 FOR SHARE",
-        )
-        .bind(&member.workspace_id)
-        .bind(id)
-        .fetch_optional(&mut **tx)
-        .await?
-        .ok_or(Error::NotFound)?;
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(Error::NotFound)?;
     require_assignee(member, owner.as_deref(), kind, &source_id)?;
     if closed
         || proven_by_connector_run(tx, &member.workspace_id, kind, failure_check_id.as_deref())
@@ -145,8 +154,7 @@ pub(crate) async fn fix(
     {
         return task(tx, workspace, id).await;
     }
-    if verified
-        || proven_by_connector_run(tx, workspace, kind, failure_check_id.as_deref()).await?
+    if verified || proven_by_connector_run(tx, workspace, kind, failure_check_id.as_deref()).await?
     {
         return Err(Error::Conflict);
     }
@@ -205,22 +213,30 @@ pub(crate) async fn send_back(
     let workspace = member.workspace_id.as_str();
     lock_vendor_finding(tx, workspace, id).await?;
     lock_dsr_parent(tx, workspace, id).await?;
-    let (kind, source_id, document, version, verified, failure_check_id) =
-        sqlx::query_as::<_, (SourceKind, String, Option<i64>, Option<i32>, bool, Option<String>)>(
-            "SELECT source_kind, source_id, fix_document_id, fix_document_version,
+    let (kind, source_id, document, version, verified, failure_check_id) = sqlx::query_as::<
+        _,
+        (
+            SourceKind,
+            String,
+            Option<i64>,
+            Option<i32>,
+            bool,
+            Option<String>,
+        ),
+    >(
+        "SELECT source_kind, source_id, fix_document_id, fix_document_version,
                     verified_at IS NOT NULL, failure_check_id
              FROM remediation_tasks WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
-        )
-        .bind(workspace)
-        .bind(id)
-        .fetch_optional(&mut **tx)
-        .await?
-        .ok_or(Error::NotFound)?;
+    )
+    .bind(workspace)
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(Error::NotFound)?;
     if !kind.supports_fix_document_for(&source_id) {
         return Err(Error::NotEligible);
     }
-    if verified
-        || proven_by_connector_run(tx, workspace, kind, failure_check_id.as_deref()).await?
+    if verified || proven_by_connector_run(tx, workspace, kind, failure_check_id.as_deref()).await?
     {
         return Err(Error::Conflict);
     }
@@ -266,28 +282,27 @@ pub(crate) async fn verify(
     let workspace = member.workspace_id.as_str();
     lock_vendor_finding(tx, workspace, id).await?;
     lock_dsr_parent(tx, workspace, id).await?;
-    let (kind, source_id, document, version, verified, fixer, failure_check_id) =
-        sqlx::query_as::<
-            _,
-            (
-                SourceKind,
-                String,
-                Option<i64>,
-                Option<i32>,
-                bool,
-                Option<String>,
-                Option<String>,
-            ),
-        >(
-            "SELECT source_kind, source_id, fix_document_id, fix_document_version,
+    let (kind, source_id, document, version, verified, fixer, failure_check_id) = sqlx::query_as::<
+        _,
+        (
+            SourceKind,
+            String,
+            Option<i64>,
+            Option<i32>,
+            bool,
+            Option<String>,
+            Option<String>,
+        ),
+    >(
+        "SELECT source_kind, source_id, fix_document_id, fix_document_version,
                     verified_at IS NOT NULL, fixed_by, failure_check_id
              FROM remediation_tasks WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
-        )
-        .bind(workspace)
-        .bind(id)
-        .fetch_optional(&mut **tx)
-        .await?
-        .ok_or(Error::NotFound)?;
+    )
+    .bind(workspace)
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(Error::NotFound)?;
     if !kind.supports_fix_document_for(&source_id) {
         return Err(Error::NotEligible);
     }

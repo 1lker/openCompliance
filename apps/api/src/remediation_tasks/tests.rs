@@ -2490,7 +2490,10 @@ async fn github_change_approval_tasks_close_by_fix_document_decision_or_same_pr_
     assert_eq!(s, StatusCode::OK, "{fixed301}");
     assert_eq!(fixed301["status"], "fixed");
     assert_eq!(fixed301["closedBy"], Value::Null);
-    assert_eq!(fixed301["fixDocument"]["title"], "Post-merge review sign-off");
+    assert_eq!(
+        fixed301["fixDocument"]["title"],
+        "Post-merge review sign-off"
+    );
 
     // Self-verification is refused when another program manager exists.
     let (s, self_ver) = f
@@ -2602,7 +2605,10 @@ async fn github_change_approval_tasks_close_by_fix_document_decision_or_same_pr_
             .await
             .unwrap();
     tx.commit().await.unwrap();
-    assert!(without_proof.is_empty(), "decision close must not be without proof");
+    assert!(
+        without_proof.is_empty(),
+        "decision close must not be without proof"
+    );
 
     // Neither PR #301 nor PR #302 appears as an open failed check in My work.
     let (s, my_work) = f.call("/api/my-work", &operator, None).await;
@@ -2873,23 +2879,24 @@ async fn migration_0217_deduplicates_open_pr_tasks_realigns_first_failure_and_su
     .unwrap();
     // Second capture of the SAME PR #401 with a post-merge review event (still failed because the
     // review was submitted after merge, but produces a distinct check_id via capture_identity).
-    let failed_post_merge_snap: crate::github_approval::ApprovalSnapshot = serde_json::from_value(json!({
-        "authorId": 1,
-        "mergedAt": "2026-01-10T10:00:00Z",
-        "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "reviewsComplete": true,
-        "dismissalHistoryComplete": true,
-        "reviews": [{
-            "id": 501,
-            "reviewerId": 2,
-            "reviewerLogin": "late-reviewer",
-            "submittedAt": "2026-01-10T15:00:00Z",
-            "state": "approved",
-            "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-        }],
-        "dismissals": []
-    }))
-    .unwrap();
+    let failed_post_merge_snap: crate::github_approval::ApprovalSnapshot =
+        serde_json::from_value(json!({
+            "authorId": 1,
+            "mergedAt": "2026-01-10T10:00:00Z",
+            "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "reviewsComplete": true,
+            "dismissalHistoryComplete": true,
+            "reviews": [{
+                "id": 501,
+                "reviewerId": 2,
+                "reviewerLogin": "late-reviewer",
+                "submittedAt": "2026-01-10T15:00:00Z",
+                "state": "approved",
+                "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }],
+            "dismissals": []
+        }))
+        .unwrap();
     let pr401_c2 = crate::github_store::store_capture(
         &mut tx,
         None,
@@ -2944,13 +2951,15 @@ async fn migration_0217_deduplicates_open_pr_tasks_realigns_first_failure_and_su
         (&pr402.check_id, "2026-01-12T11:00:00Z"),
         (&pr403.check_id, "2026-01-13T11:00:00Z"),
     ] {
-        sqlx::query("UPDATE checks SET checked_at = $3::timestamptz WHERE workspace_id = $1 AND id = $2")
-            .bind(&w)
-            .bind(check_id)
-            .bind(ts)
-            .execute(&mut *tx)
-            .await
-            .unwrap();
+        sqlx::query(
+            "UPDATE checks SET checked_at = $3::timestamptz WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(&w)
+        .bind(check_id)
+        .bind(ts)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
     }
     // Simulate pre-0217 repository-only target_id values.
     sqlx::query(
@@ -3207,7 +3216,10 @@ async fn migration_0217_deduplicates_open_pr_tasks_realigns_first_failure_and_su
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(src_402, r#"["github", "github.change-approval", "8002#402"]"#);
+    assert_eq!(
+        src_402,
+        r#"["github", "github.change-approval", "8002#402"]"#
+    );
     assert_eq!(first_402.as_deref(), Some(pr402.check_id.as_str()));
 
     let (s, listed_402) = f
