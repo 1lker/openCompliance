@@ -84,15 +84,17 @@ export function ControlFactsStrip({ control }: { control: Control }) {
           {applicabilityLabel(control)}
         </MetadataListItem>
       )}
-      <MetadataListItem label="Health">
-        {control.health || control.freshness ? (
-          <ControlHealthMark control={control} stacked={!narrow} />
-        ) : (
-          <Text as="span" color={control.evidenceCadence ? undefined : "secondary"}>
-            {evidenceTypeLabel(control.evidenceCadence)}
-          </Text>
-        )}
-      </MetadataListItem>
+      {!control.retirement && (
+        <MetadataListItem label="Health">
+          {control.health || control.freshness ? (
+            <ControlHealthMark control={control} stacked={!narrow} />
+          ) : (
+            <Text as="span" color={control.evidenceCadence ? undefined : "secondary"}>
+              {evidenceTypeLabel(control.evidenceCadence)}
+            </Text>
+          )}
+        </MetadataListItem>
+      )}
       {!control.retirement && (
         <MetadataListItem label="Next review">
           <NextReview control={control} showInterval stacked={!narrow} />
@@ -269,6 +271,7 @@ export default function ControlDetailSection({
             controlId={control.id}
             controlInterval={control.evidenceInterval}
             canChange={canChange}
+            isRetired={Boolean(control.retirement)}
             hideAddMenu={evidenceAddInHeader}
             openAddItemSignal={addItemSignal}
             extraAddActions={extraAddActions}

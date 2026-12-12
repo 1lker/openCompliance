@@ -3,6 +3,7 @@ import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
+import type { MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -68,6 +69,8 @@ export type ControlsRoute =
   | { kind: "catalogue" }
   | { kind: "control"; focus: FocusedControlTarget | null }
   | { kind: "evidence-request"; focus: FocusedEvidenceRequestTarget | null };
+
+type MenuItems = NonNullable<MoreMenuProps["items"]>;
 
 function parseControlRevision(value: string): number | undefined {
   if (!/^[1-9][0-9]{0,9}$/.test(value)) return undefined;
@@ -547,14 +550,14 @@ export default function FocusedControl({
     <Button label="Edit control" variant="primary" isDisabled={headerBusy} onClick={() => setEditing(control)} />
   ) : undefined;
 
-  const menuItems = [
-    ...(evidenceAddInHeader
-      ? [
-        { label: "Pin document", isDisabled: headerBusy, onClick: () => openEvidenceAction("pin_doc") },
-        { label: "Link check", isDisabled: headerBusy, onClick: () => openEvidenceAction("link_check") },
-        { label: "Record manual evidence", isDisabled: headerBusy, onClick: () => openEvidenceAction("record_manual") },
-      ]
-      : []),
+  const addEvidenceItems = evidenceAddInHeader
+    ? [
+      { label: "Pin document", isDisabled: headerBusy, onClick: () => openEvidenceAction("pin_doc") },
+      { label: "Link check", isDisabled: headerBusy, onClick: () => openEvidenceAction("link_check") },
+      { label: "Record manual evidence", isDisabled: headerBusy, onClick: () => openEvidenceAction("record_manual") },
+    ]
+    : [];
+  const controlItems = [
     ...(canChange && nextAction?.kind !== "edit"
       ? [{ label: "Edit control", isDisabled: headerBusy, onClick: () => setEditing(control) }]
       : []),
@@ -564,31 +567,34 @@ export default function FocusedControl({
     ...(canChange
       ? [{ label: "Change review interval", isDisabled: headerBusy, onClick: openReviewInterval }]
       : []),
-    ...(canRetire
-      ? [{
-        label: "Retire control",
-        variant: "destructive" as const,
-        isDisabled: headerBusy,
-        onClick: () => {
-          retireRequest.current = null;
-          setRetireReason("");
-          setRetireError("");
-          setRetiring(control);
-        },
-      }]
-      : []),
   ];
+  const retireItems = canRetire
+    ? [{
+      label: "Retire control",
+      variant: "destructive" as const,
+      isDisabled: headerBusy,
+      onClick: () => {
+        retireRequest.current = null;
+        setRetireReason("");
+        setRetireError("");
+        setRetiring(control);
+      },
+    }]
+    : [];
+  // Groups: other ways to add evidence, then control actions, then Retire alone and last.
+  const menuGroups: MenuItems[] = [addEvidenceItems, controlItems, retireItems];
+  const menuItems: MenuItems = menuGroups
+    .filter((group) => group.length > 0)
+    .flatMap((group, index) => (index > 0 ? [{ type: "divider" as const }, ...group] : group));
 
   const retiredNotice = control.retirement ? (
     <Banner
       status="info"
-      title="Retired control"
-      description={[
+      title={[
         `Retired ${formatDate(control.retirement.retiredAt)} by ${control.retirement.retiredBy?.displayName ?? "Unknown member"}.`,
-        openedFrom !== undefined ? `Opened from revision ${openedFrom}; showing final revision ${control.revision}.` : null,
-        "Excluded from active readiness and recurring requests; history and evidence stay readable.",
         control.retirement.reason ? `Reason: ${control.retirement.reason}` : null,
       ].filter(Boolean).join(" ")}
+      description={openedFrom !== undefined ? `Opened from revision ${openedFrom}; showing final revision ${control.revision}.` : undefined}
     />
   ) : null;
   const revisionNotice = openedFrom !== undefined ? (
@@ -610,7 +616,7 @@ export default function FocusedControl({
       headingRef={detailHeading}
       primaryAction={primaryAction}
       secondaryActions={menuItems.length > 0 ? (
-        <PageHeaderMenu label="More control actions" items={menuItems} />
+        <PageHeaderMenu label="More control actions" items={menuItems} presentation="adaptive" />
       ) : undefined}
       tabs={tabs}
       facts={<ControlFactsStrip control={control} />}

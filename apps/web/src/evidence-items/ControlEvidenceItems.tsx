@@ -1,7 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { DropdownMenu, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -175,11 +175,13 @@ function proofFacts(item: EvidenceItem, linkedPolicies: readonly PolicyControlLi
   ];
 }
 
-function ItemRow({ item, controlInterval, busy, canChange, linkedPolicies, onTask }: {
+function ItemRow({ item, controlInterval, busy, canChange, isRetired, linkedPolicies, onTask }: {
   item: EvidenceItem;
   controlInterval?: EvidenceInterval | null;
   busy: boolean;
   canChange: boolean;
+  /** The control is retired: nothing can be added, so the row shows no state that asks for action. */
+  isRetired: boolean;
   linkedPolicies: readonly PolicyControlLink[];
   onTask: (task: Task) => void;
 }) {
@@ -204,7 +206,7 @@ function ItemRow({ item, controlInterval, busy, canChange, linkedPolicies, onTas
     ? (isAutomated ? "Link check" : "Link document")
     : "View history";
 
-  const menuItems = canChange ? [
+  const menuItems: NonNullable<MoreMenuProps["items"]> = canChange ? [
     ...(applicable
       ? (isAutomated
         ? [
@@ -221,13 +223,14 @@ function ItemRow({ item, controlInterval, busy, canChange, linkedPolicies, onTas
     applicable
       ? { label: "Mark not applicable", onClick: () => onTask({ kind: "not_applicable", item }) }
       : { label: "Mark applicable", onClick: () => onTask({ kind: "applicable", item }) },
+    { type: "divider" as const },
     { label: "Retire", variant: "destructive" as const, onClick: () => onTask({ kind: "retire", item }) },
   ] : [];
 
   return (
     <ListRow
       title={<Text id={captionId} as="span" dir="auto">{item.name}</Text>}
-      status={<ItemHealthState item={item} />}
+      status={isRetired ? undefined : <ItemHealthState item={item} />}
       meta={<InlineFacts items={metaParts} />}
       metaTitle={metaText}
       onActivate={busy ? undefined : () => onTask(primaryTask)}
@@ -253,6 +256,7 @@ export default function ControlEvidenceItems({
   controlId,
   controlInterval,
   canChange,
+  isRetired = false,
   hideAddMenu = false,
   openAddItemSignal = 0,
   extraAddActions,
@@ -263,6 +267,7 @@ export default function ControlEvidenceItems({
   controlId: string;
   controlInterval?: EvidenceInterval | null;
   canChange: boolean;
+  isRetired?: boolean;
   hideAddMenu?: boolean;
   openAddItemSignal?: number;
   extraAddActions?: readonly { label: string; onClick: () => void }[];
@@ -468,6 +473,7 @@ export default function ControlEvidenceItems({
               controlInterval={controlInterval}
               busy={busy}
               canChange={canChange}
+              isRetired={isRetired}
               linkedPolicies={item.id === primaryPolicyItemId ? inForcePolicies : []}
               onTask={open}
             />
