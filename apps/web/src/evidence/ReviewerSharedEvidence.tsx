@@ -556,28 +556,19 @@ export default function ReviewerSharedEvidence({
 
         <Divider />
 
-        <Region
-          title="Audit engagement"
-          level={3}
-          actions={
-            <Link
+        <Region title="Audit engagement" level={3}>
+          <Rows aria-label="Audit engagement">
+            <ListRow
+              title={activeItem.engagement.title}
+              status={activeItem.disposition ? <DispositionText disposition={activeItem.disposition.disposition} /> : undefined}
               href={pinnedCheckEngagementHref(
                 activeItem.engagement.id,
                 activeItem.selection.checkId,
                 activeItem.selection.evidenceRevisionDigest,
               )}
-              hasUnderline
-            >
-              Open in engagement
-            </Link>
-          }
-        >
-          <InlineFacts
-            items={[
-              activeItem.engagement.title,
-              activeItem.disposition && <DispositionText disposition={activeItem.disposition.disposition} />,
-            ]}
-          />
+              activateLabel="Open in engagement"
+            />
+          </Rows>
         </Region>
 
         {openFollowUps.length > 0 && (

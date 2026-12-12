@@ -2275,14 +2275,10 @@ export function EngagementDetailSheet({
                 <Region title="Program scope" headingId="engagement-scope-heading" level={2}>
                   <Rows aria-label="Program scope entries">
                     {engagement.scopeEntries.map((entry) => (
-                      <ListItem
+                      <ListRow
                         key={entry.id}
-                        label={entry.name}
-                        description={entry.inScope && entry.inScope.length > 0 ? (
-                          <Text type="supporting" color="secondary" hasTabularNumbers>
-                            <ScopeEntryDates inScope={entry.inScope} />
-                          </Text>
-                        ) : undefined}
+                        title={entry.name}
+                        meta={entry.inScope && entry.inScope.length > 0 ? <ScopeEntryDates inScope={entry.inScope} /> : undefined}
                       />
                     ))}
                   </Rows>

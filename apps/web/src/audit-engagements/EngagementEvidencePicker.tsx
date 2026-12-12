@@ -1576,11 +1576,17 @@ export function EngagementEvidencePicker({
   ];
 
   return (
-    <ContentStack as="section" aria-labelledby="engagement-evidence-picker-heading">
+    <ContentStack
+      as="section"
+      aria-labelledby={mode === "create" ? "engagement-evidence-picker-heading" : undefined}
+      aria-label={mode === "create" ? undefined : "Evidence"}
+    >
       <TightStack>
-        <Heading level={3} accessibilityLevel={2} id="engagement-evidence-picker-heading">
-          {mode === "create" ? "Evidence" : "Choose evidence to add"}
-        </Heading>
+        {mode === "create" && (
+          <Heading level={3} accessibilityLevel={2} id="engagement-evidence-picker-heading">
+            Evidence
+          </Heading>
+        )}
         <Text color="secondary">
           {mode === "create"
             ? "Selecting a record pins its revision for this engagement."
