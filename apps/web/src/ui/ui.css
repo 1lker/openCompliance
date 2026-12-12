@@ -994,39 +994,58 @@ a:has(.oc-break-at-separators) {
 }
 
 /*
- * At 360 the title and the region's action stay on one row, the count goes under the title, and
- * an action label longer than the row leaves room for is cut short by the button itself (Astryx Button truncates its
- * label and shows it whole in a tooltip). Each track is as wide as its content, and a row that is too narrow shares the
- * room between the two, so a short title keeps its width.
+ * Below 640 the heading row is the same wrapping flex row as above it, whatever the action is (one Button, several
+ * buttons, a SegmentedControl): the action sits at the end of the title's row when it fits there, and when it does not
+ * it takes its own line under the title, start-aligned and at its natural width, so no label is cut. The count goes
+ * under the title, and a description keeps its own line last.
  */
 @media (width < 40rem) {
   .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) {
-    grid-template-columns: minmax(0, max-content) minmax(0, max-content);
-    justify-content: space-between;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-2);
   }
 
-  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)):has(> .oc-region-tools > .oc-region-menu:not(:empty)) {
-    grid-template-columns: minmax(0, max-content) minmax(0, max-content) auto;
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-heading > .oc-region-title {
+    flex: 1 1 auto;
+    max-inline-size: 100%;
   }
 
-  .oc-region-actions {
-    grid-column: 2;
-    grid-row: 1;
-    align-self: center;
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-heading > .oc-region-description {
+    flex: 0 0 100%;
+    order: 2;
+  }
+
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-2);
+    flex: 0 1 auto;
+    max-inline-size: 100%;
+    order: 1;
+  }
+
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-tools > .oc-region-actions {
+    flex: 0 1 auto;
+    max-inline-size: 100%;
   }
 
   .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-tools > .oc-region-menu {
-    grid-column: 3;
-  }
-
-  .oc-region-actions > .oc-actions {
-    justify-content: flex-end;
+    flex: none;
   }
 
   /* A region with a description keeps its first row as tall as a button, so an action that arrives after the data
    * does not push the description down. */
   .oc-region-title-row:has(> .oc-region-heading > .oc-region-description) {
     grid-template-rows: minmax(var(--spacing-11), auto) auto;
+  }
+
+  .oc-region-title-row:has(> .oc-region-heading > .oc-region-description):has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-heading > .oc-region-title {
+    display: grid;
+    align-content: center;
+    min-block-size: var(--spacing-11);
   }
 
   .oc-region-title > .oc-region-title-group {

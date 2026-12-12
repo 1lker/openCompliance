@@ -17,10 +17,10 @@ import "./ui.css";
  * - Heading row: single stable DOM structure inside `.oc-region-title-row` ([T:work-item-detail:349])
  *   with `.oc-region-heading` (title/meta + optional description) and `.oc-region-tools` (actions + menu).
  * - Description: `<Text color="secondary">` at body size (LAYOUT-SPEC §4)
- * - Absorbs `ActionRegion`: uses wrapping flexbox from `40rem` (640 px) up so actions wrap under the
- *   heading when space is tight while keeping the heading's minimum width, and CSS Grid below `40rem`
- *   so the title and the actions share one row, with the count under the title and a long action label
- *   cut short by its button, without remounting or dropping focus/open menus.
+ * - Absorbs `ActionRegion`: a wrapping flexbox at every width, so whatever `actions` holds (one button, several, a
+ *   SegmentedControl) sits at the end of the title's row when it fits and takes its own line under the title when it
+ *   does not, without remounting or dropping focus/open menus. Below `40rem` (640 px) the count goes under the title
+ *   and a description keeps its own line last.
  */
 export function Region({
   title,
