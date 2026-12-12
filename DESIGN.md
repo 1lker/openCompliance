@@ -127,14 +127,14 @@ One component, `FormDrawer`, for every create and edit.
 
 | Size | `width` | Used for |
 | --- | --- | --- |
-| `wide` | `"max(50%, 40rem)"`: half the viewport, pattern 9's "about half the viewport", and never narrower than 40rem (`WIDE_DRAWER_MIN_WIDTH_REM` in `src/ui/overlay/widths.ts`) | Every record peek (`PeekPanel`, defaults to `wide`); every read-only info panel (`InfoDrawer`, defaults to `wide`); every `FormDrawer` with a table, a picker or checkbox list, a timeline, long text (policy body, evidence notes, summaries or rationales), a stepped form, or more than a few short fields |
+| `wide` | `WIDE_DRAWER_WIDTH` = `clamp(40rem, 50%, var(--oc-panel-wide-max))`: half the viewport, pattern 9's "about half the viewport", never narrower than 40rem (`WIDE_DRAWER_MIN_WIDTH_REM`) and never wider than the cap of 760 px (47.5rem, `--oc-panel-wide-max` in `appearance.tsx`, product owner decision D8, 12 Dec 2026), both in `src/ui/overlay/widths.ts` | Every record peek (`PeekPanel`, defaults to `wide`); every read-only info panel (`InfoDrawer`, defaults to `wide`); every `FormDrawer` with a table, a picker or checkbox list, a timeline, long text (policy body, evidence notes, summaries or rationales), a stepped form, or more than a few short fields |
 | `default` | prop omitted, so Astryx's default (`400`) applies and follows upgrades | `FormDrawer`s with only a few short fields (defaults to `default`) |
 
 In short:
 - **Open `wide`:** `PeekPanel`, `InfoDrawer`, and any `FormDrawer` holding a table, picker or checkbox list, timeline, long text, stepped flow, or more than a few short fields.
 - **Stay `default`:** `FormDrawer`s with only a few short fields (such as adding a domain, editing a schedule, or rotating a secret).
 
-No screen passes a width; the wrapper alone sets it. Half the viewport is 384 px at 768, too narrow for a record picker's tabs or a wide facts list, so `wide` never goes below 40rem, the width the stepped "Add starter controls" drawer already had. `src/ui/overlay/widths.ts` holds `WIDE_DRAWER_MIN_WIDTH_REM = 40`. The other old values (400, 480 ×4, 520, `36rem`) are deleted. Below 640 px every panel (`PeekPanel`, `InfoDrawer`, `FormDrawer`) fills the width (`experimental.isFullWidthOnMobile`, set in the wrappers only, so a change in Astryx is a one-file fix). `PeekPanel` already fills it below 1024 px (`useIsCompact`).
+No screen passes a width; the wrapper alone sets it. Half the viewport is 384 px at 768, too narrow for a record picker's tabs or a wide facts list, so `wide` never goes below 40rem, the width the stepped "Add starter controls" drawer already had. `src/ui/overlay/widths.ts` holds `WIDE_DRAWER_MIN_WIDTH_REM = 40` and `WIDE_DRAWER_WIDTH`, which stops growing at the cap of 760 px so a peek on a large screen never covers the list titles beside it (the panel is 760 wide from 1520 px up). The other old values (400, 480 ×4, 520, `36rem`) are deleted. Below 640 px every panel (`PeekPanel`, `InfoDrawer`, `FormDrawer`) fills the width (`experimental.isFullWidthOnMobile`, set in the wrappers only, so a change in Astryx is a one-file fix). `PeekPanel` already fills it below 1024 px (`useIsCompact`).
 
 **Composition.** `Drawer purpose="form"` → `Layout` with slots → `DrawerHeader` (title; subtitle says what is saved: `Saves revision 5 of CTL-01`) → `LayoutContent` with `FormLayout defaultOptionality="required"` → `LayoutFooter`. The footer only pins when the content is a `Layout` with slot props.
 
@@ -341,7 +341,7 @@ States the inventory found in code but the sheet did not capture:
 ## 3. The eleven product-owner questions, answered
 
 1. **Widths.**
-   - Drawers: `default` (Astryx default, prop omitted) and `wide` (`"max(50%, 40rem)"`). Dialogs and menus: the Astryx default, prop omitted (menu widths 192 and 240 go).
+   - Drawers: `default` (Astryx default, prop omitted) and `wide` (`WIDE_DRAWER_WIDTH`, 40rem to 760 px). Dialogs are 520 wide (`--oc-dialog-width`); menus take the Astryx width, prop omitted (menu widths 192 and 240 go).
    - Astryx ships no width tokens (the theme has spacing, radius, font-size and element-size only). The app therefore names exactly two layout constants in `ui/layout.css`, both taken from values already in the code, and no other width literal is allowed:
      - `--oc-page-max: 80rem` for every page (72 and 76rem go).
      - `--oc-measure: 42rem` for prose read in a column (policy text, observations). The 40rem variant goes.
@@ -382,7 +382,8 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | Sub-region title | `Heading level={3}` |
 | Anything smaller | `Text type="label"`; never a fourth heading size |
 | Title of a peek, drawer or dialog | `DrawerHeader` / `DialogHeader` title |
-| Section title inside a peek or drawer | `Heading level={3}` with `accessibilityLevel={2}` |
+| Section title inside a peek (`PeekBlock`) | `Text as="h3" type="label"` with `aria-level={2}`: 14 / 20, medium, the same step as a `Region` title |
+| Section title inside a drawer form | `Heading level={3}` with `accessibilityLevel={2}` |
 
 **Type scale.** Five steps, each an Astryx text token; no other size appears on a page.
 
@@ -577,7 +578,7 @@ Every workspace page sits in one centred column (`Layout contentWidth={960}`, or
 | **Split**: Evidence inspector, framework requirement tree | `table-inbox` | `Page type="split"` wraps `SplitView` in `.oc-page-split-frame` (`max-inline-size: 960px`, centred): list on the left and resizable `LayoutPanel` reading pane on the right (`ResizeHandle isReversed hasDivider`, 58% default share clamped to preserve list width) | Centred `960` | Stacks with `Divider` below 1024 px |
 | **Drawer form** | `DrawerForm` block | `FormDrawer`: `Drawer purpose="form"` → `Layout` with `DrawerHeader`, `LayoutContent` (default inset) holding `FormLayout`, and `LayoutFooter` holding `Actions` end-aligned | `default` (400) / `wide` | Screens pass fields only. Side-by-side pairs use `FormRow` (`FormLayout direction="horizontal"`) |
 | **Peek** | `incident-console` inspector | `InfoDrawer` and `PeekPanel` with `hasScrim={false}` | `wide` (default) / `default` (400) | Body: `PeekBlock`s at `gap={4}` separated by space; facts via `Facts placement="peek"` (`columns="single" label={{ position: "start", width: 96 }}`); Record sections as clickable `ListItem href` rows with no underline |
-| **Dialog** | `DialogFormDialog` block | `FormDialog` / `ReasonDialog` (`Dialog purpose="form" width={480}`), `InfoDialog` (`width={480}`), `ConfirmDialog` (`AlertDialog`) | `480` | Built only by `FormDialog`, `ConfirmDialog`, `ReasonDialog` and `InfoDialog` in `src/ui/overlay/Dialogs.tsx` |
+| **Dialog** | `DialogFormDialog` block | `FormDialog` / `ReasonDialog` (`Dialog purpose="form" width="var(--oc-dialog-width)"`), `InfoDialog` (same width), `ConfirmDialog` (`AlertDialog`, same width) | `520` | Built only by `FormDialog`, `ConfirmDialog`, `ReasonDialog` and `InfoDialog` in `src/ui/overlay/Dialogs.tsx` |
 
 **Header slot.** Every page type pins its header in `Layout`'s `header` slot so every screen shares one `Page` wrapper.
 **The shell.** `AppShell` keeps `contentPadding` at `0` and renders the page's `Page` directly; the rail keeps the 240–280 SideNav budget and collapses at 1024 px.
@@ -689,9 +690,9 @@ Existing and kept as they are: `format.ts`, `DateText`, `DateField`, `Identifier
 | `layout/TextHelpers` (`MachineText`, `ContentStack`, `TightStack`, `FormRow`, `IndentedRow`, `SelectionToolbarFrame`, `TableRowButton`, `AccentSwatch`, `NavigationRoot`) | `Text`, `VStack`, `HStack`, `FormLayout`, `Button` | Semantic layout/text props only (no spacing/width props) | Raw `<div>`/`<span>`, `VStack`/`HStack` in screens |
 | `RowWithAction` | `HStack`, `VStack`, `Actions`, `useIsNarrow` | `summary`, `action?` | `.oc-row-with-action*` CSS |
 | `overlay/PeekPanel` | `Drawer hasScrim={false}`, `Layout`, `DrawerHeader`, `IconButton`, `Actions` | `title`, `mark?`, `subtitle?`, `size?: "default" \| "wide"`, `isOpen`, `onClose`, `isBusy?`, `wholeTimes?`, `onPrevious?`, `onNext?`, `hasNavigation?`, `headerEndContent?`, `footer?`, `focusKey?`, `children` | Every register's record peek drawer, custom J/K listeners, and per-screen focus/history shims |
-| `overlay/InfoDrawer`, `overlay/PeekBlock` | `Drawer hasScrim={false}`, `Layout`, `DrawerHeader`, `Heading`, `VStack` | `title`, `mark?`, `subtitle?`, `size?: "default" \| "wide"`, `isOpen`, `onClose`, `isBusy?`, `wholeTimes?`, `footer?`, `children` | Standalone non-register read-only info panels and shared peek content blocks |
+| `overlay/InfoDrawer`, `overlay/PeekBlock` | `Drawer hasScrim={false}`, `Layout`, `DrawerHeader`, `Text`, `VStack` | `title`, `mark?`, `subtitle?`, `size?: "default" \| "wide"`, `isOpen`, `onClose`, `isBusy?`, `wholeTimes?`, `footer?`, `children` | Standalone non-register read-only info panels and shared peek content blocks |
 | `overlay/FormDrawer` | `Drawer purpose="form"`, `Layout`, `DrawerHeader`, `FormLayout`, `Banner`, `LayoutFooter`, `Actions`, `Stepper`, `AlertDialog` | `title`, `subtitle?`, `size?: "default" \| "wide"`, `isOpen`, `onClose`, `onSubmit`, `submitLabel`, `isSubmitting`, `isDirty`, `error?`, `disabledReason?`, `steps?` | Inline forms, form shells |
-| `overlay/Dialogs` (`FormDialog`, `ConfirmDialog`, `ReasonDialog`, `InfoDialog`) | `Dialog width={480}`, `AlertDialog`, `Layout`, `FormLayout`, `Actions` | `title`, `subtitle?`, `isOpen?`, `onClose`, `onSubmit?` / `onConfirm`, `children` | Direct `Dialog` and `AlertDialog` imports in screens |
+| `overlay/Dialogs` (`FormDialog`, `ConfirmDialog`, `ReasonDialog`, `InfoDialog`) | `Dialog width="var(--oc-dialog-width)"` (520), `AlertDialog`, `Layout`, `FormLayout`, `Actions` | `title`, `subtitle?`, `isOpen?`, `onClose`, `onSubmit?` / `onConfirm`, `children` | Direct `Dialog` and `AlertDialog` imports in screens |
 | `overlay/OverlayPresence`, `overlay/useDialogExitTransition`, `overlay/useRestoreOverlayFocus` | Context + `<dialog>` lifecycle & top-layer helpers (`watchDialogClose`, `focusAfterClosingModals`, `raiseToastViewport`, `getOverlayPortalContainer`) | `value`, `children` (node or `(active) => ReactNode`) | Conditional overlay unmounting, blank exit flashes, region DOM pollution, and premature focus return |
 | `motion/useRecentlySavedRow` | `useState`, `matchMedia` | returns `{ recentlySavedRowId, markSaved, clearSaved }` | Ad-hoc row flash timers |
 | `record/TimelineEntry` | `HStack`, `Text`, `Person`, `DateText`, `Collapsible`, the status kit | `title` (the title, or the outcome with its status mark), `meta` (one supporting line: who, then when, then at most one more fact), `children?` (the body), `changes?` (the changed fields, the rest behind `Show full revision`), `items?` (nested rows, `NestedWorkItemRow`) | Each list's own entry markup: revision history, observations, follow-ups, report history, reviewer feedback. Activity is a `Table` (pattern 17) |
