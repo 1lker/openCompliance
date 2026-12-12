@@ -238,10 +238,12 @@ test("renders queue states, keeps filters in the URL across reload, and clears f
     const url = new URL(route.request().url());
     queries.push(url.search);
     const queueState = url.searchParams.get("queueState");
+    const verificationStatus = url.searchParams.get("verificationStatus");
     const search = (url.searchParams.get("search") ?? "").toLowerCase();
     const all = [overdueRow, dueSoonRow, closedLateRow];
     const filtered = all.filter((row) => {
       if (queueState && row.queueState !== queueState) return false;
+      if (verificationStatus && row.identityVerificationStatus !== verificationStatus) return false;
       if (search && !row.requesterRef.toLowerCase().includes(search) && !row.summary.toLowerCase().includes(search)) {
         return false;
       }
@@ -286,6 +288,74 @@ test("renders queue states, keeps filters in the URL across reload, and clears f
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
   await expect(page).toHaveURL(/\/privacy\/requests$/);
   await expect(table).toContainText("DSR-2026-002");
+});
+
+const unableToVerifyRow = makeSummary({
+  id: "104",
+  requesterRef: "DSR-2026-004",
+  requestTypes: ["portability"],
+  identityVerificationStatus: "unable_to_verify",
+  queueState: "on_track",
+  receivedOn: "2026-11-20",
+  initialDueOn: "2026-12-20",
+  effectiveDueOn: "2026-12-20",
+});
+
+test("shows each request's identity verification as a labelled status mark in its row", async ({ page }) => {
+  await mockSession(page, privacyOperator);
+  await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) =>
+    route.fulfill({ json: makePage(privacyOperator, [overdueRow, dueSoonRow, unableToVerifyRow]) }),
+  );
+
+  await page.goto("/data-subject-requests");
+  const table = page.getByRole("table", { name: "Data subject requests" });
+  const rowOf = (reference: string) =>
+    table.getByRole("row").filter({ has: page.getByRole("link", { name: new RegExp(reference) }) });
+
+  const verified = rowOf("DSR-2026-001");
+  await expect(verified.locator('[data-status-form="done"]', { hasText: "Verified" })).toHaveCount(1);
+  await expect(verified).toContainText(/Verification\s*Verified/);
+
+  const requested = rowOf("DSR-2026-002");
+  await expect(requested.locator('[data-status-form="plain"]', { hasText: "Requested" })).toHaveCount(1);
+  await expect(requested).toContainText(/Verification\s*Requested/);
+
+  const unable = rowOf("DSR-2026-004");
+  await expect(unable.locator('[data-status-form="attention"]', { hasText: "Unable to verify" })).toHaveCount(1);
+  await expect(unable).toContainText(/Verification\s*Unable to verify/);
+});
+
+test("the Verification filter narrows the register and the API query, and Clear filters restores it", async ({ page }) => {
+  await mockSession(page, privacyOperator);
+  const queries: string[] = [];
+  await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) => {
+    const url = new URL(route.request().url());
+    queries.push(url.search);
+    const verificationStatus = url.searchParams.get("verificationStatus");
+    const rows = [overdueRow, dueSoonRow, unableToVerifyRow].filter(
+      (row) => !verificationStatus || row.identityVerificationStatus === verificationStatus,
+    );
+    return route.fulfill({ json: makePage(privacyOperator, rows, { total: rows.length }) });
+  });
+
+  await page.goto("/data-subject-requests");
+  const table = page.getByRole("table", { name: "Data subject requests" });
+  await expect(table).toContainText("DSR-2026-001");
+  await expect(table).toContainText("DSR-2026-002");
+  await expect(table).toContainText("DSR-2026-004");
+
+  await page.getByRole("combobox", { name: "Identity verification" }).click();
+  await page.getByRole("option", { name: "Requested", exact: true }).click();
+  await expect(page).toHaveURL(/verificationStatus=requested/);
+  await expect(table).toContainText("DSR-2026-002");
+  await expect(table).not.toContainText("DSR-2026-001");
+  await expect(table).not.toContainText("DSR-2026-004");
+  expect(queries.some((query) => query.includes("verificationStatus=requested"))).toBe(true);
+
+  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  await expect(page).not.toHaveURL(/verificationStatus/);
+  await expect(table).toContainText("DSR-2026-001");
+  await expect(table).toContainText("DSR-2026-004");
 });
 
 test("pages forward and back using URL cursors", async ({ page }) => {
