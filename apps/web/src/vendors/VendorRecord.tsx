@@ -11,6 +11,7 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { documentSearch } from "../evidence-documents/route";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
+import { personInSentence } from "../program-scope/ScopeRecords";
 import { hrefForViewSearch } from "../routes/paths";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
@@ -19,7 +20,9 @@ import {
   Actions,
   ContentStack,
   Facts,
+  InlineFacts,
   InlineRow,
+  ItemLines,
   Page,
   PageFailure,
   PageHeaderMenu,
@@ -232,7 +235,7 @@ export function VendorRecord({
             ),
           },
           { label: "Next review", value: <ReviewDue vendor={vendor} /> },
-          { label: "Certificate", value: <CertificateText vendor={vendor} /> },
+          { label: "Certificate", value: <CertificateText vendor={vendor} showDocument={false} /> },
         ]}
       />
     </ContentStack>
@@ -263,7 +266,6 @@ export function VendorRecord({
       breadcrumbs={crumbs}
       title={vendor.name}
       mark={mark}
-      description={vendor.service}
       headingRef={heading}
       primaryAction={primary ? <Button label={primaryLabel(primary, vendor, detail.tiering)} variant="primary" onClick={() => runTask(primary)} /> : undefined}
       secondaryActions={secondaryActions}
@@ -350,71 +352,69 @@ function ReviewItem({ review, access, item, onSaved, onAccessChange }: {
   const opensDocuments = access.role === "operator"
     && access.workspaceId !== "demo"
     && reachesSection(access, "evidenceDocuments");
-  const examined = [
-    review.report && { label: "Report", document: review.report },
-    review.questionnaire && { label: "Questionnaire", document: review.questionnaire },
-  ].filter((entry): entry is { label: string; document: NonNullable<VendorReview["report"]> } => Boolean(entry));
+  const examinedDocument = (document: NonNullable<VendorReview["report"]>) => (
+    <Text dir="auto">
+      {opensDocuments ? (
+        <Link href={hrefForViewSearch(documentSearch(document.documentId))} type="inherit">
+          {document.title}, version {document.version}
+        </Link>
+      ) : (
+        `${document.title}, version ${document.version}`
+      )}
+      {document.uploadedThrough && <> · Uploaded<ThroughApiToken name={document.uploadedThrough} /></>}
+    </Text>
+  );
   const inAppAnswers = review.questionnaireAnswerCount ?? 0;
+  const certificate = review.certificate;
+  const examined: FactItem[] = [
+    ...(review.report ? [{ label: "Report", value: examinedDocument(review.report) }] : []),
+    ...(review.questionnaire || inAppAnswers > 0
+      ? [{
+        label: "Questionnaire",
+        value: (
+          <TightStack>
+            {review.questionnaire && examinedDocument(review.questionnaire)}
+            {inAppAnswers > 0 && (
+              <Text>{inAppAnswers} {inAppAnswers === 1 ? "answer" : "answers"} recorded in app</Text>
+            )}
+          </TightStack>
+        ),
+      }]
+      : []),
+    ...(certificate
+      ? [{
+        label: "Certificate",
+        value: (
+          <TightStack>
+            <Text dir="auto">{certificate.name}, expires <DateText value={certificate.expiresOn} /></Text>
+            {certificate.document
+              ? examinedDocument(certificate.document)
+              : <Text type="supporting" color="secondary">No document</Text>}
+          </TightStack>
+        ),
+      }]
+      : []),
+  ];
   return (
     <ListItem
       label={(
-        <InlineRow>
-          <Heading level={3} accessibilityLevel={2}>Review of <DateText value={review.reviewedOn} /></Heading>
-          <Text type="supporting" color="secondary">{decisionLabels[review.decision]}</Text>
-        </InlineRow>
+        <ItemLines
+          lead={<Heading level={3} accessibilityLevel={2}>Review of <DateText value={review.reviewedOn} /></Heading>}
+          supporting={<InlineFacts items={[personInSentence(review.reviewer), decisionLabels[review.decision]]} />}
+        />
       )}
       description={(
         <ContentStack>
-          <Person person={review.reviewer} secondary="Reviewer" inline />
-          {examined.map(({ label, document }) => (
-            <Text key={label} dir="auto">
-              {label}:{" "}
-              {opensDocuments ? (
-                <Link href={hrefForViewSearch(documentSearch(document.documentId))} type="inherit" hasUnderline>
-                  {document.title}, version {document.version}
-                </Link>
-              ) : (
-                `${document.title}, version ${document.version}`
-              )}
-              {document.uploadedThrough && <> · Uploaded<ThroughApiToken name={document.uploadedThrough} /></>}
-            </Text>
-          ))}
-          {inAppAnswers > 0 && (
-            <Text>
-              Questionnaire: {inAppAnswers} {inAppAnswers === 1 ? "answer" : "answers"} recorded in app
-            </Text>
-          )}
-          {review.certificate && (
-            <Text dir="auto">
-              Certificate: {review.certificate.name}, expires <DateText value={review.certificate.expiresOn} />
-              {review.certificate.document ? (
-                <>
-                  {" · "}
-                  {opensDocuments ? (
-                    <Link href={hrefForViewSearch(documentSearch(review.certificate.document.documentId))} type="inherit" hasUnderline>
-                      {review.certificate.document.title}, version {review.certificate.document.version}
-                    </Link>
-                  ) : (
-                    `${review.certificate.document.title}, version ${review.certificate.document.version}`
-                  )}
-                  {review.certificate.document.uploadedThrough && (
-                    <> · Uploaded<ThroughApiToken name={review.certificate.document.uploadedThrough} /></>
-                  )}
-                </>
-              ) : (
-                <Text as="span" type="supporting" color="secondary"> · No document</Text>
-              )}
-            </Text>
-          )}
+          {review.decisionNotes && <Text>{review.decisionNotes}</Text>}
+          {examined.length > 0
+            ? <Facts placement="stack" items={examined} />
+            : review.documentsNotShared === 0 && <Text color="secondary">Nothing examined was recorded.</Text>}
           {review.documentsNotShared > 0 && (
             <Text color="secondary">
               {review.documentsNotShared === 1 ? "1 examined document is" : `${review.documentsNotShared} examined documents are`} not
               shared with your engagement.
             </Text>
           )}
-          {examined.length === 0 && inAppAnswers === 0 && !review.certificate && review.documentsNotShared === 0
-            && <Text color="secondary">Nothing examined was recorded.</Text>}
-          {review.decisionNotes && <Text>{review.decisionNotes}</Text>}
           {review.findings.length > 0 && (
             <ContentStack>
               <Text type="label" color="secondary">Findings</Text>
@@ -500,6 +500,7 @@ function Details({ access, vendor, tiering }: { access: WorkspaceAccess; vendor:
     ...answers,
   ];
   const longItems: FactItem[] = [
+    { label: "Service", value: vendor.service },
     {
       label: "Approval",
       value: vendor.approvedOn && vendor.approvedBy ? (

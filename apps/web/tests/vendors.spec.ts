@@ -512,10 +512,13 @@ test("vendor reviews and the review form's document field name the API token for
     }));
     await page.goto("/?view=vendors&vendor=9");
     const reviewItem = page.getByRole("list", { name: "Reviews" }).getByRole("listitem").first();
-    await expect(reviewItem.getByText(/Report: SOC 2 Type II report/)).toContainText(tokenName);
-    await expect(reviewItem.getByText(/Certificate: ISO\/IEC 27001/)).toContainText(tokenName);
-    const questionnaire = reviewItem.getByText(/Questionnaire: Security questionnaire/);
-    await expect(questionnaire).toBeVisible();
+    const examined = (label: string) => reviewItem.getByRole("term").filter({ hasText: label }).locator("+ dd");
+    await expect(examined("Report")).toContainText("SOC 2 Type II report");
+    await expect(examined("Report")).toContainText(tokenName);
+    await expect(examined("Certificate")).toContainText("ISO/IEC 27001");
+    await expect(examined("Certificate")).toContainText(tokenName);
+    const questionnaire = examined("Questionnaire");
+    await expect(questionnaire).toContainText("Security questionnaire");
     await expect(questionnaire).not.toContainText(/API token/);
   }
 

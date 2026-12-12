@@ -22,8 +22,11 @@ export function ReviewDue({ vendor, prefix }: { vendor: Vendor; prefix?: string 
   );
 }
 
-/** The certificate from the latest review that recorded one, with its expiry state and document cue. */
-export function CertificateText({ vendor }: { vendor: Vendor }) {
+/**
+ * The certificate from the latest review that recorded one, with its expiry state and, unless `showDocument` is off,
+ * the cue that no document backs it. A record's summary strip shows the date alone; the review keeps the cue.
+ */
+export function CertificateText({ vendor, showDocument = true }: { vendor: Vendor; showDocument?: boolean }) {
   const expiresOn = vendor.certificateExpiresOn;
   if (!expiresOn) return <DueText date={null} state="none" noDateText="No certificate" />;
   const due = vendor.status === "ended"
@@ -32,7 +35,7 @@ export function CertificateText({ vendor }: { vendor: Vendor }) {
       const state = vendor.certificateState === "expired" ? "expired" : vendor.certificateState === "expiring" ? "expiring" : "none";
       return <DueText date={expiresOn} state={state} prefix={state === "none" ? "Valid until" : undefined} noDateText="No certificate" />;
     })();
-  if (vendor.certificateDocumented === false) {
+  if (showDocument && vendor.certificateDocumented === false) {
     return (
       <InlineFacts
         tone="body"
