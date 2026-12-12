@@ -130,7 +130,7 @@ export type View = ViewKey | "github";
  */
 const viewDescriptions: Partial<Record<View, string>> = {
   evidence: "Check results from connected sources, documents and requests.",
-  "evidence-retention": "Retention schedules by evidence class, deletion previews, legal holds and verifiable tombstones.",
+  "evidence-retention": "Manage retention schedules, legal holds, and deletion receipts.",
   controls: "The controls you operate, with their owners, evidence and review dates.",
   "risk-register": "Risks to the program, with their owners, ratings and treatment.",
   changes: "Changes made outside a code host, with their approvals, rollback plans and outcomes.",

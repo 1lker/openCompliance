@@ -123,7 +123,7 @@ export function RetentionRulesTab({
         renderCell: (rule: RetentionRuleSummary) => (
           <Button
             label="Configure"
-            variant="ghost"
+            variant="secondary"
             aria-label={`Configure ${EVIDENCE_CLASS_LABELS[rule.evidenceClass]}`}
             onClick={(event) => {
               event.currentTarget.focus();
@@ -170,7 +170,7 @@ export function RetentionRulesTab({
         renderCell: (rule: RetentionRuleSummary) => (
           <Button
             label="Configure"
-            variant="ghost"
+            variant="secondary"
             aria-label={`Configure ${EVIDENCE_CLASS_LABELS[rule.evidenceClass]}`}
             onClick={(event) => {
               event.currentTarget.focus();
@@ -191,7 +191,7 @@ export function RetentionRulesTab({
         <MetadataListItem label="Active legal holds">
           <Text hasTabularNumbers>{overview.activeHoldCount.toLocaleString()}</Text>
         </MetadataListItem>
-        <MetadataListItem label="Tombstones recorded">
+        <MetadataListItem label="Deletions recorded">
           <Text hasTabularNumbers>{overview.tombstoneCount.toLocaleString()}</Text>
         </MetadataListItem>
         <MetadataListItem label="Last retention run">
@@ -212,7 +212,7 @@ export function RetentionRulesTab({
 
       <Region
         title="Retention schedules"
-        description="Configure retention periods per evidence class. Unset classes have no default period and are kept indefinitely until configured."
+        description="Unset classes are kept indefinitely until you set a retention period."
       >
         <RegisterTable
           kind="records"
