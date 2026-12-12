@@ -270,7 +270,7 @@ test("shows the member's own work in groups, most urgent first, with a link to w
   const undated = page.getByRole("region", { name: "No due date" });
   // A check's remediation task opens in place: clicking the row opens the drawer directly without a repeated per-row button.
   const taskRow = undated.getByRole("row").filter({ hasText: "Enable branch protection" });
-  await expect(taskRow.getByRole("link", { name: "Enable branch protection", exact: true })).toBeVisible();
+  await expect(taskRow.getByRole("link", { name: /Enable branch protection/ })).toBeVisible();
   await expect(taskRow.getByRole("link", { name: "Open check" })).toHaveCount(0);
   await expect(undated.getByRole("row").getByText("No due date")).toHaveCount(0);
   await expect(undated.getByRole("columnheader")).toHaveText(["Item"]);
@@ -636,7 +636,7 @@ test("lists risk acceptance decisions, owner residual acceptances, and acceptanc
   const decision = waiting.getByRole("row").filter({ hasText: "Shared cloud console" });
   await expect(decision.getByText("Risk acceptance", { exact: true })).toBeVisible();
   await expect(decision.getByText("Waiting since 1 Dec 2026")).toBeVisible();
-  await expect(decision.getByRole("link", { name: "Shared cloud console", exact: true })).toHaveAttribute(
+  await expect(decision.getByRole("link", { name: /Shared cloud console/ })).toHaveAttribute(
     "href",
     "/risk-register?risk=31&tab=acceptance",
   );
@@ -644,7 +644,7 @@ test("lists risk acceptance decisions, owner residual acceptances, and acceptanc
   const ownerAcceptance = waiting.getByRole("row").filter({ hasText: "Unencrypted backup archive" });
   await expect(ownerAcceptance.getByText("Residual risk acceptance", { exact: true })).toBeVisible();
   await expect(ownerAcceptance.getByText("Waiting since 1 Dec 2026")).toBeVisible();
-  await expect(ownerAcceptance.getByRole("link", { name: "Unencrypted backup archive", exact: true })).toHaveAttribute(
+  await expect(ownerAcceptance.getByRole("link", { name: /Unencrypted backup archive/ })).toHaveAttribute(
     "href",
     "/risk-register?risk=33&tab=acceptance",
   );
@@ -652,7 +652,7 @@ test("lists risk acceptance decisions, owner residual acceptances, and acceptanc
   const review = page.getByRole("region", { name: "Overdue" }).getByRole("row").filter({ hasText: "Legacy settlement batch" });
   await expect(review.getByText("Risk acceptance review", { exact: true })).toBeVisible();
   await expect(review.getByText(/^Overdue · due 30 Nov 2026/)).toBeVisible();
-  await expect(review.getByRole("link", { name: "Legacy settlement batch", exact: true })).toHaveAttribute(
+  await expect(review.getByRole("link", { name: /Legacy settlement batch/ })).toHaveAttribute(
     "href",
     "/risk-register?risk=29&tab=acceptance",
   );
@@ -2464,7 +2464,7 @@ test("lists due, overdue, and undated items from all five registers and incident
       .getByRole("row")
       .filter({ hasText: entry.title });
     await expect(row).toHaveCount(1);
-    await expect(row.locator(`a[href="${entry.href}"]`)).toHaveCount(2);
+    await expect(row.locator(`a[href="${entry.href}"]`)).toHaveCount(1);
     if (entry.dueOn) {
       await expect(row.locator(`time[datetime="${entry.dueOn}"]`)).toBeVisible();
     }

@@ -551,7 +551,7 @@ export function WorkTable({
     ...(hasRowActions ? [{
       key: "action",
       header: "Actions",
-      width: pixel(68),
+      width: pixel(88),
       align: "end" as const,
       renderCell: (item: QueueRow) => <RowMenu item={item} access={access} onOpen={onOpen} />,
     }] : []),
