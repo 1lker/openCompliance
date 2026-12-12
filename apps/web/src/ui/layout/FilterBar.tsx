@@ -109,6 +109,7 @@ function enhancePopoverFilter(child: ReactElement<SelectorProps | MultiSelectorP
   if (child.type === Selector) {
     return cloneElement(child as ReactElement<SelectorProps>, {
       isLabelHidden: false,
+      isOptional: false,
       width: "100%",
     });
   }
@@ -377,7 +378,9 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
                 <Button
                   label={activeOverflowCount > 0 ? `Filters (${activeOverflowCount})` : "Filters"}
                   variant="ghost"
-                  endContent={<Icon name="chevronDown" size="sm" />}
+                  className="oc-filter-overflow-trigger"
+                  data-active={activeOverflowCount > 0 ? "true" : undefined}
+                  endContent={<Icon icon="chevronDown" size="sm" />}
                 />
               </Popover>
             </div>
