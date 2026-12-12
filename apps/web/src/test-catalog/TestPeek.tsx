@@ -27,6 +27,7 @@ import { partitionRequirementGroups, type RequirementGroup } from "./activeFrame
 import {
   cadenceText,
   EntryState,
+  featureOffReason,
   firstSentence,
   lastCompleteRun,
   reasonText,
@@ -58,11 +59,18 @@ export function testMappingsCount(detail: TestRuleDetail, reviewer: boolean): nu
   return controlIds.size + detail.entry.requirements.length;
 }
 
-function PeekRunItem({ run, href }: { run: TestRun; href?: string }) {
+function PeekRunItem({ run, href, ruleId }: { run: TestRun; href?: string; ruleId?: string }) {
   const text = run.pullRequest != null
     ? `Pull request #${run.pullRequest}`
     : <DateText value={run.checkedAt} withTime />;
   const label = href ? <Link href={href} hasUnderline>{text}</Link> : <Text>{text}</Text>;
+  const detail = run.result !== "insufficient_evidence"
+    ? undefined
+    : run.coverageReasons.length > 0
+      ? reasonText(run.coverageReasons, run.unsetSettings, run.overlappingSettings)
+      : run.coverage === "complete" && ruleId
+        ? featureOffReason(ruleId)
+        : undefined;
   return (
     <ListItem
       label={label}
@@ -75,9 +83,7 @@ function PeekRunItem({ run, href }: { run: TestRun; href?: string }) {
           </InlineFacts>
           <InlineRow>
             <CheckResultBadge result={run.result} />
-            {run.result === "insufficient_evidence" && run.coverageReasons.length > 0 && (
-              <Text color="secondary">{reasonText(run.coverageReasons, run.unsetSettings, run.overlappingSettings)}</Text>
-            )}
+            {detail && <Text color="secondary">{detail}</Text>}
           </InlineRow>
         </TightStack>
       )}
@@ -297,7 +303,9 @@ export default function TestPeek({
         )}
         {loaded && recentRuns.length > 0 && (
           <Rows kind="log" aria-label="Latest runs">
-            {recentRuns.map((run) => <PeekRunItem key={run.checkId} run={run} href={runHref(run.checkId)} />)}
+            {recentRuns.map((run) => (
+              <PeekRunItem key={run.checkId} run={run} href={runHref(run.checkId)} ruleId={entry.ruleId} />
+            ))}
           </Rows>
         )}
       </PeekBlock>

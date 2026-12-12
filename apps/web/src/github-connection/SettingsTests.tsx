@@ -7,6 +7,7 @@ import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { CONNECTOR_SETUP_GUIDE_URL } from "../connector-coverage/display";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
+import { featureOffReason } from "../test-catalog/display";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { Actions, ContentStack, InlineRow, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
@@ -62,7 +63,9 @@ function TestGap({ test }: { test: SettingsTest }) {
   }
   // A refused read that names no permission (a 403 for a setting the plan lacks) still says why.
   const reason = test.coverageReasons.find((item) => item !== "missing_permission") ?? test.coverageReasons[0];
-  return reason ? <Text color="secondary">{reasonText[reason]}</Text> : null;
+  if (reason) return <Text color="secondary">{reasonText[reason]}</Text>;
+  const offReason = test.outcome === "insufficient_evidence" ? featureOffReason(test.ruleId) : undefined;
+  return offReason ? <Text color="secondary">{offReason}</Text> : null;
 }
 
 function TestRow({ test }: { test: SettingsTest }) {

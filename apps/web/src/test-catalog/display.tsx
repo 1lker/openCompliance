@@ -75,23 +75,40 @@ export function partialReadReason(
   return coverageReasons.length > 0 ? reasonText(coverageReasons, unsetSettings, overlappingSettings) : undefined;
 }
 
+const FEATURE_OFF_REASONS: Record<string, string> = {
+  "github.dependabot-critical-within-sla": "Dependabot alerts are off.",
+  "github.dependabot-high-within-sla": "Dependabot alerts are off.",
+  "github.dependabot-medium-low-within-sla": "Dependabot alerts are off.",
+  "github.code-scanning-critical-high-within-sla": "Code scanning is off.",
+  "github.secret-alerts-resolved": "Secret scanning is off.",
+};
+
+/** Why an alert-SLA rule with complete coverage still recorded insufficient evidence: its feature is off. */
+export function featureOffReason(ruleId: string): string | undefined {
+  return FEATURE_OFF_REASONS[ruleId];
+}
+
 /** Why a scope's latest run could not decide, in the same words as the GitHub schedule. */
-function scopeReason(scope: TestScopeState) {
+function scopeReason(scope: TestScopeState, ruleId?: string) {
   const reason = partialReadReason(scope.runReason, scope.coverageReasons, scope.unsetSettings, scope.overlappingSettings);
   if (reason) return reason;
-  return scope.coverage === "complete" ? undefined : "Coverage incomplete";
+  if (scope.coverage === "complete") {
+    return scope.result === "insufficient_evidence" && ruleId ? featureOffReason(ruleId) : undefined;
+  }
+  return "Coverage incomplete";
 }
 
 /**
  * The outcome of one scope's latest run, with the reason when it could not see enough. A rule
  * this release does not describe is said once by its caller, so its version is not repeated.
  */
-export function ScopeResult({ scope, showTarget, ruleKnown = true }: {
+export function ScopeResult({ scope, showTarget, ruleKnown = true, ruleId }: {
   scope: TestScopeState;
   showTarget: boolean;
   ruleKnown?: boolean;
+  ruleId?: string;
 }) {
-  const reason = scopeReason(scope);
+  const reason = scopeReason(scope, ruleId);
   return (
     <TightStack>
       <InlineRow>
@@ -155,6 +172,7 @@ export function EntryState({
           key={scope.targetId}
           scope={scope}
           showTarget={entry.scopes.length > 1 || entry.provider === "github"}
+          ruleId={entry.ruleId}
         />
       ))}
       {settingsLink && <Link href={settingsLink} hasUnderline>Open test settings</Link>}
