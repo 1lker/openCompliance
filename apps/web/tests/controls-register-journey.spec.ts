@@ -197,7 +197,7 @@ test("filters the controls register by framework, shows the total, and opens an 
 
   const firstBodyRow = table.getByRole("row").nth(1);
   await expect(firstBodyRow.getByRole("link", { name: overdueControl.title })).toBeVisible();
-  await expect(firstBodyRow).toContainText("Overdue");
+  await expect(firstBodyRow).toContainText("Review overdue");
   await expect(firstBodyRow).toContainText("Failed");
   await expect(firstBodyRow).not.toContainText(iso27001.name);
 
