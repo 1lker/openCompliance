@@ -675,7 +675,8 @@ async fn proposer_withdraws_pending_exception_records_activity_and_can_propose_a
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn withdrawing_renewal_keeps_earlier_approved_exception_on_same_revision_and_allows_re_renewal() {
+async fn withdrawing_renewal_keeps_earlier_approved_exception_on_same_revision_and_allows_re_renewal()
+ {
     let pool = crate::test_support::connect_and_migrate_env(
         "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
@@ -801,8 +802,12 @@ async fn withdrawing_renewal_keeps_earlier_approved_exception_on_same_revision_a
 
     // 4. Audit engagement check read and signed handoff export both return approved #1.
     let binding = json!({"workspaceId": workspace, "memberId": "proposer"});
-    let period_from = (Utc::now() - Duration::days(30)).format("%Y-%m-%d").to_string();
-    let period_until = (Utc::now() + Duration::days(30)).format("%Y-%m-%d").to_string();
+    let period_from = (Utc::now() - Duration::days(30))
+        .format("%Y-%m-%d")
+        .to_string();
+    let period_until = (Utc::now() + Duration::days(30))
+        .format("%Y-%m-%d")
+        .to_string();
     let (status, engagement) = call(
         &app,
         "/api/audit-engagements",
@@ -855,7 +860,10 @@ async fn withdrawing_renewal_keeps_earlier_approved_exception_on_same_revision_a
     let bytes = to_bytes(exported.into_body(), 1024 * 1024).await.unwrap();
     let handoff = crate::handoff_package::test_support::unpack(&bytes);
     assert_eq!(handoff["checks"][0]["exception"]["id"], json!(first_id));
-    assert_eq!(handoff["checks"][0]["exception"]["state"], json!("approved"));
+    assert_eq!(
+        handoff["checks"][0]["exception"]["state"],
+        json!("approved")
+    );
 
     // 5. Proposing without renewsExceptionId returns 409 exception_already_exists (not DB 500).
     let (status, dup) = call(

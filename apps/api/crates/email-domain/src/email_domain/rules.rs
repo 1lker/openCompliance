@@ -483,7 +483,12 @@ fn spf_lookup_limit(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
         }
         SpfCount::Unreadable(name, reason) => {
             tally.read("SPF record", name, |texts| joined(&spf_only(texts)));
-            tally.dns_note("lookups", "SPF DNS lookups", name, unreadable(name, *reason));
+            tally.dns_note(
+                "lookups",
+                "SPF DNS lookups",
+                name,
+                unreadable(name, *reason),
+            );
             (
                 Outcome::InsufficientEvidence,
                 format!(

@@ -289,7 +289,9 @@ struct DetailedEvaluation<'a> {
 
 fn newer_review<'a>(current: Option<&'a Review>, candidate: &'a Review) -> Option<&'a Review> {
     match current {
-        Some(existing) if (existing.submitted_at, existing.id) >= (candidate.submitted_at, candidate.id) => {
+        Some(existing)
+            if (existing.submitted_at, existing.id) >= (candidate.submitted_at, candidate.id) =>
+        {
             Some(existing)
         }
         _ => Some(candidate),
@@ -350,7 +352,8 @@ fn evaluate_detailed(snapshot: &ApprovalSnapshot) -> Option<DetailedEvaluation<'
             continue;
         }
         if dismissed_at.is_some_and(|dismissed| dismissed < merge) {
-            if decision == ReviewDecision::Approved && review.commit_sha.as_ref() == Some(head_sha) {
+            if decision == ReviewDecision::Approved && review.commit_sha.as_ref() == Some(head_sha)
+            {
                 dismissed_head_approval = true;
             }
             continue;

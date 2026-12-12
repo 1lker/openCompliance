@@ -1668,7 +1668,10 @@ async fn github_change_approval_targets_pull_request_and_keeps_unrelated_prs_sep
     let (_, review) = f
         .call(&format!("/api/checks/{failed_bp}/review"), &operator, None)
         .await;
-    let digest = review["evidenceRevisionDigest"].as_str().unwrap().to_owned();
+    let digest = review["evidenceRevisionDigest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let exc_route = format!("/api/checks/{failed_bp}/exceptions");
     let (status, proposed) = f
         .call(
@@ -1726,10 +1729,19 @@ async fn github_change_approval_targets_pull_request_and_keeps_unrelated_prs_sep
 
     // Record a later complete passing run of the same subject.
     let passed_bp = f
-        .google_run("C03retest", Utc::now() - Duration::minutes(5), &[true], None)
+        .google_run(
+            "C03retest",
+            Utc::now() - Duration::minutes(5),
+            &[true],
+            None,
+        )
         .await;
     let (status, tasks_after) = f
-        .call(&format!("/api/remediations?checkId={failed_bp}"), &operator, None)
+        .call(
+            &format!("/api/remediations?checkId={failed_bp}"),
+            &operator,
+            None,
+        )
         .await;
     assert_eq!(status, StatusCode::OK, "{tasks_after}");
     assert_eq!(tasks_after["tasks"][0]["status"], "verified");
@@ -1760,7 +1772,7 @@ async fn github_change_approval_targets_pull_request_and_keeps_unrelated_prs_sep
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn migration_0217_moves_github_scheduled_tasks_to_connector_check_preserving_state_and_activity()
-{
+ {
     use std::borrow::Cow;
     use std::num::NonZeroU64;
 
@@ -1930,9 +1942,27 @@ async fn migration_0217_moves_github_scheduled_tasks_to_connector_check_preservi
     .await
     .unwrap();
     for (run_id, outcome, check_id, from, due) in [
-        (1i64, "failed", &pr201.check_id, "2026-01-15T00:00:00Z", "2026-01-16T00:00:00Z"),
-        (2i64, "failed", &pr202.check_id, "2026-01-16T00:00:00Z", "2026-01-17T00:00:00Z"),
-        (3i64, "passed", &pr203.check_id, "2026-01-17T00:00:00Z", "2026-01-18T00:00:00Z"),
+        (
+            1i64,
+            "failed",
+            &pr201.check_id,
+            "2026-01-15T00:00:00Z",
+            "2026-01-16T00:00:00Z",
+        ),
+        (
+            2i64,
+            "failed",
+            &pr202.check_id,
+            "2026-01-16T00:00:00Z",
+            "2026-01-17T00:00:00Z",
+        ),
+        (
+            3i64,
+            "passed",
+            &pr203.check_id,
+            "2026-01-17T00:00:00Z",
+            "2026-01-18T00:00:00Z",
+        ),
     ] {
         sqlx::query(
             "INSERT INTO github_scheduled_check_runs
@@ -2016,16 +2046,20 @@ async fn migration_0217_moves_github_scheduled_tasks_to_connector_check_preservi
     crate::test_support::run_migrations_without_lock_timeout(&pool, all).await;
 
     // 1. Both tasks moved to connector_check, keeping owner, due date, state, proof, and history.
-    let (open_kind, open_source_id, open_due, open_owner): (String, String, Option<chrono::NaiveDate>, Option<String>) =
-        sqlx::query_as(
-            "SELECT source_kind, source_id, due_on, owner_member_id
+    let (open_kind, open_source_id, open_due, open_owner): (
+        String,
+        String,
+        Option<chrono::NaiveDate>,
+        Option<String>,
+    ) = sqlx::query_as(
+        "SELECT source_kind, source_id, due_on, owner_member_id
              FROM remediation_tasks WHERE workspace_id = $1 AND id = $2",
-        )
-        .bind(&w)
-        .bind(open_task_id)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    )
+    .bind(&w)
+    .bind(open_task_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     assert_eq!(open_kind, "connector_check");
     assert_eq!(
         open_source_id,
@@ -2132,9 +2166,16 @@ async fn migration_0217_moves_github_scheduled_tasks_to_connector_check_preservi
     assert_eq!(listed_ver["tasks"][0]["proofCheckId"], pr203.check_id);
 
     let (_, rev202) = f
-        .call(&format!("/api/checks/{}/review", pr202.check_id), &operator, None)
+        .call(
+            &format!("/api/checks/{}/review", pr202.check_id),
+            &operator,
+            None,
+        )
         .await;
-    let digest202 = rev202["evidenceRevisionDigest"].as_str().unwrap().to_owned();
+    let digest202 = rev202["evidenceRevisionDigest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let exc_route = format!("/api/checks/{}/exceptions", pr202.check_id);
     let (status, prop) = f
         .call(
@@ -2207,7 +2248,7 @@ async fn migration_0217_moves_github_scheduled_tasks_to_connector_check_preservi
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn list_remediation_tasks_status_open_returns_older_open_tasks_past_twenty_closed_tasks_and_exposes_control_review()
-{
+ {
     let f = fixture().await;
     let w = f.workspace.clone();
     let operator = f.login(&w, "operator", Role::Operator, None).await;

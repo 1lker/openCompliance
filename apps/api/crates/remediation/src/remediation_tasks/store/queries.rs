@@ -7,8 +7,8 @@ use super::{
     models::{RemediationClosureWithoutProof, RemediationTask},
     sql::task_select,
     types::{
-        DueDateDefaults, Error, Filter, PAGE_SIZE, RemediationListStatus, Severity, SeverityDueDate,
-        SourceKind,
+        DueDateDefaults, Error, Filter, PAGE_SIZE, RemediationListStatus, Severity,
+        SeverityDueDate, SourceKind,
     },
 };
 use crate::{
@@ -134,8 +134,7 @@ pub(super) async fn source(
 ) -> Result<Source, Error> {
     if kind == SourceKind::ConnectorCheck {
         let organization_rules = github_inventory::organization_rule_ids();
-        let subject_sql =
-            "COALESCE(connector_check_subject($1, c.id), jsonb_build_array('github', 'github.change-approval', c.id)::text)";
+        let subject_sql = "COALESCE(connector_check_subject($1, c.id), jsonb_build_array('github', 'github.change-approval', c.id)::text)";
         let current_closed = github_inventory::current_organization_check(
             "closed.workspace_id",
             "closed.failure_check_id",

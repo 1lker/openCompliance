@@ -372,7 +372,8 @@ export function CheckDetail({
     && review.state.kind === "ready"
     && review.state.review.disposition === "pending_review"
     && review.state.review.dispositionHistory.length === 0
-    && review.state.review.followUps.length === 0,
+    && review.state.review.followUps.length === 0
+    && (review.state.review.engagementReviews?.length ?? 0) === 0,
   );
 
   return (
