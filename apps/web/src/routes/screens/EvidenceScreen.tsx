@@ -112,6 +112,7 @@ export default function EvidenceScreen() {
         filters={filters}
         check={session.selected}
         retentionDueAt={session.selectedRetentionDueAt}
+        retentionHolders={session.selectedBlockers}
         openingId={session.openingId ?? undefined}
         detailFailed={session.detailFailed}
         failedCheckId={session.failedCheckId ?? undefined}

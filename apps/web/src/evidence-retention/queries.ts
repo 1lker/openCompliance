@@ -18,7 +18,7 @@ import {
   runRetention,
   updateRetentionRule,
 } from "./transport";
-import type { EvidenceRetentionClass } from "./types";
+import type { EvidenceRetentionClass, RecordRetentionStatusResponse } from "./types";
 
 /** Stable scope string derived from `sessionScopeKey(access)` so cached queries never cross roles or capabilities. */
 export function retentionScope(access: WorkspaceAccess): string {
@@ -124,13 +124,19 @@ export function useRetentionScopeGuard(
   return { unavailable, rejectScope, withdraw } as const;
 }
 
-/** Reads scheduled retention date, tombstone marker and active holders for one evidence record. */
+/**
+ * Reads scheduled retention date, tombstone marker and active holders for one evidence record.
+ * `known` is that status as another read already returned it: it fills the query without a request of its
+ * own, and the query reads again only when a retention change invalidates it.
+ */
 export function useRecordRetentionStatus(
   access: WorkspaceAccess | null,
   evidenceClass: EvidenceRetentionClass,
   recordId: string | null | undefined,
   onAccessChange?: (error?: ApiError) => void,
+  known?: RecordRetentionStatusResponse,
 ) {
+  const queryClient = useQueryClient();
   const scope = access ? retentionScope(access) : "";
   const canRead = Boolean(
     access
@@ -139,11 +145,20 @@ export function useRecordRetentionStatus(
     && reachesSection(access, "recordRetentionStatus")
     && recordId,
   );
+  const queryKey = retentionKeys.recordStatus(scope, evidenceClass, recordId ?? "");
   const query = useQuery({
-    queryKey: retentionKeys.recordStatus(scope, evidenceClass, recordId ?? ""),
+    queryKey,
     queryFn: ({ signal }) => readRecordRetentionStatus(evidenceClass, recordId!, signal, access),
     enabled: canRead,
+    ...(known ? { initialData: known, staleTime: Number.POSITIVE_INFINITY } : {}),
   });
+
+  const appliedKnown = useRef<RecordRetentionStatusResponse | undefined>(undefined);
+  useEffect(() => {
+    if (!known || appliedKnown.current === known) return;
+    appliedKnown.current = known;
+    queryClient.setQueryData(retentionKeys.recordStatus(scope, evidenceClass, known.recordId), known);
+  }, [queryClient, scope, evidenceClass, known]);
 
   useEffect(() => {
     if (query.error instanceof RetentionScopeError) {

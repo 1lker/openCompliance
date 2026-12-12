@@ -1,4 +1,6 @@
 import { ApiError, loadCheckDetail, loadCheckPage, type Check, type CheckPage } from "../api";
+import { decodeBlocker } from "../evidence-retention/transport";
+import type { RetentionBlocker } from "../evidence-retention/types";
 import { hasActiveEvidenceFilters, pageKey, type EvidenceRoute } from "../evidence/route";
 import { sameAccess } from "../shared/access";
 import { COMPACT_MEDIA_QUERY } from "../ui/breakpoints";
@@ -54,6 +56,7 @@ export async function readEvidence(
     : (route.checkId ?? (opensFirstCheck ? page.checks[0]?.id : undefined) ?? null);
   let selected: Check | undefined;
   let selectedRetentionDueAt: string | null | undefined;
+  let selectedBlockers: RetentionBlocker[] | undefined;
   let detailFailed = false;
   let access = page.access;
   if (openedId !== null) {
@@ -72,6 +75,7 @@ export async function readEvidence(
       }
       selected = detail.check;
       selectedRetentionDueAt = detail.retentionDueAt;
+      selectedBlockers = detail.blockers?.map(decodeBlocker);
       access = detail.access ?? access;
     }
   }
@@ -86,6 +90,7 @@ export async function readEvidence(
       selected,
       ...(detailFailed ? { detailFailed: true } : {}),
       ...(selectedRetentionDueAt !== undefined ? { selectedRetentionDueAt } : {}),
+      ...(selectedBlockers ? { selectedBlockers } : {}),
       access,
     },
   };

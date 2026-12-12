@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ApiError, Check, CheckCursor, CheckSummary, WorkspaceAccess } from "../api";
 import type { ConfirmedReview404, ReviewNotFoundScope } from "../AuditorReview";
 import { CheckDetailPending, WorkspacePending } from "../WorkspaceFeedback";
+import type { RetentionBlocker } from "../evidence-retention/types";
 import { hrefForViewSearch } from "../routes/paths";
 import { COMPACT_MEDIA_QUERY } from "../ui/breakpoints";
 import { useRecordTitle } from "../ui/documentTitle";
@@ -23,6 +24,7 @@ export default function EvidenceWorkspace({
   filters = EMPTY_EVIDENCE_FILTERS,
   check,
   retentionDueAt,
+  retentionHolders,
   openingId,
   detailFailed = false,
   failedCheckId,
@@ -50,6 +52,8 @@ export default function EvidenceWorkspace({
   check?: Check;
   /** Scheduled deletion date for the opened check under the connector_receipts retention rule. */
   retentionDueAt?: string | null;
+  /** Active holders of the opened check, read with its detail; absent when the member cannot read them. */
+  retentionHolders?: RetentionBlocker[];
   /** The check the URL names while its detail is read; the list stays and the detail shows a placeholder. */
   openingId?: string;
   /** True when reading the opened check's detail failed while the Checks page itself loaded. */
@@ -85,6 +89,8 @@ export default function EvidenceWorkspace({
   const detailData = useCheckDetailData({
     check,
     checks,
+    retentionDueAt,
+    retentionHolders,
     access,
     confirmedReview404,
     onEvidenceSynced,
