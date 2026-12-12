@@ -321,33 +321,6 @@ test("opens a control peek from the title link, steps with replace, keeps it acr
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test("a control peek's fact labels each stay on one line and its values share one left edge", { tag: "@narrow" }, async ({ page }) => {
-  await mockSession(page);
-  await mockRegister(page);
-  await page.route("**/api/controls/*/revisions*", (route) =>
-    route.fulfill({ json: { access: operator, revisions: [baseControl], nextBefore: null } }));
-
-  await page.goto("/controls?peek=control%3A12");
-  const peek = page.getByRole("dialog", { name: baseControl.title });
-  await expect(peek).toBeVisible();
-
-  const facts = peek.locator(".oc-facts").first();
-  const terms = facts.getByRole("term");
-  expect(await terms.count(), "the peek lists several facts").toBeGreaterThan(1);
-  const valueEdges: number[] = [];
-  for (const term of await terms.all()) {
-    const label = (await term.textContent()) ?? "";
-    const lines = await term.evaluate((node) => {
-      const range = document.createRange();
-      range.selectNodeContents(node);
-      return new Set(Array.from(range.getClientRects()).map((rect) => Math.round(rect.top))).size;
-    });
-    expect(lines, `${label} stays on one line`).toBe(1);
-    valueEdges.push((await term.locator("+ dd").boundingBox())!.x);
-  }
-  expect(Math.max(...valueEdges) - Math.min(...valueEdges), "values share one left edge").toBeLessThanOrEqual(1);
-});
-
 test("loads a directly linked peek outside the current page and rejects malformed peek IDs without requesting them", async ({ page }) => {
   await mockSession(page);
   await mockRegister(page);

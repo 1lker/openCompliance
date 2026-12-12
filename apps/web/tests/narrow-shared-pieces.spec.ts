@@ -450,6 +450,24 @@ async function expectRegionActions(
   }
 }
 
+/** A peek's facts keep each label on one line and the values on one left edge, so the label column fits its labels. */
+async function expectPeekFactsAligned(peek: Locator, label: string) {
+  const terms = peek.locator(".oc-facts").first().getByRole("term");
+  expect(await terms.count(), `${label} lists several facts`).toBeGreaterThan(1);
+  const valueEdges: number[] = [];
+  for (const term of await terms.all()) {
+    const name = (await term.textContent()) ?? "";
+    const lines = await term.evaluate((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return new Set(Array.from(range.getClientRects()).map((rect) => Math.round(rect.top))).size;
+    });
+    expect(lines, `${label} fact label "${name}" stays on one line`).toBe(1);
+    valueEdges.push((await term.locator("+ dd").boundingBox())!.x);
+  }
+  expect(Math.max(...valueEdges) - Math.min(...valueEdges), `${label} values share one left edge`).toBeLessThanOrEqual(1);
+}
+
 async function expectOverlayFooterOrdered(
   container: Locator,
   desktopButtons: Locator[],
@@ -840,6 +858,7 @@ test("VendorPeek keeps its NavigationRoot footer link and primary action on one 
   const footer = peek.locator(".oc-actions");
   await expectActionsResponsive(footer, [openFullRecord, recordReview], viewportWidth, "VendorPeek", "row");
   expect(await actionDomLabels(footer), `VendorPeek DOM order at ${viewportWidth} px`).toEqual(["Open full record", "Record review"]);
+  await expectPeekFactsAligned(peek, "VendorPeek");
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
