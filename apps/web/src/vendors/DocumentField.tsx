@@ -38,10 +38,11 @@ export function DocumentVersionText({ value }: { value: DocumentVersionChoice | 
 }
 
 /** A form field that holds one exact document version and opens the document picker or inline upload to change it. */
-export function DocumentField({ id, label, description, value, status, isDisabled, onChoose, onUpload, onClear }: {
+export function DocumentField({ id, label, description, isOptional = true, value, status, isDisabled, onChoose, onUpload, onClear }: {
   id: string;
   label: string;
   description?: string;
+  isOptional?: boolean;
   value: DocumentVersionChoice | null;
   status?: FieldStatusInput;
   isDisabled: boolean;
@@ -52,7 +53,7 @@ export function DocumentField({ id, label, description, value, status, isDisable
   const labelId = `${id}-label`;
   const describedBy = [description && `${id}-desc`, status?.message && `${id}-status`].filter(Boolean).join(" ");
   return (
-    <Field label={label} inputID={id} labelID={labelId} isGroupLabel isOptional description={description}
+    <Field label={label} inputID={id} labelID={labelId} isGroupLabel isOptional={isOptional} description={description}
       status={status} isDisabled={isDisabled}>
       <ContentStack role="group" aria-labelledby={labelId} aria-describedby={describedBy || undefined}>
         <RowWithAction

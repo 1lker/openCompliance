@@ -25,6 +25,7 @@ use crate::{
     access::{self, Member},
     control_register::starter_controls::library,
     errors::{self, conflict, invalid, not_found},
+    limits::TITLE_MAX,
     validation::positive_id,
 };
 
@@ -132,12 +133,20 @@ pub(crate) struct ReviewQuestion {
     conditional_on: Option<QuestionCondition>,
     evidence_expected: String,
     finding_trigger: String,
+    /// Concise finding title prefilled when this question triggers a finding.
+    #[serde(default)]
+    #[schema(required = false)]
+    finding_title: String,
     starter_controls: Vec<String>,
     framework_requirements: BTreeMap<String, Vec<String>>,
     sources: Vec<QuestionSource>,
 }
 
 impl ReviewQuestion {
+    pub(super) fn id(&self) -> &str {
+        &self.id
+    }
+
     pub(super) fn answer_type(&self) -> AnswerType {
         self.answer_type
     }
@@ -411,9 +420,15 @@ fn validate(
         if question.text.trim().is_empty()
             || question.evidence_expected.trim().is_empty()
             || question.finding_trigger.trim().is_empty()
+            || question.finding_title.trim().is_empty()
         {
             problems.push(format!(
-                "question '{id}': text, evidenceExpected and findingTrigger must not be empty"
+                "question '{id}': text, evidenceExpected, findingTrigger and findingTitle must not be empty"
+            ));
+        }
+        if question.finding_title.chars().count() > TITLE_MAX {
+            problems.push(format!(
+                "question '{id}': findingTitle must be at most {TITLE_MAX} characters"
             ));
         }
         if question.sources.is_empty()
@@ -764,6 +779,56 @@ mod tests {
         assert_eq!(ncsc_sources, 33);
         assert_eq!(enisa_sources, 23);
         assert!(!SHIPPED.contains('\u{2014}'));
+        for question in &set.questions {
+            let title = question.finding_title.trim();
+            assert!(!title.is_empty(), "{}: empty findingTitle", question.id);
+            assert!(
+                title.chars().count() <= TITLE_MAX,
+                "{}: findingTitle too long ({}): {title}",
+                question.id,
+                title.chars().count()
+            );
+            assert!(
+                !title.ends_with('.') && !title.contains('_'),
+                "{}: findingTitle should be a plain concise title: {title}",
+                question.id
+            );
+        }
+    }
+
+    #[test]
+    fn empty_or_overlong_finding_title_stops_startup() {
+        let q0 = question_id(0);
+        let empty = problems_after(|set| {
+            set["questions"][0]["findingTitle"] = json!("   ");
+        });
+        assert_refused_by(&empty, &[&q0, "findingTitle"]);
+
+        let overlong = problems_after(|set| {
+            set["questions"][0]["findingTitle"] = json!("x".repeat(TITLE_MAX + 1));
+        });
+        let limit_phrase = format!("{TITLE_MAX} characters");
+        assert_refused_by(&overlong, &[&q0, &limit_phrase]);
+    }
+
+    #[test]
+    fn finding_title_uses_shared_title_max_limit() {
+        let q0 = question_id(0);
+        let title_85 = "x".repeat(85);
+        let accepted = problems_after(|set| {
+            set["questions"][0]["findingTitle"] = json!(title_85);
+        });
+        assert!(
+            accepted.is_empty(),
+            "85-char findingTitle should be accepted under TITLE_MAX ({}): {accepted:?}",
+            crate::limits::TITLE_MAX
+        );
+
+        let over_limit = problems_after(|set| {
+            set["questions"][0]["findingTitle"] = json!("x".repeat(crate::limits::TITLE_MAX + 1));
+        });
+        let limit_phrase = format!("{} characters", crate::limits::TITLE_MAX);
+        assert_refused_by(&over_limit, &[&q0, &limit_phrase]);
     }
 
     /// The startup problems of the shipped set after `change`; empty when it is still accepted.
