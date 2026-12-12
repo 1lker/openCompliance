@@ -291,7 +291,7 @@ test("My work and Home's Needs attention say a failed check was self-reported, a
     evidenceRevisionDigest: null, title, detail, dueOn: null, waitingSince: "2026-12-05", count: 1,
     ...(selfReported ? { selfReported } : {}),
   });
-  const none = { total: 0, items: [], nextCursor: null };
+  const none = { total: 0, records: 0, items: [], nextCursor: null };
   const work = {
     access: operator, asOf: "2026-12-06T09:00:00Z", dueSoonDays: 7,
     asked: ["control_review", "evidence_request", "remediation_task", "expired_exception", "vendor_review", "vendor_certificate",
@@ -299,7 +299,7 @@ test("My work and Home's Needs attention say a failed check was self-reported, a
     groups: {
       overdue: none, dueSoon: none, upcoming: none, noDate: none,
       waiting: {
-        total: 2, nextCursor: null,
+        total: 2, records: 2, nextCursor: null,
         items: [failed(scripted.id, scripted.title, scripted.repository, true), failed(connector.id, connector.title, connector.repository)],
       },
     },

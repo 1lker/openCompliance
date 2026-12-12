@@ -102,7 +102,7 @@ const overview: Overview = {
 } as unknown as Overview;
 
 function emptyWork(access: WorkspaceAccess): MyWork {
-  const group = { total: 0, items: [], nextCursor: null };
+  const group = { total: 0, records: 0, items: [], nextCursor: null };
   return {
     access,
     asOf: new Date().toISOString(),

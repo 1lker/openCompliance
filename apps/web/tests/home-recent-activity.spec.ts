@@ -45,7 +45,7 @@ function overviewFor(access: WorkspaceAccess): Overview {
 }
 
 function group(items: WorkItem[]): WorkGroup {
-  return { total: items.length, items, nextCursor: null };
+  return { total: items.length, records: items.length, items, nextCursor: null };
 }
 
 const emptyGroup = group([]);

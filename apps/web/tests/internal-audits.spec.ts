@@ -1278,7 +1278,7 @@ test("overdue management reviews and corrective actions appear in Overview and M
       asked: ["management_review", "internal_audit", "corrective_action"],
       groups: {
         overdue: {
-          total: 3,
+          total: 3, records: 3,
           nextCursor: null,
           items: [
             {
@@ -1325,10 +1325,10 @@ test("overdue management reviews and corrective actions appear in Overview and M
             },
           ],
         },
-        waiting: { total: 0, nextCursor: null, items: [] },
-        dueSoon: { total: 0, nextCursor: null, items: [] },
-        upcoming: { total: 0, nextCursor: null, items: [] },
-        noDate: { total: 0, nextCursor: null, items: [] },
+        waiting: { total: 0, records: 0, nextCursor: null, items: [] },
+        dueSoon: { total: 0, records: 0, nextCursor: null, items: [] },
+        upcoming: { total: 0, records: 0, nextCursor: null, items: [] },
+        noDate: { total: 0, records: 0, nextCursor: null, items: [] },
       },
     },
   }));
@@ -2009,11 +2009,11 @@ test("completing a management review invalidates the My work queue cache", async
         dueSoonDays: 30,
         asked: ["management_review"],
         groups: {
-          overdue: { total: overdueItems.length, nextCursor: null, items: overdueItems },
-          waiting: { total: 0, nextCursor: null, items: [] },
-          dueSoon: { total: 0, nextCursor: null, items: [] },
-          upcoming: { total: 0, nextCursor: null, items: [] },
-          noDate: { total: 0, nextCursor: null, items: [] },
+          overdue: { total: overdueItems.length, records: overdueItems.length, nextCursor: null, items: overdueItems },
+          waiting: { total: 0, records: 0, nextCursor: null, items: [] },
+          dueSoon: { total: 0, records: 0, nextCursor: null, items: [] },
+          upcoming: { total: 0, records: 0, nextCursor: null, items: [] },
+          noDate: { total: 0, records: 0, nextCursor: null, items: [] },
         },
       },
     });

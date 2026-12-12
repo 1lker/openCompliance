@@ -422,11 +422,11 @@ test("refreshes authorized checks when a new session for the same reviewer ident
       dueSoonDays: 7,
       asked: ["engagement"],
       groups: {
-        overdue: { total: 0, items: [], nextCursor: null },
-        dueSoon: { total: 0, items: [], nextCursor: null },
-        upcoming: { total: 0, items: [], nextCursor: null },
-        waiting: { total: 0, items: [], nextCursor: null },
-        noDate: { total: 0, items: [], nextCursor: null },
+        overdue: { total: 0, records: 0, items: [], nextCursor: null },
+        dueSoon: { total: 0, records: 0, items: [], nextCursor: null },
+        upcoming: { total: 0, records: 0, items: [], nextCursor: null },
+        waiting: { total: 0, records: 0, items: [], nextCursor: null },
+        noDate: { total: 0, records: 0, items: [], nextCursor: null },
       },
     },
   }));
@@ -1283,11 +1283,11 @@ test("supersedes held broader GET /api/overview 200 after 401 then same-identity
       dueSoonDays: 7,
       asked: [],
       groups: {
-        overdue: { total: 0, items: [], nextCursor: null },
-        dueSoon: { total: 0, items: [], nextCursor: null },
-        upcoming: { total: 0, items: [], nextCursor: null },
-        waiting: { total: 0, items: [], nextCursor: null },
-        noDate: { total: 0, items: [], nextCursor: null },
+        overdue: { total: 0, records: 0, items: [], nextCursor: null },
+        dueSoon: { total: 0, records: 0, items: [], nextCursor: null },
+        upcoming: { total: 0, records: 0, items: [], nextCursor: null },
+        waiting: { total: 0, records: 0, items: [], nextCursor: null },
+        noDate: { total: 0, records: 0, items: [], nextCursor: null },
       },
     },
   }));

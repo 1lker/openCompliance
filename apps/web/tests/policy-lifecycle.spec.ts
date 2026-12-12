@@ -33,7 +33,7 @@ const REVISION_DIGEST = `sha256:${createHash("sha256")
   .update(`[${JSON.stringify(WORKSPACE_ID)},${POLICY_ID},1,${JSON.stringify(POLICY_TITLE)},${JSON.stringify(POLICY_CONTENT)}]`)
   .digest("hex")}`;
 
-const emptyWorkGroup: WorkGroup = { total: 0, items: [], nextCursor: null };
+const emptyWorkGroup: WorkGroup = { total: 0, records: 0, items: [], nextCursor: null };
 
 function baseRevision(): Revision {
   return {
@@ -410,7 +410,7 @@ test("assigning an operator to an in-force policy lets the operator acknowledge 
       asked: ["policy_acknowledgement"],
       groups: {
         overdue: emptyWorkGroup,
-        dueSoon: { total: items.length, items, nextCursor: null },
+        dueSoon: { total: items.length, records: items.length, items, nextCursor: null },
         upcoming: emptyWorkGroup,
         waiting: emptyWorkGroup,
         noDate: emptyWorkGroup,

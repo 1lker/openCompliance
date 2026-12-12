@@ -567,11 +567,11 @@ test("moves back and forward across routes without reloading the workspace", { t
       dueSoonDays: 7,
       asked: ["engagement"],
       groups: {
-        overdue: { total: 0, items: [], nextCursor: null },
-        dueSoon: { total: 0, items: [], nextCursor: null },
-        upcoming: { total: 0, items: [], nextCursor: null },
-        waiting: { total: 0, items: [], nextCursor: null },
-        noDate: { total: 0, items: [], nextCursor: null },
+        overdue: { total: 0, records: 0, items: [], nextCursor: null },
+        dueSoon: { total: 0, records: 0, items: [], nextCursor: null },
+        upcoming: { total: 0, records: 0, items: [], nextCursor: null },
+        waiting: { total: 0, records: 0, items: [], nextCursor: null },
+        noDate: { total: 0, records: 0, items: [], nextCursor: null },
       },
     },
   }));

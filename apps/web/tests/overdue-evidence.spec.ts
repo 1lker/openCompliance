@@ -467,11 +467,11 @@ test("keeps overdue requests and exact Controls detail private to workspace oper
       dueSoonDays: 7,
       asked: ["engagement"],
       groups: {
-        overdue: { total: 0, items: [], nextCursor: null },
-        dueSoon: { total: 0, items: [], nextCursor: null },
-        upcoming: { total: 0, items: [], nextCursor: null },
-        waiting: { total: 0, items: [], nextCursor: null },
-        noDate: { total: 0, items: [], nextCursor: null },
+        overdue: { total: 0, records: 0, items: [], nextCursor: null },
+        dueSoon: { total: 0, records: 0, items: [], nextCursor: null },
+        upcoming: { total: 0, records: 0, items: [], nextCursor: null },
+        waiting: { total: 0, records: 0, items: [], nextCursor: null },
+        noDate: { total: 0, records: 0, items: [], nextCursor: null },
       },
     },
   }));

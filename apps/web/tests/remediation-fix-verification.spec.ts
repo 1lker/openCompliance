@@ -19,7 +19,7 @@ const complianceManager: WorkspaceAccess = {
 };
 const cara = person("cara", "Cara Diaz");
 const mia = person("mia", "Mia Chen");
-const emptyGroup = { total: 0, items: [], nextCursor: null };
+const emptyGroup = { total: 0, records: 0, items: [], nextCursor: null };
 const refusal = { status: 403, json: { error: "role_not_allowed" } };
 
 const check: Check = {
@@ -54,7 +54,7 @@ function workQueue(access: WorkspaceAccess, items: object[]) {
   return {
     access, asOf: new Date().toISOString(), dueSoonDays: 7, asked: ["remediation_task"],
     groups: { overdue: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup,
-      noDate: items.length ? { total: items.length, items, nextCursor: null } : emptyGroup },
+      noDate: items.length ? { total: items.length, records: items.length, items, nextCursor: null } : emptyGroup },
   };
 }
 

@@ -514,11 +514,11 @@ test(
             dueSoonDays: 7,
             asked: ["engagement"],
             groups: {
-              overdue: { total: 0, items: [], nextCursor: null },
-              dueSoon: { total: 0, items: [], nextCursor: null },
-              upcoming: { total: 0, items: [], nextCursor: null },
-              waiting: { total: 0, items: [], nextCursor: null },
-              noDate: { total: 0, items: [], nextCursor: null },
+              overdue: { total: 0, records: 0, items: [], nextCursor: null },
+              dueSoon: { total: 0, records: 0, items: [], nextCursor: null },
+              upcoming: { total: 0, records: 0, items: [], nextCursor: null },
+              waiting: { total: 0, records: 0, items: [], nextCursor: null },
+              noDate: { total: 0, records: 0, items: [], nextCursor: null },
             },
           },
         }),
@@ -1006,7 +1006,7 @@ test(
     );
     await page.route(/\/api\/my-work(?:\?|$)/, (route) => {
       const scope = (new URL(route.request().url()).searchParams.get("scope") ?? "mine") as WorkScope;
-      const emptyGroup = { total: 0, items: [], nextCursor: null };
+      const emptyGroup = { total: 0, records: 0, items: [], nextCursor: null };
       const queueItem = {
         kind: "control_review" as const,
         primaryAction: "review_control" as const,
@@ -1033,7 +1033,7 @@ test(
         asked: ["control_review", "control_owner"],
         groups: {
           overdue: emptyGroup,
-          dueSoon: { total: 1, items: [queueItem], nextCursor: null },
+          dueSoon: { total: 1, records: 1, items: [queueItem], nextCursor: null },
           upcoming: emptyGroup,
           waiting: emptyGroup,
           noDate: emptyGroup,

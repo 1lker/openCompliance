@@ -248,16 +248,17 @@ function decodeItem(value: unknown, group: WorkGroupKey): WorkItem {
 
 /** The first page of a group lists everything or says there is more; a later page may hold fewer than the total. */
 function decodeGroup(value: unknown, group: WorkGroupKey, firstPage: boolean): WorkGroup {
-  if (!isRecord(value) || !isNonNegativeSafeInteger(value.total) || !Array.isArray(value.items) || !isNullable(value.nextCursor, isText)) {
+  if (!isRecord(value) || !isNonNegativeSafeInteger(value.total) || !isNonNegativeSafeInteger(value.records)
+    || !Array.isArray(value.items) || !isNullable(value.nextCursor, isText)) {
     throw new MyWorkScopeError();
   }
   const items = value.items.map((item) => decodeItem(item, group));
-  const { total, nextCursor } = value;
+  const { total, records, nextCursor } = value;
   if (items.length > total || (nextCursor !== null && items.length === 0)
     || (firstPage && (nextCursor !== null) !== total > items.length)) {
     throw new MyWorkScopeError();
   }
-  return { total, items, nextCursor };
+  return { total, records, items, nextCursor };
 }
 
 function decodeMemberAccess(payload: Record<string, unknown>, access: WorkspaceAccess): WorkspaceAccess {
@@ -456,17 +457,11 @@ export function workTotal(groups: WorkGroups): number {
 }
 
 /**
- * The items a group holds, counted as records: a row that stands for several records (one task across
- * many controls) counts all of them, so My work for one member and for everyone add up the same way.
- * Only the rows the first page lists are known to be grouped, so the count never changes while paging.
+ * Records across every group, as the API counts them: a row that stands for several records (one task
+ * across many controls) counts all of them, so My work for one member and for everyone count alike.
  */
-export function groupItemTotal(group: WorkGroup): number {
-  return group.total + group.items.reduce((extra, item) => extra + item.count - 1, 0);
-}
-
-/** Total items across every group, counted as records (see `groupItemTotal`). */
-export function workItemTotal(groups: WorkGroups): number {
-  return workGroupKeys.reduce((sum, key) => sum + groupItemTotal(groups[key]), 0);
+export function workRecordTotal(groups: WorkGroups): number {
+  return workGroupKeys.reduce((sum, key) => sum + groups[key].records, 0);
 }
 
 /** True when the row stands for every item of its kind in its group: the same task across many records. */

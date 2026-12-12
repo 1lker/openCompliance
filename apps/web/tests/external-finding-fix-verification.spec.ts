@@ -25,7 +25,7 @@ const complianceManager: WorkspaceAccess = {
 
 const cara = person("cara", "Cara Diaz");
 const mia = person("mia", "Mia Chen");
-const emptyGroup = { total: 0, items: [], nextCursor: null };
+const emptyGroup = { total: 0, records: 0, items: [], nextCursor: null };
 const FINDING_ID = "finding-tls-ingress";
 const TASK_ID = "71";
 const TASK_TITLE = "Disable TLS 1.1 on legacy payment ingress";
@@ -139,7 +139,7 @@ function workQueue(access: WorkspaceAccess, items: object[]) {
       dueSoon: emptyGroup,
       upcoming: emptyGroup,
       waiting: emptyGroup,
-      noDate: items.length ? { total: items.length, items, nextCursor: null } : emptyGroup,
+      noDate: items.length ? { total: items.length, records: items.length, items, nextCursor: null } : emptyGroup,
     },
   };
 }

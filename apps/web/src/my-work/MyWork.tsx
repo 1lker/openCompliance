@@ -44,9 +44,8 @@ import {
   isBulkSelectable,
   MyWorkScopeError,
   workGroupKeys,
-  groupItemTotal,
   workItemKey,
-  workItemTotal,
+  workRecordTotal,
   type BulkWorkSkipReason,
   type MyWork as MyWorkData,
   type WorkGroupKey,
@@ -260,7 +259,7 @@ function groupCountLabel(view: GroupPageView): string {
   const { page, startIndex, group } = view;
   const shown = group.items.length;
   if (page === 1 && group.nextCursor === null && shown === group.total) {
-    return itemCount(groupItemTotal(group));
+    return itemCount(group.records);
   }
   if (shown === 0) {
     return `0 of ${group.total}`;
@@ -768,8 +767,8 @@ export default function MyWork({
     );
   }
 
-  const total = data ? workItemTotal(data.groups) : 0;
-  const visibleTotal = data ? visibleGroupKeys.reduce((sum, key) => sum + groupItemTotal(data.groups[key]), 0) : 0;
+  const total = data ? workRecordTotal(data.groups) : 0;
+  const visibleTotal = data ? visibleGroupKeys.reduce((sum, key) => sum + data.groups[key].records, 0) : 0;
   const showOwner = activeScope !== "mine";
   const presentKinds = allVisibleRows.map((row) => row.kind);
   const asked = data?.asked ?? (activeScope === "mine" ? (lastSessionAsked.current?.asked ?? []) : []);

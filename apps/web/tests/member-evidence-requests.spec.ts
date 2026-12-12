@@ -54,14 +54,14 @@ const resubmitted: EvidenceRequest = {
 };
 
 function queue(groups: Partial<MyWork["groups"]>): MyWork {
-  const empty: WorkGroup = { total: 0, items: [], nextCursor: null };
+  const empty: WorkGroup = { total: 0, records: 0, items: [], nextCursor: null };
   return {
     access: participant, asOf: "2026-12-04T09:00:00Z", dueSoonDays: 7, asked: ["evidence_request", "policy_acknowledgement"],
     groups: { overdue: empty, dueSoon: empty, upcoming: empty, waiting: empty, noDate: empty, ...groups },
   };
 }
 
-const assigned = queue({ dueSoon: { total: 1, nextCursor: null, items: [{
+const assigned = queue({ dueSoon: { total: 1, records: 1, nextCursor: null, items: [{
   kind: "evidence_request", id: open.id, parentId: control.id, title: control.title, detail: open.prompt, primaryAction: "upload_evidence",
   revision: null, checkId: null, evidenceRevisionDigest: null, dueOn: open.dueOn, waitingSince: null, count: 1,
 }] } });

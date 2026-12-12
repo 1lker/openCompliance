@@ -101,7 +101,7 @@ type World = {
   resolutionErrorCode: "audit_record_withdrawn" | "unredacted_export_restricted" | "role_not_allowed" | null;
 };
 
-const emptyGroup: WorkGroup = { total: 0, items: [], nextCursor: null };
+const emptyGroup: WorkGroup = { total: 0, records: 0, items: [], nextCursor: null };
 
 function buildWorld(): World {
   return {
@@ -338,7 +338,7 @@ async function mountWorld(page: Page, world: World, access: WorkspaceAccess) {
         overdue: emptyGroup,
         dueSoon: emptyGroup,
         upcoming: emptyGroup,
-        waiting: { total: reviewItems.length, items: reviewItems, nextCursor: null },
+        waiting: { total: reviewItems.length, records: reviewItems.length, items: reviewItems, nextCursor: null },
         noDate: emptyGroup,
       },
     };

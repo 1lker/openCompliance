@@ -459,9 +459,9 @@ test("Decide on an exception waiting in My Work opens the live check, where the 
   await page.route("**/api/my-work", (request) => request.fulfill({ json: {
     access: approver, asOf: "2026-12-03T13:20:00Z", dueSoonDays: 7, asked: ["exception_decision"],
     groups: {
-      overdue: { total: 0, items: [], nextCursor: null }, dueSoon: { total: 0, items: [], nextCursor: null },
-      upcoming: { total: 0, items: [], nextCursor: null }, noDate: { total: 0, items: [], nextCursor: null },
-      waiting: { total: 1, nextCursor: null, items: [{
+      overdue: { total: 0, records: 0, items: [], nextCursor: null }, dueSoon: { total: 0, records: 0, items: [], nextCursor: null },
+      upcoming: { total: 0, records: 0, items: [], nextCursor: null }, noDate: { total: 0, records: 0, items: [], nextCursor: null },
+      waiting: { total: 1, records: 1, nextCursor: null, items: [{
         kind: "exception_decision", id: proposal.id, title: "Production change approval exception", primaryAction: "decide_exception",
         parentId: null, revision: null, checkId: check.id, evidenceRevisionDigest: digest, detail: null, dueOn: null,
         waitingSince: "2026-12-03", count: 1,

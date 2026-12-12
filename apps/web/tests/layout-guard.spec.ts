@@ -261,7 +261,7 @@ test("Page unpins its header on short and text-zoomed viewports and keeps it pin
     canAssignOwner: true,
     canMoveDueDate: true,
   }));
-  const emptyGroup = { total: 0, items: [], nextCursor: null };
+  const emptyGroup = { total: 0, records: 0, items: [], nextCursor: null };
   await page.route(/\/api\/my-work(?:\?|$)/, (route) =>
     route.fulfill({
       json: {
@@ -270,7 +270,7 @@ test("Page unpins its header on short and text-zoomed viewports and keeps it pin
         dueSoonDays: 7,
         asked: ["control_review"],
         groups: {
-          overdue: { total: overdueItems.length, items: overdueItems, nextCursor: null },
+          overdue: { total: overdueItems.length, records: overdueItems.length, items: overdueItems, nextCursor: null },
           dueSoon: emptyGroup,
           upcoming: emptyGroup,
           waiting: emptyGroup,

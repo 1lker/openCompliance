@@ -162,11 +162,11 @@ test("keeps the schedule unavailable to reviewers and discards results from a sw
       dueSoonDays: 7,
       asked: [],
       groups: {
-        overdue: { total: 0, items: [], nextCursor: null },
-        dueSoon: { total: 0, items: [], nextCursor: null },
-        upcoming: { total: 0, items: [], nextCursor: null },
-        waiting: { total: 0, items: [], nextCursor: null },
-        noDate: { total: 0, items: [], nextCursor: null },
+        overdue: { total: 0, records: 0, items: [], nextCursor: null },
+        dueSoon: { total: 0, records: 0, items: [], nextCursor: null },
+        upcoming: { total: 0, records: 0, items: [], nextCursor: null },
+        waiting: { total: 0, records: 0, items: [], nextCursor: null },
+        noDate: { total: 0, records: 0, items: [], nextCursor: null },
       },
     },
   }));

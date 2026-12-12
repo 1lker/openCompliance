@@ -153,7 +153,7 @@ test("a participant entered through the switch can leave from the account area; 
   await page.route(/\/api\/policy-acknowledgements(?:\?|$)/, (route) =>
     route.fulfill({ json: { access, assignments: [], nextBefore: null } }));
   await page.route("**/api/my-work", (route) => route.fulfill({ json: { access, asOf: "2026-12-03T09:15:00Z", dueSoonDays: 7,
-    groups: Object.fromEntries(["overdue", "dueSoon", "upcoming", "waiting", "noDate"].map((key) => [key, { total: 0, items: [], nextCursor: null }])) } }));
+    groups: Object.fromEntries(["overdue", "dueSoon", "upcoming", "waiting", "noDate"].map((key) => [key, { total: 0, records: 0, items: [], nextCursor: null }])) } }));
   const switched: unknown[] = [];
   await page.route("**/api/example/session", (route) => {
     switched.push(route.request().postDataJSON());

@@ -709,11 +709,11 @@ test("aborts a held page on actor change and clears history on a mismatched resp
     dueSoonDays: 7,
     asked: [],
     groups: {
-      overdue: { total: 0, items: [], nextCursor: null },
-      dueSoon: { total: 0, items: [], nextCursor: null },
-      upcoming: { total: 0, items: [], nextCursor: null },
-      waiting: { total: 0, items: [], nextCursor: null },
-      noDate: { total: 0, items: [], nextCursor: null },
+      overdue: { total: 0, records: 0, items: [], nextCursor: null },
+      dueSoon: { total: 0, records: 0, items: [], nextCursor: null },
+      upcoming: { total: 0, records: 0, items: [], nextCursor: null },
+      waiting: { total: 0, records: 0, items: [], nextCursor: null },
+      noDate: { total: 0, records: 0, items: [], nextCursor: null },
     },
   } }));
   await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({ status: 404 }));

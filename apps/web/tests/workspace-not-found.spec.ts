@@ -25,7 +25,7 @@ const roster = {
   ],
 };
 
-const emptyGroup: WorkGroup = { total: 0, items: [], nextCursor: null };
+const emptyGroup: WorkGroup = { total: 0, records: 0, items: [], nextCursor: null };
 const askedByRole: Record<WorkspaceAccess["role"], WorkKind[]> = {
   operator: ["control_review"],
   reviewer: ["engagement"],

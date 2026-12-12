@@ -85,7 +85,7 @@ async function routeSession(
   await routeChecks(page, (route) => route.fulfill({ json: { access: current ?? operator, checks: [] } }));
   await page.route("**/api/policy-acknowledgements*", (route) =>
     route.fulfill({ json: { access: participant, assignments: [], nextBefore: null } }));
-  const emptyGroup = { total: 0, items: [], nextCursor: null };
+  const emptyGroup = { total: 0, records: 0, items: [], nextCursor: null };
   await page.route("**/api/my-work*", (route) =>
     route.fulfill({
       json: {

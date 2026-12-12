@@ -467,7 +467,7 @@ const complianceManager: WorkspaceAccess = {
     { capability: "test_settings", reach: "workspace" },
   ],
 };
-const emptyGroup = { total: 0, items: [], nextCursor: null };
+const emptyGroup = { total: 0, records: 0, items: [], nextCursor: null };
 const refusal = { status: 403, json: { error: "role_not_allowed" } };
 
 /** The kinds of work the API asks each of these members for, by their presets. */
@@ -549,7 +549,7 @@ test("a contributor does their assigned task in place: reads its check, uploads 
   let fixed = false;
   await signedInAs(page, contributor);
   await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: fixed ? queue : {
-    ...queue, groups: { ...queue.groups, noDate: { total: 1, items: [task], nextCursor: null } } } }));
+    ...queue, groups: { ...queue.groups, noDate: { total: 1, records: 1, items: [task], nextCursor: null } } } }));
   await page.route(/\/api\/remediations\/41(?:\?|$)/, (route) => route.fulfill({ json: assigned }));
   const uploads: URLSearchParams[] = [];
   await page.route(/\/api\/remediations\/41\/documents\?/, (route) => {
@@ -646,7 +646,7 @@ function checkTask(id: string) {
 async function queueOf(page: Page, access: WorkspaceAccess, item: object) {
   const queue = workQueue(access);
   await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: {
-    ...queue, groups: { ...queue.groups, noDate: { total: 1, items: [item], nextCursor: null } } } }));
+    ...queue, groups: { ...queue.groups, noDate: { total: 1, records: 1, items: [item], nextCursor: null } } } }));
 }
 
 async function chooseFixDocument(drawer: Locator) {
@@ -1129,7 +1129,7 @@ test("an Approver opens each approval queue item from My work and approves polic
     groups: {
       overdue: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, noDate: emptyGroup,
       waiting: {
-        total: 3,
+        total: 3, records: 3,
         nextCursor: null,
         items: [
           {

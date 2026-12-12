@@ -189,7 +189,7 @@ test.describe("Mocked shell & role-scoped navigation", () => {
     await page.route("**/api/audit-engagements*", (route) =>
       route.fulfill({ json: { access: activeAccess, engagements: [], nextAfter: null } }));
     await page.route("**/api/my-work", (route) => route.fulfill({ json: { access: activeAccess, asOf: "2026-01-12T10:00:00Z", dueSoonDays: 7,
-      groups: Object.fromEntries(["overdue", "dueSoon", "upcoming", "waiting", "noDate"].map((key) => [key, { total: 0, items: [], nextCursor: null }])) } }));
+      groups: Object.fromEntries(["overdue", "dueSoon", "upcoming", "waiting", "noDate"].map((key) => [key, { total: 0, records: 0, items: [], nextCursor: null }])) } }));
 
     await page.goto("/");
     await expect(page).toHaveURL("/my-work");
@@ -222,7 +222,7 @@ test.describe("Mocked shell & role-scoped navigation", () => {
     await page.route("**/api/external-findings*", (route) =>
       route.fulfill({ json: { findings: [], nextAfter: null } }));
     await page.route("**/api/my-work", (route) => route.fulfill({ json: { access: activeAccess, asOf: "2026-01-12T10:00:00Z", dueSoonDays: 7,
-      groups: Object.fromEntries(["overdue", "dueSoon", "upcoming", "waiting", "noDate"].map((key) => [key, { total: 0, items: [], nextCursor: null }])) } }));
+      groups: Object.fromEntries(["overdue", "dueSoon", "upcoming", "waiting", "noDate"].map((key) => [key, { total: 0, records: 0, items: [], nextCursor: null }])) } }));
 
     await page.goto("/");
     await expect(page).toHaveURL("/my-work");

@@ -5,7 +5,7 @@ import { MOCK_PAGE_SIZE, routeChecks } from "./support/checkRoutes";
 
 const operator: WorkspaceAccess = { workspaceId: "approval-example", memberId: "example-operator", role: "operator" };
 
-const emptyGroup: WorkGroup = { total: 0, items: [], nextCursor: null };
+const emptyGroup: WorkGroup = { total: 0, records: 0, items: [], nextCursor: null };
 
 const emptyMyWork: MyWork = {
   access: operator,

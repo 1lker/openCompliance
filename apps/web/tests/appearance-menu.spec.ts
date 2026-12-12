@@ -62,7 +62,7 @@ async function routeExampleWorkspace(page: Page) {
         groups: Object.fromEntries(
           ["overdue", "dueSoon", "upcoming", "waiting", "noDate"].map((key) => [
             key,
-            { total: 0, items: [], nextCursor: null },
+            { total: 0, records: 0, items: [], nextCursor: null },
           ]),
         ),
       },

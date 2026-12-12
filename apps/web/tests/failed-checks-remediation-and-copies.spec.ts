@@ -15,7 +15,7 @@ const priya = { id: "priya-shah", displayName: "Priya Shah", active: true };
 const DIGEST = `sha256:${"a".repeat(64)}`;
 const REDACTED_DIGEST = `sha256:${"b".repeat(64)}`;
 const CHECKED_AT = "2026-12-10T10:00:00Z";
-const emptyGroup: WorkGroup = { total: 0, items: [], nextCursor: null };
+const emptyGroup: WorkGroup = { total: 0, records: 0, items: [], nextCursor: null };
 
 async function routeBase(page: Page, checks: Check[], getAccess: () => WorkspaceAccess = () => operator) {
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
@@ -210,7 +210,7 @@ test("failed GitHub check gets an owner on the shared path, opens in My work sid
         waiting: emptyGroup,
         dueSoon: emptyGroup,
         upcoming: {
-          total: currentTask ? 1 : 0,
+          total: currentTask ? 1 : 0, records: currentTask ? 1 : 0,
           items: currentTask ? [{
             kind: "remediation_task",
             primaryAction: "open_check",
@@ -1027,7 +1027,7 @@ test("Home Fixes in progress requests status=open, links nonconformity and contr
     groups: {
       overdue: emptyGroup,
       dueSoon: {
-        total: 1,
+        total: 1, records: 1,
         nextCursor: null,
         items: [{
           kind: "remediation_task",
@@ -1134,7 +1134,7 @@ test("CheckPeek opens Assign owner in place for eligible unowned checks and hide
       upcoming: emptyGroup,
       waiting: emptyGroup,
       noDate: {
-        total: 1,
+        total: 1, records: 1,
         nextCursor: null,
         items: [{
           kind: "failed_check",

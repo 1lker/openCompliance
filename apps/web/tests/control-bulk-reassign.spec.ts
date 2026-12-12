@@ -91,7 +91,7 @@ const initialControls: Control[] = [
   makeControl({ id: "10", title: "Review privileged access", ownerMemberId: priya.id, owner: priya }),
 ];
 
-const emptyGroup: WorkGroup = { total: 0, items: [], nextCursor: null };
+const emptyGroup: WorkGroup = { total: 0, records: 0, items: [], nextCursor: null };
 
 function emptyWork(access: WorkspaceAccess): MyWork {
   return {

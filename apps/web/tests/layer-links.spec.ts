@@ -578,7 +578,7 @@ test("remediation task drawer omits Open request on that request's detail page a
     waitingSince: null,
     count: 1,
   };
-  const emptyGroup: WorkGroup = { total: 0, items: [], nextCursor: null };
+  const emptyGroup: WorkGroup = { total: 0, records: 0, items: [], nextCursor: null };
   const myWork: MyWork = {
     access: operator,
     asOf: "2026-02-03T12:00:00Z",
@@ -587,7 +587,7 @@ test("remediation task drawer omits Open request on that request's detail page a
     groups: {
       overdue: emptyGroup,
       dueSoon: emptyGroup,
-      upcoming: { total: 1, items: [dsrWorkItem], nextCursor: null },
+      upcoming: { total: 1, records: 1, items: [dsrWorkItem], nextCursor: null },
       waiting: emptyGroup,
       noDate: emptyGroup,
     },

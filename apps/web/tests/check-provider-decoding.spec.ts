@@ -141,7 +141,7 @@ async function routeCheckSupport(page: Page, access: WorkspaceAccess, checks: re
 }
 
 test("Home loads and lists email_domain and google_cloud checks", async ({ page }) => {
-  const emptyGroup = { total: 0, items: [], nextCursor: null };
+  const emptyGroup = { total: 0, records: 0, items: [], nextCursor: null };
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await signIn(page, operator);
   await page.route("**/api/overview", (route) => route.fulfill({ json: overviewOf(operator, providerChecks) }));

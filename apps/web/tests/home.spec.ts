@@ -74,7 +74,7 @@ function item(overrides: Partial<WorkItem> & Pick<WorkItem, "kind" | "primaryAct
 }
 
 function group(items: WorkItem[]): WorkGroup {
-  return { total: items.length, items, nextCursor: null };
+  return { total: items.length, records: items.reduce((sum, row) => sum + row.count, 0), items, nextCursor: null };
 }
 
 const emptyGroup = group([]);
@@ -1223,7 +1223,7 @@ test("does not claim a false total in Needs attention when program management ha
         dueSoon: emptyGroup,
         upcoming: emptyGroup,
         waiting: emptyGroup,
-        noDate: { total: 35, items: thirtyOwners, nextCursor: "-|control_owner|30" },
+        noDate: { total: 35, records: 35, items: thirtyOwners, nextCursor: "-|control_owner|30" },
       },
     },
   }));

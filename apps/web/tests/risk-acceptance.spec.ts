@@ -877,14 +877,14 @@ test("a control owner who owns a risk opens it from My work, reads what they are
   let currentRisk: Risk | null = ownedRisk;
   let revisionReads = 0;
   const writes: Record<string, unknown>[] = [];
-  const emptyGroup = { total: 0, items: [], nextCursor: null };
+  const emptyGroup = { total: 0, records: 0, items: [], nextCursor: null };
 
   await page.route("**/api/session", (route) => route.fulfill({ json: controlOwner }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route(/\/api\/my-work(?:\?|$)/, (route) => {
     const waiting = currentRisk && !currentRisk.ownerAcceptance
       ? {
-        total: 1,
+        total: 1, records: 1,
         items: [{
           kind: "risk_owner_acceptance",
           primaryAction: "accept_residual_risk",

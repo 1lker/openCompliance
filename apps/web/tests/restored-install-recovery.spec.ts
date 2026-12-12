@@ -64,7 +64,7 @@ const reviewer: WorkspaceAccess = {
   role: "reviewer",
 };
 
-const emptyGroup = { total: 0, items: [], nextCursor: null };
+const emptyGroup = { total: 0, records: 0, items: [], nextCursor: null };
 
 const sampleDrill: RestoreDrill = {
   id: "41",

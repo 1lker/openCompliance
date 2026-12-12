@@ -12,7 +12,7 @@ const reviewer: WorkspaceAccess = { workspaceId: "northwind", memberId: "marcus-
 const tester: WorkspaceAccess = { workspaceId: "northwind", memberId: "amara-okafor", role: "tester" };
 const participant: WorkspaceAccess = { workspaceId: "northwind", memberId: "jonas-weber", role: "participant" };
 
-const emptyGroup: WorkGroup = { total: 0, items: [], nextCursor: null };
+const emptyGroup: WorkGroup = { total: 0, records: 0, items: [], nextCursor: null };
 /** The kinds of work the API asks each role for; an internal member here holds every preset. */
 const askedOf: Record<WorkspaceAccess["role"], WorkKind[]> = {
   operator: ["control_review", "evidence_request", "remediation_task", "exception_decision", "expired_exception", "vendor_review", "vendor_certificate", "failed_check", "insufficient_evidence", "policy_approval", "control_owner", "risk_owner", "connector_attention"],
@@ -87,8 +87,10 @@ function item(overrides: Partial<WorkItem> & Pick<WorkItem, "kind" | "id" | "tit
   };
 }
 
+/** The rows not on this page each stand for one record; a grouped row on it counts all of its own. */
 function group(items: WorkItem[], total = items.length, nextCursor = "2026-12-10|control_review|703"): WorkGroup {
-  return { total, items, nextCursor: total > items.length ? nextCursor : null };
+  const records = items.reduce((sum, row) => sum + row.count, 0) + total - items.length;
+  return { total, records, items, nextCursor: total > items.length ? nextCursor : null };
 }
 
 function queue(access: WorkspaceAccess, groups: Partial<MyWork["groups"]> = {}, dueSoonDays: number | null = 7): MyWork {
@@ -311,13 +313,13 @@ test("pages one group with Pagination instead of Show more and returns to the fi
   const next = reviewControls(130, 5);
   const firstCursor = "2026-11-20|control_review|129";
   const pageRequests: string[] = [];
-  const open = queue(operator, { overdue: { total: 35, items: first, nextCursor: firstCursor } });
+  const open = queue(operator, { overdue: { total: 35, records: 35, items: first, nextCursor: firstCursor } });
   await routeSession(page, operator, async () => ({ status: 200, json: open }));
   await page.route("**/api/my-work/*", (route) => {
     const url = new URL(route.request().url());
     pageRequests.push(`${url.pathname}?${url.searchParams}`);
     return route.fulfill({
-      json: { access: operator, asOf: "2026-12-03T09:20:00Z", group: { total: 35, items: next, nextCursor: null } },
+      json: { access: operator, asOf: "2026-12-03T09:20:00Z", group: { total: 35, records: 35, items: next, nextCursor: null } },
     });
   });
   await page.goto("/?view=my-work");
@@ -347,10 +349,10 @@ test("pages one group with Pagination instead of Show more and returns to the fi
 
 test("keeps the current page when the next page fails to load and recovers through retry", async ({ page }) => {
   let status = 503;
-  const open = queue(operator, { overdue: { total: 31, items: reviewControls(100, 30), nextCursor: "2026-11-20|control_review|129" } });
+  const open = queue(operator, { overdue: { total: 31, records: 31, items: reviewControls(100, 30), nextCursor: "2026-11-20|control_review|129" } });
   await routeSession(page, operator, async () => ({ status: 200, json: open }));
   await page.route("**/api/my-work/*", (route) => route.fulfill(status === 200
-    ? { json: { access: operator, asOf: "2026-12-03T09:20:00Z", group: { total: 31, items: reviewControls(130, 1), nextCursor: null } } }
+    ? { json: { access: operator, asOf: "2026-12-03T09:20:00Z", group: { total: 31, records: 31, items: reviewControls(130, 1), nextCursor: null } } }
     : { status, json: { error: "access_unavailable" } }));
   await page.goto("/?view=my-work");
 
@@ -380,12 +382,12 @@ function vendorReviews(from: number, count: number): WorkItem[] {
 test("keeps the page of a long group through opening an item and Back, a reload and a refresh of the queue", async ({ page }) => {
   const firstCursor = "2026-11-20|vendor_review|129";
   const pageRequests: string[] = [];
-  const open = queue(operator, { overdue: { total: 35, items: vendorReviews(100, 30), nextCursor: firstCursor } });
+  const open = queue(operator, { overdue: { total: 35, records: 35, items: vendorReviews(100, 30), nextCursor: firstCursor } });
   await routeSession(page, operator, async () => ({ status: 200, json: open }));
   await page.route("**/api/my-work/*", (route) => {
     pageRequests.push(new URL(route.request().url()).searchParams.get("cursor") ?? "");
     return route.fulfill({
-      json: { access: operator, asOf: "2026-12-03T09:20:00Z", group: { total: 35, items: vendorReviews(130, 5), nextCursor: null } },
+      json: { access: operator, asOf: "2026-12-03T09:20:00Z", group: { total: 35, records: 35, items: vendorReviews(130, 5), nextCursor: null } },
     });
   });
   await page.goto("/my-work");
@@ -422,7 +424,7 @@ test("keeps the page of a long group through opening an item and Back, a reload 
 
 test("starts a group on its first page when the address names a page the queue cannot place", async ({ page }) => {
   const firstCursor = "2026-11-20|vendor_review|129";
-  const open = queue(operator, { overdue: { total: 35, items: vendorReviews(100, 30), nextCursor: firstCursor } });
+  const open = queue(operator, { overdue: { total: 35, records: 35, items: vendorReviews(100, 30), nextCursor: firstCursor } });
   await routeSession(page, operator, async () => ({ status: 200, json: open }));
   await page.route("**/api/my-work/*", (route) => route.fulfill({ status: 400, json: { error: "invalid_cursor" } }));
 
@@ -464,12 +466,12 @@ test("keeps what is selected in the other groups when one group changes page", a
   await page.route("**/api/overview", (route) => route.fulfill({ json: overviewFor(operator) }));
   await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({
     json: {
-      ...queue(operator, { overdue: { total: 35, items: requests(100, 30), nextCursor: firstCursor }, dueSoon: group([review]) }),
+      ...queue(operator, { overdue: { total: 35, records: 35, items: requests(100, 30), nextCursor: firstCursor }, dueSoon: group([review]) }),
       scope: "everyone",
     },
   }));
   await page.route(/\/api\/my-work\/overdue/, (route) => route.fulfill({
-    json: { access: operator, asOf: "2026-12-03T09:20:00Z", scope: "everyone", group: { total: 35, items: requests(130, 5), nextCursor: null } },
+    json: { access: operator, asOf: "2026-12-03T09:20:00Z", scope: "everyone", group: { total: 35, records: 35, items: requests(130, 5), nextCursor: null } },
   }));
 
   await page.goto("/my-work?scope=everyone");
@@ -541,6 +543,32 @@ test("counts a row that stands for many controls as the controls it stands for, 
   await expect(page.getByRole("region", { name: "Upcoming" }).getByText("77 items", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Overdue" }).getByText("1 item", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Filter work queue").getByText("78 items", { exact: true })).toBeVisible();
+});
+
+test("counts every record a long group holds, including a grouped row that is on a later page", async ({ page }) => {
+  const firstCursor = "2026-11-20|control_review|129";
+  const grouped = item({ kind: "control_review", id: "grouped", revision: 1, title: "Review controls", dueOn: "2026-11-21", count: 3 });
+  const open = queue(operator, {
+    overdue: { total: 33, records: 35, items: reviewControls(100, 30), nextCursor: firstCursor },
+  });
+  await routeSession(page, operator, async () => ({ status: 200, json: open }));
+  await page.route("**/api/my-work/*", (route) => route.fulfill({
+    json: {
+      access: operator,
+      asOf: "2026-12-03T09:20:00Z",
+      group: { total: 33, records: 35, items: [...reviewControls(130, 2), grouped], nextCursor: null },
+    },
+  }));
+  await page.goto("/my-work");
+
+  const filterBar = page.getByLabel("Filter work queue");
+  const overdue = page.getByRole("region", { name: "Overdue" });
+  await expect(overdue.getByText("Showing 1–30 of 33")).toBeVisible();
+  await expect(filterBar.getByText("35 items", { exact: true })).toBeVisible();
+
+  await overdue.getByRole("navigation", { name: "Overdue pages" }).getByRole("button", { name: "Go to next page" }).click();
+  await expect(overdue.getByText("Showing 31–33 of 33")).toBeVisible();
+  await expect(filterBar.getByText("35 items", { exact: true })).toBeVisible();
 });
 
 test("asks for the signed-in member's queue only, without any member or workspace parameter", async ({ page }) => {
@@ -1935,7 +1963,7 @@ test("keeps toolbar mounted without leaking stale rows on scope error, and disab
     dueOn: "2026-11-20",
   });
   const mineQueue = queue(operator, {
-    overdue: { total: 35, items: mineFirstPage, nextCursor: "2026-11-20|control_review|129" },
+    overdue: { total: 35, records: 35, items: mineFirstPage, nextCursor: "2026-11-20|control_review|129" },
   });
   const noOwnerQueue = buildFilteredQueue(operator, "no_owner", {
     overdue: [
@@ -2192,7 +2220,7 @@ test("forwards scope and kind on group page requests and resets to page 1 when f
     const scope = (new URL(route.request().url()).searchParams.get("scope") ?? "mine") as WorkScope;
     return route.fulfill({
       json: {
-        ...queue(operator, { overdue: { total: 35, items: erPage1, nextCursor: firstCursor } }),
+        ...queue(operator, { overdue: { total: 35, records: 35, items: erPage1, nextCursor: firstCursor } }),
         scope,
       },
     });
@@ -2206,7 +2234,7 @@ test("forwards scope and kind on group page requests and resets to page 1 when f
       cursor: url.searchParams.get("cursor"),
     });
     return route.fulfill({
-      json: { access: operator, asOf: "2026-12-03T09:20:00Z", scope: "everyone", group: { total: 35, items: erPage2, nextCursor: null } },
+      json: { access: operator, asOf: "2026-12-03T09:20:00Z", scope: "everyone", group: { total: 35, records: 35, items: erPage2, nextCursor: null } },
     });
   });
 

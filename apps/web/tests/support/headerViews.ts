@@ -17,7 +17,7 @@ type ReviewResponse = paths["/api/checks/{id}/review"]["get"]["responses"][200][
 
 export const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 
-const emptyGroup = { total: 0, items: [], nextCursor: null };
+const emptyGroup = { total: 0, records: 0, items: [], nextCursor: null };
 
 type SetupStep = components["schemas"]["SetupChecklistStep"];
 const toDo = (key: SetupStep["key"], total = 0): SetupStep => ({ key, state: "to_do", counts: [{ done: 0, total }] });

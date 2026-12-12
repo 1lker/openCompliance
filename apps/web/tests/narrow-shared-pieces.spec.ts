@@ -918,7 +918,7 @@ test("Home peek footers wrapped in OriginScope keep their origin, two actions on
   await mockOperatorWorkspace(page);
   await mockControlRoutes(page);
 
-  const emptyGroup = { total: 0, items: [], nextCursor: null };
+  const emptyGroup = { total: 0, records: 0, items: [], nextCursor: null };
   await page.route(/\/api\/my-work(?:\?|$)/, (route) =>
     route.fulfill({
       json: {
@@ -928,7 +928,7 @@ test("Home peek footers wrapped in OriginScope keep their origin, two actions on
         asked: ["evidence_request", "control_review"],
         groups: {
           overdue: {
-            total: 2,
+            total: 2, records: 2,
             items: [
               {
                 kind: "evidence_request",
@@ -1065,7 +1065,7 @@ test("stretched action rows keep a More menu beside its adjacent button at 360 p
       health: "verified",
     },
   };
-  const emptyGroup = { total: 0, items: [], nextCursor: null };
+  const emptyGroup = { total: 0, records: 0, items: [], nextCursor: null };
   const makeFixedTask = (fixerMayVerify: boolean) => ({
     id: "61",
     sourceKind: "review_disposition",
@@ -1113,7 +1113,7 @@ test("stretched action rows keep a More menu beside its adjacent button at 360 p
         upcoming: emptyGroup,
         waiting: emptyGroup,
         noDate: {
-          total: 1,
+          total: 1, records: 1,
           items: [{
             kind: "remediation_task",
             primaryAction: "verify_fix",

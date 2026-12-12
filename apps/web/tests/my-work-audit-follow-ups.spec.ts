@@ -4,7 +4,7 @@ import type { MyWork, WorkGroup, WorkItem } from "../src/my-work/transport";
 import { routeChecks } from "./support/checkRoutes";
 
 const operator: WorkspaceAccess = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" };
-const emptyGroup: WorkGroup = { total: 0, items: [], nextCursor: null };
+const emptyGroup: WorkGroup = { total: 0, records: 0, items: [], nextCursor: null };
 
 function item(overrides: Partial<WorkItem> & Pick<WorkItem, "kind" | "primaryAction" | "id" | "title">): WorkItem {
   return {
@@ -48,7 +48,7 @@ test("an auditor's follow-up on an engagement waits for the operator in My work 
     detail: "Who approved the exception on the payments repository?",
     waitingSince: "2026-12-02",
   });
-  await routeQueue(page, operator, queue(operator, { waiting: { total: 1, items: [followUp], nextCursor: null } }, ["review_follow_up"]));
+  await routeQueue(page, operator, queue(operator, { waiting: { total: 1, records: 1, items: [followUp], nextCursor: null } }, ["review_follow_up"]));
 
   await page.goto("/my-work");
   const waiting = page.getByRole("region", { name: "Waiting for you" });

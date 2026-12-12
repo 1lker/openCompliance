@@ -8,7 +8,7 @@ const operator: WorkspaceAccess = {
   role: "operator",
 };
 
-const emptyGroup = { total: 0, items: [], nextCursor: null };
+const emptyGroup = { total: 0, records: 0, items: [], nextCursor: null };
 
 const emptyMyWork: MyWork = {
   access: operator,

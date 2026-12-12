@@ -221,11 +221,11 @@ test("My work opens a control review's remediation item on its control", async (
     kind: "remediation_task", primaryAction: "open_check", id: "31", parentId: "12", revision: 2, checkId: null,
     evidenceRevisionDigest: null, title: control.title, detail: null, dueOn: "2026-12-31", waitingSince: null, count: 1,
   };
-  const empty = { total: 0, items: [], nextCursor: null };
+  const empty = { total: 0, records: 0, items: [], nextCursor: null };
   const work: MyWork = {
     access: operator, asOf: "2026-12-05T09:00:00Z", dueSoonDays: 7,
     asked: ["control_review", "evidence_request", "remediation_task", "expired_exception", "vendor_review", "vendor_certificate", "failed_check", "insufficient_evidence", "policy_approval", "control_owner", "risk_owner", "connector_attention"],
-    groups: { overdue: empty, dueSoon: empty, upcoming: { total: 1, items: [remediation], nextCursor: null }, waiting: empty, noDate: empty },
+    groups: { overdue: empty, dueSoon: empty, upcoming: { total: 1, records: 1, items: [remediation], nextCursor: null }, waiting: empty, noDate: empty },
   };
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
