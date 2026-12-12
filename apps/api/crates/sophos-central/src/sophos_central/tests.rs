@@ -640,7 +640,7 @@ fn config_validates_settings_and_never_leaks_secrets_in_debug() {
         )
         .is_err()
     );
-    let demo_policy = AccessPolicy::new("https://compliance.example.com", false, true).unwrap();
+    let demo_policy = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
     assert!(
         Config::from_settings(
             &demo_policy,

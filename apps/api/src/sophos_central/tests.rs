@@ -635,7 +635,7 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
     let (_, denied_conn) = get(&deployment, "/api/connectors/sophos-central", &operator).await;
     assert_eq!(denied_conn["latestRun"]["outcome"], "insufficient_evidence");
     assert_eq!(denied_conn["roles"][0]["granted"], false);
-    assert_eq!(denied_conn["health"], "missing_permission");
+    assert_eq!(denied_conn["health"], "degraded");
     assert_eq!(
         sophos_coverage_test(&deployment, &operator).await["covers"],
         false

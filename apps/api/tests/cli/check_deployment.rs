@@ -37,7 +37,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
                 "heroku":"disabled","render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled",
                 "intune":"disabled","jamfPro":"disabled","kandji":"disabled",
                 "encryptionSecret":"disabled","azureDevops":"disabled","bitbucket":"disabled","gitlab":"disabled",
-                "crowdstrikeFalcon":"disabled","microsoftDefenderEndpoint":"disabled","datadog":"disabled","knowbe4":"disabled","onepassword":"disabled","pagerduty":"disabled","bamboohr":"disabled","deel":"disabled","jira":"disabled","linear":"disabled","snyk":"disabled","sophosCentral":"disabled"
+                "crowdstrikeFalcon":"disabled","microsoftDefenderEndpoint":"disabled","datadog":"disabled","knowbe4":"disabled","onepassword":"disabled","pagerduty":"disabled","bamboohr":"disabled","deel":"disabled","jira":"disabled","linear":"disabled","snyk":"disabled","sophosCentral":"disabled","sophosCentral":"disabled"
             })
         )
     );
@@ -65,7 +65,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
             "heroku":"not_checked","render":"not_checked","digitalocean":"not_checked","mongodbAtlas":"not_checked",
             "intune":"not_checked","jamfPro":"not_checked","kandji":"not_checked",
             "encryptionSecret":"disabled","azureDevops":"not_checked","bitbucket":"not_checked","gitlab":"not_checked",
-            "crowdstrikeFalcon":"not_checked","microsoftDefenderEndpoint":"not_checked","datadog":"not_checked","knowbe4":"not_checked","onepassword":"not_checked","pagerduty":"not_checked","bamboohr":"not_checked","deel":"not_checked","jira":"not_checked","linear":"not_checked","snyk":"not_checked"
+            "crowdstrikeFalcon":"not_checked","microsoftDefenderEndpoint":"not_checked","datadog":"not_checked","knowbe4":"not_checked","onepassword":"not_checked","pagerduty":"not_checked","bamboohr":"not_checked","deel":"not_checked","jira":"not_checked","linear":"not_checked","snyk":"not_checked","sophosCentral":"not_checked"
         })
     );
     assert_eq!(
@@ -120,7 +120,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
             "heroku":"disabled","render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled",
             "intune":"disabled","jamfPro":"disabled","kandji":"disabled",
             "encryptionSecret":"disabled","azureDevops":"disabled","bitbucket":"disabled","gitlab":"disabled",
-            "crowdstrikeFalcon":"disabled","microsoftDefenderEndpoint":"disabled","datadog":"disabled","knowbe4":"disabled","onepassword":"disabled","pagerduty":"disabled","bamboohr":"disabled","deel":"disabled","jira":"disabled","linear":"disabled","snyk":"disabled"
+            "crowdstrikeFalcon":"disabled","microsoftDefenderEndpoint":"disabled","datadog":"disabled","knowbe4":"disabled","onepassword":"disabled","pagerduty":"disabled","bamboohr":"disabled","deel":"disabled","jira":"disabled","linear":"disabled","snyk":"disabled","sophosCentral":"disabled"
         })
     );
     assert_eq!(
