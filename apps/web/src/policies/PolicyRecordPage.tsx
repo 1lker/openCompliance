@@ -165,7 +165,13 @@ export default function PolicyRecordPage({
         );
       }}
       notice={templateDraft && startsFrom(templateDraft, state.detail)
-        ? <TemplateDraftNotice draft={templateDraft} onDismiss={() => setTemplateDraft(undefined)} />
+        ? (
+          <TemplateDraftNotice
+            draft={templateDraft}
+            currentRevision={state.detail.currentRevision}
+            onDismiss={() => setTemplateDraft(undefined)}
+          />
+        )
         : undefined}
     />
   );
@@ -180,9 +186,20 @@ function startsFrom(draft: TemplateDraft, { policy, currentRevision }: PolicyDet
  * What follows a draft started from a template: the placeholders it holds to fill in, and the controls the template
  * names that the draft is not linked to because the workspace has not added them.
  */
-function TemplateDraftNotice({ draft, onDismiss }: { draft: TemplateDraft; onDismiss: () => void }) {
+function TemplateDraftNotice({
+  draft,
+  currentRevision,
+  onDismiss,
+}: {
+  draft: TemplateDraft;
+  currentRevision: PolicyDetail["currentRevision"];
+  onDismiss: () => void;
+}) {
   const { template, notLinked } = draft;
-  const count = template.placeholders.length;
+  const remaining = template.placeholders.filter(
+    (token) => currentRevision.title.includes(token) || currentRevision.content.includes(token),
+  );
+  const count = remaining.length;
   if (count === 0 && notLinked.length === 0) return null;
   return (
     <Banner
@@ -194,7 +211,7 @@ function TemplateDraftNotice({ draft, onDismiss }: { draft: TemplateDraft; onDis
         ? `${count} ${count === 1 ? "placeholder" : "placeholders"} to fill in before you submit this draft.`
         : `This draft is not linked to ${notLinked.length === 1 ? "a control its template names" : "every control its template names"}.`}
       description={count > 0
-        ? "Edit the text in a new draft revision and replace each bracketed placeholder. Submitting is refused while one is left."
+        ? "Edit the draft and replace each bracketed placeholder. Submitting is refused while one is left."
         : undefined}
     >
       {notLinked.length > 0 && (

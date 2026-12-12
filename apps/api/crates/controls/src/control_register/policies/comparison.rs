@@ -99,7 +99,7 @@ fn line_changes(before: &str, after: &str) -> Vec<PolicyTextChange> {
             ChangeTag::Insert => PolicyTextChangeKind::Added,
             ChangeTag::Delete => PolicyTextChangeKind::Removed,
         };
-        let line = *change.value();
+        let line = change.value();
         match changes.last_mut() {
             Some(last) if last.kind == kind => {
                 last.text.push('\n');

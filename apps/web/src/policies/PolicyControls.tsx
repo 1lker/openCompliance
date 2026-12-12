@@ -5,26 +5,106 @@ import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import ControlPeek from "../controls/ControlPeek";
 import { controlHref } from "../controls/links";
+import { ControlScopeError, listControlRevisions } from "../controls/transport";
+import type { PeekedControlState } from "../controls/useControlRegister";
+import { sessionScopeKey } from "../data/queryClient";
 import { MemberPerson } from "../people/useMemberPeople";
+import { isProgramRecordId } from "../program-scope/transport";
+import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, DividerRows, InlineRow, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import LinkControlsDrawer from "./LinkControlsDrawer";
-import { ApiError } from "../shared/apiError";
 import { listPolicyControls, restorePolicyControl, unlinkPolicyControl, type PolicyControlLink } from "./linksTransport";
 import { invalidateLinkReads, policyLinkKeys, useLinkQuery } from "./queries";
 import { RequirementCodes } from "./RequiredPolicies";
 import type { Policy } from "./transport";
+
+function LinkedControlPeek({
+  access,
+  controlId,
+  originLabel,
+  onPrevious,
+  onNext,
+  hasNavigation,
+  onClose,
+}: {
+  access: WorkspaceAccess;
+  controlId: string;
+  originLabel: string;
+  onPrevious?: () => void;
+  onNext?: () => void;
+  hasNavigation: boolean;
+  onClose: () => void;
+}) {
+  const validId = isProgramRecordId(controlId);
+  const query = useQuery({
+    queryKey: ["policy-linked-control-peek", ...sessionScopeKey(access), controlId] as const,
+    enabled: validId,
+    queryFn: ({ signal }) => listControlRevisions(access, controlId, null, withRequestTimeout(signal)),
+    retry: false,
+  });
+
+  const unavailable = query.isError && (
+    query.error instanceof ControlScopeError
+    || isNotFoundError(query.error)
+    || isAuthError(query.error)
+    || (query.error instanceof ApiError && query.error.status === 400)
+  );
+  const latest = !unavailable ? query.data?.revisions[0] : undefined;
+  const loadedControl = latest && latest.id === controlId ? latest : undefined;
+
+  let peekState: Exclude<PeekedControlState, { kind: "closed" }>;
+  if (!validId) {
+    peekState = { kind: "unavailable" };
+  } else if (query.isPending && !loadedControl) {
+    peekState = { kind: "loading" };
+  } else if (unavailable) {
+    peekState = { kind: "unavailable" };
+  } else if (loadedControl) {
+    peekState = {
+      kind: "ready",
+      control: loadedControl,
+      refreshFailure: query.isError
+        ? {
+          loadedAt: query.dataUpdatedAt > 0 ? query.dataUpdatedAt : undefined,
+          onRetry: () => void query.refetch(),
+          isRetrying: query.isRefetching,
+        }
+        : undefined,
+    };
+  } else if (query.isError) {
+    peekState = { kind: "error", onRetry: () => void query.refetch() };
+  } else {
+    peekState = { kind: "unavailable" };
+  }
+
+  return (
+    <ControlPeek
+      access={access}
+      peek={peekState}
+      originLabel={originLabel}
+      focusKey={controlId}
+      onPrevious={onPrevious}
+      onNext={onNext}
+      hasNavigation={hasNavigation}
+      onClose={onClose}
+    />
+  );
+}
 
 /** The controls a policy supports, with the requirements each is mapped to, and the links that were ended. */
 export default function PolicyControls({ access, policy, canWrite, canManage = true }: {
@@ -33,6 +113,7 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
   canWrite: boolean;
   canManage?: boolean;
 }) {
+  const narrow = useIsNarrow();
   const queryClient = useQueryClient();
   const links = useLinkQuery(policyLinkKeys.policyControls(access, policy.id),
     (signal) => listPolicyControls(access, policy.id, signal));
@@ -54,6 +135,7 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
   });
   const toast = useActionToast();
   const [linking, setLinking] = useState(false);
+  const [peekControlId, setPeekControlId] = useState<string | null>(null);
   const [confirmUnlink, setConfirmUnlink] = useState<PolicyControlLink | null>(null);
   const [confirmError, setConfirmError] = useState("");
   const [error, setError] = useState("");
@@ -65,6 +147,10 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
   const current = all.filter((link) => link.unlinkedAt === null);
   const ended = all.filter((link) => link.unlinkedAt !== null);
   const retired = policy.retiredAt !== null;
+
+  const peekIndex = peekControlId ? current.findIndex((link) => link.controlId === peekControlId) : -1;
+  const previousControlId = peekIndex > 0 ? current[peekIndex - 1]!.controlId : undefined;
+  const nextControlId = peekIndex >= 0 && peekIndex + 1 < current.length ? current[peekIndex + 1]!.controlId : undefined;
 
   async function restore(link: PolicyControlLink, unlinkRequestId: string) {
     const signal = lifetime.current?.signal;
@@ -99,6 +185,7 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
       const unlinkRequestId = request.current.id;
       await unlinkLink.mutateAsync({ link, requestId: unlinkRequestId, signal: withRequestTimeout(signal) });
       request.current = undefined;
+      if (peekControlId === link.controlId) setPeekControlId(null);
       if (fromConfirm) setConfirmUnlink(null);
       if (retired) {
         toast.done(`Unlinked from ${link.controlTitle}.`);
@@ -121,7 +208,18 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
   const control = (link: PolicyControlLink) => (
     <TightStack>
       {canOpenControls ? (
-        <Link href={controlHref(link.controlId)} hasUnderline>{link.controlTitle}</Link>
+        <Link
+          href={controlHref(link.controlId)}
+          aria-current={peekControlId === link.controlId ? "true" : undefined}
+          hasUnderline
+          onClick={!narrow ? (event) => {
+            if (!isPlainLinkClick(event)) return;
+            event.preventDefault();
+            setPeekControlId(link.controlId);
+          } : undefined}
+        >
+          {link.controlTitle}
+        </Link>
       ) : (
         <Text as="span" dir="auto">{link.controlTitle}</Text>
       )}
@@ -231,6 +329,19 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
           </Region>
         )}
       </ContentStack>
+      <OverlayPresence value={!narrow && canOpenControls && peekControlId ? peekControlId : null}>
+        {(activeControlId) => (
+          <LinkedControlPeek
+            access={access}
+            controlId={activeControlId}
+            originLabel={policy.title}
+            hasNavigation={current.length > 1}
+            onPrevious={previousControlId ? () => setPeekControlId(previousControlId) : undefined}
+            onNext={nextControlId ? () => setPeekControlId(nextControlId) : undefined}
+            onClose={() => setPeekControlId(null)}
+          />
+        )}
+      </OverlayPresence>
       <OverlayPresence value={canManage && linking}>
         <LinkControlsDrawer access={access} isOpen
           start={{ policyId: policy.id, controls: [], linked: new Set(current.map((link) => link.controlId)) }}
@@ -248,12 +359,9 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
             description="This policy is retired, so the control cannot be linked again. The earlier link stays in this policy's history."
             actionLabel="Unlink"
             actionVariant="destructive"
-            isBusy={unlinkLink.isPending}
             error={confirmError || undefined}
-            onClose={() => {
-              setConfirmError("");
-              setConfirmUnlink(null);
-            }}
+            isBusy={busy}
+            onClose={() => { if (!busy) setConfirmUnlink(null); }}
             onConfirm={() => void unlink(activeLink, true)}
           />
         )}
@@ -262,17 +370,10 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
   );
 }
 
-/** Why the server would not undo an unlink, when retrying cannot help. */
-function restoreRefusal(failure: unknown, link: PolicyControlLink): string | null {
-  if (!(failure instanceof ApiError) || failure.status !== 409) return null;
-  switch (failure.code) {
-    case "control_already_linked":
-      return `${link.controlTitle} is already linked again.`;
-    case "link_changed":
-      return `The link to ${link.controlTitle} changed after you unlinked it, so it was not restored.`;
-    case "policy_retired":
-      return "This policy was retired, so the link cannot be restored.";
-    default:
-      return null;
-  }
+function restoreRefusal(failure: unknown, link: PolicyControlLink): string | undefined {
+  if (!(failure instanceof ApiError)) return undefined;
+  if (failure.status === 409 && failure.code === "policy_retired") return "This policy is retired and can no longer be linked.";
+  if (failure.status === 409 && failure.code === "policy_control_already_linked") return `Already linked to ${link.controlTitle}.`;
+  if (failure.status === 404) return `${link.controlTitle} is no longer available.`;
+  return undefined;
 }

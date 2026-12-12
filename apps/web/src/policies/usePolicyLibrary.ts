@@ -7,7 +7,7 @@ import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { invalidatePolicyData, policyKeys } from "./queries";
-import { listPolicies, writePolicy, type PolicyDraft, type PolicyRevision } from "./transport";
+import { listPolicies, writePolicy, type PolicyDraft, type PolicyListFilters, type PolicyRevision } from "./transport";
 
 export type { PolicyAction } from "./usePolicyRecord";
 
@@ -15,7 +15,11 @@ function pinCreate(draft: PolicyDraft) {
   return JSON.stringify(["create", draft]);
 }
 
-export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void, query = "") {
+export function usePolicyLibrary(
+  access: WorkspaceAccess,
+  onAccessChange: (error?: ApiError) => void,
+  filters: PolicyListFilters = {},
+) {
   const queryClient = useQueryClient();
   const [creating, setCreating] = useState(false);
   const [writing, setWriting] = useState(false);
@@ -35,11 +39,26 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
     onAccessChange(isAuthError(failure) ? failure : undefined);
   }, [onAccessChange]);
 
-  const trimmedQuery = query.trim();
-  const queryKey = useMemo(() => policyKeys.list(access, trimmedQuery), [access, trimmedQuery]);
+  const trimmedQuery = (filters.q ?? "").trim();
+  const stateKey = filters.state?.length ? [...filters.state].sort().join(",") : "";
+  const ownerKey = filters.owner?.length ? [...filters.owner].sort().join(",") : "";
+  const reviewKey = filters.review?.length ? [...filters.review].sort().join(",") : "";
+  const queryKey = useMemo(
+    () => policyKeys.list(access, trimmedQuery, {
+      state: filters.state,
+      owner: filters.owner,
+      review: filters.review,
+    }),
+    [access, ownerKey, reviewKey, stateKey, trimmedQuery],
+  );
   const read = useCallback(
-    (before: string | null, signal: AbortSignal) => listPolicies(access, before, signal, trimmedQuery),
-    [access, trimmedQuery],
+    (before: string | null, signal: AbortSignal) => listPolicies(access, before, signal, {
+      q: trimmedQuery,
+      state: filters.state,
+      owner: filters.owner,
+      review: filters.review,
+    }),
+    [access, ownerKey, reviewKey, stateKey, trimmedQuery],
   );
   const records = usePagedRecordsQuery(queryKey, read, onScopeError);
   // Whether the workspace has any policy is a fact about the workspace, not about the search: a search that matches

@@ -951,7 +951,8 @@ test("policy library handles 404 and page-2 deep links and closes cleanly via br
   const registerTable = page.getByRole("table", { name: "Policies" });
   await expect(registerTable).toBeVisible();
   await expect(registerTable).toContainText("Data retention policy");
-  await registerTable.getByRole("button", { name: "Data retention policy", exact: true }).click();
+  await registerTable.getByRole("link", { name: "Data retention policy", exact: true }).click();
+  await page.getByRole("dialog", { name: "Data retention policy" }).getByRole("link", { name: "Open full record", exact: true }).click();
   await expect(page).toHaveURL(/\/policies\/50$/);
   await expect(
     page.getByRole("heading", { level: 1, name: "Data retention policy", exact: true }),

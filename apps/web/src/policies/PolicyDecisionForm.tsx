@@ -6,22 +6,30 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { dateInputFormat } from "./dates";
+import { dateInputFormat, effectiveDateForServer, localTodayIso } from "./dates";
 import PlaceholderRefusal from "./PlaceholderRefusal";
 import { normalizePolicyReason, type PolicyReview, type PolicyRevision } from "./transport";
 
 type DecisionProps = { revision: PolicyRevision; busy: boolean; error: string; onCancel: () => void };
 type Errors = { decision?: string; reason?: string; effectiveFrom?: string };
 
-export function PolicyReviewForm({ revision, busy, error, refusal, onSave, onCancel, memberId }: DecisionProps & {
-  memberId: string; onSave: (review: PolicyReview) => void;
+const DISMISS_CONFIRM_CODES = new Set([
+  "effective_date_before_scheduled_revision",
+  "invalid_request",
+]);
+
+export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, onSave, onCancel, memberId }: DecisionProps & {
+  memberId: string;
+  onSave: (review: PolicyReview) => void;
+  errorCode?: string;
   /** The placeholders the server listed when it refused to approve the revision. */
   refusal?: string[];
 }) {
   const own = revision.createdByMemberId === memberId;
+  const [defaultEffectiveFrom] = useState<ISODateString>(() => localTodayIso());
   const [decision, setDecision] = useState<PolicyReview["decision"]>();
   const [reason, setReason] = useState("");
-  const [effectiveFrom, setEffectiveFrom] = useState<ISODateString>();
+  const [effectiveFrom, setEffectiveFrom] = useState<ISODateString | undefined>(defaultEffectiveFrom);
   const [nextReviewOn, setNextReviewOn] = useState<ISODateString>();
   const [effectiveRejected, setEffectiveRejected] = useState(false);
   const [nextReviewRejected, setNextReviewRejected] = useState(false);
@@ -45,16 +53,23 @@ export function PolicyReviewForm({ revision, busy, error, refusal, onSave, onCan
             : undefined;
 
   useEffect(() => {
-    if (refusal) {
+    if (refusal || (errorCode && DISMISS_CONFIRM_CODES.has(errorCode))) {
       setConfirming(false);
       setConfirmFailed(false);
     }
-  }, [refusal]);
+  }, [refusal, errorCode]);
 
   useEffect(() => {
-    if (wasBusy.current && !busy && confirming && error) setConfirmFailed(true);
+    if (wasBusy.current && !busy && confirming && error) {
+      if (errorCode && DISMISS_CONFIRM_CODES.has(errorCode)) {
+        setConfirming(false);
+        setConfirmFailed(false);
+      } else {
+        setConfirmFailed(true);
+      }
+    }
     wasBusy.current = busy;
-  }, [busy, confirming, error]);
+  }, [busy, confirming, error, errorCode]);
 
   function submit() {
     const found: Errors = {};
@@ -68,18 +83,27 @@ export function PolicyReviewForm({ revision, busy, error, refusal, onSave, onCan
       setConfirming(true);
       return;
     }
-    onSave(approving ? { decision, reason: normalized, effectiveFrom, nextReviewOn: nextReviewOn ?? null, singleOperator: false }
+    onSave(approving && effectiveFrom
+      ? {
+          decision,
+          reason: normalized,
+          effectiveFrom: effectiveDateForServer(effectiveFrom),
+          nextReviewOn: nextReviewOn ?? null,
+          singleOperator: false,
+        }
       : { decision, reason: normalized });
   }
+
+  const confirmOpen = confirming && approving && own;
 
   return (
     <>
       <FormDrawer title="Review revision" subtitle={`Records a decision on revision ${revision.revision}`} size="wide"
-        submitLabel="Record review" isSubmitting={busy} error={error} disabledReason={disabledReason} onSubmit={submit} onClose={onCancel}
-        isDirty={decision !== undefined || reason !== "" || effectiveFrom !== undefined || nextReviewOn !== undefined}>
+        submitLabel="Record review" isSubmitting={busy} error={confirmOpen ? "" : error} disabledReason={disabledReason} onSubmit={submit} onClose={onCancel}
+        isDirty={decision !== undefined || reason !== "" || effectiveFrom !== defaultEffectiveFrom || nextReviewOn !== undefined}>
         {refusal && (
           <PlaceholderRefusal placeholders={refusal} subject="revision" isOpen={false}
-            description="It cannot be approved until each one is replaced in a new draft revision. A request for changes can still be recorded." />
+            description="It cannot be approved until each one is replaced in the draft. A request for changes can still be recorded." />
         )}
         <RadioList label="Decision" value={decision ?? ""} isDisabled={busy}
           status={errors.decision ? { type: "error", message: errors.decision } : undefined}
@@ -101,7 +125,7 @@ export function PolicyReviewForm({ revision, busy, error, refusal, onSave, onCan
           status={errors.reason ? { type: "error", message: errors.reason } : undefined} />
         {decision === "approved" && (
           <>
-            <DateInput label="Effective from" description="UTC, today or later. The earlier revision stays in force until this date."
+            <DateInput label="Effective from" description="Today or later. The earlier revision stays in force until this date."
               presentation="popover" format={dateInputFormat} value={effectiveFrom} isDisabled={busy}
               onChange={(value) => { setEffectiveFrom(value); setErrors((current) => ({ ...current, effectiveFrom: undefined })); }}
               onEntryErrorChange={(entry) => setEffectiveRejected(entry !== null)}
@@ -109,26 +133,28 @@ export function PolicyReviewForm({ revision, busy, error, refusal, onSave, onCan
             <DateInput label="Next review" isOptional description="UTC. Leave empty to use the policy review interval, if one is set."
               presentation="popover" format={dateInputFormat} value={nextReviewOn} onChange={setNextReviewOn}
               onEntryErrorChange={(entry) => setNextReviewRejected(entry !== null)} isDisabled={busy} />
-            {own && (
-              <Text as="p" color="secondary">
-                You wrote this revision. Recording an approval asks you to confirm a single-operator approval, which is marked in every view and export.
-              </Text>
-            )}
           </>
         )}
       </FormDrawer>
       <ConfirmDialog
-        isOpen={confirming && approving && own}
+        isOpen={confirmOpen}
         onClose={() => { setConfirming(false); setConfirmFailed(false); }}
         title={`Approve your own revision of ${revision.title}?`}
         description={`You wrote revision ${revision.revision}. Approving without an independent approver marks it as a single-operator approval in every view and export, and cannot be undone.`}
         error={confirmFailed ? error : undefined}
         actionLabel={confirmFailed && error ? "Retry approval" : "Approve revision"}
+        actionVariant="primary"
         isBusy={busy}
         onConfirm={() => {
           if (!normalized || !effectiveFrom || busy) return;
           setConfirmFailed(false);
-          onSave({ decision: "approved", reason: normalized, effectiveFrom, nextReviewOn: nextReviewOn ?? null, singleOperator: true });
+          onSave({
+            decision: "approved",
+            reason: normalized,
+            effectiveFrom: effectiveDateForServer(effectiveFrom),
+            nextReviewOn: nextReviewOn ?? null,
+            singleOperator: true,
+          });
         }}
       />
     </>
@@ -140,7 +166,7 @@ export function PolicyPublishConfirmation({ revision, busy, error, onPublish, on
     <FormDrawer title="Schedule revision" subtitle={`Puts revision ${revision.revision} in force`}
       submitLabel="Put in force" isSubmitting={busy} isDirty={false} error={error} onSubmit={onPublish} onClose={onCancel}>
       <Text as="p">
-        Revision {revision.revision} takes effect today (UTC) and replaces the revision in force.
+        Revision {revision.revision} takes effect today and replaces the revision in force.
       </Text>
     </FormDrawer>
   );
