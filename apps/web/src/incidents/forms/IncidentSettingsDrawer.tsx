@@ -8,7 +8,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../../api";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
-import { ContentStack, Facts, PageFailure } from "../../ui/layout";
+import { ContentStack, FormRow, PageFailure } from "../../ui/layout";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../../ui/states/PageSkeleton";
 import { DEFAULT_SEVERITY_TIERS } from "../display";
@@ -295,22 +295,6 @@ export function IncidentSettingsDrawer({
             Personal data breach reminder window
           </Heading>
 
-          <Facts
-            placement="stack"
-            items={[
-              {
-                label: "Current status",
-                value: draft.breachDueSoonHours === undefined ? (
-                  <Text color="secondary">Not set</Text>
-                ) : (
-                  <Text>
-                    Due soon starts {draft.breachDueSoonHours} {draft.breachDueSoonHours === 1 ? "hour" : "hours"} before the 72-hour deadline.
-                  </Text>
-                ),
-              },
-            ]}
-          />
-
           <NumberInput
             label="Due-soon reminder window"
             units="hours"
@@ -344,32 +328,73 @@ export function IncidentSettingsDrawer({
           <Heading id={tiersHeadingId} level={3} accessibilityLevel={2}>
             Severity tiers
           </Heading>
+          <Text color="secondary">
+            Customize tier labels, criteria, and optional internal response targets in minutes.
+          </Text>
 
           {draft.tiers.map((tier, index) => {
             const labelField: SettingsField = `tier:${tier.severity}:label`;
             const criteriaField: SettingsField = `tier:${tier.severity}:criteria`;
             const slaField: SettingsField = `tier:${tier.severity}:sla`;
+            const tierHeadingId = `${tiersHeadingId}-${tier.severity}`;
             const tierHeading = `${tier.code.toUpperCase()} · ${tier.label || tier.severity}`;
             return (
               <Fragment key={tier.severity}>
                 {index > 0 && <Divider />}
-                <ContentStack>
-                  <Heading level={3}>{tierHeading}</Heading>
-                  <TextInput
-                    label={`${tier.code.toUpperCase()} label`}
-                    value={tier.label}
-                    onChange={(value) => { updateTier(tier.severity, { label: value }); clearField(labelField); }}
-                    onBlur={() => {
-                      if (tier.label.trim()) {
-                        const next = validateTierLabel(tier);
-                        if (next) setProblem((current) => current ?? next);
-                      }
-                    }}
-                    isDisabled={write.busy}
-                    status={fieldStatus(problem, labelField)}
-                  />
+                <ContentStack role="group" aria-labelledby={tierHeadingId}>
+                  <Text id={tierHeadingId} type="label">{tierHeading}</Text>
+                  <FormRow>
+                    <TextInput
+                      label="Label"
+                      value={tier.label}
+                      onChange={(value) => { updateTier(tier.severity, { label: value }); clearField(labelField); }}
+                      onBlur={() => {
+                        if (tier.label.trim()) {
+                          const next = validateTierLabel(tier);
+                          if (next) setProblem((current) => current ?? next);
+                        }
+                      }}
+                      isDisabled={write.busy}
+                      status={fieldStatus(problem, labelField)}
+                    />
+                    <NumberInput
+                      label="Initial response time"
+                      units="minutes"
+                      value={tier.initialResponseSlaMinutes}
+                      hasClear
+                      isIntegerOnly
+                      isOptional
+                      isDisabled={write.busy}
+                      onChange={(value) => {
+                        committedSla.current[tier.severity] = {
+                          value: value ?? undefined,
+                          rejected: committedSla.current[tier.severity]?.rejected ?? false,
+                        };
+                        updateTier(tier.severity, { initialResponseSlaMinutes: value ?? undefined });
+                        clearField(slaField);
+                      }}
+                      onEntryErrorChange={(entry) => {
+                        committedSla.current[tier.severity] = {
+                          value: committedSla.current[tier.severity]?.value ?? tier.initialResponseSlaMinutes,
+                          rejected: entry !== null,
+                        };
+                        setSlaRejected((current) => ({ ...current, [tier.severity]: entry !== null }));
+                        if (entry === null) clearField(slaField);
+                      }}
+                      onBlur={() => {
+                        const committed = committedSla.current[tier.severity];
+                        const value = committed ? committed.value : tier.initialResponseSlaMinutes;
+                        const rejected = Boolean(committed?.rejected);
+                        if (value !== undefined || rejected) {
+                          const next = slaProblem(tier.severity, value, rejected);
+                          if (next) setProblem((current) => current ?? next);
+                        }
+                      }}
+                      status={fieldStatus(problem, slaField)}
+                    />
+                  </FormRow>
                   <TextArea
-                    label={`${tier.code.toUpperCase()} criteria`}
+                    label="Criteria"
                     value={tier.criteria}
                     onChange={(value) => { updateTier(tier.severity, { criteria: value }); clearField(criteriaField); }}
                     onBlur={() => {
@@ -378,46 +403,10 @@ export function IncidentSettingsDrawer({
                         if (next) setProblem((current) => current ?? next);
                       }
                     }}
-                    rows={4}
+                    rows={2}
                     maxLength={MAX_TEXT_CHARS}
                     isDisabled={write.busy}
                     status={fieldStatus(problem, criteriaField)}
-                  />
-                  <NumberInput
-                    label={`${tier.code.toUpperCase()} initial response time`}
-                    units="minutes"
-                    description="Internal response target. Leave blank for none."
-                    value={tier.initialResponseSlaMinutes}
-                    hasClear
-                    isIntegerOnly
-                    isOptional
-                    isDisabled={write.busy}
-                    onChange={(value) => {
-                      committedSla.current[tier.severity] = {
-                        value: value ?? undefined,
-                        rejected: committedSla.current[tier.severity]?.rejected ?? false,
-                      };
-                      updateTier(tier.severity, { initialResponseSlaMinutes: value ?? undefined });
-                      clearField(slaField);
-                    }}
-                    onEntryErrorChange={(entry) => {
-                      committedSla.current[tier.severity] = {
-                        value: committedSla.current[tier.severity]?.value ?? tier.initialResponseSlaMinutes,
-                        rejected: entry !== null,
-                      };
-                      setSlaRejected((current) => ({ ...current, [tier.severity]: entry !== null }));
-                      if (entry === null) clearField(slaField);
-                    }}
-                    onBlur={() => {
-                      const committed = committedSla.current[tier.severity];
-                      const value = committed ? committed.value : tier.initialResponseSlaMinutes;
-                      const rejected = Boolean(committed?.rejected);
-                      if (value !== undefined || rejected) {
-                        const next = slaProblem(tier.severity, value, rejected);
-                        if (next) setProblem((current) => current ?? next);
-                      }
-                    }}
-                    status={fieldStatus(problem, slaField)}
                   />
                 </ContentStack>
               </Fragment>

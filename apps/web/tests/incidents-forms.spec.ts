@@ -753,14 +753,16 @@ test("closing an incident with two follow-up actions submits and renders two own
   await drawer.getByRole("textbox", { name: /^Corrective actions/ }).fill("Added secret masking and short-lived OIDC tokens.");
 
   await drawer.getByRole("button", { name: "Add follow-up item", exact: true }).click();
-  await drawer.getByRole("textbox", { name: /^Follow-up item 1 title/ }).fill("Migrate CI jobs to OIDC tokens");
-  await expect(chosenPerson(drawer, "Follow-up item 1 owner")).toHaveText("Priya Shah");
-  await drawer.getByLabel(/Follow-up item 1 due date/).fill("2026-12-20");
+  const firstItem = drawer.getByRole("group", { name: "Follow-up item 1" });
+  await firstItem.getByRole("textbox", { name: /^Title/ }).fill("Migrate CI jobs to OIDC tokens");
+  await expect(chosenPerson(firstItem, "Owner")).toHaveText("Priya Shah");
+  await firstItem.getByLabel(/Due date/).fill("2026-12-20");
 
   await drawer.getByRole("button", { name: "Add follow-up item", exact: true }).click();
-  await drawer.getByRole("textbox", { name: /^Follow-up item 2 title/ }).fill("Add secret-scanning gate to build pipeline");
-  await chosenPerson(drawer, "Follow-up item 2 owner").click();
-  const secondOwner = drawer.getByRole("combobox", { name: /^Follow-up item 2 owner/ });
+  const secondItem = drawer.getByRole("group", { name: "Follow-up item 2" });
+  await secondItem.getByRole("textbox", { name: /^Title/ }).fill("Add secret-scanning gate to build pipeline");
+  await chosenPerson(secondItem, "Owner").click();
+  const secondOwner = secondItem.getByRole("combobox", { name: /^Owner/ });
   await secondOwner.fill("Omar");
   await page.getByRole("option", { name: /Omar Haddad/ }).click();
 
@@ -830,16 +832,17 @@ test("records an exercise separately so real incident totals stay excluded", asy
 
   await drawer.getByRole("textbox", { name: /^Title/ }).fill("Q4 ransomware tabletop drill");
   await drawer.getByRole("checkbox", { name: /Mark as an incident or recovery exercise/ }).check();
-  await drawer.getByRole("textbox", { name: /^Description/ }).fill("Simulated backup restore exercise.");
-  await drawer.getByRole("button", { name: "Record incident", exact: true }).click();
+  const exerciseDrawer = page.getByRole("dialog", { name: "Record exercise", exact: true });
+  await expect(exerciseDrawer).toBeVisible();
+  await exerciseDrawer.getByRole("textbox", { name: /^Description/ }).fill("Simulated backup restore exercise.");
+  await exerciseDrawer.getByRole("button", { name: "Record exercise", exact: true }).click();
 
   await expect(toast(page, "EX-0001 recorded.")).toBeVisible();
   expect(createBodies).toHaveLength(1);
   expect(createBodies[0]?.isExercise).toBe(true);
-  // Switches to Exercises view showing exercise counters only, while real Incidents total stays at 1 (excluding EX-0001).
+  // Switches to Exercises view without redundant summary counters, while real Incidents total stays at 1 (excluding EX-0001).
   await expect(page).toHaveURL(/mode=exercises/);
-  const exercisesTotal = page.getByRole("term").filter({ hasText: /^Exercises$/ }).locator("+ dd");
-  await expect(exercisesTotal).toHaveText("1");
+  await expect(page.getByRole("link", { name: "Q4 ransomware tabletop drill" })).toBeVisible();
   await page.getByRole("radio", { name: /^Incidents/ }).click();
   const incidentsTotal = page.getByRole("term").filter({ hasText: /^Incidents$/ }).locator("+ dd");
   await expect(incidentsTotal).toHaveText("1");
@@ -945,14 +948,13 @@ test("single-fact dialogs change severity, status, owner, and pin to engagement 
   expect(severityBodies).toHaveLength(1);
   expect(severityBodies[0]?.severity).toBe("critical");
 
-  // Single-fact dialog: Change status (from header action)
-  await page.getByRole("button", { name: "Change status", exact: true }).click();
+  // Single-fact dialog: Change status (from MoreMenu, auto-syncing Response phase from Status)
+  await page.getByRole("button", { name: "More actions for Compromised build token" }).click();
+  await page.getByRole("menuitem", { name: "Change status", exact: true }).click();
   const statusDialog = page.getByRole("dialog", { name: "Change status", exact: true });
   await expect(statusDialog).toBeVisible();
   await statusDialog.getByRole("combobox", { name: /^Status/ }).click();
   await page.getByRole("option", { name: "Contained", exact: true }).click();
-  await statusDialog.getByRole("combobox", { name: /^Response phase/ }).click();
-  await page.getByRole("option", { name: "Respond", exact: true }).click();
   await statusDialog.getByRole("textbox", { name: /^Reason/ }).fill("Revoked compromised deploy token.");
   await statusDialog.getByRole("button", { name: "Save status", exact: true }).click();
   await expect(toast(page, "Status updated.")).toBeVisible();
@@ -983,7 +985,7 @@ test("single-fact dialogs change severity, status, owner, and pin to engagement 
   await page.getByRole("menuitem", { name: "Pin to engagement" }).click();
   const pinDialog = page.getByRole("dialog", { name: "Pin to audit engagement", exact: true });
   await expect(pinDialog).toBeVisible();
-  const redactBox = pinDialog.getByRole("checkbox", { name: /Redact restricted breach fields/ });
+  const redactBox = pinDialog.getByRole("checkbox", { name: /Redact internal notes for reviewers/ });
   await expect(redactBox).toBeChecked();
   await pinDialog.getByRole("combobox", { name: /^Audit engagement/ }).click();
   await page.getByRole("option", { name: /SOC 2 Type II 2026/ }).click();
@@ -1133,9 +1135,9 @@ test("incident settings drawer configures breach due-soon window and severity ti
 
   const drawer = page.getByRole("dialog", { name: "Incident settings", exact: true });
   await expect(drawer).toBeVisible();
-  await expect(drawer.getByText(/Not set/)).toBeVisible();
 
   const dueSoonInput = drawer.getByRole("spinbutton", { name: /Due-soon reminder window/ });
+  await expect(dueSoonInput).toHaveValue("");
   for (const outOfRange of ["0", "72"]) {
     await dueSoonInput.fill(outOfRange);
     await drawer.getByRole("button", { name: "Save settings", exact: true }).click();
@@ -1144,9 +1146,10 @@ test("incident settings drawer configures breach due-soon window and severity ti
   expect(savedPayloads).toHaveLength(0);
 
   await dueSoonInput.fill("12");
-  await drawer.getByRole("textbox", { name: /^SEV-1 label/ }).fill("Critical / P1");
-  await drawer.getByRole("textbox", { name: /^SEV-1 criteria/ }).fill("Confirmed production outage or personal data exposure.");
-  await drawer.getByRole("spinbutton", { name: /^SEV-1 initial response time/ }).fill("30");
+  const sev1Group = drawer.getByRole("group", { name: /^SEV-1/ });
+  await sev1Group.getByRole("textbox", { name: /^Label/ }).fill("Critical / P1");
+  await sev1Group.getByRole("textbox", { name: /^Criteria/ }).fill("Confirmed production outage or personal data exposure.");
+  await sev1Group.getByRole("spinbutton", { name: /^Initial response time/ }).fill("30");
   await drawer.getByRole("button", { name: "Save settings", exact: true }).click();
 
   await expect(toast(page, "Incident settings saved.")).toBeVisible();
@@ -1176,4 +1179,214 @@ test("incident settings drawer configures breach due-soon window and severity ti
   await expect(toast(page, "Incident settings saved.")).toBeVisible();
   expect(savedPayloads).toHaveLength(2);
   expect(savedPayloads[1]).toMatchObject({ breachDueSoonHours: null });
+});
+
+test("IAN-847: linked record pickers search server-side without Escape traps, Details opens record peeks in place, and Edit links saves", async ({ page }) => {
+  await routeBaseSession(page);
+  let current = makeSecurityDetail({
+    linkedControls: [{ id: "12", title: "Restrict public storage access" }],
+  });
+  const controlQueries: string[] = [];
+  const riskQueries: string[] = [];
+  const putBodies: Record<string, unknown>[] = [];
+
+  await page.route(/\/api\/incidents(?:\?.*)?$/, (route) => {
+    const mode = new URL(route.request().url()).searchParams.get("exercises") ?? "exclude";
+    return route.fulfill({ json: makePage([current], mode) });
+  });
+
+  await page.route(/\/api\/incidents\/201$/, (route) => {
+    const req = route.request();
+    if (req.method() === "GET") {
+      return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } });
+    }
+    if (req.method() === "PUT") {
+      const body = req.postDataJSON() as Record<string, unknown>;
+      putBodies.push(body);
+      const riskIds = Array.isArray(body.linkedRiskIds) ? (body.linkedRiskIds as string[]) : [];
+      current = {
+        ...current,
+        linkedRisks: riskIds.includes("41")
+          ? [{ id: "41", title: "Misconfigured cloud storage bucket" }]
+          : [],
+      };
+      return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:10:00Z", settings, incident: current } });
+    }
+    return route.fallback();
+  });
+
+  await page.route(/\/api\/controls(?:\?.*)?$/, (route) => {
+    const q = new URL(route.request().url()).searchParams.get("q") ?? "";
+    controlQueries.push(q);
+    const allControls = [
+      {
+        id: "12",
+        title: "Restrict public storage access",
+        objective: "Block unauthenticated bucket reads.",
+        scope: "Production cloud storage",
+        applicability: "applicable",
+        applicabilityRationale: null,
+        ownerMemberId: "priya-shah",
+        owner: priya,
+        ownerActive: true,
+        externalCode: "CTL-12",
+        revision: 1,
+        revisedAt: "2026-12-01T09:00:00Z",
+        revisedByMemberId: "priya-shah",
+        revisedBy: priya,
+        createdAt: "2026-12-01T09:00:00Z",
+        createdByMemberId: "priya-shah",
+        createdBy: priya,
+        evidenceCadence: "continuous_automated",
+        nextReviewOn: null,
+        reviewIntervalMonths: null,
+      },
+      {
+        id: "13",
+        title: "Rotate CI deploy tokens automatically",
+        objective: "Use short-lived OIDC tokens for CI workflows.",
+        scope: "Build pipelines",
+        applicability: "applicable",
+        applicabilityRationale: null,
+        ownerMemberId: "priya-shah",
+        owner: priya,
+        ownerActive: true,
+        externalCode: "CTL-13",
+        revision: 1,
+        revisedAt: "2026-12-01T09:00:00Z",
+        revisedByMemberId: "priya-shah",
+        revisedBy: priya,
+        createdAt: "2026-12-01T09:00:00Z",
+        createdByMemberId: "priya-shah",
+        createdBy: priya,
+        evidenceCadence: "continuous_automated",
+        nextReviewOn: null,
+        reviewIntervalMonths: null,
+      },
+    ];
+    const needle = q.trim().toLowerCase();
+    const matched = needle
+      ? allControls.filter((c) => c.title.toLowerCase().includes(needle))
+      : allControls;
+    return route.fulfill({
+      json: {
+        access: operator,
+        controls: matched,
+        nextBefore: needle ? null : "13",
+        hasMore: !needle,
+        owners: [priya],
+      },
+    });
+  });
+
+  await page.route(/\/api\/controls\/12\/revisions(?:\?.*)?$/, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        revisions: [
+          {
+            id: "12",
+            title: "Restrict public storage access",
+            objective: "Block unauthenticated bucket reads.",
+            scope: "Production cloud storage",
+            applicability: "applicable",
+            applicabilityRationale: null,
+            ownerMemberId: "priya-shah",
+            owner: priya,
+            ownerActive: true,
+            externalCode: "CTL-12",
+            revision: 1,
+            revisedAt: "2026-12-01T09:00:00Z",
+            revisedByMemberId: "priya-shah",
+            revisedBy: priya,
+            createdAt: "2026-12-01T09:00:00Z",
+            createdByMemberId: "priya-shah",
+            createdBy: priya,
+            evidenceCadence: "continuous_automated",
+            nextReviewOn: null,
+            reviewIntervalMonths: null,
+          },
+        ],
+        nextBefore: null,
+      },
+    }),
+  );
+
+  await page.route(/\/api\/risks(?:\?.*)?$/, (route) => {
+    const q = new URL(route.request().url()).searchParams.get("q") ?? "";
+    riskQueries.push(q);
+    const allRisks = [
+      {
+        id: "41",
+        title: "Misconfigured cloud storage bucket",
+        riskStatement: "Public ACL exposes customer billing exports.",
+        ownerMemberId: "priya-shah",
+        owner: priya,
+        ownerActive: true,
+        scopeEntries: [],
+        likelihood: "high",
+        impact: "high",
+        residualLikelihood: "low",
+        residualImpact: "medium",
+        annexACodes: [],
+        treatment: null,
+        createdAt: "2026-12-01T09:00:00Z",
+        createdByMemberId: "priya-shah",
+        createdBy: priya,
+        revision: 1,
+        revisedAt: "2026-12-01T09:00:00Z",
+        revisedByMemberId: "priya-shah",
+        revisedBy: priya,
+        exceptions: [],
+        acceptance: null,
+        ownerAcceptance: null,
+      },
+    ];
+    const needle = q.trim().toLowerCase();
+    const matched = needle
+      ? allRisks.filter((r) => r.title.toLowerCase().includes(needle))
+      : allRisks;
+    return route.fulfill({ json: { access: operator, risks: matched, nextBefore: null } });
+  });
+
+  // 1. Linked controls picker supports server-side search and first Escape closes the drawer without tooltip trap.
+  await page.goto("/incidents");
+  await page.getByRole("button", { name: "Record incident", exact: true }).first().click();
+  const createDrawer = page.getByRole("dialog", { name: "Record incident", exact: true });
+  await expect(createDrawer).toBeVisible();
+  await createDrawer.getByRole("button", { name: "Choose controls", exact: true }).click();
+  const controlSearch = createDrawer.getByRole("searchbox", { name: "Search controls" });
+  await expect(controlSearch).toBeVisible();
+  await controlSearch.fill("OIDC");
+  await controlSearch.press("Enter");
+  await expect.poll(() => controlQueries.at(-1)).toBe("OIDC");
+  await page.keyboard.press("Escape");
+  await expect(createDrawer).toBeHidden();
+
+  // 2. Details tab linked control opens ControlPeek in place without navigating away from /incidents/201?tab=details.
+  await page.goto("/incidents/201?tab=details");
+  await page.getByRole("link", { name: "Restrict public storage access" }).click();
+  const controlPeek = page.getByRole("dialog", { name: "Restrict public storage access" });
+  await expect(controlPeek).toBeVisible();
+  await expect(page).toHaveURL(/\/incidents\/201\?tab=details$/);
+  await page.keyboard.press("Escape");
+  await expect(controlPeek).toHaveCount(0);
+
+  // 3. Edit links opens focused drawer, searches risks on the server, and saves the new link.
+  await page.getByRole("button", { name: "Edit links", exact: true }).click();
+  const linksDrawer = page.getByRole("dialog", { name: "Edit linked records", exact: true });
+  await expect(linksDrawer).toBeVisible();
+  await linksDrawer.getByRole("button", { name: "Choose risks", exact: true }).click();
+  const riskSearch = linksDrawer.getByRole("searchbox", { name: "Search risks" });
+  await expect(riskSearch).toBeVisible();
+  await riskSearch.fill("bucket");
+  await riskSearch.press("Enter");
+  await expect.poll(() => riskQueries.at(-1)).toBe("bucket");
+  await linksDrawer.getByRole("checkbox", { name: /Misconfigured cloud storage bucket/ }).check();
+  await linksDrawer.getByRole("button", { name: "Save links", exact: true }).click();
+
+  await expect(toast(page, "Linked records updated.")).toBeVisible();
+  expect(putBodies).toHaveLength(1);
+  expect(putBodies[0]?.linkedRiskIds).toEqual(["41"]);
+  await expect(page.getByRole("link", { name: "Misconfigured cloud storage bucket" })).toBeVisible();
 });

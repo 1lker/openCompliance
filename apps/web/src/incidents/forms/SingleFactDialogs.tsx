@@ -26,6 +26,7 @@ import {
 import {
   CSF_FUNCTIONS,
   INCIDENT_SEVERITIES,
+  isBreachKind,
   type CsfFunction,
   type IncidentDetail,
   type IncidentSettings,
@@ -34,10 +35,12 @@ import {
   type IncidentSummary,
 } from "../types";
 import {
+  defaultCsfFunctionForState,
   focusFirstInvalid,
   isValidOptionalText,
   isValidIncidentText,
   MAX_TEXT_CHARS,
+  RESPONSE_PHASE_HELPER,
   severityOptions,
   trimText,
   useIncidentWrite,
@@ -263,7 +266,10 @@ function ChangeStateDialog({
   const [state, setState] = useState<Exclude<IncidentState, "closed">>(
     incident.state === "closed" ? "investigating" : incident.state,
   );
-  const [csfFunction, setCsfFunction] = useState<CsfFunction | null>(incident.csfFunction);
+  const [csfFunction, setCsfFunction] = useState<CsfFunction | null>(
+    reopening ? defaultCsfFunctionForState("investigating") : incident.csfFunction,
+  );
+  const [phaseManuallyChosen, setPhaseManuallyChosen] = useState(false);
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<FieldProblem<"reason"> | null>(null);
   const [focusCount, setFocusCount] = useState(0);
@@ -329,15 +335,25 @@ function ChangeStateDialog({
         }
         options={reopening ? reopenStateOptions : stateOptions}
         value={state}
-        onChange={(value) => { if (isNonClosedState(value)) setState(value); write.clearError(); }}
+        onChange={(value) => {
+          if (isNonClosedState(value)) {
+            setState(value);
+            if (!phaseManuallyChosen) setCsfFunction(defaultCsfFunctionForState(value));
+          }
+          write.clearError();
+        }}
         isDisabled={write.busy}
       />
       <Selector
         label="Response phase"
-        description="NIST CSF 2.0"
+        description={RESPONSE_PHASE_HELPER}
         options={csfOptions}
         value={csfFunction}
-        onChange={(value) => { setCsfFunction(isCsfFunction(value) ? value : null); write.clearError(); }}
+        onChange={(value) => {
+          setPhaseManuallyChosen(true);
+          setCsfFunction(isCsfFunction(value) ? value : null);
+          write.clearError();
+        }}
         hasClear
         isOptional
         isDisabled={write.busy}
@@ -556,8 +572,12 @@ function PinEngagementDialog({
         />
       )}
       <CheckboxInput
-        label="Redact restricted breach fields for reviewers"
-        description="Enabled by default. Reviewers see incident status, timeline summaries, and 72-hour deadline compliance without sensitive breach details."
+        label={isBreachKind(incident.kind)
+          ? "Redact restricted breach fields for reviewers"
+          : "Redact internal notes for reviewers"}
+        description={isBreachKind(incident.kind)
+          ? "Reviewers see incident status, timeline summaries, and 72-hour deadline compliance without sensitive breach details or internal root-cause notes."
+          : "Hide internal root-cause and lessons-learned notes from audit reviewers."}
         value={redactRestrictedFields}
         onChange={(checked) => { setRedactRestrictedFields(checked); write.clearError(); }}
         isDisabled={write.busy}

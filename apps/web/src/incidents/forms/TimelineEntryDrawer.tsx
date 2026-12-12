@@ -21,10 +21,12 @@ import {
   type TimelineEntryKind,
 } from "../types";
 import {
+  defaultCsfFunctionForTimelineKind,
   focusFirstInvalid,
   isValidIncidentText,
   MAX_TEXT_CHARS,
   MAX_TITLE_CHARS,
+  RESPONSE_PHASE_HELPER,
   trimText,
   useIncidentWrite,
 } from "./formHelpers";
@@ -97,8 +99,10 @@ export function TimelineEntryDrawer({
   onSaved,
   onAccessChange,
 }: TimelineEntryDrawerProps) {
+  const initialPhase = defaultCsfFunctionForTimelineKind("investigation");
   const [entryKind, setEntryKind] = useState<TimelineEntryKind>("investigation");
-  const [csfFunction, setCsfFunction] = useState<CsfFunction | null>(null);
+  const [csfFunction, setCsfFunction] = useState<CsfFunction | null>(initialPhase);
+  const [phaseManuallyChosen, setPhaseManuallyChosen] = useState(false);
   const [occurredAt, setOccurredAt] = useState<UtcDateTimeDraft>(emptyDateTimeDraft);
   const [correctionOfEntryId, setCorrectionOfEntryId] = useState<string | null>(null);
   const [selectedCorrection, setSelectedCorrection] = useState<CorrectionCandidate | null>(null);
@@ -124,7 +128,8 @@ export function TimelineEntryDrawer({
   useEffect(() => {
     if (!isOpen) return;
     setEntryKind("investigation");
-    setCsfFunction(null);
+    setCsfFunction(defaultCsfFunctionForTimelineKind("investigation"));
+    setPhaseManuallyChosen(false);
     setOccurredAt(emptyDateTimeDraft());
     setCorrectionOfEntryId(null);
     setSelectedCorrection(null);
@@ -174,7 +179,7 @@ export function TimelineEntryDrawer({
 
   const isDirty =
     entryKind !== "investigation"
-    || csfFunction !== null
+    || csfFunction !== initialPhase
     || !sameDateTimeDraft(occurredAt, emptyDateTimeDraft())
     || correctionOfEntryId !== null
     || summary !== ""
@@ -264,6 +269,7 @@ export function TimelineEntryDrawer({
         onChange={(value) => {
           if (isManualKind(value)) {
             setEntryKind(value);
+            if (!phaseManuallyChosen) setCsfFunction(defaultCsfFunctionForTimelineKind(value));
             if (value !== "correction") {
               setCorrectionOfEntryId(null);
               setSelectedCorrection(null);
@@ -324,10 +330,13 @@ export function TimelineEntryDrawer({
 
       <Selector
         label="Response phase"
-        description="NIST CSF 2.0"
+        description={RESPONSE_PHASE_HELPER}
         options={csfOptions}
         value={csfFunction}
-        onChange={(value) => setCsfFunction(isCsfFunction(value) ? value : null)}
+        onChange={(value) => {
+          setPhaseManuallyChosen(true);
+          setCsfFunction(isCsfFunction(value) ? value : null);
+        }}
         hasClear
         isOptional
         isDisabled={write.busy}
