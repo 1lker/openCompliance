@@ -543,7 +543,13 @@ async fn risk_closure_reopen_blocks_mutations_and_records_history() {
     // Exact replay of reopen -> 200 OK; reused requestId with different reason -> 409 request_id_reused;
     // second reopen -> 409 risk_not_closed.
     assert_eq!(
-        call(&app, &reopen_path, Some(&operator), Some(reopen_body.clone())).await,
+        call(
+            &app,
+            &reopen_path,
+            Some(&operator),
+            Some(reopen_body.clone())
+        )
+        .await,
         (StatusCode::OK, reopened)
     );
     let mut reused_reopen = reopen_body;
@@ -1244,8 +1250,13 @@ async fn setup_checklist_and_needs_attention_exclude_closed_risks() {
             .clone()
     };
 
-    let (status, checklist_before) =
-        call(&app, "/api/workspace/setup-checklist", Some(&operator), None).await;
+    let (status, checklist_before) = call(
+        &app,
+        "/api/workspace/setup-checklist",
+        Some(&operator),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{checklist_before}");
     let step_before = find_risks_step(&checklist_before);
     assert_eq!(step_before["state"], "to_do", "{step_before}");
@@ -1283,8 +1294,13 @@ async fn setup_checklist_and_needs_attention_exclude_closed_risks() {
     assert_eq!(status, StatusCode::OK);
 
     // Both Setup checklist and Needs attention exclude the closed risk.
-    let (status, checklist_after) =
-        call(&app, "/api/workspace/setup-checklist", Some(&operator), None).await;
+    let (status, checklist_after) = call(
+        &app,
+        "/api/workspace/setup-checklist",
+        Some(&operator),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{checklist_after}");
     let step_after = find_risks_step(&checklist_after);
     assert_eq!(step_after["state"], "done", "{step_after}");
@@ -1780,10 +1796,34 @@ async fn risk_register_rating_sort_matches_filter_and_paginates_sorted_pages() {
 
     // Create risks spanning High x High, High x Low (peak High), Medium x Medium (peak Medium),
     // Low x Low (peak Low), and Not assessed.
-    let id_hh = create("rs-hh".into(), "Item 01 HH".into(), Some("high"), Some("high")).await;
-    let id_hl = create("rs-hl".into(), "Item 02 HL".into(), Some("high"), Some("low")).await;
-    let id_mm = create("rs-mm".into(), "Item 03 MM".into(), Some("medium"), Some("medium")).await;
-    let id_ll = create("rs-ll".into(), "Item 04 LL".into(), Some("low"), Some("low")).await;
+    let id_hh = create(
+        "rs-hh".into(),
+        "Item 01 HH".into(),
+        Some("high"),
+        Some("high"),
+    )
+    .await;
+    let id_hl = create(
+        "rs-hl".into(),
+        "Item 02 HL".into(),
+        Some("high"),
+        Some("low"),
+    )
+    .await;
+    let id_mm = create(
+        "rs-mm".into(),
+        "Item 03 MM".into(),
+        Some("medium"),
+        Some("medium"),
+    )
+    .await;
+    let id_ll = create(
+        "rs-ll".into(),
+        "Item 04 LL".into(),
+        Some("low"),
+        Some("low"),
+    )
+    .await;
     let id_na = create("rs-na".into(), "Item 05 NA".into(), None, None).await;
 
     let ids = |page: &Value| -> Vec<String> {

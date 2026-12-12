@@ -458,8 +458,11 @@ export async function listRisks(
   access: WorkspaceAccess,
   pageParam: string | number | null,
   signal: AbortSignal,
-  filters: RiskListFilters = {},
+  filtersOrQuery: RiskListFilters | string = {},
 ): Promise<RiskListPage> {
+  const filters: RiskListFilters = typeof filtersOrQuery === "string"
+    ? { q: filtersOrQuery }
+    : filtersOrQuery;
   const params = new URLSearchParams();
   const trimmed = filters.q?.trim() ?? "";
   if (trimmed) params.set("q", trimmed);
