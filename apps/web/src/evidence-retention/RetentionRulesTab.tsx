@@ -1,4 +1,3 @@
-import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { formatDate, formatDateTime } from "../ui/format";
@@ -6,7 +5,6 @@ import { ContentStack, InlineFacts, ListRow, Rows } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { personName } from "../ui/personName";
 import {
-  EVIDENCE_CLASS_DESCRIPTIONS,
   EVIDENCE_CLASS_LABELS,
   formatRetentionDays,
   type RetentionOverviewResponse,
@@ -80,7 +78,6 @@ export function RetentionRulesTab({
                 />
               )}
               metaTitle={ruleMetaText(rule)}
-              body={<Text color="secondary">{EVIDENCE_CLASS_DESCRIPTIONS[rule.evidenceClass]}</Text>}
               onActivate={overview.canConfigureRetention ? () => onConfigure(rule) : undefined}
               activateLabel={overview.canConfigureRetention ? `Configure ${label}` : undefined}
             />
