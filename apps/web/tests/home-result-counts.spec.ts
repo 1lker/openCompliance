@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Check, CheckSource, Overview, WorkspaceAccess } from "../src/api";
 import type { MyWork, WorkGroup } from "../src/my-work/transport";
 import { MOCK_PAGE_SIZE, routeChecks } from "./support/checkRoutes";
@@ -127,6 +127,9 @@ async function pauseClock(page: Page) {
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
 }
 
+/** A result tile: the whole tile is its link, so a pointer clicks the tile rather than the link inside it. */
+const tileOf = (results: Locator, link: Locator) => results.locator(":scope > *").filter({ has: link });
+
 const checkRows = (page: Page) => page.getByRole("table", { name: "Checks", exact: true }).getByRole("link");
 
 test("each Home result count opens Evidence filtered to that result with matching checks, and Back restores prior states", async ({ page }) => {
@@ -205,8 +208,8 @@ test("each Home result count opens Evidence filtered to that result with matchin
   await expect(results.locator('[data-status-tone="error"] .oc-status-badge')).toHaveText("Failed");
   await expect(results.locator('[data-status-tone="success"] .oc-status-badge')).toHaveCount(1);
 
-  // Open Failed count -> /evidence?result=failed with the exact 2 failed checks.
-  await failedLink.click();
+  // Open the Failed tile -> /evidence?result=failed with the exact 2 failed checks.
+  await tileOf(results, failedLink).click();
   await expect(page).toHaveURL((url) => url.pathname === "/evidence" && url.searchParams.get("result") === "failed");
   await expect(page.getByRole("combobox", { name: "Result" })).toContainText("Failed");
   await expect(checkRows(page)).toHaveCount(2);
@@ -220,8 +223,8 @@ test("each Home result count opens Evidence filtered to that result with matchin
   await expect(page).toHaveURL((url) => url.pathname === "/" && url.search === "");
   await expect(notApplicableLink).toBeVisible();
 
-  // Open Not applicable count -> /evidence?result=not_applicable with the exact 1 check.
-  await notApplicableLink.click();
+  // Open the Not applicable tile -> /evidence?result=not_applicable with the exact 1 check.
+  await tileOf(results, notApplicableLink).click();
   await expect(page).toHaveURL((url) => url.pathname === "/evidence" && url.searchParams.get("result") === "not_applicable");
   await expect(page.getByRole("combobox", { name: "Result" })).toContainText("Not applicable");
   await expect(checkRows(page)).toHaveCount(1);
@@ -396,7 +399,7 @@ test("zero-count link opens an empty filtered list that can be cleared", async (
   await expect(zeroLink).toHaveAttribute("href", "/evidence?result=insufficient_evidence");
   await expect(results.locator('[data-status-tone="success"] .oc-status-badge')).toHaveCount(1);
   await expect(results.locator('[data-status-tone="warning"] .oc-status-badge')).toHaveCount(0);
-  await zeroLink.click();
+  await zeroLink.press("Enter");
 
   await expect(page).toHaveURL((url) => url.pathname === "/evidence" && url.searchParams.get("result") === "insufficient_evidence");
   await expect(page.getByRole("combobox", { name: "Result" })).toContainText("Insufficient evidence");
