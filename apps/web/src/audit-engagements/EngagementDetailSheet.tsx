@@ -1968,7 +1968,7 @@ export function EngagementDetailSheet({
                         key={blocker.id}
                         title={statusBadgeLabel ? blocker.label : <StatusMark form={blocker.form} label={blocker.label} />}
                         status={statusBadgeLabel ? <StatusMark form={blocker.form} label={statusBadgeLabel} /> : undefined}
-                        meta={blocker.detail}
+                        meta={<InlineFacts items={[blocker.detail]} />}
                         href={blocker.section
                           ? engagementHref({ engagementId: engagement.id, section: blocker.section })
                           : undefined}
