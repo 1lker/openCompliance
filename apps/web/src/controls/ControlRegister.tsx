@@ -15,6 +15,7 @@ import {
 } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
@@ -681,7 +682,7 @@ export default function ControlRegister({
   );
 
   const filterBar = showToolbar ? (
-    <FilterBar label="Filter controls" count={countLabel} endContent={sortControl}>
+    <FilterBar label="Filter controls" count={narrow ? <VisuallyHidden role="status">{countLabel}</VisuallyHidden> : countLabel} endContent={sortControl}>
       <TextInput
         label="Search controls"
         isLabelHidden
