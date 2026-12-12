@@ -510,20 +510,22 @@ export default function ChangeRegisterView({
     </>
   );
 
-  const periodFilters = (
+  // In the toolbar row the labels stand as placeholders; where the fields have a row of their own (narrow screens, and
+  // the "Filters" popover, which FilterBar handles) they carry their visible labels.
+  const periodFilters = (inToolbarRow: boolean) => (
     <>
       <DateField
         label="Period from (UTC)"
-        isLabelHidden
-        placeholder="Period from (UTC)"
+        isLabelHidden={inToolbarRow}
+        placeholder={inToolbarRow ? "Period from (UTC)" : undefined}
         hasClear
         value={dateValue(route.from)}
         onChange={(value) => updateFilters({ from: value ?? "" })}
       />
       <DateField
         label="Period to (UTC)"
-        isLabelHidden
-        placeholder="Period to (UTC)"
+        isLabelHidden={inToolbarRow}
+        placeholder={inToolbarRow ? "Period to (UTC)" : undefined}
         hasClear
         value={dateValue(route.to)}
         onChange={(value) => updateFilters({ to: value ?? "" })}
@@ -692,7 +694,7 @@ export default function ChangeRegisterView({
           )}
         >
           <FilterBar>
-            {periodFilters}
+            {periodFilters(false)}
             {facetSelectors}
           </FilterBar>
         </Collapsible>
@@ -701,7 +703,7 @@ export default function ChangeRegisterView({
       <FilterBar label="Filter changes" count={countText} endContent={toolbarEndContent}>
         {searchInput}
         {facetSelectors}
-        {periodFilters}
+        {periodFilters(true)}
       </FilterBar>
     )
   ) : undefined;
