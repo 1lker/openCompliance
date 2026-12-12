@@ -54,6 +54,15 @@
   }
 
   /*
+   * The chosen person or control is drawn over the search box as an absolutely placed chip. Below 640 px Astryx makes
+   * the search box taller for touch but leaves the chip at the top; this centres it in the box at every size.
+   */
+  .astryx-typeahead .astryx-token {
+    inset-block: 0;
+    margin-block: auto;
+  }
+
+  /*
    * A field's message sits under the field in the error ink, with no tinted box: the field itself shows the error
    * border, and the words say what is wrong and how to fix it.
    */
