@@ -1183,6 +1183,24 @@ async fn retiring_mapped_control_drops_framework_coverage_instead_of_not_applica
         after_tests["tests"].as_array().unwrap().is_empty(),
         "retired control must leave requirement control-tests: {after_tests}"
     );
+    // The Frameworks list counts a requirement as mapped by the same rule as the requirements page:
+    // a requirement whose only control is retired is not mapped.
+    let (status, packs) = call(&app, "/api/framework-packs", Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{packs}");
+    let listed = packs["packs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|pack| pack["framework"] == "aicpa-soc2-security" && pack["edition"] == "2017")
+        .unwrap();
+    assert_eq!(
+        listed["mappedRequirementCount"], after_gaps["counts"]["mapped"],
+        "{listed}"
+    );
+    assert_eq!(
+        listed["mappedRequirementCount"],
+        after_gaps["pack"]["mappedRequirementCount"]
+    );
 }
 
 #[tokio::test]
