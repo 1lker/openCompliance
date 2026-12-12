@@ -14,12 +14,11 @@ import {
   InlineFacts,
   ItemLines,
   RegisterTable,
-  TightStack,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { Person } from "../ui/Person";
-import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { DueText } from "../ui/status/DueText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
@@ -139,67 +138,67 @@ export function isPeekableWorkItem(item: WorkItem, access: WorkspaceAccess): boo
   return !isGroupedRow(item) && !opensTaskInPlace(item, access) && hasWorkItemPeek(item);
 }
 
-/** A check's result with the day it was checked: "Failed · checked 3 Dec 2026". */
-function CheckWhy({ item }: { item: WorkItem }) {
-  return (
-    <InlineFacts
-      tone="body"
-      items={[
+/** The nouns of a row's reason: its result, health, missing owner, or governing date, one fact each, on the supporting line. */
+function whyFacts({ item, asOf, showOwner, showDate }: {
+  item: QueueRow;
+  asOf: string;
+  showOwner: boolean;
+  showDate: boolean;
+}): ReactNode[] {
+  switch (item.kind) {
+    case "failed_check":
+    case "insufficient_evidence":
+      return [
         <CheckResultBadge key="result" result={item.kind === "failed_check" ? "failed" : "insufficient_evidence"} />,
-        <Text key="checked" color="secondary">checked <DateText value={item.waitingSince ?? ""} /></Text>,
-      ]}
-    />
-  );
+        <Text key="checked" type="supporting" color="secondary">checked <DateText value={item.waitingSince ?? ""} /></Text>,
+      ];
+    case "connector_attention":
+      return [
+        <ConnectorHealthText
+          key="health"
+          state="degraded"
+          size="supporting"
+          reason={<>since <DateText value={item.waitingSince ?? ""} /></>}
+        />,
+      ];
+    case "control_owner":
+    case "risk_owner":
+      if (!showOwner) return [<Person key="owner" person={null} size="supporting" />];
+      break;
+    default:
+      break;
+  }
+  // When no owner is named beside the row, a record whose owner can no longer act shows "No owner" here.
+  if (!showOwner && item.primaryAction === "assign_owner") return [<Person key="owner" person={null} size="supporting" />];
+  // A finding whose remediation owner may not open its task waits on the members who may, naming that owner.
+  if (!showOwner && namesOtherOwner(item)) {
+    return [<Person key="owner" person={item.owner ?? null} secondary="Owner" size="supporting" />];
+  }
+  if (!showDate) return [];
+  switch (item.group) {
+    case "overdue":
+      return [<DueText key="due" date={item.dueOn} state="overdue" asOf={asOf} size="supporting" />];
+    case "dueSoon":
+      return [<DueText key="due" date={item.dueOn} state="due_soon" size="supporting" />];
+    case "upcoming":
+      return [<DueText key="due" date={item.dueOn} state="none" prefix={isGroupedRow(item) ? "Next due" : "Due"} size="supporting" />];
+    case "waiting":
+      return [<DueText key="due" date={item.waitingSince} state="waiting" size="supporting" />];
+    case "noDate":
+      return [<DueText key="due" date={null} state="none" size="supporting" />];
+  }
 }
 
 /**
- * Why a row needs attention: its result, health, or missing owner (when no Owner column is shown),
- * else its governing date in the group the server chose.
+ * Why a row needs attention: its result, health, or missing owner (when no owner is named beside the
+ * row), else its governing date in the group the server chose.
  */
 export function Why({ item, asOf, showOwner = false }: {
   item: QueueRow;
   asOf: string;
   showOwner?: boolean;
 }) {
-  switch (item.kind) {
-    case "failed_check":
-    case "insufficient_evidence":
-      return <CheckWhy item={item} />;
-    case "connector_attention":
-      return <ConnectorHealthText state="degraded" reason={<>since <DateText value={item.waitingSince ?? ""} /></>} />;
-    case "control_owner":
-    case "risk_owner":
-      if (!showOwner) return <Person person={null} />;
-      break;
-    default:
-      break;
-  }
-  // When no Owner column is present, a record whose owner can no longer act shows "No owner" here.
-  if (!showOwner && item.primaryAction === "assign_owner") return <Person person={null} />;
-  // A finding whose remediation owner may not open its task waits on the members who may, naming that owner.
-  if (!showOwner && namesOtherOwner(item)) return <Person person={item.owner ?? null} secondary="Owner" />;
-  switch (item.group) {
-    case "overdue":
-      return <DueText date={item.dueOn} state="overdue" asOf={asOf} />;
-    case "dueSoon":
-      return <DueText date={item.dueOn} state="due_soon" />;
-    case "upcoming":
-      return <DueText date={item.dueOn} state="none" prefix="Due" />;
-    case "waiting":
-      return <DueText date={item.waitingSince} state="waiting" />;
-    case "noDate":
-      return <DueText date={null} state="none" />;
-  }
-}
-
-/** Whether a row needs attention for a reason other than its date (result, health, or owner when no Owner column is shown). */
-export function hasReason(item: WorkItem, showOwner = false): boolean {
-  if (item.kind === "failed_check" || item.kind === "insufficient_evidence" || item.kind === "connector_attention") {
-    return true;
-  }
-  if (showOwner) return false;
-  return item.kind === "control_owner" || item.kind === "risk_owner" || item.primaryAction === "assign_owner"
-    || namesOtherOwner(item);
+  return <InlineFacts items={whyFacts({ item, asOf, showOwner, showDate: true })} />;
 }
 
 /** A remediation to assign that waits on this member because its owner may not open the task. */
@@ -207,23 +206,15 @@ function namesOtherOwner(item: WorkItem): boolean {
   return item.primaryAction === "assign_remediation" && item.ownerActive === false;
 }
 
-/** Owner cell shown in "everyone" and "no owner" scopes; workspace-wide triage items carry no owner slot. */
-function OwnerCell({ item, inline = false, size = "body" }: {
-  item: WorkItem;
-  inline?: boolean;
-  size?: "body" | "supporting";
-}) {
+/** Owner of a row in the "everyone" and "no owner" scopes; workspace-wide triage items carry no owner slot. */
+function OwnerCell({ item }: { item: WorkItem }) {
   if (item.owner !== undefined && item.owner !== null) {
-    return <Person person={item.owner} operator={item.ownerActive ?? undefined} inline={inline} size={size} />;
+    return <Person person={item.owner} operator={item.ownerActive ?? undefined} inline size="supporting" />;
   }
   if (item.ownerActive === false) {
-    return <Person person={null} inline={inline} size={size} />;
+    return <Person person={null} inline size="supporting" />;
   }
-  return (
-    <Text type={size === "supporting" ? "supporting" : undefined} color="secondary">
-      Workspace
-    </Text>
-  );
+  return <Text type="supporting" color="secondary">Workspace</Text>;
 }
 
 /**
@@ -236,12 +227,14 @@ const WRITTEN_DETAIL_KINDS: ReadonlySet<WorkKind> = new Set<WorkKind>([
   "exception_decision",
 ]);
 
-function ItemTitle({ item, access, onOpen, isCurrent, notSelectableReason }: {
+function ItemTitle({ item, access, onOpen, isCurrent, asOf, showOwner, showDate }: {
   item: QueueRow;
   access: WorkspaceAccess;
   onOpen: OpenItem;
   isCurrent: boolean;
-  notSelectableReason?: string;
+  asOf: string;
+  showOwner: boolean;
+  showDate: boolean;
 }) {
   const title = rowTitle(item);
   const opensDirectTask = opensTaskInPlace(item, access);
@@ -264,22 +257,19 @@ function ItemTitle({ item, access, onOpen, isCurrent, notSelectableReason }: {
   const detailText = item.detail && !isGroupedRow(item) && !WRITTEN_DETAIL_KINDS.has(item.kind)
     ? checkSubjectText({ repository: item.detail, selfReported: item.selfReported })
     : null;
-  const kindNode = <Text key="kind" as="span" type="supporting" color="secondary">{kindLabels[item.kind]}</Text>;
-  const extraFacts: ReactNode[] = [];
-  if (notSelectableReason) {
-    extraFacts.push(
-      <Text key="not-selectable" as="span" type="supporting" color="secondary">{notSelectableReason}</Text>,
-    );
-  }
-  if (detailText) {
-    extraFacts.push(
-      <Text key="detail" as="span" type="supporting" color="secondary" maxLines={2}>{detailText}</Text>,
-    );
-  }
+  // One meta line: what it is, why it needs attention, whose it is, and the subject it concerns.
+  const facts: ReactNode[] = [
+    <Text key="kind" as="span" type="supporting" color="secondary">{kindLabels[item.kind]}</Text>,
+    ...whyFacts({ item, asOf, showOwner, showDate }),
+    showOwner ? <OwnerCell key="owner" item={item} /> : null,
+    detailText
+      ? <Text key="detail" as="span" type="supporting" color="secondary" maxLines={2}>{detailText}</Text>
+      : null,
+  ];
   return (
     <ItemLines
       lead={item.kind === "connector_attention" ? <Mark kind="connector" id={item.id}>{label}</Mark> : label}
-      supporting={extraFacts.length > 0 ? <InlineFacts items={[kindNode, ...extraFacts]} /> : kindNode}
+      supporting={<InlineFacts items={facts} />}
     />
   );
 }
@@ -302,6 +292,7 @@ export function WorkTable({
   showOwner = false,
   selectedKeys,
   onSelectedKeysChange,
+  hasSelectionColumn,
   pagination,
   tableRef,
   isBusy,
@@ -316,11 +307,13 @@ export function WorkTable({
   showOwner?: boolean;
   selectedKeys?: Set<string>;
   onSelectedKeysChange?: (updater: Set<string> | ((previous: Set<string>) => Set<string>)) => void;
+  /** Whether the table carries the selection column. A queue that lists several groups sets it for all of them, so each item column starts at the same place; by default a table has it when one of its rows can be selected. */
+  hasSelectionColumn?: boolean;
   pagination?: ReactNode;
   tableRef?: Ref<HTMLTableElement>;
   isBusy?: boolean;
 }) {
-  const hasSelectableRows = Boolean(onSelectedKeysChange) && rows.some(isBulkSelectable);
+  const hasSelectableRows = Boolean(onSelectedKeysChange) && (hasSelectionColumn ?? rows.some(isBulkSelectable));
   const groupRowKeys = useMemo(() => new Set(rows.map((row) => row.rowKey)), [rows]);
   const groupSelectedKeys = useMemo(() => {
     if (!selectedKeys || selectedKeys.size === 0) return EMPTY_SELECTION;
@@ -374,49 +367,17 @@ export function WorkTable({
     {
       key: "item",
       header: "Item",
-      width: showOwner ? proportional(2.1, { minWidth: 140 }) : proportional(2.3, { minWidth: 150 }),
+      width: proportional(1),
       renderCell: (item: QueueRow) => (
         <ItemTitle
           item={item}
           access={access}
           onOpen={onOpen}
           isCurrent={activePeekKey !== null && item.rowKey === activePeekKey}
-          notSelectableReason={hasSelectableRows && !isBulkSelectable(item) ? "Update on record" : undefined}
+          asOf={asOf}
+          showOwner={showOwner}
+          showDate={showWhy}
         />
-      ),
-    },
-    ...(showOwner ? [{
-      key: "owner",
-      header: "Owner",
-      width: proportional(1.2, { minWidth: 120 }),
-      renderCell: (item: QueueRow) => <OwnerCell item={item} />,
-    }] : []),
-    ...(showWhy ? [{
-      key: "why",
-      header: "Why",
-      width: showOwner
-        ? proportional(1.8, { minWidth: CHECK_RESULT_COLUMN_WIDTH })
-        : proportional(2.0, { minWidth: CHECK_RESULT_COLUMN_WIDTH }),
-      renderCell: (item: QueueRow) => <Why item={item} asOf={asOf} showOwner={showOwner} />,
-    }] : []),
-  ];
-  const narrowColumns: TableColumn<QueueRow>[] = [
-    {
-      key: "item",
-      header: "Item",
-      width: proportional(1),
-      renderCell: (item: QueueRow) => (
-        <TightStack>
-          <ItemTitle
-            item={item}
-            access={access}
-            onOpen={onOpen}
-            isCurrent={activePeekKey !== null && item.rowKey === activePeekKey}
-            notSelectableReason={hasSelectableRows && !isBulkSelectable(item) ? "Update on record" : undefined}
-          />
-          {showOwner && <OwnerCell item={item} inline size="supporting" />}
-          {showWhy && <Why item={item} asOf={asOf} showOwner={showOwner} />}
-        </TightStack>
       ),
     },
   ];
@@ -429,7 +390,6 @@ export function WorkTable({
       data={rows}
       idKey="rowKey"
       columns={columns}
-      narrowColumns={narrowColumns}
       plugins={plugins}
       pagination={pagination}
     />
