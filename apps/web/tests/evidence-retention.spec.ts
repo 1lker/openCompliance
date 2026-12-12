@@ -355,13 +355,12 @@ test("evidence retention page starts unset, saves rules, previews held vs eligib
 
   await page.goto("/evidence-retention");
 
-  const rulesTable = page.getByRole("table", { name: "Retention rules by evidence class" });
-  await expect(rulesTable).toBeVisible();
+  const rulesList = page.getByRole("list", { name: "Retention rules by evidence class" });
+  await expect(rulesList).toBeVisible();
   for (const label of ["Connector receipts", "Uploaded documents", "People records", "Activity log"]) {
-    const row = rulesTable.getByRole("row").filter({ hasText: label });
-    await expect(row).toContainText("Not set");
+    const row = rulesList.getByRole("listitem").filter({ hasText: label });
+    await expect(row).toContainText("Kept indefinitely");
   }
-  await expect(page.getByText("0 of 4")).toBeVisible();
 
   await page.getByRole("button", { name: "Configure Connector receipts" }).click();
   const configDrawer = page.getByRole("dialog", { name: "Configure connector receipts" });
@@ -383,8 +382,8 @@ test("evidence retention page starts unset, saves rules, previews held vs eligib
       },
     },
   ]);
-  await expect(rulesTable.getByRole("row").filter({ hasText: "Connector receipts" })).toContainText("30 days");
-  await expect(page.getByText("1 of 4")).toBeVisible();
+  await expect(rulesList.getByRole("listitem").filter({ hasText: "Connector receipts" })).toContainText("30 days");
+  await expect(rulesList.getByRole("listitem").filter({ hasText: "Kept indefinitely" })).toHaveCount(3);
 
   await page.getByRole("tab", { name: "Deletion preview", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/evidence-retention\?tab=preview/);
@@ -802,7 +801,7 @@ test("evidence retention refuses reviewer and participant with zero retention AP
   await expect(page.getByRole("alert").filter({ hasText: "Could not load evidence retention" })).toBeVisible();
   overviewMode = "200";
   await page.getByRole("button", { name: "Retry" }).click();
-  await expect(page.getByRole("table", { name: "Retention rules by evidence class" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Retention rules by evidence class" })).toBeVisible();
 
   // 409 retention_run_in_progress inside Run retention dialog
   await page.getByRole("tab", { name: "Deletion preview", exact: true }).click();
@@ -846,7 +845,7 @@ test("evidence retention refuses reviewer and participant with zero retention AP
   const readsBeforeMismatch = sessionReads;
   await page.goto("/evidence-retention");
   await expect(page.getByRole("heading", { name: "Sign in to manage evidence retention" })).toBeVisible();
-  await expect(page.getByRole("table", { name: "Retention rules by evidence class" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Retention rules by evidence class" })).toHaveCount(0);
   expect(sessionReads).toBeGreaterThanOrEqual(readsBeforeMismatch + 2);
 
   // useRecordRetentionStatus triggers session revalidation on RetentionScopeError in CheckDetail even without contribution:own_controls.
@@ -1189,7 +1188,7 @@ test("DocumentPeek shows retention due date, active holders, tombstoned state, e
   const v2Item = versionsList.getByRole("listitem").filter({ hasText: "Version 2" });
   await expect(v2Item.locator('time[datetime="2027-03-01T00:00:00Z"]')).toBeVisible();
   await expect(v2Item).toContainText("Active hold");
-  await expect(v2Item).toContainText("Held by 2 active holders");
+  await expect(v2Item).toContainText("Held by Matter 2026-09 — Counsel hold, Quarterly access review — Pinned to control");
   await expect(v2Item.getByRole("link", { name: "Download version 2" })).toBeVisible();
 
   const v1Item = versionsList.getByRole("listitem").filter({ hasText: "Version 1" });
@@ -1199,8 +1198,7 @@ test("DocumentPeek shows retention due date, active holders, tombstoned state, e
   await expect(v1Item.getByRole("link", { name: "Download version 1" })).toHaveCount(0);
 
   const peekDetails = peek.getByRole("region", { name: "Details" });
-  await expect(peekDetails).toContainText("Matter 2026-09 — Counsel hold");
-  await expect(peekDetails).toContainText("Quarterly access review — Pinned to control");
+  await expect(peekDetails).not.toContainText("Counsel hold");
   await expect(peekDetails.getByRole("button", { name: "Copy version 1 fingerprint" })).toBeVisible();
 
   const redactionsList = peek.getByRole("list", { name: "Redacted derivatives for version 2" });
