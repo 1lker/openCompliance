@@ -569,10 +569,22 @@ pub async fn record(
     installation: NonZeroU64,
     results: &[CheckResult],
 ) -> Result<usize, StoreError> {
+    record_with_batch_key(transaction, workspace, installation, results, None).await
+}
+
+/// Like [`record`], attaching an explicit `batch_key` to every emitted `check_failed` notification
+/// event so a scheduled GitHub run's settings checks batch with its PR captures.
+pub(crate) async fn record_with_batch_key(
+    transaction: &mut PgConnection,
+    workspace: &str,
+    installation: NonZeroU64,
+    results: &[CheckResult],
+    batch_key: Option<&str>,
+) -> Result<usize, StoreError> {
     let mut recorded = 0;
     let mut failure = None;
     for result in results {
-        match record_one(transaction, workspace, installation, result).await {
+        match record_one(transaction, workspace, installation, result, batch_key).await {
             Ok(()) => recorded += 1,
             Err(error) => failure = Some(error),
         }
@@ -591,9 +603,10 @@ async fn record_one(
     workspace: &str,
     installation: NonZeroU64,
     result: &CheckResult,
+    batch_key: Option<&str>,
 ) -> Result<(), StoreError> {
     let mut write = transaction.begin().await?;
-    let check_id = store::record(&mut write, workspace, result).await?;
+    let check_id = store::record_with_batch_key(&mut write, workspace, result, batch_key).await?;
     let rule = result.collection().rule.id;
     if ORGANIZATION_RULES
         .iter()

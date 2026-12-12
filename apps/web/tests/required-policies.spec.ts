@@ -424,7 +424,8 @@ test("a control already linked to the policy is offered as unavailable, and neit
     const matches = q ? controls.filter(({ title }) => title.toLowerCase().includes(q)) : controls;
     return route.fulfill({ json: { access: actor, nextBefore: null, controls: matches.map(controlRecord) } });
   });
-  await page.getByRole("table", { name: "Policies", exact: true }).getByRole("button", { name: changePolicy.title, exact: true }).click();
+  await page.getByRole("table", { name: "Policies", exact: true }).getByRole("link", { name: changePolicy.title, exact: true }).click();
+  await page.getByRole("dialog", { name: changePolicy.title }).getByRole("link", { name: "Open full record", exact: true }).click();
   await page.getByRole("button", { name: "Controls", exact: true }).click();
   await page.getByRole("button", { name: "Link controls", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Link policy", exact: true });
@@ -464,7 +465,8 @@ test("the Link policy drawer names an unloaded control and offers every policy a
 
 test("a retired policy's links can still be ended after confirmation", async ({ page }) => {
   const { unlinks } = await fixture(page, { retired: true });
-  await page.getByRole("table", { name: "Policies", exact: true }).getByRole("button", { name: changePolicy.title, exact: true }).click();
+  await page.getByRole("table", { name: "Policies", exact: true }).getByRole("link", { name: changePolicy.title, exact: true }).click();
+  await page.getByRole("dialog", { name: changePolicy.title }).getByRole("link", { name: "Open full record", exact: true }).click();
   await page.getByRole("button", { name: "Controls", exact: true }).click();
   const linked = page.getByRole("table", { name: "Linked controls" });
   await expect(page.getByRole("button", { name: "Link controls" })).toBeDisabled();
@@ -483,7 +485,8 @@ test("a retired policy's links can still be ended after confirmation", async ({ 
 
 test("unlinking a control from an active policy offers Undo and the server restores the same link", async ({ page }) => {
   const { links, unlinks, restores } = await fixture(page);
-  await page.getByRole("table", { name: "Policies", exact: true }).getByRole("button", { name: changePolicy.title, exact: true }).click();
+  await page.getByRole("table", { name: "Policies", exact: true }).getByRole("link", { name: changePolicy.title, exact: true }).click();
+  await page.getByRole("dialog", { name: changePolicy.title }).getByRole("link", { name: "Open full record", exact: true }).click();
   await page.getByRole("button", { name: "Controls", exact: true }).click();
   const linked = page.getByRole("table", { name: "Linked controls" });
   await expect(linked).toContainText("Independent approval of production changes");
@@ -511,7 +514,8 @@ test("unlinking a control from an active policy offers Undo and the server resto
 
 test("a policy shows the controls it supports with their requirements and keeps unlinked ones as history", async ({ page }) => {
   const { unlinks } = await fixture(page);
-  await page.getByRole("table", { name: "Policies", exact: true }).getByRole("button", { name: changePolicy.title, exact: true }).click();
+  await page.getByRole("table", { name: "Policies", exact: true }).getByRole("link", { name: changePolicy.title, exact: true }).click();
+  await page.getByRole("dialog", { name: changePolicy.title }).getByRole("link", { name: "Open full record", exact: true }).click();
   await page.getByRole("button", { name: "Controls", exact: true }).click();
   const linked = page.getByRole("table", { name: "Linked controls" });
   await expect(linked).toContainText("Independent approval of production changes");

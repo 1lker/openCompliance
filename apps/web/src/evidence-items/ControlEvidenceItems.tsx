@@ -1,8 +1,9 @@
 import { Button } from "@astryxdesign/core/Button";
+import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
@@ -10,6 +11,10 @@ import { DocumentPinDrawer } from "../controls/DocumentPinDrawer";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { SELF_REPORTED } from "../evidence/CheckSourceFacts";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
+import { listControlPolicies, type PolicyControlLink } from "../policies/linksTransport";
+import { policyRecordHref } from "../policies/policyRoute";
+import PolicyStatus from "../policies/PolicyStatus";
+import { policyLinkKeys, useLinkQuery } from "../policies/queries";
 import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
@@ -30,6 +35,7 @@ import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { EvidenceItemStateText } from "../ui/status/EvidenceItemStateText";
+import { lacksViewCapability } from "../workspace-session/capabilities";
 import { EvidenceItemFormDrawer, NotApplicableDialog } from "./EvidenceItemForm";
 import { ItemCheckLinkDrawer } from "./ItemCheckLinkDrawer";
 import { ItemHistoryDrawer } from "./ItemHistoryDrawer";
@@ -91,8 +97,21 @@ function offerText(changes: EvidenceItemLibraryChange[]) {
     : `The starter library has ${count} new or updated ${noun} for this control.`;
 }
 
-function ItemRow({ item, busy, canChange, onTask }: {
-  item: EvidenceItem; busy: boolean; canChange: boolean; onTask: (task: Task) => void;
+const POLICY_ITEM_PATTERN = /\bpolic(?:y|ies)\b/i;
+
+function isNamedPolicyDocumentItem(item: EvidenceItem): boolean {
+  return item.status === "active"
+    && item.type === "document"
+    && POLICY_ITEM_PATTERN.test(`${item.name} ${item.libraryItemId ?? ""}`);
+}
+
+function ItemRow({ item, busy, canChange, linkedPolicies, canOpenPolicies, onTask }: {
+  item: EvidenceItem;
+  busy: boolean;
+  canChange: boolean;
+  linkedPolicies: readonly PolicyControlLink[];
+  canOpenPolicies: boolean;
+  onTask: (task: Task) => void;
 }) {
   const applicable = item.status === "active";
   const captionId = `evidence-item-${item.id}`;
@@ -145,6 +164,29 @@ function ItemRow({ item, busy, canChange, onTask }: {
                 {item.documentCount > 1 ? ` · ${item.documentCount - 1} earlier` : ""}
               </Text>
             </IndentedRow>
+          )}
+          {linkedPolicies.length > 0 && (
+            <TightStack>
+              {linkedPolicies.map((link) => (
+                <IndentedRow key={link.id}>
+                  <InlineRow>
+                    {canOpenPolicies ? (
+                      <Link href={policyRecordHref(link.policy.policyId)} hasUnderline>
+                        {link.policy.title}
+                      </Link>
+                    ) : (
+                      <Text type="supporting" dir="auto">{link.policy.title}</Text>
+                    )}
+                    <PolicyStatus
+                      state={link.policy.inForceRevision !== null && link.policy.state !== "in_force" ? "in_force" : link.policy.state}
+                      revision={link.policy.inForceRevision ?? undefined}
+                      size="supporting"
+                    />
+                    <Text type="supporting" color="secondary">· Linked policy</Text>
+                  </InlineRow>
+                </IndentedRow>
+              ))}
+            </TightStack>
           )}
         </TightStack>
       )}
@@ -220,6 +262,27 @@ export default function ControlEvidenceItems({ access, controlId, canChange, onA
     queryKey: changesKey,
     queryFn: ({ signal }) => readLibraryChanges(access, controlId, withRequestTimeout(signal)),
   });
+  const onNonAuthScopeError = useCallback((failure: unknown) => {
+    if (!isAuthError(failure)) onAccessError(failure);
+  }, [onAccessError]);
+  const policyLinks = useLinkQuery(
+    policyLinkKeys.controlPolicies(access, controlId),
+    (signal) => listControlPolicies(access, controlId, signal),
+    onNonAuthScopeError,
+  );
+  const inForcePolicies = useMemo(
+    () => (policyLinks.data ?? []).filter((link) => link.current && link.policy.inForceRevision !== null),
+    [policyLinks.data],
+  );
+  const canOpenPolicies = !lacksViewCapability(access, "policies");
+  const primaryPolicyItemId = useMemo(() => {
+    const named = items.filter(isNamedPolicyDocumentItem);
+    const chosen = named.find((item) => item.need === "required")
+      ?? named[0]
+      ?? items.find((item) => item.status === "active" && item.type === "document" && item.need === "required")
+      ?? items.find((item) => item.status === "active" && item.type === "document");
+    return chosen?.id ?? null;
+  }, [items]);
   const offerFailure = offered.error;
   const { rejectScope } = list;
   useEffect(() => { if (offerFailure) rejectScope(offerFailure); }, [offerFailure, rejectScope]);
@@ -341,7 +404,17 @@ export default function ControlEvidenceItems({ access, controlId, canChange, onA
       )}
       {items.length > 0 && (
         <DividerRows aria-label="Evidence items">
-          {items.map((item) => <ItemRow key={item.id} item={item} busy={busy} canChange={canChange} onTask={open} />)}
+          {items.map((item) => (
+            <ItemRow
+              key={item.id}
+              item={item}
+              busy={busy}
+              canChange={canChange}
+              linkedPolicies={item.id === primaryPolicyItemId ? inForcePolicies : []}
+              canOpenPolicies={canOpenPolicies}
+              onTask={open}
+            />
+          ))}
         </DividerRows>
       )}
       {list.page?.nextBefore && (

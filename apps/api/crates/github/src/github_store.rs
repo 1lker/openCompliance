@@ -295,6 +295,7 @@ pub(crate) struct PreparedCapture {
     check_id: String,
     identity: serde_json::Value,
     outcome: Outcome,
+    contract_outcome: connector_contract::Outcome,
     coverage: connector_contract::Coverage,
     status: &'static str,
     title: String,
@@ -350,7 +351,8 @@ pub(crate) fn prepare_capture(
         record.review_failure,
         record.dismissal_failure,
     );
-    let status = connector_contract::github::outcome(&coverage, outcome).as_str();
+    let contract_outcome = connector_contract::github::outcome(&coverage, outcome);
+    let status = contract_outcome.as_str();
     let description = github_approval::explain(&record.snapshot, number);
     let title = if source.is_some() {
         format!("Synthetic change approval #{number}")
@@ -364,6 +366,7 @@ pub(crate) fn prepare_capture(
         check_id,
         identity,
         outcome,
+        contract_outcome,
         coverage,
         status,
         title,
@@ -381,7 +384,7 @@ async fn store(
     source: Option<&'static str>,
 ) -> Result<StoredCapture, StoreError> {
     let prepared = prepare_capture(workspace, repository, number, capture, source)?;
-    store_prepared(transaction, evidence_store, workspace, prepared).await
+    store_prepared(transaction, evidence_store, workspace, prepared, None).await
 }
 
 pub(crate) async fn store_prepared(
@@ -389,6 +392,7 @@ pub(crate) async fn store_prepared(
     evidence_store: Option<&EvidenceStore>,
     workspace: &str,
     prepared: PreparedCapture,
+    alert_batch_key: Option<&str>,
 ) -> Result<StoredCapture, StoreError> {
     let PreparedCapture {
         number,
@@ -397,6 +401,7 @@ pub(crate) async fn store_prepared(
         check_id,
         identity,
         outcome,
+        contract_outcome,
         coverage,
         status,
         title,
@@ -427,7 +432,7 @@ pub(crate) async fn store_prepared(
         )
         .bind(workspace)
         .bind(&check_id)
-        .bind(title)
+        .bind(&title)
         .bind(description)
         .bind(&record.repository)
         .bind(status)
@@ -495,6 +500,39 @@ pub(crate) async fn store_prepared(
             connector_contract::store::record_capture(&mut write, workspace, &check_id, &result)
                 .await
                 .map_err(|_| StoreError::Database)?;
+            if record.source.is_none()
+                && matches!(
+                    contract_outcome,
+                    connector_contract::Outcome::Failed
+                        | connector_contract::Outcome::InsufficientEvidence
+                )
+            {
+                let batch_key = match alert_batch_key {
+                    Some(batch_key) => batch_key.to_owned(),
+                    None => {
+                        let txid: i64 = sqlx::query_scalar("SELECT txid_current()")
+                            .fetch_one(&mut *write)
+                            .await?;
+                        format!("check_failed:github:tx:{txid}")
+                    }
+                };
+                connector_contract::store::emit_check_failed_if_eligible(
+                    &mut write,
+                    workspace,
+                    &check_id,
+                    &title,
+                    contract_outcome,
+                    &batch_key,
+                    connector_contract::store::CheckAlertSubject::Connector {
+                        provider: connector_contract::Provider::Github,
+                        rule_id: connector_contract::github::RULE.id,
+                        target_id: &result.collection().target.id,
+                        target_name: &result.collection().target.name,
+                        pull_request: Some(number.get()),
+                    },
+                )
+                .await?;
+            }
         } else {
             let tombstoned: bool = sqlx::query_scalar(
                 "SELECT tombstoned_at IS NOT NULL FROM checks

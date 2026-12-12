@@ -24,6 +24,7 @@ export default function SetupCheckScreen() {
   ) : (
     <WorkspaceReads>
       <SetupCheck
+        access={access}
         state={setupCheck.state}
         onRerun={setupCheck.rerun}
         leading={<WorkspaceSettingsSection access={access} />}

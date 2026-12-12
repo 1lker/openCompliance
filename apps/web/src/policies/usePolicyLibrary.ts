@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
@@ -6,16 +6,30 @@ import { myWorkKeys } from "../my-work/queries";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
+import type { PersonRecord } from "../ui/Person";
 import { invalidatePolicyData, policyKeys } from "./queries";
-import { listPolicies, writePolicy, type PolicyDraft, type PolicyRevision } from "./transport";
+import {
+  listPolicies,
+  writePolicy,
+  type PolicyDraft,
+  type PolicyListFilters,
+  type PolicyListPage,
+  type PolicyRevision,
+} from "./transport";
 
 export type { PolicyAction } from "./usePolicyRecord";
+
+const EMPTY_OWNERS: PersonRecord[] = [];
 
 function pinCreate(draft: PolicyDraft) {
   return JSON.stringify(["create", draft]);
 }
 
-export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void, query = "") {
+export function usePolicyLibrary(
+  access: WorkspaceAccess,
+  onAccessChange: (error?: ApiError) => void,
+  filters: PolicyListFilters = {},
+) {
   const queryClient = useQueryClient();
   const [creating, setCreating] = useState(false);
   const [writing, setWriting] = useState(false);
@@ -35,11 +49,26 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
     onAccessChange(isAuthError(failure) ? failure : undefined);
   }, [onAccessChange]);
 
-  const trimmedQuery = query.trim();
-  const queryKey = useMemo(() => policyKeys.list(access, trimmedQuery), [access, trimmedQuery]);
+  const trimmedQuery = (filters.q ?? "").trim();
+  const stateKey = filters.state?.length ? [...filters.state].sort().join(",") : "";
+  const ownerKey = filters.owner?.length ? [...filters.owner].sort().join(",") : "";
+  const reviewKey = filters.review?.length ? [...filters.review].sort().join(",") : "";
+  const queryKey = useMemo(
+    () => policyKeys.list(access, trimmedQuery, {
+      state: filters.state,
+      owner: filters.owner,
+      review: filters.review,
+    }),
+    [access, ownerKey, reviewKey, stateKey, trimmedQuery],
+  );
   const read = useCallback(
-    (before: string | null, signal: AbortSignal) => listPolicies(access, before, signal, trimmedQuery),
-    [access, trimmedQuery],
+    (before: string | null, signal: AbortSignal) => listPolicies(access, before, signal, {
+      q: trimmedQuery,
+      state: filters.state,
+      owner: filters.owner,
+      review: filters.review,
+    }),
+    [access, ownerKey, reviewKey, stateKey, trimmedQuery],
   );
   const records = usePagedRecordsQuery(queryKey, read, onScopeError);
   // Whether the workspace has any policy is a fact about the workspace, not about the search: a search that matches
@@ -49,6 +78,13 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
   const hasPolicies = every.page
     ? every.page.items.length > 0
     : (records.page?.items.length ?? 0) > 0 ? true : undefined;
+  const owners = useMemo(() => {
+    void records.loadedAt;
+    void every.loadedAt;
+    const filteredData = queryClient.getQueryData<InfiniteData<PolicyListPage, string | null>>(queryKey);
+    const unfilteredData = queryClient.getQueryData<InfiniteData<PolicyListPage, string | null>>(policyKeys.list(access));
+    return filteredData?.pages[0]?.owners ?? unfilteredData?.pages[0]?.owners ?? EMPTY_OWNERS;
+  }, [access, every.loadedAt, queryClient, queryKey, records.loadedAt]);
   const canChoose = Boolean(records.page) && records.status !== "loading" && !writing;
 
   useLayoutEffect(() => () => active.current?.abort(), []);
@@ -97,6 +133,7 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
 
   return {
     records,
+    owners,
     /** Whether the workspace has any policy, whatever the search; undefined until that read is back. */
     hasPolicies,
     creating,

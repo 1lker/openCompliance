@@ -2280,7 +2280,7 @@ async fn reviewer_sees_only_the_examined_documents_shared_with_their_engagement(
             report["documentId"].as_str().unwrap()
         ),
         Some(&fx.operator),
-        Some(json!({"workspaceId":fx.workspace,"memberId":"priya"})),
+        Some(json!({"workspaceId":fx.workspace,"memberId":"priya","reason":"Out of audit scope"})),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{withdrawn}");
@@ -2632,3 +2632,4 @@ mod catalog;
 mod offboarding;
 mod questions;
 mod remediation;
+mod ux_audit_fixes;

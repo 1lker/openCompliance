@@ -2,7 +2,7 @@ import { isProgramRecordId } from "../program-scope/transport";
 import { hrefForViewSearch } from "../routes/paths";
 import { isPolicyRecipientState, type PolicyRecipientState } from "./transport";
 
-export const POLICY_RECORD_TABS = ["revision", "acknowledgements", "timeline", "controls", "history"] as const;
+export const POLICY_RECORD_TABS = ["revision", "acknowledgements", "controls", "history"] as const;
 export type PolicyRecordTab = (typeof POLICY_RECORD_TABS)[number];
 
 const POLICY_RECORD_TAB_SET: ReadonlySet<string> = new Set(POLICY_RECORD_TABS);
@@ -43,7 +43,11 @@ export function parsePoliciesRoute(search: string): PoliciesRoute {
       : undefined;
   const policyId = rawId !== undefined && isProgramRecordId(rawId) ? rawId : null;
   const rawTab = params.get("tab");
-  const tab: PolicyRecordTab = isPolicyRecordTab(rawTab) ? rawTab : "revision";
+  const tab: PolicyRecordTab = rawTab === "timeline"
+    ? "history"
+    : isPolicyRecordTab(rawTab)
+      ? rawTab
+      : "revision";
   const hasExplicitTab = params.has("tab");
   const rawStatus = params.get("status");
   const status = tab === "acknowledgements" && isPolicyRecipientState(rawStatus) ? rawStatus : undefined;

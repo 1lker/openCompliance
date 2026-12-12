@@ -4,7 +4,7 @@ import { isRevisionNumber } from "../controls/controlChoices";
 import { ControlScopeError, isControlDate, requestControlResponse } from "../controls/transport";
 import type { components, paths } from "../generated/schema";
 import { peopleOf, personOf, type OptionalPeople } from "../people/personRecord";
-import { isProgramRecordId, listProgramRecords } from "../program-scope/transport";
+import { decodeDescendingCursorPage, isProgramRecordId, listProgramRecords, type ScopePage } from "../program-scope/transport";
 import { readApiError } from "../shared/apiError";
 import {
   codePointLength,
@@ -16,10 +16,10 @@ import {
   trimProgramText,
 } from "../shared/decoders";
 import { LONG_CONTENT_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
+import type { PersonRecord } from "../ui/Person";
 
 type Schemas = components["schemas"];
 type Create = paths["/api/program/policies"]["post"]["requestBody"]["content"]["application/json"];
-type Append = paths["/api/program/policies/{id}/revisions"]["post"]["requestBody"]["content"]["application/json"];
 type Review = paths["/api/program/policies/{id}/revisions/{revision}/review"]["post"]["requestBody"]["content"]["application/json"];
 type Publish = paths["/api/program/policies/{id}/revisions/{revision}/publish"]["post"]["requestBody"]["content"]["application/json"];
 type Submit = paths["/api/program/policies/{id}/revisions/{revision}/submit"]["post"]["requestBody"]["content"]["application/json"];
@@ -37,14 +37,23 @@ export type PolicyDetail = Omit<Schemas["PolicyDetail"], "policy" | "currentRevi
 type RevisionSchema = Schemas["PolicyRevision"];
 /** A revision whose people may be missing, as on a server that sends only member IDs. */
 export type PolicyRevision = Omit<OptionalPeople<RevisionSchema, "createdBy">, "submission" | "review" | "publication"> & {
+  editedByMemberIds?: string[];
   submission: OptionalPeople<NonNullable<RevisionSchema["submission"]>, "submittedBy"> | null;
   review: OptionalPeople<NonNullable<RevisionSchema["review"]>, "reviewedBy"> | null;
   publication: OptionalPeople<NonNullable<RevisionSchema["publication"]>, "publishedBy"> | null;
 };
+export type PolicyListPage = ScopePage<Policy> & { owners?: PersonRecord[] };
 export type PolicyDraft = Pick<Create, "title" | "content">;
-export type PolicyChange = Pick<Append, "changeClass" | "changeReason">;
+export type PolicyChange = { changeClass: "material" | "minor"; changeReason?: string | null };
 export type PolicyReview = Pick<Review, "decision" | "reason" | "singleOperator" | "effectiveFrom" | "nextReviewOn">;
 export type PolicyState = Policy["currentState"];
+export type PolicyReviewFilter = "overdue" | "scheduled" | "none";
+export type PolicyListFilters = {
+  q?: string;
+  state?: readonly PolicyState[];
+  owner?: readonly string[];
+  review?: readonly PolicyReviewFilter[];
+};
 export type PolicyComparison = Schemas["PolicyComparison"];
 export type PolicyApprovalRecord = Schemas["PolicyApprovalRecord"];
 export type PolicyTimelineQueryEcho = Schemas["PolicyTimelineQueryEcho"];
@@ -58,10 +67,11 @@ export type PolicyRecipientState = Schemas["PolicyRecipientState"];
 export type DownloadedExport = { blob: Blob; filename: string };
 export type KnownPublication = { revision: number; publishedAt: string; exact?: PolicyRevision };
 export type PolicyWrite = { kind: "create"; draft: PolicyDraft }
-  | { kind: "revise"; base: PolicyRevision; draft: PolicyDraft; change: PolicyChange }
+  | { kind: "edit_draft"; base: PolicyRevision; draft: PolicyDraft; change?: PolicyChange }
+  | { kind: "revise"; base: PolicyRevision; draft: PolicyDraft; change?: PolicyChange }
   | { kind: "submit"; base: PolicyRevision }
   | { kind: "review"; base: PolicyRevision; review: PolicyReview }
-  | { kind: "publish"; base: PolicyRevision };
+  | { kind: "publish"; base: PolicyRevision; effectiveFrom?: string; nextReviewOn?: string | null };
 
 const policiesPath = "/api/program/policies";
 const stateLabels: Record<PolicyState, string> = {
@@ -112,7 +122,7 @@ function knownState(value: unknown): value is PolicyState {
   return typeof value === "string" && Object.hasOwn(stateLabels, value);
 }
 
-function decodeSummary(value: unknown): Policy {
+export function decodePolicySummary(value: unknown): Policy {
   const raw = record(value);
   const { id, title, currentRevision, currentState, latestPublishedRevision, lastPublishedAt, createdAt, createdByMemberId,
     ownerMemberId, reviewIntervalMonths, inForceRevision, effectiveFrom, nextReviewOn, reviewDue, retiredAt } = raw;
@@ -130,6 +140,8 @@ function decodeSummary(value: unknown): Policy {
     ownerMemberId, reviewIntervalMonths, inForceRevision, effectiveFrom, nextReviewOn, reviewDue, retiredAt };
 }
 
+const decodeSummary = decodePolicySummary;
+
 /** The people of a revision or one of its receipts; throws when one names another member. */
 function receiptPeople<K extends string>(value: Record<string, unknown>, fields: Record<K, string>) {
   const people = peopleOf(value, fields);
@@ -139,11 +151,16 @@ function receiptPeople<K extends string>(value: Record<string, unknown>, fields:
 
 function decodeRevision(value: unknown, expectedId?: string): PolicyRevision {
   const raw = record(value);
-  const { policyId, revision, title, content, createdAt, createdByMemberId, state, change, submission, review, publication } = raw;
+  const {
+    policyId, revision, title, content, createdAt, createdByMemberId, editedByMemberIds, state, change, submission, review, publication,
+  } = raw;
   const people = receiptPeople(raw, { createdBy: "createdByMemberId" });
   if (!isProgramRecordId(policyId) || (expectedId !== undefined && policyId !== expectedId) || !isRevisionNumber(revision)
     || !validTitle(title) || !validContent(content) || !isTimestamp(createdAt) || !isValidMemberId(createdByMemberId)
     || !knownState(state)) throw new ControlScopeError();
+  if (editedByMemberIds !== undefined && (!Array.isArray(editedByMemberIds) || !editedByMemberIds.every(isValidMemberId))) {
+    throw new ControlScopeError();
+  }
   let changeReceipt: PolicyRevision["change"] = null;
   let submissionReceipt: PolicyRevision["submission"] = null;
   let reviewReceipt: PolicyRevision["review"] = null;
@@ -177,8 +194,21 @@ function decodeRevision(value: unknown, expectedId?: string): PolicyRevision {
       publishedAt, publishedByMemberId, effectiveFrom, nextReviewOn, supersedesRevision, approvalRecorded,
     };
   }
-  return { ...people, policyId, revision, title, content, createdAt, createdByMemberId, state, change: changeReceipt, submission: submissionReceipt,
-    review: reviewReceipt, publication: publicationReceipt };
+  return {
+    ...people,
+    policyId,
+    revision,
+    title,
+    content,
+    createdAt,
+    createdByMemberId,
+    ...(editedByMemberIds !== undefined ? { editedByMemberIds: editedByMemberIds as string[] } : {}),
+    state,
+    change: changeReceipt,
+    submission: submissionReceipt,
+    review: reviewReceipt,
+    publication: publicationReceipt,
+  };
 }
 
 function sameDraft(left: PolicyDraft, right: PolicyDraft) {
@@ -199,10 +229,38 @@ function samePublication(left: PolicyRevision, right: PolicyRevision) {
   return left.publication?.publishedAt === right.publication?.publishedAt && left.publication?.publishedByMemberId === right.publication?.publishedByMemberId;
 }
 
-export function listPolicies(access: WorkspaceAccess, before: string | null, signal: AbortSignal, q?: string) {
-  const trimmed = q?.trim() ?? "";
-  const path = trimmed ? `${policiesPath}?${new URLSearchParams({ q: trimmed })}` : policiesPath;
-  return listProgramRecords(path, "policies", decodeSummary, access, before, signal, undefined, trimmed ? "&" : "?");
+function decodeOwnerRef(value: unknown): PersonRecord {
+  if (!isRecord(value) || !isValidMemberId(value.id)) throw new ControlScopeError();
+  const decoded = personOf(value, value.id);
+  if (!decoded) throw new ControlScopeError();
+  return decoded;
+}
+
+export async function listPolicies(
+  access: WorkspaceAccess,
+  before: string | null,
+  signal: AbortSignal,
+  queryOrFilters?: string | PolicyListFilters,
+): Promise<PolicyListPage> {
+  const filters: PolicyListFilters = typeof queryOrFilters === "string"
+    ? { q: queryOrFilters }
+    : (queryOrFilters ?? {});
+  const params = new URLSearchParams();
+  const trimmed = filters.q?.trim() ?? "";
+  if (trimmed) params.set("q", trimmed);
+  if (filters.state && filters.state.length > 0) params.set("state", filters.state.join(","));
+  if (filters.owner && filters.owner.length > 0) params.set("owner", filters.owner.join(","));
+  if (filters.review && filters.review.length > 0) params.set("review", filters.review.join(","));
+  if (before !== null) params.set("before", before);
+  const qs = params.toString();
+  const path = qs ? `${policiesPath}?${qs}` : policiesPath;
+  const { payload, status } = await requestControlResponse(path, access, { signal });
+  if (status !== 200) throw new ControlScopeError();
+  const page = decodeDescendingCursorPage(payload, "policies", before, decodeSummary, () => new ControlScopeError());
+  const rawOwners = isRecord(payload) ? payload.owners : undefined;
+  if (rawOwners !== undefined && !Array.isArray(rawOwners)) throw new ControlScopeError();
+  const owners = rawOwners ? rawOwners.map(decodeOwnerRef) : undefined;
+  return owners !== undefined ? { ...page, owners } : page;
 }
 
 function isReassignedPolicy(value: unknown): value is ReassignedPolicy {
@@ -323,11 +381,27 @@ export async function writePolicy(access: WorkspaceAccess, write: PolicyWrite, r
   const actor = { workspaceId: access.workspaceId, memberId: access.memberId, requestId };
   const base = write.kind === "create" ? undefined : write.base;
   const path = base ? `${policiesPath}/${encodeURIComponent(base.policyId)}/revisions` : policiesPath;
-  let body: Create | Append | Review | Publish | Submit;
+  let body: Create | Record<string, unknown> | Review | Publish | Submit;
   let endpoint = path;
   switch (write.kind) {
     case "create": body = { ...actor, ...write.draft }; break;
-    case "revise": body = { ...actor, ...write.draft, ...write.change, expectedRevision: write.base.revision }; break;
+    case "edit_draft":
+      body = {
+        ...actor,
+        ...write.draft,
+        ...(write.change ?? {}),
+        expectedRevision: write.base.revision,
+        inPlace: true,
+      };
+      break;
+    case "revise":
+      body = {
+        ...actor,
+        ...write.draft,
+        ...(write.change ?? {}),
+        expectedRevision: write.base.revision,
+      };
+      break;
     case "submit":
       endpoint = `${path}/${write.base.revision}/submit`;
       body = actor;
@@ -338,14 +412,22 @@ export async function writePolicy(access: WorkspaceAccess, write: PolicyWrite, r
       break;
     case "publish":
       endpoint = `${path}/${write.base.revision}/publish`;
-      body = actor;
+      body = {
+        ...actor,
+        ...(write.effectiveFrom ? { effectiveFrom: write.effectiveFrom } : {}),
+        ...(write.nextReviewOn !== undefined ? { nextReviewOn: write.nextReviewOn } : {}),
+      };
   }
   const { payload, status } = await requestControlResponse(endpoint, access, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal,
   });
   if (status !== 200 && status !== 201) throw new ControlScopeError();
   const saved = decodeRevision(payload.revision, base?.policyId);
-  if (write.kind === "create" || write.kind === "revise") {
+  if (write.kind === "edit_draft") {
+    if (saved.revision !== write.base.revision || saved.createdByMemberId !== write.base.createdByMemberId || !sameDraft(write.draft, saved)) {
+      throw new ControlScopeError();
+    }
+  } else if (write.kind === "create" || write.kind === "revise") {
     if (saved.revision !== (base?.revision ?? 0) + 1 || saved.createdByMemberId !== access.memberId || !sameDraft(write.draft, saved)
       || (status === 201 && stateOfRevision(saved) !== "draft")) throw new ControlScopeError();
   } else if (!sameRevision(write.base, saved)) {
@@ -356,7 +438,13 @@ export async function writePolicy(access: WorkspaceAccess, write: PolicyWrite, r
     if (saved.review?.decision !== write.review.decision || saved.review.reason !== write.review.reason
       || saved.review.reviewedByMemberId !== access.memberId
       || (write.review.effectiveFrom ? saved.publication?.effectiveFrom !== write.review.effectiveFrom : status === 201 && saved.publication !== null)) throw new ControlScopeError();
-  } else if (!sameReview(write.base, saved) || saved.publication?.publishedByMemberId !== access.memberId) {
+  } else if (
+    !sameReview(write.base, saved)
+    || (write.base.publication !== null
+      ? !samePublication(write.base, saved)
+      : saved.publication?.publishedByMemberId !== access.memberId)
+    || (write.effectiveFrom && saved.publication?.effectiveFrom !== write.effectiveFrom)
+  ) {
     throw new ControlScopeError();
   }
   return saved;

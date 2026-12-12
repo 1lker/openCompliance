@@ -90,7 +90,7 @@ test("names the nearest open audit engagement milestone in Home's description", 
     engagementId: "eng-2026-soc2",
     engagementTitle: "2026 SOC 2 Type 2",
     kind: "period_ends",
-    date: "2026-12-31",
+    date: "2027-01-01",
   });
   await page.goto("/");
 
@@ -98,8 +98,9 @@ test("names the nearest open audit engagement milestone in Home's description", 
   await expect(header).toBeVisible();
   await expect(header).toContainText("2026 SOC 2 Type 2");
   await expect(header).toContainText("31 Dec 2026");
-  // Never print raw ISO dates or raw workspace IDs in the Home description.
-  await expect(header).not.toContainText("2026-12-31");
+  // Never print raw ISO dates, exclusive end dates, or raw workspace IDs in the Home description.
+  await expect(header).not.toContainText("2027-01-01");
+  await expect(header).not.toContainText("1 Jan 2027");
   await expect(header).not.toContainText(operator.workspaceId);
 });
 

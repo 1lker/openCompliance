@@ -3,8 +3,9 @@
 //! message. Every message is recorded in the workspace's delivery log.
 
 pub mod config;
+pub mod destinations;
 pub mod message;
 pub mod routes;
 mod store;
-mod transport;
+pub(crate) mod transport;
 pub mod worker;

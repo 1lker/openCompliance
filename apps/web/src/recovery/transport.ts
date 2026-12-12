@@ -15,6 +15,10 @@ export type RecoveryEncryptionSecret = components["schemas"]["RecoveryEncryption
 export type RecoveryVerificationReport = components["schemas"]["RecoveryVerificationReport"];
 export type RestoreDrill = components["schemas"]["RestoreDrill"];
 export type RestoreDrillPage = Pick<components["schemas"]["RestoreDrillPage"], "drills" | "nextBefore">;
+export type RecordRestoreDrillInput = Omit<
+  components["schemas"]["RecordRestoreDrill"],
+  "workspaceId" | "memberId" | "requestId"
+>;
 export type ControlRestoreDrillLink = components["schemas"]["ControlRestoreDrillLink"];
 
 export const INSTALLATION_IDENTITY_PATH = "/api/installation/identity";
@@ -263,6 +267,28 @@ export async function readRestoreDrill(
     access,
     { signal },
   );
+  return decodeRestoreDrill(payload.drill);
+}
+
+/** Records a completed backup restore verification drill (administrator only). */
+export async function recordRestoreDrill(
+  access: WorkspaceAccess,
+  input: RecordRestoreDrillInput,
+  requestId: string,
+  signal?: AbortSignal,
+): Promise<RestoreDrill> {
+  const body: components["schemas"]["RecordRestoreDrill"] = {
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+    requestId,
+    ...input,
+  };
+  const payload = await requestRecoveryPayload(RESTORE_DRILLS_PATH, access, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
   return decodeRestoreDrill(payload.drill);
 }
 

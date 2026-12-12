@@ -107,6 +107,13 @@ export default function AuditorReview({
   const reviewedObservations = state.kind === "ready" ? state.review.evidence.observations : [];
   const isReviewer = access.role === "reviewer";
   const hasCurrentRevisionDisposition = state.kind === "ready" && state.review.disposition !== "pending_review";
+  const headerDisposition = state.kind === "ready"
+    ? (state.review.disposition !== "pending_review"
+      ? state.review.disposition
+      : (state.review.engagementReviews?.find((entry) => entry.matchesCurrentRevision && entry.disposition)?.disposition?.disposition
+        ?? state.review.engagementReviews?.find((entry) => entry.disposition)?.disposition?.disposition
+        ?? state.review.disposition))
+    : undefined;
   // Someone who cannot request a follow-up and has none to read has no section for them.
   const showFollowUps = state.kind === "ready" && (isReviewer || state.review.followUps.length > 0);
   const showException = state.kind === "ready" && state.review.evidence.status === "failed" && access.workspaceId !== "demo";
@@ -129,8 +136,8 @@ export default function AuditorReview({
       <InlineRow justify="between" vAlign="center">
         <InlineRow>
           <Heading level={3} id="independent-review-heading">Independent review</Heading>
-          {state.kind === "ready" && (
-            <DispositionText disposition={state.review.disposition} />
+          {headerDisposition && (
+            <DispositionText disposition={headerDisposition} />
           )}
         </InlineRow>
         {!narrow && dispositionAction}

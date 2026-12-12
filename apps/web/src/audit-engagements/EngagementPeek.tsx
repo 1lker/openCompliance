@@ -28,6 +28,7 @@ import {
   buildHandoffRecordTitles,
   countSelectedEvidence,
   engagementHref,
+  dayBefore,
   type EngagementSectionId,
 } from "./helpers";
 import { getAuditEngagement } from "./transport";
@@ -207,13 +208,13 @@ export function EngagementPeek({
       ? [{ label: "Risk snapshots", count: `${detail.riskSnapshots.length}`, section: "governance" as const }]
       : []),
     ...(detail.internalAudits?.length
-      ? [{ label: "Internal audits", count: `${detail.internalAudits.length}`, section: "governance" as const }]
+      ? [{ label: "Internal audits", count: `${detail.internalAudits.length}`, section: "records" as const }]
       : []),
     ...(detail.managementReviews?.length
-      ? [{ label: "Management reviews", count: `${detail.managementReviews.length}`, section: "governance" as const }]
+      ? [{ label: "Management reviews", count: `${detail.managementReviews.length}`, section: "records" as const }]
       : []),
     ...(detail.nonconformities?.length
-      ? [{ label: "Corrective actions", count: `${detail.nonconformities.length}`, section: "governance" as const }]
+      ? [{ label: "Corrective actions", count: `${detail.nonconformities.length}`, section: "records" as const }]
       : []),
     ...(detail.engagement.scopeEntries?.length
       ? [{ label: "Program scope", count: `${detail.engagement.scopeEntries.length}`, section: "governance" as const }]
@@ -294,7 +295,7 @@ export function EngagementPeek({
                   ) : (
                     <MetadataListItem label="Period (UTC)">
                       <Text hasTabularNumbers>
-                        <DateText value={engagement.periodFrom} /> – <DateText value={engagement.periodUntil} />
+                        <DateText value={engagement.periodFrom} /> – <DateText value={dayBefore(engagement.periodUntil)} />
                       </Text>
                     </MetadataListItem>
                   )}
