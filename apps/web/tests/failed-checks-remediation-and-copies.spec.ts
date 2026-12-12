@@ -1082,9 +1082,7 @@ test("Home Fixes in progress requests status=open, links nonconformity and contr
 
   // Opening the nonconformity task in RemediationTaskDrawer from My work shows the effectiveness-review
   // closure hint (never the false check-run hint) and an Open nonconformity footer link.
-  await page.goto("/my-work");
-  await page.getByRole("row").filter({ hasText: ncTask.title })
-    .getByRole("button", { name: "Open task", exact: true }).click();
+  await page.goto("/my-work?peek=remediation_task%3A701");
   const drawer = page.getByRole("dialog", { name: ncTask.title, exact: true });
   await expect(drawer).toBeVisible();
   await expect(drawer).toContainText("Closes when an independent effectiveness review confirms the corrective action.");
