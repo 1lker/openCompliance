@@ -1,12 +1,11 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, ItemLines, PageFailure, Rows } from "../ui/layout";
+import { ContentStack, Facts, ItemLines, PageFailure } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
@@ -15,7 +14,6 @@ import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
 import {
   canApproveChangeIndependently,
-  canApproveChanges,
   canCloseChange,
   canCreateChange,
   canEditChange,
@@ -153,11 +151,7 @@ export function ChangeRecordPeek({
   const evidenceCount = detail?.evidenceDocuments.length ?? record?.evidenceDocumentCount ?? 0;
   const historyCount = detail?.history.length ?? null;
   const historyHasMore = Boolean(detail?.nextHistoryBefore);
-  const historySummary = historyCount !== null
-    ? ` · ${historyHasMore ? `${historyCount}+` : historyCount} ${historyCount === 1 && !historyHasMore ? "event" : "events"}`
-    : "";
   const awaitingOtherApprover = record ? isAwaitingOtherApprover(access, record) : false;
-  const canApprove = canApproveChanges(access);
 
   return (
     <PeekPanel
@@ -210,102 +204,94 @@ export function ChangeRecordPeek({
               />
             )}
 
-            {awaitingOtherApprover && (
-              <Text color="secondary">
-                {record.state === "awaiting_approval"
-                  ? (soloEmergencyClose
-                    ? "No other operator with approval rights is in this workspace. Add another operator, return to draft, or record implementation from More actions."
-                    : canApprove
-                      ? "Waiting for another operator to approve."
-                      : "Waiting for an operator to approve.")
-                  : (soloEmergencyClose
-                    ? "No other operator with approval rights is in this workspace. Close without approval, or add another operator for follow-up approval."
-                    : canApprove
-                      ? "Waiting for another operator to record follow-up approval."
-                      : "Waiting for an operator to record follow-up approval.")}
-              </Text>
-            )}
-
             <Facts placement="peek">
-              <MetadataListItem label="Type">
-                <Text>
-                  {CHANGE_TYPE_LABELS[record.changeType]}
-                  {record.changeType === "emergency" ? " · permanently marked emergency" : ""}
-                </Text>
-              </MetadataListItem>
+              {record.changeType === "emergency" && (
+                <MetadataListItem label="Type">
+                  <Text>Emergency · permanently marked</Text>
+                </MetadataListItem>
+              )}
               <MetadataListItem label="Category">
                 <Text>{CHANGE_CATEGORY_LABELS[record.category]}</Text>
               </MetadataListItem>
-              <MetadataListItem label="System">
-                <Text color={record.systemName ? "primary" : "secondary"}>
-                  {record.systemName ?? "Not recorded"}
-                </Text>
-              </MetadataListItem>
+              {record.systemName && (
+                <MetadataListItem label="System">
+                  <Text>{record.systemName}</Text>
+                </MetadataListItem>
+              )}
               <MetadataListItem label="Requester">
                 <Person person={record.requester} emptyLabel="Unknown member" />
               </MetadataListItem>
-              <MetadataListItem label="Time">
-                <ItemLines>
-                  {record.plannedAt && (
-                    <Text color="secondary">Planned: <DateText value={record.plannedAt} withTime /></Text>
-                  )}
-                  {record.actualAt && (
-                    <Text>Actual: <DateText value={record.actualAt} withTime /></Text>
-                  )}
-                  {!record.plannedAt && !record.actualAt && (
-                    <Text color="secondary">No time recorded</Text>
-                  )}
-                  {record.changeType === "emergency" && record.approvedAt && (
-                    <Text>Approved: <DateText value={record.approvedAt} withTime /></Text>
-                  )}
-                  {record.changeType === "emergency" && record.emergencyApprovalStatus !== "not_applicable" && (
-                    record.emergencyApprovalDueAt && !record.approvedAt && record.emergencyApprovalStatus !== "rejected" ? (
-                      <DueText
-                        date={record.emergencyApprovalDueAt}
-                        state={record.emergencyApprovalStatus === "overdue" ? "overdue" : "due_soon"}
-                      />
-                    ) : (
-                      <EmergencyApprovalStatusText
-                        status={record.emergencyApprovalStatus}
-                        dueAt={record.emergencyApprovalDueAt}
-                      />
-                    )
-                  )}
-                </ItemLines>
-              </MetadataListItem>
+              {awaitingOtherApprover && (
+                <MetadataListItem label="Approval">
+                  <Text color="secondary">
+                    {soloEmergencyClose ? "No other approver in this workspace" : "Waiting for another approver"}
+                  </Text>
+                </MetadataListItem>
+              )}
+              {(record.plannedAt || record.actualAt || record.approvedAt || record.changeType === "emergency") && (
+                <MetadataListItem label="Time">
+                  <ItemLines>
+                    {record.plannedAt && (
+                      <Text color="secondary">Planned: <DateText value={record.plannedAt} withTime /></Text>
+                    )}
+                    {record.actualAt && (
+                      <Text>Actual: <DateText value={record.actualAt} withTime /></Text>
+                    )}
+                    {record.changeType === "emergency" && record.approvedAt && (
+                      <Text>Approved: <DateText value={record.approvedAt} withTime /></Text>
+                    )}
+                    {record.changeType === "emergency" && record.emergencyApprovalStatus !== "not_applicable" && (
+                      record.emergencyApprovalDueAt && !record.approvedAt && record.emergencyApprovalStatus !== "rejected" ? (
+                        <DueText
+                          date={record.emergencyApprovalDueAt}
+                          state={record.emergencyApprovalStatus === "overdue" ? "overdue" : "due_soon"}
+                        />
+                      ) : (
+                        <EmergencyApprovalStatusText
+                          status={record.emergencyApprovalStatus}
+                          dueAt={record.emergencyApprovalDueAt}
+                        />
+                      )
+                    )}
+                  </ItemLines>
+                </MetadataListItem>
+              )}
               <MetadataListItem label="Source">
                 <Text>
                   {CHANGE_SOURCE_LABELS[record.source]}
                   {record.sourceName ? ` · ${record.sourceName}` : ""}
                 </Text>
               </MetadataListItem>
+              <MetadataListItem label="Checklist">
+                <Text hasTabularNumbers>{checklistDone} of {CHANGE_CHECKLIST_STEPS.length} steps</Text>
+              </MetadataListItem>
+              {record.outcome && (
+                <MetadataListItem label="Outcome">
+                  <Text>{CHANGE_OUTCOME_LABELS[record.outcome]}</Text>
+                </MetadataListItem>
+              )}
+              {evidenceCount > 0 && (
+                <MetadataListItem label="Evidence">
+                  <Text hasTabularNumbers>
+                    {evidenceCount} {evidenceCount === 1 ? "document" : "documents"}
+                  </Text>
+                </MetadataListItem>
+              )}
+              {historyCount !== null && (
+                <MetadataListItem label="History">
+                  <Text hasTabularNumbers>
+                    {historyHasMore ? `${historyCount}+` : historyCount} {historyCount === 1 && !historyHasMore ? "event" : "events"}
+                  </Text>
+                </MetadataListItem>
+              )}
             </Facts>
           </ContentStack>
 
-          <PeekBlock title="Description">
-            {record.description.trim() ? (
+          {record.description.trim() && (
+            <PeekBlock title="Description">
               <WrittenText>{record.description}</WrittenText>
-            ) : (
-              <Text color="secondary">Not recorded</Text>
-            )}
-          </PeekBlock>
-
-          <PeekBlock title="Record sections">
-            <Rows aria-label="Record sections">
-              <ListItem
-                href={changeRecordHref(record.id, "overview", registerFilters)}
-                label={`Overview · ${checklistDone} of ${CHANGE_CHECKLIST_STEPS.length} checklist steps`}
-              />
-              <ListItem
-                href={changeRecordHref(record.id, "implementation", registerFilters)}
-                label={`Implementation · ${record.outcome ? CHANGE_OUTCOME_LABELS[record.outcome] : "Not recorded"} · ${evidenceCount} ${evidenceCount === 1 ? "evidence document" : "evidence documents"}`}
-              />
-              <ListItem
-                href={changeRecordHref(record.id, "history", registerFilters)}
-                label={`History${historySummary}`}
-              />
-            </Rows>
-          </PeekBlock>
+            </PeekBlock>
+          )}
         </>
       )}
     </PeekPanel>

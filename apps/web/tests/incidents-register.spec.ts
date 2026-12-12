@@ -733,7 +733,7 @@ test("row-menu Close incident surfaces a retryable error on load failure, does n
   await expect(errorDrawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   await expect(errorDrawer.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
 
-  // Closing the failed drawer does not lock out opening side peek for another row; breach peek links to Breach assessment.
+  // Closing the failed drawer does not lock out opening side peek for another row; the breach peek shows its notification decision.
   await page.keyboard.press("Escape");
   await expect(errorDrawer).toHaveCount(0);
   await breachLink.click();
@@ -742,7 +742,7 @@ test("row-menu Close incident surfaces a retryable error on load failure, does n
   const peekDialog = page.getByRole("dialog", { name: breachIncident.title });
   await expect(peekDialog).toBeVisible();
   await expect(peekDialog.getByRole("link", { name: "Open full record", exact: true })).toHaveAttribute("href", "/incidents/101");
-  await expect(peekDialog.getByRole("link", { name: "Breach assessment", exact: true })).toHaveAttribute("href", "/incidents/101?tab=breach");
+  await expect(peekDialog.getByText("Notification decision", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(peekDialog).toHaveCount(0);
   await expect(page).toHaveURL(/\/incidents$/);
@@ -758,14 +758,14 @@ test("row-menu Close incident surfaces a retryable error on load failure, does n
   await page.keyboard.press("Escape");
   await expect(retryDrawer).toHaveCount(0);
 
-  // Desktop Peek J/K navigation hides Breach assessment link on security-only incidents.
+  // Desktop Peek J/K navigation hides the breach notification decision on security-only incidents.
   await breachLink.click();
   await expect(page.getByRole("dialog", { name: breachIncident.title })).toBeVisible();
   await page.keyboard.press("j");
   await expect(page).toHaveURL(/peek=incident%3A102/);
   const secondDialog = page.getByRole("dialog", { name: securityIncident.title });
   await expect(secondDialog).toBeVisible();
-  await expect(secondDialog.getByRole("link", { name: "Breach assessment", exact: true })).toHaveCount(0);
+  await expect(secondDialog.getByText("Notification decision", { exact: true })).toHaveCount(0);
   await page.keyboard.press("k");
   await expect(page).toHaveURL(/peek=incident%3A101/);
   await expect(page.getByRole("dialog", { name: breachIncident.title })).toBeVisible();

@@ -1,10 +1,9 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, PageFailure, Rows } from "../ui/layout";
+import { ContentStack, Facts, PageFailure } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
@@ -195,57 +194,37 @@ export default function IncidentPeek({
                 label: "72-hour deadline",
                 value: <BreachClockText breach={breach} />,
               }] : []),
-              {
+              ...(record.affectedSystemsCount > 0 ? [{
                 label: "Affected systems",
-                value: record.affectedSystemsCount === 0
-                  ? <Text color="secondary">Not set</Text>
-                  : <Text>{record.affectedSystemsCount === 1 ? "1 system" : `${record.affectedSystemsCount} systems`}</Text>,
+                value: <Text>{record.affectedSystemsCount === 1 ? "1 system" : `${record.affectedSystemsCount} systems`}</Text>,
+              }] : []),
+              ...(isBreachKind(record.kind) && breach ? [{
+                label: "Notification decision",
+                value: <Text>
+                  {breach.restrictedFieldsRedacted
+                    ? "Redacted"
+                    : NOTIFICATION_DECISION_LABELS[breach.authorityNotificationDecision]}
+                </Text>,
+              }] : []),
+              {
+                label: "Timeline",
+                value: <Text hasTabularNumbers>
+                  {record.timelineCount} {record.timelineCount === 1 ? "entry" : "entries"}
+                </Text>,
               },
+              ...(detailLinksCount > 0 ? [{
+                label: "Linked items",
+                value: <Text hasTabularNumbers>{detailLinksCount}</Text>,
+              }] : []),
             ]}
           />
         )}
       </ContentStack>
 
-      {!notFound && record && (
-        <>
-          <PeekBlock title="Description">
-            {record.description
-              ? <WrittenText as="p">{record.description}</WrittenText>
-              : <Text color="secondary">Not set</Text>}
-          </PeekBlock>
-
-          <PeekBlock title="Record sections">
-            <Rows aria-label="Incident sections">
-              <ListItem
-                href={incidentDetailHref(record.id, { tab: "timeline", from: returnQuery })}
-                label="Timeline"
-                endContent={<Text type="supporting" color="secondary" hasTabularNumbers>{record.timelineCount}</Text>}
-              />
-              {isBreachKind(record.kind) && (
-                <ListItem
-                  href={incidentDetailHref(record.id, { tab: "breach", from: returnQuery })}
-                  label="Breach assessment"
-                  endContent={breach ? (
-                    <Text type="supporting" color="secondary">
-                      {breach.restrictedFieldsRedacted
-                        ? "Redacted"
-                        : NOTIFICATION_DECISION_LABELS[breach.authorityNotificationDecision]}
-                    </Text>
-                  ) : undefined}
-                />
-              )}
-              <ListItem
-                href={incidentDetailHref(record.id, { tab: "details", from: returnQuery })}
-                label="Details"
-                endContent={<Text type="supporting" color="secondary" hasTabularNumbers>{detailLinksCount}</Text>}
-              />
-              <ListItem
-                href={incidentDetailHref(record.id, { tab: "activity", from: returnQuery })}
-                label="Activity"
-              />
-            </Rows>
-          </PeekBlock>
-        </>
+      {!notFound && record && record.description && (
+        <PeekBlock title="Description">
+          <WrittenText as="p">{record.description}</WrittenText>
+        </PeekBlock>
       )}
     </PeekPanel>
   );
