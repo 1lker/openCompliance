@@ -5,3 +5,10 @@
  * measures it.
  */
 export const WIDE_DRAWER_MIN_WIDTH_REM = 40;
+
+/**
+ * The width of a `wide` peek, info drawer or form drawer: half the window, never narrower than
+ * `WIDE_DRAWER_MIN_WIDTH_REM` and never wider than the theme's `--oc-panel-wide-max` cap (product owner decision D8,
+ * `appearance.tsx`). The cap keeps the titles of the list a peek opened from visible beside it on a large screen.
+ */
+export const WIDE_DRAWER_WIDTH = `clamp(${WIDE_DRAWER_MIN_WIDTH_REM}rem, 50%, var(--oc-panel-wide-max))`;
