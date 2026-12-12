@@ -202,7 +202,7 @@ test("FilterBar overflows excess desktop filters into a single-row Filters popov
   await evidenceTypeCombo.click();
   await page.getByRole("option", { name: "Policy", exact: true }).click();
   await expect(page).toHaveURL(/[?&]evidence=policy(?:&|$)/);
-  expect(requests.at(-1)).toBe("policy");
+  await expect.poll(() => requests.at(-1)).toBe("policy");
   await expect(page.getByText("1 control", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: policyControl.title })).toBeVisible();
   await expect(page.getByRole("link", { name: automatedControl.title })).toHaveCount(0);

@@ -6,6 +6,7 @@ import {
   type MultiSelectorSelectedItem,
 } from "@astryxdesign/core/MultiSelector";
 import { Popover } from "@astryxdesign/core/Popover";
+import { SegmentedControl } from "@astryxdesign/core/SegmentedControl";
 import { Selector, type SelectorOptionType, type SelectorProps } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -60,9 +61,13 @@ function flattenChildren(nodes: ReactNode): ReactNode[] {
  * Filter-bar selector props: extends Astryx `SelectorProps` with an explicit `defaultValue`
  * representing the resting, unfiltered state of a non-clearable selector (for example `"active"`
  * or `"all"`). `FilterBar` counts the filter as active only when `value` differs from `defaultValue`.
+ *
+ * `isScope` marks a context picker that has no unfiltered state (for example a version or a
+ * distribution round): it stays inline, never folds into the `"Filters"` popover and never counts.
  */
 export type FilterSelectorProps<T extends SelectorOptionType = SelectorOptionType> = SelectorProps<T> & {
   defaultValue?: string;
+  isScope?: boolean;
 };
 
 /**
@@ -71,6 +76,7 @@ export type FilterSelectorProps<T extends SelectorOptionType = SelectorOptionTyp
  */
 export function FilterSelector<T extends SelectorOptionType = SelectorOptionType>({
   defaultValue: _defaultValue,
+  isScope: _isScope,
   ...props
 }: FilterSelectorProps<T>) {
   return <Selector {...(props as SelectorProps<T>)} />;
@@ -84,6 +90,16 @@ function isSortSelector(node: ReactNode): node is ReactElement<FilterSelectorPro
   if (!isSelectorElement(node)) return false;
   const label = node.props.label;
   return typeof label === "string" && /^sort\b/i.test(label.trim());
+}
+
+/**
+ * Scope items choose what the list is about rather than narrowing it: every `SegmentedControl`
+ * (all of its options are already visible) and any `FilterSelector` marked `isScope`.
+ */
+function isScopeItem(node: ReactNode): boolean {
+  if (!isValidElement(node)) return false;
+  if (node.type === SegmentedControl) return true;
+  return isSelectorElement(node) && Boolean(node.props.isScope);
 }
 
 function isDirectFilter(node: ReactNode): node is ReactElement<FilterSelectorProps | MultiSelectorProps> {
@@ -235,6 +251,8 @@ export type FilterBarProps = {
  *   trailing sort control, and a non-wrapping muted result count on one single row.
  * - Below `40rem`, inside narrow split panes (`< 600 px`), or when nested inside another
  *   `FilterBar`, renders controls directly without collapsing into an overflow popover.
+ * - Scope pickers (every `SegmentedControl`, and `FilterSelector` with `isScope`) always stay
+ *   inline and never count toward `"Filters (N)"`.
  */
 export function FilterBar({ label, count, endContent, children }: FilterBarProps) {
   const narrow = useIsNarrow();
@@ -256,6 +274,10 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
     for (const item of flat) {
       if (isSortSelector(item)) {
         sorts.push(item);
+      } else if (isScopeItem(item)) {
+        // Scope pickers never fold into the Filters popover and never count as active filters.
+        if (seenFilter) trailing.push(item);
+        else leading.push(item);
       } else if (isDirectFilter(item)) {
         seenFilter = true;
         filters.push(item);
