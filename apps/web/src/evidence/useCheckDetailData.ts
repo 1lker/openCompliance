@@ -61,15 +61,22 @@ export function useCheckDetailData({
     && onAccessChange
     && check.status === "insufficient_evidence",
   );
-  const showConnectorRemediation = Boolean(
+  const isConnectorRemediationOperator = Boolean(
     check
     && access?.role === "operator"
     && reachesSection(access, "remediationTasks")
     && onAccessChange
     && check.status === "failed"
-    && check.source
-    && check.source.provider !== "github",
+    && check.source,
   );
+  const isGithubRemediationReviewer = Boolean(
+    check
+    && access?.role === "reviewer"
+    && onAccessChange
+    && check.status === "failed"
+    && check.source?.provider === "github",
+  );
+  const showConnectorRemediation = isConnectorRemediationOperator || isGithubRemediationReviewer;
   const showGithubRemediation = Boolean(
     check
     && canReviewCheck
@@ -79,7 +86,7 @@ export function useCheckDetailData({
     && (access.role !== "operator"
       || (reachesSection(access, "githubRemediations") && reachesSection(access, "githubSchedule")))
     && !check.selfReported
-    && (!check.source || check.source.provider === "github"),
+    && !check.source,
   );
   const showAuditorReview = Boolean(
     check
@@ -155,7 +162,7 @@ export function useCheckDetailData({
     access: access ?? IDLE_ACCESS,
     checkId: check?.id ?? "",
     onAccessChange: onAccessChange ?? NOOP,
-    enabled: showConnectorRemediation,
+    enabled: isConnectorRemediationOperator,
   });
 
   const githubRemediation = useCheckRemediation({
@@ -171,7 +178,7 @@ export function useCheckDetailData({
     || (showAuditorReview && review.state.kind === "loading")
     || (redactionsEnabled && redactions.isPending && redactions.data === undefined)
     || (showFollowUpDraft && draft.load.kind === "loading")
-    || (showConnectorRemediation && connectorRemediation.state.phase === "loading")
+    || (isConnectorRemediationOperator && connectorRemediation.state.phase === "loading")
     || (showGithubRemediation && access?.role === "operator" && githubRemediation.state.kind === "loading")
   );
 

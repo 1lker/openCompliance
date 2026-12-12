@@ -27,7 +27,8 @@ pub use sql::{
     reviewed_control_title,
 };
 pub use types::{
-    DueDateDefaults, FindingRemediationStatus, REMEDIATION_OWNERS, Severity, SourceKind,
+    DueDateDefaults, FindingRemediationStatus, REMEDIATION_OWNERS, RemediationListStatus, Severity,
+    SourceKind,
 };
 
 pub(crate) use close::close;

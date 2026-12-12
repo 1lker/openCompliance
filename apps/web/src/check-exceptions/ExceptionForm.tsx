@@ -39,9 +39,10 @@ export function beyondMaximumText(months: number | null) {
 
 /** Proposes an exception on the check, or a renewal of an earlier one. */
 export default function ExceptionForm({
-  access, renewsExceptionId, latestExpiresAt, maximumMonths, busy, error, onOwnerAccessError, save, cancel,
+  access, checkTitle, renewsExceptionId, latestExpiresAt, maximumMonths, busy, error, onOwnerAccessError, save, cancel,
 }: {
   access: WorkspaceAccess;
+  checkTitle?: string;
   /** Set when the form proposes a renewal of this decided or expired exception. */
   renewsExceptionId?: string;
   /** Latest expiry the server accepts for a proposal made now. */
@@ -111,10 +112,10 @@ export default function ExceptionForm({
     <FormDrawer
       title={renewsExceptionId ? "Renew exception" : "Propose exception"}
       subtitle={renewsExceptionId
-        ? "Proposes a renewal of the earlier exception on this evidence revision"
-        : "Proposes an exception on this evidence revision"}
+        ? (checkTitle ? `Renews the earlier exception for ${checkTitle}.` : "Renews the earlier exception on this check.")
+        : (checkTitle ? `Accepts the failed check ${checkTitle} until expiry.` : "Accepts this failed check until expiry.")}
       size="wide"
-      submitLabel={renewsExceptionId ? "Submit renewal proposal" : "Submit exception proposal"}
+      submitLabel={renewsExceptionId ? "Renew exception" : "Propose exception"}
       isSubmitting={busy}
       isDirty={isDirty}
       error={serverError.shown}
@@ -136,8 +137,8 @@ export default function ExceptionForm({
           }
         }}>
         {exceptionReasonCodes.map((code) => (
-          <RadioListItem key={code} value={code} label={exceptionReasons[code].label}
-            description={exceptionReasons[code].whenValid} align="first-line" />
+          <RadioListItem key={code} value={code} label={exceptionReasons[code].shortLabel}
+            description={exceptionReasons[code].summary} align="first-line" />
         ))}
       </RadioList>
       <TextArea label="Proposal rationale" value={reason}

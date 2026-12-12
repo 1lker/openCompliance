@@ -1655,7 +1655,11 @@ pub async fn delete_record_to_tombstone(
                          )
                          UPDATE remediation_tasks t
                          SET proof_check_id = l.proof_check_id,
-                             verified_at = l.proof_checked_at
+                             verified_at = l.proof_checked_at,
+                             fix_document_id = NULL,
+                             fix_document_version = NULL,
+                             fixed_by = NULL,
+                             fixed_at = NULL
                          FROM locked l
                          WHERE t.workspace_id = $1 AND t.id = l.id",
                     )

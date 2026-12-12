@@ -107,7 +107,7 @@ async function enterProposal(page: Page) {
   await expect(form).toBeVisible();
   await form.getByRole("combobox", { name: /^Exception owner/ }).click();
   await page.getByRole("option", { name: new RegExp(`^${ownerName}`) }).click();
-  await form.getByRole("radio", { name: exceptionReasons[proposal.reasonCode!].label }).check();
+  await form.getByRole("radio", { name: exceptionReasons[proposal.reasonCode!].shortLabel }).check();
   await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill(` ${proposal.reason} `);
   await form.getByLabel("Expires at (UTC)").fill("2037-12-04T13:15");
   return form;
@@ -122,8 +122,21 @@ function drawerBanner(form: Locator) {
   return form.locator("[role='alert']:not([data-astryx-modal-live-region])");
 }
 
+async function openExceptionAction(page: Page, label: string) {
+  const section = governance(page);
+  const direct = section.getByRole("button", { name: label, exact: true });
+  const moreMenu = section.getByRole("button", { name: "More exception actions", exact: true });
+  await expect(direct.or(moreMenu).first()).toBeVisible();
+  if (await direct.isVisible()) {
+    await direct.click();
+    return;
+  }
+  await moreMenu.click();
+  await page.getByRole("menuitem", { name: label, exact: true }).click();
+}
+
 async function enterDecision(page: Page) {
-  await governance(page).getByRole("button", { name: "Record exception decision", exact: true }).click();
+  await openExceptionAction(page, "Record exception decision");
   const form = decisionDrawer(page);
   await form.getByRole("radio", { name: "Approve", exact: true }).check();
   await form.getByRole("textbox", { name: /^Decision rationale/ }).fill(approval.reason);
@@ -145,13 +158,13 @@ test("an operator records an owned UTC proposal with a stable canonical retry", 
 
   await page.goto(route);
   const form = await enterProposal(page);
-  const submit = form.getByRole("button", { name: "Submit exception proposal" });
+  const submit = form.getByRole("button", { name: "Propose exception" });
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not save the exception update." })).toBeVisible();
   await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill(proposal.reason);
   await submit.click();
   const section = governance(page);
-  await expect(notifications(page).getByText("Exception proposal recorded.")).toBeVisible();
+  await expect(notifications(page).getByText("Exception proposal recorded")).toBeVisible();
   await expect(section.locator(`time[datetime="${proposal.proposedAt}"]`).first()).toBeVisible();
   await expect(section).toContainText(ownerName);
   await expect(section).toContainText("Priya Shah");
@@ -190,7 +203,7 @@ test("lets the server check proposal expiry when the operator clock is ahead", a
   await page.goto(route);
   const form = await enterProposal(page);
   const expiry = form.getByLabel("Expires at (UTC)");
-  const submit = form.getByRole("button", { name: "Submit exception proposal" });
+  const submit = form.getByRole("button", { name: "Propose exception" });
   await expiry.fill("");
   await submit.click();
   await expect(fieldError(form, "Enter a valid UTC date and time.")).toBeVisible();
@@ -202,7 +215,7 @@ test("lets the server check proposal expiry when the operator clock is ahead", a
   await expiry.fill("2037-12-04T13:15");
   await submit.click();
   await expect(governance(page).getByText(/^Waiting since /)).toBeVisible();
-  await expect(notifications(page).getByText("Exception proposal recorded.")).toBeVisible();
+  await expect(notifications(page).getByText("Exception proposal recorded")).toBeVisible();
   expect(writes).toEqual(["2037-12-02T13:15:00.000Z", "2037-12-04T13:15:00.000Z"]);
 });
 
@@ -225,7 +238,7 @@ test("an internal approver decides while Failed and the legacy disposition remai
   await expect(governance(page).getByRole("button", { name: "Propose exception" })).toHaveCount(0);
   await form.getByRole("button", { name: "Save exception decision" }).click();
   const section = governance(page);
-  await expect(notifications(page).getByText("Exception decision recorded.")).toBeVisible();
+  await expect(notifications(page).getByText("Exception decision recorded")).toBeVisible();
   await expect(form).toHaveCount(0);
   await page.getByRole("button", { name: "Disposition history (1 revision)" }).click();
   await page.getByRole("button", { name: "Inspect snapshot", exact: true }).click();
@@ -277,7 +290,7 @@ test("the proposer approves their own exception only as a marked approval withou
   await expect(alone).not.toHaveAttribute("aria-invalid", "true");
   await submit.click();
   const section = governance(page);
-  await expect(notifications(page).getByText("Exception decision recorded.")).toBeVisible();
+  await expect(notifications(page).getByText("Exception decision recorded")).toBeVisible();
   await expect(section.getByText(/^No independent approver: the proposer /)).toBeVisible();
   expect(writes).toEqual([expect.objectContaining({ decision: "approved", reason: approval.reason, singleOperator: true })]);
 });
@@ -306,7 +319,7 @@ test("an approver the server refuses as a control owner is told why and may then
   await alone.check();
   await expect(alone).not.toHaveAttribute("aria-invalid", "true");
   await form.getByRole("button", { name: "Save exception decision" }).click();
-  await expect(notifications(page).getByText("Exception decision recorded.")).toBeVisible();
+  await expect(notifications(page).getByText("Exception decision recorded")).toBeVisible();
   await expect(governance(page).getByText(/^No independent approver: a control owner /)).toBeVisible();
   expect(writes.map((write) => write.singleOperator)).toEqual([undefined, true]);
   expect(writes[1]?.requestId).not.toBe(writes[0]?.requestId);
@@ -351,7 +364,7 @@ test("an approver the server refused as a control owner decides again once the r
   await expect(drawerBanner(form)).toBeVisible();
   await expect(alone).toHaveCount(0);
   await submit.click();
-  await expect(notifications(page).getByText("Exception decision recorded.")).toBeVisible();
+  await expect(notifications(page).getByText("Exception decision recorded")).toBeVisible();
   expect(writes.map((write) => write.singleOperator)).toEqual([undefined, true, undefined]);
   await expect(governance(page).getByText(/^No independent approver/)).toHaveCount(0);
 });
@@ -377,7 +390,7 @@ test("closing the decision form forgets a control owner refusal, so a reopened f
   const reopened = await enterDecision(page);
   await expect(reopened.getByRole("checkbox", { name: /^Approve without an independent approver/ })).toHaveCount(0);
   await reopened.getByRole("button", { name: "Save exception decision" }).click();
-  await expect(notifications(page).getByText("Exception decision recorded.")).toBeVisible();
+  await expect(notifications(page).getByText("Exception decision recorded")).toBeVisible();
   expect(writes.map((write) => write.singleOperator)).toEqual([undefined, undefined]);
 });
 
@@ -398,7 +411,14 @@ test("only a member whose capabilities include approval is offered the exception
     await page.goto(route);
     const section = governance(page);
     await expect(section.locator(`time[datetime="${proposal.proposedAt}"]`).first(), access.memberId).toBeVisible();
-    await expect(section.getByRole("button", { name: "Record exception decision", exact: true }), access.memberId).toHaveCount(offered);
+    if (offered === 0) {
+      await expect(section.getByRole("button", { name: "Record exception decision", exact: true }), access.memberId).toHaveCount(0);
+      await expect(section.getByRole("button", { name: "More exception actions", exact: true }), access.memberId).toHaveCount(0);
+    } else {
+      await section.getByRole("button", { name: "More exception actions", exact: true }).click();
+      await expect(page.getByRole("menuitem", { name: "Record exception decision", exact: true }), access.memberId).toBeVisible();
+      await page.keyboard.press("Escape");
+    }
   }
 });
 
@@ -422,7 +442,7 @@ test("an exception owner who did not propose it approves only as a marked approv
   expect(writes).toHaveLength(0);
   await alone.check();
   await form.getByRole("button", { name: "Save exception decision" }).click();
-  await expect(notifications(page).getByText("Exception decision recorded.")).toBeVisible();
+  await expect(notifications(page).getByText("Exception decision recorded")).toBeVisible();
   expect(writes).toEqual([expect.objectContaining({ decision: "approved", singleOperator: true })]);
   await expect(governance(page).getByText(/^No independent approver: the owner /)).toBeVisible();
 });
@@ -463,7 +483,7 @@ test("Decide on an exception waiting in My Work opens the live check, where the 
     .click();
   const form = await enterDecision(page);
   await form.getByRole("button", { name: "Save exception decision" }).click();
-  await expect(notifications(page).getByText("Exception decision recorded.")).toBeVisible();
+  await expect(notifications(page).getByText("Exception decision recorded")).toBeVisible();
   expect(writes).toEqual([expect.objectContaining({ decision: "approved", reason: approval.reason })]);
   await expect(governance(page)).toContainText("Daniel Okafor");
 });
@@ -645,11 +665,11 @@ test("pins the exact older compensating control explicitly, removes it and retri
     }
   }
   expect(writes).toHaveLength(0);
-  const submit = form.getByRole("button", { name: "Submit exception proposal" });
+  const submit = form.getByRole("button", { name: "Propose exception" });
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not save the exception update." })).toBeVisible();
   await submit.click();
-  await expect(notifications(page).getByText("Exception proposal recorded.")).toBeVisible();
+  await expect(notifications(page).getByText("Exception proposal recorded")).toBeVisible();
   await expect(governance(page)).toContainText(historical.title);
   await expect(governance(page)).toContainText("Control revision 1");
   await expect(governance(page).getByRole("button", { name: "Remove compensating control" })).toHaveCount(0);
@@ -675,10 +695,10 @@ test("refuses a proposal receipt echoing a different compensating revision", asy
   await picker.getByRole("combobox", { name: /^Control/ }).click();
   await page.getByRole("option", { name: /^Review production releases/ }).click();
   await picker.getByRole("button", { name: "Pin compensating control" }).click();
-  await form.getByRole("button", { name: "Submit exception proposal" }).click();
+  await form.getByRole("button", { name: "Propose exception" }).click();
   await expect(governance(page).getByRole("alert").filter({ hasText: "Exception access unavailable" })).toBeVisible();
   await expect(governance(page).getByText(historical.title, { exact: true })).toHaveCount(0);
-  await expect(governance(page).getByText("Exception proposal recorded.", { exact: true })).toHaveCount(0);
+  await expect(governance(page).getByText("Exception proposal recorded", { exact: true })).toHaveCount(0);
   await expect(currentResult(page)).toBeVisible();
 });
 
@@ -766,7 +786,7 @@ test("a rejected catalogue cancels a held proposal without losing its exact retr
   await form.getByRole("combobox", { name: /^Control/ }).click();
   await catalogueStarted;
   const saveStarted = page.waitForRequest((request) => request.method() === "POST" && readPath.test(request.url()));
-  await form.getByRole("button", { name: "Submit exception proposal" }).click();
+  await form.getByRole("button", { name: "Propose exception" }).click();
   await saveStarted;
   try {
     holdProbe = true;
@@ -778,7 +798,7 @@ test("a rejected catalogue cancels a held proposal without losing its exact retr
     releaseSave();
     await saveStopped;
     await expect(section.getByRole("button", { name: "Retry" })).toBeDisabled();
-    await expect(section.getByText("Exception proposal recorded.", { exact: true })).toHaveCount(0);
+    await expect(section.getByText("Exception proposal recorded", { exact: true })).toHaveCount(0);
     await expect(section.getByText(proposal.ownerMemberId, { exact: true })).toHaveCount(0);
     await expect(currentResult(page)).toBeVisible();
   } finally {
@@ -789,8 +809,8 @@ test("a rejected catalogue cancels a held proposal without losing its exact retr
   }
   await governance(page).getByRole("button", { name: "Retry" }).click();
   const retried = await enterProposal(page);
-  await retried.getByRole("button", { name: "Submit exception proposal" }).click();
-  await expect(notifications(page).getByText("Exception proposal recorded.", { exact: true })).toBeVisible();
+  await retried.getByRole("button", { name: "Propose exception" }).click();
+  await expect(notifications(page).getByText("Exception proposal recorded", { exact: true })).toBeVisible();
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
 });
@@ -835,10 +855,14 @@ test("keeps the backend decision available after an early read of a proposal tha
   });
   await page.goto(route);
   const section = governance(page);
-  await expect(section.getByRole("button", { name: "Record exception decision" })).toBeVisible();
+  await section.getByRole("button", { name: "More exception actions", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Record exception decision", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.clock.fastForward(61_000);
   await expect.poll(() => reads).toBe(2);
-  await expect(section.getByRole("button", { name: "Record exception decision" })).toBeVisible();
+  await section.getByRole("button", { name: "More exception actions", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Record exception decision", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.clock.fastForward(5_000);
   // It never was in force: its state is the plain one beside the heading, not the attention state of an exception that ran out.
   await expect(section.locator('[data-status-form="plain"]')).toHaveCount(1);
@@ -848,6 +872,9 @@ test("keeps the backend decision available after an early read of a proposal tha
   await expect(section.getByText("Requested until", { exact: true })).toBeVisible();
   await expect(section.getByText("Expires", { exact: true })).toHaveCount(0);
   await expect(section.getByRole("button", { name: "Record exception decision" })).toHaveCount(0);
+  await section.getByRole("button", { name: "More exception actions", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Record exception decision" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   expect(reads).toBe(3);
 });
 
@@ -878,7 +905,7 @@ test("requires a deliberate live evidence reload after a stale proposal", async 
   });
   await page.goto(route);
   const form = await enterProposal(page);
-  await form.getByRole("button", { name: "Submit exception proposal" }).click();
+  await form.getByRole("button", { name: "Propose exception" }).click();
   const section = governance(page);
   await expect(section.getByRole("alert").filter({ hasText: "The evidence revision changed." })).toBeVisible();
   await expect(section.getByRole("button", { name: "Propose exception" })).toHaveCount(0);
@@ -985,7 +1012,7 @@ test("ignores a held decision after the active actor switches and clears a refus
     await settled;
   }
   await expect(section).not.toContainText(approval.reason);
-  await expect(section.getByText("Exception decision recorded.", { exact: true })).toHaveCount(0);
+  await expect(section.getByText("Exception decision recorded", { exact: true })).toHaveCount(0);
   deny = false;
   await section.getByRole("button", { name: "Retry" }).click();
   await expect(section.getByRole("button", { name: "Propose exception" })).toBeVisible();
@@ -1066,12 +1093,12 @@ test("an operator renews an expired exception from the Needs attention link, nam
   await expect(form).toBeVisible();
   await form.getByRole("combobox", { name: /^Exception owner/ }).click();
   await page.getByRole("option", { name: new RegExp(`^${ownerName}`) }).click();
-  await form.getByRole("radio", { name: exceptionReasons.SHARED_CLOUD_PLATFORM_LIMITATION.label }).check();
+  await form.getByRole("radio", { name: exceptionReasons.SHARED_CLOUD_PLATFORM_LIMITATION.shortLabel }).check();
   await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill(proposal.reason);
   await form.getByLabel("Expires at (UTC)").fill("2037-12-04T13:15");
   await form.getByRole("combobox", { name: /^Accepted risk/ }).click();
   await page.getByRole("option", { name: acceptedRisk.title, exact: true }).click();
-  await form.getByRole("button", { name: "Submit renewal proposal" }).click();
+  await form.getByRole("button", { name: "Renew exception" }).click();
 
   await expect(form).toHaveCount(0);
   expect(writes).toEqual([expect.objectContaining({
@@ -1096,8 +1123,10 @@ test("a decided exception offers renewal; a pending one does not", async ({ page
   await expect(section.getByRole("button", { name: "Renew exception" })).toHaveCount(0);
   current = { ...proposal, state: "rejected", decision: { ...approval, decision: "rejected" } };
   await page.reload();
-  await expect(section.getByRole("button", { name: "Renew exception" })).toBeVisible();
-  await expect(section.getByRole("button", { name: "Propose exception" })).toHaveCount(0);
+  await section.getByRole("button", { name: "More exception actions", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Renew exception", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Propose exception" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
 });
 
 test("requires a structured reason code alongside the rationale, submits both and renders the reason label", async ({ page }) => {
@@ -1122,14 +1151,14 @@ test("requires a structured reason code alongside the rationale, submits both an
   await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill(note);
   await form.getByLabel("Expires at (UTC)").fill("2037-12-04T13:15");
   const reasonGroup = form.getByRole("radiogroup", { name: /^Reason/ });
-  const submit = form.getByRole("button", { name: "Submit exception proposal", exact: true });
+  const submit = form.getByRole("button", { name: "Propose exception", exact: true });
 
   await submit.click();
   await expect(reasonGroup).toHaveAttribute("aria-invalid", "true");
   await expect(reasonGroup.getByRole("radio").first()).toBeFocused();
   expect(writes).toHaveLength(0);
 
-  await form.getByRole("radio", { name: exceptionReasons[chosen].label }).check();
+  await form.getByRole("radio", { name: exceptionReasons[chosen].shortLabel }).check();
   await expect(reasonGroup).not.toHaveAttribute("aria-invalid", "true");
   await submit.click();
 
@@ -1155,7 +1184,7 @@ test("refuses an exception read or proposal receipt with an unknown or mismatche
     : request.fulfill({ status: 201, json: envelope(operator, { ...proposal, reasonCode: "INSURED_OR_CONTRACTUALLY_CAPPED" }) }));
   await page.reload();
   const form = await enterProposal(page);
-  await form.getByRole("button", { name: "Submit exception proposal", exact: true }).click();
+  await form.getByRole("button", { name: "Propose exception", exact: true }).click();
   await expect(section.getByRole("alert")).toBeVisible();
   await expect(section.getByText(proposal.reason)).toHaveCount(0);
 });
@@ -1180,7 +1209,7 @@ test("opens exception proposal in a FormDrawer with dirty-close confirmation", a
   await section.getByRole("button", { name: "Propose exception", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Propose exception", exact: true });
   await expect(drawer).toBeVisible();
-  await expect(drawer.getByRole("button", { name: "Submit exception proposal", exact: true })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Propose exception", exact: true })).toBeVisible();
 
   // Closing an untouched proposal drawer does not prompt.
   await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -1204,16 +1233,18 @@ test("opens exception proposal in a FormDrawer with dirty-close confirmation", a
   await expect(drawer).toHaveCount(0);
 });
 
-test("pending exception keeps decision action in the heading row and opens verified retest drawer from MoreMenu", async ({ page }) => {
+test("pending exception with two actions groups both inside MoreMenu so there is never a one-item menu", async ({ page }) => {
   await mockWorkspace(page, () => approver);
   await page.route(readPath, (request) => request.fulfill({ json: envelope(approver, proposal) }));
   await page.goto(route);
 
   const section = governance(page);
-  await expect(section.getByRole("button", { name: "Record exception decision", exact: true })).toBeVisible();
+  await expect(section.getByRole("button", { name: "Record exception decision", exact: true })).toHaveCount(0);
   await expect(section.getByRole("button", { name: "Choose verified retest", exact: true })).toHaveCount(0);
 
   await section.getByRole("button", { name: "More exception actions", exact: true }).click();
+  await expect(page.getByRole("menuitem")).toHaveCount(2);
+  await expect(page.getByRole("menuitem", { name: "Record exception decision", exact: true })).toBeVisible();
   await page.getByRole("menuitem", { name: "Choose verified retest", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Choose verified retest", exact: true });
   await expect(drawer).toBeVisible();

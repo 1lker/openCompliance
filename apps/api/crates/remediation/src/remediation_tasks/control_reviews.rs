@@ -81,7 +81,7 @@ pub async fn record(
                 source_kind: SourceKind::ControlReview,
                 source_id: recorded.review_id.to_string(),
                 owner_member_id: remediation.owner_member_id,
-                severity: remediation.severity,
+                severity: Some(remediation.severity),
                 due_on: None,
                 due_reason: None,
             },

@@ -1,341 +1,194 @@
-import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import type { ApiError, WorkspaceAccess } from "../api";
-import { LoadedAt, metaLine, useHomeRead } from "../home/homeReads";
-import { Actions, ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ItemLines, PageFailure, Region, TightStack } from "../ui/layout";
+import { useQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useState } from "react";
+import { isConnectorProvider, type ApiError, type WorkspaceAccess } from "../api";
+import { providerDisplay } from "../connectors/providerDisplay";
+import { HOME_PREVIEW_LIMIT, LoadedAt, metaLine, useHomeRead } from "../home/homeReads";
+import { nonconformityHref } from "../internal-audits/route";
+import { personInSentence } from "../program-scope/ScopeRecords";
+import { workspaceHref } from "../routes/paths";
+import { scopedControlHref } from "../scoped-control-evidence/transport";
+import { sessionScopeKey } from "../shared/access";
+import { isAuthError, isNotFoundError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
+import { useActionToast } from "../ui/feedback";
+import { formatDate } from "../ui/format";
+import { InlineFacts, ListRow, Region, Rows } from "../ui/layout";
+import { OriginScope } from "../ui/layout/OriginScope";
+import { Mark } from "../ui/marks/Mark";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { evidenceHref } from "../WorkspaceOverview";
-import { reachesSection } from "../workspace-session/capabilities";
-import { OverviewAssignPanel } from "./OverviewAssignPanel";
-import { RemediationPerson, RemediationStatusText, TabularTimestamp } from "./RemediationPrimitives";
-import { RemediationProofPanel } from "./RemediationProofPanel";
-import { selectEligibleProofCandidates } from "./selectors";
+import { DueText } from "../ui/status/DueText";
+import { RemediationStatusText } from "../ui/status/RemediationStatusText";
+import { isRoleRestricted } from "../workspace-session/selectors";
+import RemediationTaskDrawer from "./RemediationTaskDrawer";
+import { listWorkspaceRemediationTasks, type RemediationTaskRecord } from "./remediationTransport";
 import type { RemediationCheckRef } from "./types";
-import { useOverviewRemediations } from "./useOverviewRemediations";
+
+const HEADING_ID = "active-remediations-heading";
+
+function providerLabel(provider: string | null | undefined): string | undefined {
+  if (!provider) return undefined;
+  return isConnectorProvider(provider) ? providerDisplay[provider].label : provider;
+}
 
 export interface OverviewRemediationSectionProps {
   access: WorkspaceAccess;
-  checks: readonly RemediationCheckRef[];
+  checks?: readonly RemediationCheckRef[];
   onAccessChange: (error?: ApiError) => void;
 }
 
+/**
+ * Unified Home preview of active remediation tasks across every connector and finding source.
+ * Shares Home's single `HomeReadsBanner` on failure and opens any task in `RemediationTaskDrawer`.
+ */
 export function OverviewRemediationSection({
   access,
-  checks,
   onAccessChange,
 }: OverviewRemediationSectionProps) {
-  // Assigning and verifying pick a scheduled run, which only members who read the schedule see.
-  const readsRuns = reachesSection(access, "githubSchedule");
-  const {
-    state,
-    ready,
-    reloading,
-    refreshFailed,
-    loadedAt,
-    busyPage,
-    pageRetryDirection,
-    feedback,
-    showAssignForm,
-    activeVerifyTaskId,
-    runs,
-    runsError,
-    runsRetryMode,
-    runsComplete,
-    runsNextBefore,
-    loadingRuns,
-    loadingOlderRuns,
-    selectedFailureKey,
-    setSelectedFailureKey,
-    selectedFailure,
-    selectedOwner,
-    setSelectedOwner,
-    busyAction,
-    assignableFailures,
-    reload,
-    changePage,
-    fetchScheduleRuns,
-    toggleAssignForm,
-    toggleVerifyTask,
-    handleCreateAssignment,
-    handleVerifyTask,
-  } = useOverviewRemediations({ access, checks, onAccessChange });
+  const toast = useActionToast();
+  const [openedTaskId, setOpenedTaskId] = useState<string | null>(null);
+  const query = useQuery({
+    queryKey: ["home-remediations", ...sessionScopeKey(access)],
+    queryFn: ({ signal }) => listWorkspaceRemediationTasks(access, withRequestTimeout(signal)),
+    retry: false,
+  });
 
-  const readFailed = state.kind === "error" || (state.kind === "ready" && refreshFailed);
-  useHomeRead("remediations", { failed: readFailed, hasResult: Boolean(ready), retry: reload });
-  const assignPanelHandlesRunsError = showAssignForm
-    && activeVerifyTaskId === null
-    && !loadingRuns
-    && runsError !== null
-    && assignableFailures.length > 0;
-  const proofPanelHandlesRunsError = activeVerifyTaskId !== null
-    && !showAssignForm
-    && !loadingRuns
-    && runsError !== null
-    && Boolean(ready?.page.tasks.some((task) => task.id === activeVerifyTaskId && task.proof == null));
-  const showFeedback = Boolean(feedback)
-    && !(feedback?.source === "runs" && (proofPanelHandlesRunsError || assignPanelHandlesRunsError));
-  const feedbackAction = feedback?.source === "runs" ? (
-    <Button
-      label="Retry"
-      variant="secondary"
-      isDisabled={busyAction !== undefined || reloading || loadingRuns || loadingOlderRuns}
-      onClick={() => void fetchScheduleRuns(
-        runsRetryMode === "older" && runsNextBefore
-          ? { startBefore: runsNextBefore, append: true }
-          : { append: false },
-      )}
-    />
-  ) : feedback?.source === "remediations"
-    && pageRetryDirection !== null
-    && (pageRetryDirection === "latest" || Boolean(ready?.page.nextBefore)) ? (
-      <Button
-        label="Retry"
-        variant="secondary"
-        isDisabled={busyAction !== undefined || busyPage !== undefined || reloading}
-        onClick={() => void changePage(pageRetryDirection)}
-      />
-    ) : undefined;
+  const refused = isAuthError(query.error) ? query.error : undefined;
+  useEffect(() => {
+    if (refused) onAccessChange(refused);
+  }, [refused, onAccessChange]);
 
-  if (state.kind === "unavailable") return null;
+  const unavailable = (query.isSuccess && query.data === null)
+    || isAuthError(query.error)
+    || isNotFoundError(query.error);
+  const failed = !unavailable && query.isError;
+  const page = unavailable ? undefined : (query.data ?? undefined);
+  const tasks: RemediationTaskRecord[] | undefined = page?.tasks;
+  const hasMore = page?.hasMore ?? false;
+  const loadedAt = !unavailable && query.dataUpdatedAt > 0
+    ? new Date(query.dataUpdatedAt).toISOString()
+    : undefined;
+  const { refetch } = query;
+  const retry = useCallback(() => {
+    void refetch();
+  }, [refetch]);
 
-  const showRefresh = !readFailed;
-  const showAssign = Boolean(ready && readsRuns);
-  const regionActions = showRefresh || showAssign ? (
-    <>
-      {showRefresh && (
-        <Button
-          label="Refresh"
-          variant="secondary"
-          isLoading={reloading}
-          isDisabled={state.kind === "loading" || reloading || busyAction !== undefined}
-          onClick={reload}
-        />
-      )}
-      {showAssign && (
-        <Button
-          label={showAssignForm ? "Close assignment" : "Assign failed run"}
-          variant="secondary"
-          isDisabled={busyAction !== undefined || reloading}
-          onClick={toggleAssignForm}
-        />
-      )}
-    </>
-  ) : undefined;
+  useHomeRead("remediations", { failed, hasResult: tasks !== undefined, retry });
+
+  if (unavailable) return null;
+
+  const openTasks = tasks
+    ? tasks.filter((task) => task.status === "open" || task.status === "fixed")
+    : [];
+  const preview = openTasks.slice(0, HOME_PREVIEW_LIMIT);
+  const openCountLabel = openTasks.length > 0
+    ? (hasMore
+      ? `${openTasks.length}+ open tasks`
+      : openTasks.length === 1
+        ? "1 open task"
+        : `${openTasks.length} open tasks`)
+    : undefined;
+  const viewAllHref = !isRoleRestricted(access, "my-work")
+    ? workspaceHref("my-work", { scope: "everyone", kind: "remediation_task" })
+    : undefined;
 
   return (
     <Region
-      title="GitHub remediations"
-      mark={{ kind: "connector", id: "github" }}
-      headingId="github-remediations-heading"
+      title="Fixes in progress"
+      headingId={HEADING_ID}
       isFocusTarget
-      meta={ready && metaLine([refreshFailed && loadedAt && <LoadedAt value={loadedAt} />])}
-      actions={regionActions}
+      meta={tasks !== undefined && metaLine([
+        openCountLabel,
+        failed && loadedAt && <LoadedAt value={loadedAt} />,
+      ])}
+      actions={viewAllHref ? <Link href={viewAllHref} color="secondary">View all</Link> : undefined}
     >
-      {state.kind === "loading" && (
-        <RegionSkeleton label="Loading GitHub remediations" rows={2} />
-      )}
-
-      {state.kind === "error" && (
-        <Text color="secondary">Not available</Text>
-      )}
-
-      {showFeedback && feedback && (
-        <PageFailure
-          kind={feedback.status === "error" ? "load" : "refresh"}
-          announcement="alert"
-          title={feedback.title}
-          description={feedback.description}
-          action={feedbackAction}
-        />
-      )}
-
-      {ready && showAssignForm && (
-        <OverviewAssignPanel
-          access={access}
-          assignableFailures={assignableFailures}
-          selectedFailureKey={selectedFailureKey}
-          selectedFailure={selectedFailure}
-          selectedOwner={selectedOwner}
-          loadingRuns={loadingRuns}
-          loadingOlderRuns={loadingOlderRuns}
-          reloading={reloading}
-          runsComplete={runsComplete}
-          runsNextBefore={runsNextBefore}
-          runsError={runsError}
-          announceRunsError={!showFeedback}
-          suppressRunsError={showFeedback}
-          busyAction={busyAction}
-          onSelectFailureKey={setSelectedFailureKey}
-          onSelectOwner={setSelectedOwner}
-          onRefreshRuns={() => void fetchScheduleRuns({ append: false })}
-          onRetryRuns={
-            runsRetryMode === "older" && runsNextBefore
-              ? () => void fetchScheduleRuns({ startBefore: runsNextBefore, append: true })
-              : () => void fetchScheduleRuns({ append: false })
-          }
-          onLoadOlderRuns={() => {
-            if (runsNextBefore) void fetchScheduleRuns({ startBefore: runsNextBefore, append: true });
-          }}
-          onSubmit={(event) => void handleCreateAssignment(event)}
-          onAuthFailure={onAccessChange}
-        />
-      )}
-
-      {ready &&
-        (ready.page.tasks.length === 0 ? (
-          <EmptyState
-            isCompact
-            headingLevel={3}
-            title="No GitHub remediation tasks yet"
-            description="Tracked fixes for failed checks appear here."
-          />
+      {tasks === undefined ? (
+        failed ? (
+          <Text color="secondary">Not available</Text>
         ) : (
-          <ContentStack>
-            <DividerRows>
-              {ready.page.tasks.map((task) => {
-                const isVerified = task.proof != null;
-                const failureRun = runs?.find((run) => run.id === task.failureRunId) ?? null;
-                const proofCandidates = runs
-                  ? selectEligibleProofCandidates(task, failureRun, runs, checks)
-                  : [];
-                const verifyingThis = activeVerifyTaskId === task.id;
-
-                const failedCheck = checks.find((entry) => entry.id === task.failureCheckId);
-
-                return (
-                  <ContentStack key={task.id}>
-                    <ItemLines
-                      lead={(
-                        <InlineRow>
-                          <Link href={evidenceHref(task.failureCheckId)} hasUnderline>
-                            {failedCheck?.title ?? "Failed check"}
-                          </Link>
-                          <CheckResultBadge result="failed" />
-                          <RemediationStatusText status={isVerified ? "verified" : "open"} />
-                        </InlineRow>
-                      )}
-                      supporting={(
-                        <InlineFacts
-                          items={[
-                            <Text key="id" type="supporting" color="secondary">Task {task.id}</Text>,
-                            task.historyTruncated && (
-                              <Text key="trunc" type="supporting" color="secondary">Latest 30 history entries</Text>
-                            ),
-                          ]}
-                        />
-                      )}
+          <RegionSkeleton label="Loading fixes in progress" rows={2} />
+        )
+      ) : preview.length === 0 ? (
+        <Text as="p" color="secondary">
+          No open remediation tasks.
+        </Text>
+      ) : (
+        <OriginScope origin="Home">
+          <Rows kind="records" aria-labelledby={HEADING_ID}>
+            {preview.map((task) => {
+              const source = providerLabel(task.provider);
+              const ownerLabel = task.unowned || !task.owner ? "No owner" : personInSentence(task.owner);
+              const dueLabel = task.dueOn
+                ? (task.overdue ? `Overdue, due ${formatDate(task.dueOn)}` : formatDate(task.dueOn))
+                : undefined;
+              const metaTitle = [ownerLabel, dueLabel, source].filter(Boolean).join(", ");
+              const directHref = task.sourceKind === "nonconformity"
+                && task.sourceId
+                && !isRoleRestricted(access, "internal-audits")
+                ? { href: nonconformityHref(task.sourceId), label: "Open nonconformity" }
+                : task.sourceKind === "control_review"
+                  && task.controlReview
+                  && !isRoleRestricted(access, "controls")
+                  ? {
+                    href: scopedControlHref(task.controlReview.controlId, task.controlReview.controlRevision),
+                    label: "Open control",
+                  }
+                  : null;
+              return (
+                <ListRow
+                  key={task.id}
+                  title={task.provider ? (
+                    <Mark kind="connector" id={task.provider} inline>
+                      <Text weight="semibold">{task.title}</Text>
+                    </Mark>
+                  ) : (
+                    <Text weight="semibold">{task.title}</Text>
+                  )}
+                  status={<RemediationStatusText status={task.status} />}
+                  href={directHref?.href}
+                  onActivate={directHref ? undefined : () => setOpenedTaskId(task.id)}
+                  activateHint={directHref ? directHref.label : "Open task"}
+                  meta={(
+                    <InlineFacts
+                      items={[
+                        <Person key="owner" person={task.unowned ? null : task.owner} inline size="supporting" />,
+                        task.dueOn ? (
+                          <DueText key="due" date={task.dueOn} state={task.overdue ? "overdue" : "none"} size="supporting" />
+                        ) : null,
+                        source ?? null,
+                      ]}
                     />
-
-                    <Facts>
-                      <MetadataListItem label="Observed">
-                        <TabularTimestamp value={task.observedAt} />
-                      </MetadataListItem>
-                      <MetadataListItem label="Owner">
-                        <RemediationPerson person={task.owner ?? null} viewer={access} />
-                      </MetadataListItem>
-                      {task.proof && (
-                        <MetadataListItem label="Verified by">
-                          <RemediationPerson person={task.proof.verifiedByPerson} viewer={access} />
-                        </MetadataListItem>
-                      )}
-                      {task.proof && (
-                        <MetadataListItem label="Verified">
-                          <TightStack>
-                            <TabularTimestamp value={task.proof.verifiedAt} />
-                            <Link href={evidenceHref(task.proof.checkId)} hasUnderline>
-                              <Text type="supporting">Later passing check</Text>
-                            </Link>
-                          </TightStack>
-                        </MetadataListItem>
-                      )}
-                      <MetadataListItem label="History entries">
-                        <Text hasTabularNumbers>
-                          {task.historyTruncated
-                            ? `${task.history.length}+ retained`
-                            : String(task.history.length)}
-                        </Text>
-                      </MetadataListItem>
-                    </Facts>
-
-                    {!isVerified && readsRuns && (
-                      <Actions align="end" stretchBelow="narrow">
-                        <Button
-                          label={verifyingThis ? "Hide proof picker" : "Verify with passing run"}
-                          variant="secondary"
-                          isDisabled={busyAction !== undefined || reloading}
-                          onClick={() => toggleVerifyTask(task.id)}
-                        />
-                      </Actions>
-                    )}
-
-                    {verifyingThis &&
-                      !isVerified &&
-                      (loadingRuns ? (
-                        <RegionSkeleton label="Loading passing scheduled runs" rows={2} />
-                      ) : (
-                        <RemediationProofPanel
-                          viewer={access}
-                          failureCheckId={task.failureCheckId}
-                          failureRunId={task.failureRunId}
-                          observedAt={task.observedAt}
-                          failureRun={failureRun}
-                          task={task}
-                          eligibleCandidates={proofCandidates}
-                          runsComplete={runsComplete}
-                          runsFetchError={runsError}
-                          announceRunsError={!showFeedback}
-                          suppressRunsError={showFeedback}
-                          reloading={reloading || busyAction === "assign"}
-                          loadingOlderRuns={loadingOlderRuns}
-                          refreshingRuns={loadingRuns}
-                          busy={busyAction === "verify"}
-                          linkFailureCheck
-                          showCoverageWindow
-                          onAttachProof={(candidate) => void handleVerifyTask(task, candidate)}
-                          onLoadOlderRuns={
-                            runsNextBefore
-                              ? () => void fetchScheduleRuns({ startBefore: runsNextBefore, append: true })
-                              : undefined
-                          }
-                          onRefreshRuns={() => void fetchScheduleRuns({ append: false })}
-                          onRetryRuns={
-                            runsRetryMode === "older" && runsNextBefore
-                              ? () => void fetchScheduleRuns({ startBefore: runsNextBefore, append: true })
-                              : () => void fetchScheduleRuns({ append: false })
-                          }
-                        />
-                      ))}
-                  </ContentStack>
-                );
-              })}
-            </DividerRows>
-
-            {(ready.older || ready.page.nextBefore) && (
-              <Actions>
-                {ready.older && (
-                  <Button
-                    label="Latest remediations"
-                    isLoading={busyPage === "latest"}
-                    isDisabled={busyPage !== undefined || reloading}
-                    onClick={() => void changePage("latest")}
-                  />
-                )}
-                {ready.page.nextBefore && (
-                  <Button
-                    label="Older remediations"
-                    isLoading={busyPage === "older"}
-                    isDisabled={busyPage !== undefined || reloading}
-                    onClick={() => void changePage("older")}
-                  />
-                )}
-              </Actions>
-            )}
-          </ContentStack>
-        ))}
+                  )}
+                  metaTitle={metaTitle}
+                />
+              );
+            })}
+          </Rows>
+        </OriginScope>
+      )}
+      <OverlayPresence value={openedTaskId}>
+        {(taskId) => (
+          <RemediationTaskDrawer
+            access={access}
+            taskId={taskId}
+            originLabel="Home"
+            onClose={() => setOpenedTaskId(null)}
+            onAccessError={(failure) => {
+              setOpenedTaskId(null);
+              if (isAuthError(failure)) onAccessChange(failure);
+            }}
+            onFixed={(message) => {
+              setOpenedTaskId(null);
+              toast.done(message);
+              void refetch();
+            }}
+          />
+        )}
+      </OverlayPresence>
     </Region>
   );
 }

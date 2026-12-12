@@ -31,19 +31,44 @@ pub(super) async fn lock_vendor_finding(
 /// contribution reaches only their own work. A source no fix closes is refused as such; on any
 /// other, a member who reads every task is told only the assignee records the fix, and reassigns
 /// the task to themselves first.
-fn require_assignee(member: &Member, owner: Option<&str>, kind: SourceKind) -> Result<(), Error> {
+fn require_assignee(
+    member: &Member,
+    owner: Option<&str>,
+    kind: SourceKind,
+    source_id: &str,
+) -> Result<(), Error> {
     if member
         .contribution_scope()
         .is_some_and(|own| owner != Some(own))
     {
         Err(Error::NotAssigned)
-    } else if !kind.supports_fix_document() {
+    } else if !kind.supports_fix_document_for(source_id) {
         Err(Error::NotEligible)
     } else if owner != Some(member.member_id.as_str()) {
         Err(Error::NotAssignee)
     } else {
         Ok(())
     }
+}
+
+async fn proven_by_connector_run(
+    tx: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    kind: SourceKind,
+    failure_check_id: Option<&str>,
+) -> Result<bool, Error> {
+    if kind != SourceKind::ConnectorCheck {
+        return Ok(false);
+    }
+    let Some(check_id) = failure_check_id else {
+        return Ok(false);
+    };
+    let proven = sqlx::query_scalar::<_, Option<String>>("SELECT connector_check_fixed_by($1, $2)")
+        .bind(workspace)
+        .bind(check_id)
+        .fetch_one(&mut **tx)
+        .await?;
+    Ok(proven.is_some())
 }
 
 /// Who owns a fix document `member` uploads for task `id`: the member who assigned the task. The
@@ -54,28 +79,41 @@ pub(crate) async fn fix_document_owner(
     member: &Member,
     id: i64,
 ) -> Result<String, Error> {
-    let (kind, owner, assigned_by, closed) =
-        sqlx::query_as::<_, (SourceKind, Option<String>, String, bool)>(
-            "SELECT source_kind, owner_member_id, assigned_by,
+    let (kind, source_id, owner, assigned_by, failure_check_id, closed) = sqlx::query_as::<
+        _,
+        (
+            SourceKind,
+            String,
+            Option<String>,
+            String,
+            Option<String>,
+            bool,
+        ),
+    >(
+        "SELECT source_kind, source_id, owner_member_id, assigned_by, failure_check_id,
                     verified_at IS NOT NULL OR closure_note IS NOT NULL
              FROM remediation_tasks WHERE workspace_id = $1 AND id = $2 FOR SHARE",
-        )
-        .bind(&member.workspace_id)
-        .bind(id)
-        .fetch_optional(&mut **tx)
-        .await?
-        .ok_or(Error::NotFound)?;
-    require_assignee(member, owner.as_deref(), kind)?;
-    if closed {
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(Error::NotFound)?;
+    require_assignee(member, owner.as_deref(), kind, &source_id)?;
+    if closed
+        || proven_by_connector_run(tx, &member.workspace_id, kind, failure_check_id.as_deref())
+            .await?
+    {
         return Err(Error::Conflict);
     }
     Ok(assigned_by)
 }
 
-/// Records or replaces the fix of a task whose source no run can verify, with its evidence
+/// Records or replaces the fix of a task whose source supports fix documents (findings, noted
+/// exceptions, and retrospective PR-scoped `github.change-approval` tasks), with its evidence
 /// document. The task stays open until a member with program management verifies the fix
 /// ([`verify`]); until then, its assignee may replace the recorded fix with another document
-/// version, keeping every earlier fix in history. An automated source closes only by a later
+/// version, keeping every earlier fix in history. Other automated sources close only by a later
 /// complete passing run, never by a recorded fix. Only the task's assignee records or replaces it;
 /// a member whose contribution reaches only their own work names a version they uploaded.
 pub(crate) async fn fix(
@@ -88,10 +126,21 @@ pub(crate) async fn fix(
     let workspace = member.workspace_id.as_str();
     lock_vendor_finding(tx, workspace, id).await?;
     lock_dsr_parent(tx, workspace, id).await?;
-    let (kind, recorded_id, recorded_version, verified, owner) =
-        sqlx::query_as::<_, (SourceKind, Option<i64>, Option<i32>, bool, Option<String>)>(
-            "SELECT source_kind, fix_document_id, fix_document_version, verified_at IS NOT NULL,
-                    owner_member_id
+    let (kind, source_id, recorded_id, recorded_version, verified, owner, failure_check_id) =
+        sqlx::query_as::<
+            _,
+            (
+                SourceKind,
+                String,
+                Option<i64>,
+                Option<i32>,
+                bool,
+                Option<String>,
+                Option<String>,
+            ),
+        >(
+            "SELECT source_kind, source_id, fix_document_id, fix_document_version,
+                    verified_at IS NOT NULL, owner_member_id, failure_check_id
              FROM remediation_tasks WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
         )
         .bind(workspace)
@@ -99,13 +148,14 @@ pub(crate) async fn fix(
         .fetch_optional(&mut **tx)
         .await?
         .ok_or(Error::NotFound)?;
-    require_assignee(member, owner.as_deref(), kind)?;
+    require_assignee(member, owner.as_deref(), kind, &source_id)?;
     if let Some(recorded) = recorded_id.zip(recorded_version)
         && recorded == (document_id, document_version)
     {
         return task(tx, workspace, id).await;
     }
-    if verified {
+    if verified || proven_by_connector_run(tx, workspace, kind, failure_check_id.as_deref()).await?
+    {
         return Err(Error::Conflict);
     }
     sqlx::query_scalar::<_, i32>(
@@ -163,20 +213,31 @@ pub(crate) async fn send_back(
     let workspace = member.workspace_id.as_str();
     lock_vendor_finding(tx, workspace, id).await?;
     lock_dsr_parent(tx, workspace, id).await?;
-    let (kind, document, version, verified) =
-        sqlx::query_as::<_, (SourceKind, Option<i64>, Option<i32>, bool)>(
-            "SELECT source_kind, fix_document_id, fix_document_version, verified_at IS NOT NULL
+    let (kind, source_id, document, version, verified, failure_check_id) = sqlx::query_as::<
+        _,
+        (
+            SourceKind,
+            String,
+            Option<i64>,
+            Option<i32>,
+            bool,
+            Option<String>,
+        ),
+    >(
+        "SELECT source_kind, source_id, fix_document_id, fix_document_version,
+                    verified_at IS NOT NULL, failure_check_id
              FROM remediation_tasks WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
-        )
-        .bind(workspace)
-        .bind(id)
-        .fetch_optional(&mut **tx)
-        .await?
-        .ok_or(Error::NotFound)?;
-    if !kind.supports_fix_document() {
+    )
+    .bind(workspace)
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(Error::NotFound)?;
+    if !kind.supports_fix_document_for(&source_id) {
         return Err(Error::NotEligible);
     }
-    if verified {
+    if verified || proven_by_connector_run(tx, workspace, kind, failure_check_id.as_deref()).await?
+    {
         return Err(Error::Conflict);
     }
     let (Some(document), Some(version)) = (document, version) else {
@@ -221,17 +282,28 @@ pub(crate) async fn verify(
     let workspace = member.workspace_id.as_str();
     lock_vendor_finding(tx, workspace, id).await?;
     lock_dsr_parent(tx, workspace, id).await?;
-    let (kind, document, version, verified, fixer) =
-        sqlx::query_as::<_, (SourceKind, Option<i64>, Option<i32>, bool, Option<String>)>(
-            "SELECT source_kind, fix_document_id, fix_document_version, verified_at IS NOT NULL, fixed_by
+    let (kind, source_id, document, version, verified, fixer, failure_check_id) = sqlx::query_as::<
+        _,
+        (
+            SourceKind,
+            String,
+            Option<i64>,
+            Option<i32>,
+            bool,
+            Option<String>,
+            Option<String>,
+        ),
+    >(
+        "SELECT source_kind, source_id, fix_document_id, fix_document_version,
+                    verified_at IS NOT NULL, fixed_by, failure_check_id
              FROM remediation_tasks WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
-        )
-        .bind(workspace)
-        .bind(id)
-        .fetch_optional(&mut **tx)
-        .await?
-        .ok_or(Error::NotFound)?;
-    if !kind.supports_fix_document() {
+    )
+    .bind(workspace)
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(Error::NotFound)?;
+    if !kind.supports_fix_document_for(&source_id) {
         return Err(Error::NotEligible);
     }
     if verified {
@@ -240,6 +312,9 @@ pub(crate) async fn verify(
         } else {
             Err(Error::Conflict)
         };
+    }
+    if proven_by_connector_run(tx, workspace, kind, failure_check_id.as_deref()).await? {
+        return Err(Error::Conflict);
     }
     let (Some(document), Some(version)) = (document, version) else {
         return Err(Error::NotFixed);

@@ -3145,3 +3145,120 @@ async fn updating_a_domain_validates_input_and_isolates_workspaces() {
     let other_bytes = to_bytes(other_resp.into_body(), 1024 * 1024).await.unwrap();
     assert_eq!(missing_bytes, other_bytes);
 }
+
+#[tokio::test]
+async fn failed_spf_inherited_dmarc_and_dnssec_source_report_plain_reasons() {
+    let mut resolver =
+        Recorded::new(&[("_dmarc.example.com", &["v=DMARC1; p=reject; sp=reject;"])])
+            .signed(Dnssec::NotSigned);
+    resolver.answers.insert(
+        "sub.example.com".to_owned(),
+        Ok(Answer {
+            texts: Vec::new(),
+            nonexistent: true,
+            alias: None,
+        }),
+    );
+    resolver.answers.insert(
+        "_dmarc.sub.example.com".to_owned(),
+        Ok(Answer {
+            texts: Vec::new(),
+            nonexistent: true,
+            alias: None,
+        }),
+    );
+    let domain = Domain {
+        name: "sub.example.com".to_owned(),
+        sends_mail: true,
+        selectors: Vec::new(),
+    };
+    let report = run_domain(&resolver, domain, deadline()).await;
+
+    let find = |rule: Rule| {
+        report
+            .results
+            .iter()
+            .find(|result| result.collection().rule.id == rule.identity().id)
+            .expect("rule result present")
+    };
+
+    // Failed SPF must state why it failed, never a passing claim.
+    let spf = find(Rule::SpfPublished);
+    assert_eq!(spf.outcome(), Outcome::Failed);
+    assert!(
+        spf.description()
+            .contains("No SPF record is published at sub.example.com"),
+        "unexpected SPF failure description: {}",
+        spf.description()
+    );
+    assert!(
+        !spf.description().starts_with("SPF record published"),
+        "failed SPF printed passing claim: {}",
+        spf.description()
+    );
+    let dnssec = spf
+        .observations()
+        .iter()
+        .find(|obs| obs.label == "DNSSEC")
+        .expect("DNSSEC observation");
+    assert_ne!(
+        dnssec.source, "Open Compliance domain settings",
+        "DNSSEC must be attributed to the DNS resolver"
+    );
+    assert!(
+        dnssec.source.contains("recorded answers"),
+        "unexpected DNSSEC source: {}",
+        dnssec.source
+    );
+
+    // Inherited DMARC passes with an explicit parent-domain explanation, not NXDOMAIN.
+    let dmarc = find(Rule::DmarcPublished);
+    assert_eq!(dmarc.outcome(), Outcome::Passed);
+    assert!(
+        dmarc
+            .description()
+            .contains("Inherited DMARC record from example.com"),
+        "unexpected inherited DMARC description: {}",
+        dmarc.description()
+    );
+    assert!(
+        !dmarc.description().contains("NXDOMAIN"),
+        "passed DMARC description must not print NXDOMAIN: {}",
+        dmarc.description()
+    );
+
+    // Missing rua on inherited DMARC states the exact failing reason and attributes the parsed
+    // DMARC report address note to the governing DNS TXT record, not domain settings.
+    let rua = find(Rule::DmarcAggregateAddress);
+    assert_eq!(rua.outcome(), Outcome::Failed);
+    assert!(
+        rua.description()
+            .contains("Inherited DMARC record from example.com")
+            && rua.description().contains("no aggregate report (rua)"),
+        "unexpected rua failure description: {}",
+        rua.description()
+    );
+    let report_obs = rua
+        .observations()
+        .iter()
+        .find(|obs| obs.label == "DMARC report address")
+        .expect("DMARC report address observation");
+    assert_ne!(
+        report_obs.source, "Open Compliance domain settings",
+        "parsed DNS notes must attribute to the DNS record, not domain settings"
+    );
+    assert!(
+        report_obs.source.contains("DNS TXT _dmarc.example.com"),
+        "expected governing DMARC TXT record source, got: {}",
+        report_obs.source
+    );
+
+    // DKIM selector note still attributes to Open Compliance domain settings.
+    let dkim = find(Rule::DkimKeyPublished);
+    let selector_obs = dkim
+        .observations()
+        .iter()
+        .find(|obs| obs.label == "DKIM selectors")
+        .expect("DKIM selectors observation");
+    assert_eq!(selector_obs.source, "Open Compliance domain settings");
+}

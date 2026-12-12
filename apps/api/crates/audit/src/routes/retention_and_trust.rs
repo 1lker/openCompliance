@@ -87,6 +87,13 @@ pub(super) fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
         )
         .route(
+            "/checks/{id}/revisions/{digest}/redactions/{redaction_id}/download",
+            route_guard::get(
+                Members(OWN_CONTROLS),
+                evidence_retention::redactions::download_check_redaction,
+            ),
+        )
+        .route(
             "/migrations",
             route_guard::get(Members(MANAGE_PROGRAM), platform_migration::routes::list)
                 .post(Members(MANAGE_PROGRAM), platform_migration::routes::run)

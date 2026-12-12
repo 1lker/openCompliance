@@ -1,3 +1,4 @@
+import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ApiError, Check, CheckCursor, CheckSummary, WorkspaceAccess } from "../api";
 import type { ConfirmedReview404, ReviewNotFoundScope } from "../AuditorReview";
@@ -8,7 +9,7 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { ContentStack, Page, PageFailure, SplitView } from "../ui/layout";
 import { CheckDetail } from "./CheckDetail";
 import { CheckTable } from "./CheckTable";
-import { EMPTY_EVIDENCE_FILTERS, evidencePageSearch, type EvidenceFilters } from "./route";
+import { EMPTY_EVIDENCE_FILTERS, evidencePageSearch, hasActiveEvidenceFilters, type EvidenceFilters } from "./route";
 import { useCheckDetailData } from "./useCheckDetailData";
 
 function focusCompactDetail(target: HTMLElement | null) {
@@ -192,6 +193,10 @@ export default function EvidenceWorkspace({
               description="This check could not be retrieved. Try again."
               onRetry={onRetryDetail}
             />
+          </ContentStack>
+        ) : hasActiveEvidenceFilters(filters) && checks.length === 0 ? (
+          <ContentStack as="section" aria-label="No check selected">
+            <Text color="secondary">Adjust or clear the filters to inspect a check.</Text>
           </ContentStack>
         ) : undefined}
         detailKey={openingId ?? check?.id ?? failedCheckId}

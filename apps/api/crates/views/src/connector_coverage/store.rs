@@ -312,14 +312,17 @@ async fn resolve_unread_scope_names(
         .map(|(_, target_id)| target_id.as_str())
         .collect();
     let rows: Vec<TargetNameRow> = sqlx::query_as(
-        "SELECT DISTINCT ON (record.provider, record.target_id)
-                record.provider, record.target_id, record.target_name
+        "SELECT DISTINCT ON (record.provider, wanted.target_id)
+                record.provider, wanted.target_id, record.target_name
          FROM connector_check_records record
          JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
          JOIN UNNEST($2::text[], $3::text[]) AS wanted(provider, target_id)
-           ON (record.provider, record.target_id) = (wanted.provider, wanted.target_id)
+           ON record.provider = wanted.provider
+          AND (record.target_id = wanted.target_id
+               OR (record.rule_id = 'github.change-approval'
+                   AND split_part(record.target_id, '#', 1) = wanted.target_id))
          WHERE record.workspace_id = $1 AND record.target_id NOT LIKE 'prowler:%'
-         ORDER BY record.provider, record.target_id, checks.checked_at DESC, record.check_id DESC",
+         ORDER BY record.provider, wanted.target_id, checks.checked_at DESC, record.check_id DESC",
     )
     .bind(workspace)
     .bind(&providers)
