@@ -20,6 +20,8 @@ export {
   DividerRows,
   FoldedRows,
   ListRow,
+  RowGroup,
+  RowGroups,
   RowHoverActions,
   Rows,
   type ListRowProps,

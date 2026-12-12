@@ -130,6 +130,24 @@ export function DividerRows({
 }
 
 /**
+ * A group of rows under a muted label ("Today", "12 Dec 2026"), as claude.ai groups its list by day (list-row.md,
+ * group label at the supporting step, medium weight, secondary ink). Groups follow one another at the sibling gap.
+ */
+export function RowGroup({ label, children }: { label: ReactNode; children?: ReactNode }) {
+  return (
+    <VStack gap={1}>
+      <Text type="supporting" weight="medium" color="secondary">{label}</Text>
+      {children}
+    </VStack>
+  );
+}
+
+/** Day groups of a log, one after another at the sibling gap. */
+export function RowGroups({ children }: { children?: ReactNode }) {
+  return <VStack gap={3}>{children}</VStack>;
+}
+
+/**
  * Rows that need no decision, folded behind one quiet trigger at the end of a list ("3 stages done"): Astryx
  * `Collapsible`, closed by default, its chevron at the start so the trigger text starts on the list's left edge.
  */
