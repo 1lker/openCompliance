@@ -592,7 +592,6 @@ export default function PolicyLibrary({
       {canManagePolicies && (
         <RequiredPolicies state={requiredState} actionLabel={hasPolicies ? "Link policy" : "New policy"} hasPolicies={hasPolicies}
           canAct={vm.canChoose && records.page !== undefined && vm.hasPolicies !== undefined}
-          disabledDescribedBy={policiesLoadFailed ? actionsUnavailableId : undefined}
           onAct={(row) => (hasPolicies ? setLinkStart({ controls: [{ id: row.controlId, title: row.controlTitle }] }) : vm.create())}
           createdFromRow={createdFromRow}
           templateOf={canUseTemplates ? templateOf : () => undefined}

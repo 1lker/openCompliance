@@ -462,6 +462,42 @@ test("filters tests by search, provider, status and framework, keeps them in the
   await expect(testsTable.getByRole("link", { name: "Super admin 2-Step Verification" })).toBeVisible();
 });
 
+test("the Frameworks shown choice stays in the toolbar and never counts as a filter", async ({ page }) => {
+  await mockCatalog(page, operator, [github, google, awsRootMfa]);
+  await page.route("**/api/framework-packs", (route) => route.fulfill({
+    json: {
+      access: operator,
+      packs: [{
+        origin: "shipped",
+        framework: soc2.framework,
+        edition: soc2.edition,
+        name: "SOC 2 Security",
+        requirementCount: 61,
+        mappedRequirementCount: 12,
+        active: true,
+        activation: null,
+        recorded: null,
+        licenceNote: "",
+        sourceNote: "",
+        readiness: { met: 12, applicable: 60, percent: 20, dueSoon: 0, notMet: 48, notApplicable: 1 },
+      }],
+    },
+  }));
+  await page.goto("/tests");
+  const toolbar = page.getByRole("search", { name: "Filter tests" });
+  const scope = toolbar.getByRole("radiogroup", { name: "Frameworks shown" });
+  await expect(scope).toBeVisible();
+  await expect(scope.getByRole("radio", { name: "Active frameworks" })).toBeChecked();
+  await expect(toolbar.getByRole("button", { name: /^Filters \(/ })).toHaveCount(0);
+  const oneRow = await toolbar.evaluate((bar) => bar.scrollWidth <= bar.clientWidth + 1 && bar.getBoundingClientRect().height <= 48);
+  expect(oneRow).toBe(true);
+
+  await scope.getByRole("radio", { name: "All frameworks" }).click();
+  await expect(scope.getByRole("radio", { name: "All frameworks" })).toBeChecked();
+  await expect(scope).toBeVisible();
+  await expect(toolbar.getByRole("button", { name: /^Filters \(/ })).toHaveCount(0);
+});
+
 test("pages the catalog with Pagination, keeps the page in the URL across reload, and resets to page 1 when filtering", async ({ page }) => {
   const many: Entry[] = Array.from({ length: 35 }, (_, index) => {
     const number = String(index + 1).padStart(2, "0");

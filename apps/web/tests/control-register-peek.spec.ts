@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import { TITLE_MAX } from "../src/vendors/catalog";
+import { revealFilterCombobox } from "./support/filterBar";
 import { person } from "./support/people";
 
 const controlsPath = /\/api\/controls(?:\?|$)/;
@@ -125,9 +126,10 @@ test("keeps search, applicability, owner, review and sort filters in the URL acr
   await expect(page.getByRole("link", { name: baseControl.title })).toHaveCount(0);
   expect(requests.at(-1)?.get("q")).toBe("access");
 
-  await page.getByRole("combobox", { name: "Applicability" }).click();
+  await (await revealFilterCombobox(page, "Applicability")).click();
   await page.getByRole("option", { name: "Excluded", exact: true }).click();
   await expect(page).toHaveURL(/[?&]applicability=excluded(?:&|$)/);
+  await page.keyboard.press("Escape");
   await expect(page.getByText("1 control", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: excludedControl.title })).toBeVisible();
   await expect(page.getByRole("link", { name: dueSoonControl.title })).toHaveCount(0);

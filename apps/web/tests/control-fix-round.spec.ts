@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { EvidenceRequest } from "../src/controls/evidenceRequestTransport";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { revealFilterCombobox } from "./support/filterBar";
 import { person } from "./support/people";
 import { chosenPerson, memberPage } from "./support/personPicker";
 import { notifications } from "./support/toast";
@@ -193,9 +194,10 @@ test("keeps the Controls register mounted across in-register URL updates without
     await expect(page).toHaveURL(/[?&]q=access(?:&|$)/);
     await expect(page.getByRole("link", { name: second.title })).toBeVisible();
 
-    await page.getByRole("combobox", { name: "Applicability" }).click();
+    await (await revealFilterCombobox(page, "Applicability")).click();
     await page.getByRole("option", { name: "Excluded", exact: true }).click();
     await expect(page).toHaveURL(/[?&]applicability=excluded(?:&|$)/);
+    await page.keyboard.press("Escape");
 
     await page.getByRole("button", { name: "Clear filters", exact: true }).click();
     await expect(page).toHaveURL(/\/controls$/);

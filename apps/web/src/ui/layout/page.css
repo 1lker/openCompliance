@@ -28,17 +28,114 @@
 }
 
 /*
- * R4: Light horizontal toolbar inside the 960 px frame — ghost selectors already carry horizontal
- * padding, so a tighter gap and 192 px search floor let registers fit filters and count on one row.
+ * R4: Light horizontal toolbar inside the 960 px frame — single-row controls with dynamic overflow
+ * into a "Filters" popover, quiet trailing sort, and non-wrapping result count.
  */
+.oc-filter-popover {
+  min-inline-size: calc(var(--spacing-12) * 5);
+}
+
+.oc-filter-overflow-trigger {
+  font-weight: var(--font-weight-regular, 400);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+
+.oc-filter-overflow-trigger[data-active="true"] {
+  color: var(--color-text-primary);
+}
+
 @media (width >= 40rem) {
-  .oc-filter-bar-controls {
+  .oc-filter-bar {
     gap: var(--spacing-2);
   }
 
-  .oc-filter-bar-controls > :has(input[type="search"]) {
-    min-inline-size: calc(var(--spacing-12) * 4);
+  .oc-filter-bar-controls {
+    gap: var(--spacing-1);
   }
+
+  .oc-filter-bar-end {
+    white-space: nowrap;
+  }
+
+  .oc-filter-bar[data-overflow-managed="true"] {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+
+  .oc-filter-bar[data-overflow-managed="true"] .oc-filter-bar-controls {
+    flex-wrap: nowrap;
+    align-items: center;
+    min-inline-size: 0;
+  }
+
+  .oc-filter-bar[data-overflow-managed="true"] .oc-filter-bar-end {
+    flex-wrap: nowrap;
+    gap: var(--spacing-2);
+  }
+
+  .oc-filter-bar-item {
+    flex: none;
+  }
+
+  .oc-filter-bar-controls > :has(input[type="search"]) {
+    min-inline-size: calc(var(--spacing-12) * 3 + var(--spacing-6));
+  }
+
+  /*
+   * Line test: pull a ghost filter trigger that starts a toolbar left by Astryx's ghost
+   * inline padding (--spacing-3) so its label aligns flush with the content left edge while
+   * keeping its hover/focus fill intact.
+   */
+  .oc-filter-bar-controls > .oc-filter-bar-item[data-oc-leading-ghost="true"]:first-child {
+    margin-inline-start: calc(-1 * var(--spacing-3));
+  }
+
+  .oc-filter-bar-controls > .oc-filter-bar-item:first-child:not([data-oc-leading-ghost="true"]) .oc-filter-ghost-control {
+    margin-inline-start: calc(-1 * var(--spacing-3));
+  }
+}
+
+@media (width < 40rem) {
+  .oc-filter-bar-item:not(:has([role="radiogroup"])) > * {
+    inline-size: 100%;
+  }
+
+  .oc-filter-bar .oc-filter-bar-controls .oc-filter-ghost-control {
+    margin-inline-start: calc(-1 * var(--spacing-3));
+    width: calc(100% + var(--spacing-3));
+    inline-size: calc(100% + var(--spacing-3));
+  }
+
+  .oc-filter-bar .oc-filter-bar-end > .oc-filter-bar-item:first-child .oc-filter-ghost-control {
+    margin-inline-start: calc(-1 * var(--spacing-3));
+  }
+}
+
+/*
+ * R2/R3: Pinned LayoutHeader shows no divider at rest (scrollTop === 0), and adds an opaque
+ * canvas background plus a quiet 1 px bottom hairline only while scrolled (zero layout shift).
+ */
+.oc-layout-header {
+  background-color: var(--color-background-surface);
+  transition: box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.oc-layout-header-scrolled {
+  box-shadow: inset 0 -1px 0 0 var(--color-border);
+}
+
+/*
+ * R2/R4: Eliminate the double vertical gap between LayoutHeader (paddingBlockEnd={3}) and
+ * LayoutContent (padding={6}) so tables under a toolbar or tabs start at the same 16 px rhythm
+ * as in-body filter bars (12 px + 4 px = 16 px), and headers without a toolbar/tabs hand off at 28 px.
+ */
+.oc-page-content-compact-top {
+  padding-block-start: var(--spacing-1);
+}
+
+.oc-page-content-after-header {
+  padding-block-start: var(--spacing-4);
 }
 
 /*
@@ -94,7 +191,7 @@
 @media (hover: hover) and (width >= 40rem) {
   .oc-register-table tbody tr .oc-row-hover-actions,
   .oc-divider-row .oc-row-hover-actions,
-  li:has(.oc-list-row) .oc-row-hover-actions {
+  .oc-list-row-item .oc-row-hover-actions {
     opacity: 0;
   }
 
@@ -102,25 +199,47 @@
   .oc-register-table tbody tr:has([aria-expanded="true"]) .oc-row-hover-actions,
   .oc-divider-row:is(:hover, :focus-within) .oc-row-hover-actions,
   .oc-divider-row:has([aria-expanded="true"]) .oc-row-hover-actions,
-  li:has(.oc-list-row):is(:hover, :focus-within) .oc-row-hover-actions,
-  li:has(.oc-list-row):has([aria-expanded="true"]) .oc-row-hover-actions {
+  .oc-list-row-item:is(:hover, :focus-within) .oc-row-hover-actions,
+  .oc-list-row-item:has([aria-expanded="true"]) .oc-row-hover-actions {
     opacity: 1;
   }
 }
 
 /*
- * Shared ListRow inside Rows (IAN-857 R5 + Addendum 1): full-width body on narrow viewports with
- * the "⋯" menu on the title line, single-line truncating metadata line, ink-coloured non-underlined
- * row links that never break mid-word, and whole-row hover/click affordance.
+ * Shared ListRow inside Rows (IAN-857 R5 + Addendum 1): valid <li> block row with zero dead
+ * padding around the click target, full-width body on narrow viewports with the "⋯" menu on the
+ * title line, single-line truncating metadata line preserving "·" separators, and ink-coloured
+ * non-underlined row links.
  */
-li:has(.oc-list-row[data-interactive="true"]) {
+.oc-list-row-item {
+  list-style: none;
+  padding-block: var(--spacing-3);
+  border-block-end: 1px solid var(--color-border);
+}
+
+.oc-list-row-item[data-rows-kind="log"] {
+  padding-block: var(--spacing-2);
+}
+
+.oc-list-row-item[data-rows-kind="settings"] {
+  padding-block: var(--spacing-4);
+}
+
+.oc-list-row-item:last-child {
+  border-block-end: 0;
+}
+
+.oc-list-row-item[data-interactive="true"] {
   cursor: pointer;
-  border-radius: var(--radius-md);
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
-li:has(.oc-list-row[data-interactive="true"]):is(:hover, :focus-within:has(:focus-visible)) {
+.oc-list-row-item[data-interactive="true"]:is(:hover, :focus-within:has(:focus-visible)) {
   background-color: var(--color-overlay-hover);
+}
+
+.oc-list-row-item[data-current="true"] {
+  background-color: var(--color-overlay-pressed);
 }
 
 .oc-list-row {
@@ -201,8 +320,6 @@ button.oc-list-row-trigger {
   min-inline-size: 0;
   max-inline-size: 100%;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .oc-list-row-meta > * {
@@ -210,9 +327,17 @@ button.oc-list-row-trigger {
   max-inline-size: 100%;
 }
 
-.oc-list-row-meta .oc-person-text,
-.oc-list-row-meta .oc-inline-facts {
+.oc-list-row-meta .oc-person {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.oc-list-row-meta > span,
+.oc-list-row-meta .oc-facts-line,
+.oc-list-row-meta .oc-person-text {
   display: block;
+  flex: 1 1 auto;
   min-inline-size: 0;
   max-inline-size: 100%;
   overflow: hidden;
@@ -220,9 +345,29 @@ button.oc-list-row-trigger {
   white-space: nowrap;
 }
 
-.oc-list-row-meta .oc-inline-facts > * {
+.oc-list-row-meta .oc-person-lead,
+.oc-list-row-meta .oc-person-name {
   display: inline;
   white-space: nowrap;
+}
+
+.oc-list-row-meta .oc-facts-line .oc-fact {
+  display: inline;
+  position: static;
+  margin-inline-start: 0;
+  padding-inline-start: 0;
+  white-space: nowrap;
+}
+
+.oc-list-row-meta .oc-facts-line .oc-fact:not(:has(> .oc-fact-mark))::before {
+  content: "· ";
+  content: "· " / "";
+  position: static;
+  inline-size: auto;
+}
+
+.oc-list-row-meta .oc-facts-line:not(.oc-person-inline) > .oc-fact:first-child:not(:has(> .oc-fact-mark))::before {
+  content: none;
 }
 
 .oc-list-row-body {

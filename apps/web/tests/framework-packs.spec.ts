@@ -10,6 +10,7 @@ import { formatDate } from "../src/ui/format";
 import { NO_AUTOMATED_TEST } from "../src/connector-coverage/counting";
 import { mockConnectorCoverage } from "./support/connectorCoverage";
 import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
+import { closeOverflowFilters, openOverflowFilters, revealFilterCombobox } from "./support/filterBar";
 import { mockReadiness, TODAY_READING, type FrameworkReadiness } from "./support/readiness";
 import { notifications } from "./support/toast";
 
@@ -1399,7 +1400,9 @@ test("Deactivate sits behind a confirmation, a failed deactivation stays in it a
   // Undo activates it again in place and the person stays on the list.
   await notifications(page).getByRole("button", { name: "Undo" }).click();
   await expect.poll(() => active).toBe(true);
-  await expect(page.getByRole("button", { name: `Actions for ${custom.name}` })).toBeVisible();
+  await region.getByRole("button", { name: `Actions for ${custom.name}` }).click();
+  await expect(page.getByRole("menuitem", { name: "Deactivate", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
   expect(new URL(page.url()).searchParams.get("pack")).toBeNull();
 });
 
@@ -2121,7 +2124,8 @@ function requirementsRegion(page: Page) {
 }
 
 async function chooseFacet(page: Page, label: FacetLabel, optionName: string | RegExp) {
-  await requirementsRegion(page).getByRole("combobox", { name: new RegExp(`^${escapePattern(label)}`) }).click();
+  const combobox = await revealFilterCombobox(page, new RegExp(`^${escapePattern(label)}`), requirementsRegion(page));
+  await combobox.click();
   const option = page.getByRole("option", { name: optionName, exact: typeof optionName === "string" });
   await expect(option).toBeVisible();
   await option.click();
@@ -2129,10 +2133,15 @@ async function chooseFacet(page: Page, label: FacetLabel, optionName: string | R
 
 async function expectFacetPickers(page: Page, expected: readonly FacetLabel[]) {
   const region = requirementsRegion(page);
-  for (const label of ALL_FACET_LABELS) {
-    await expect(region.getByRole("combobox", { name: new RegExp(`^${escapePattern(label)}`) }), label)
-      .toHaveCount(expected.includes(label) ? 1 : 0);
+  for (const label of expected) {
+    await expect(await revealFilterCombobox(page, new RegExp(`^${escapePattern(label)}`), region), label).toBeVisible();
   }
+  await openOverflowFilters(region);
+  for (const label of ALL_FACET_LABELS) {
+    if (expected.includes(label)) continue;
+    await expect(page.getByRole("combobox", { name: new RegExp(`^${escapePattern(label)}`) }), label).toHaveCount(0);
+  }
+  await closeOverflowFilters(region);
 }
 
 function usPackFixture(

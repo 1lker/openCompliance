@@ -84,8 +84,9 @@ async function routeParticipant(page: Page) {
 
 async function openSubmitPanel(page: Page) {
   await page.goto("/?view=my-work");
-  await page.getByRole("button", { name: `Actions for ${control.title}`, exact: true }).click();
-  await page.getByRole("menuitem", { name: "Upload evidence", exact: true }).click();
+  await page.getByRole("link", { name: control.title, exact: true }).click();
+  const peek = page.getByRole("dialog", { name: control.title });
+  await peek.getByRole("button", { name: "Upload evidence", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Submit evidence", exact: true });
   await expect(drawer).toContainText(open.prompt);
   return drawer;

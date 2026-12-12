@@ -17,6 +17,7 @@ import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   FilterBar,
+  FilterSelector,
   InlineFacts,
   InlineRow,
   ItemLines,
@@ -553,10 +554,11 @@ export default function ProcessingActivitiesPage({
           })}
       />
 
-      <Selector
+      <FilterSelector
         label="Lifecycle status"
         isLabelHidden
         value={route.status}
+        defaultValue="active"
         options={[
           { value: "active", label: "Active" },
           { value: "retired", label: "Retired" },

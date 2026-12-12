@@ -1,12 +1,11 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useOwnPageHeader } from "./routes/workspaceRouteContext";
 import { SEARCH_DEBOUNCE_MS } from "./shared/limits";
 import { useActionToast } from "./ui/feedback";
-import { ContentStack, FilterBar, Page, PageFailure } from "./ui/layout";
+import { ContentStack, FilterBar, FilterSelector, Page, PageFailure } from "./ui/layout";
 import { CreateEngagementDrawer } from "./audit-engagements/CreateEngagementForm";
 import { EngagementDetailSheet } from "./audit-engagements/EngagementDetailSheet";
 import { EngagementList } from "./audit-engagements/EngagementList";
@@ -427,10 +426,11 @@ export default function AuditEngagements({
         value={searchInput}
         onChange={setSearchInput}
       />
-      <Selector
+      <FilterSelector
         label="Status"
         isLabelHidden
         value={stateFilter || ALL_STATES_VALUE}
+        defaultValue={ALL_STATES_VALUE}
         onChange={(next) => setStateFilter(!next || next === ALL_STATES_VALUE ? "" : (next as EngagementState))}
         options={STATE_FILTER_OPTIONS}
       />
