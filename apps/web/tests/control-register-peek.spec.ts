@@ -334,11 +334,15 @@ test("a control peek's fact labels each stay on one line and its values share on
   const facts = peek.locator(".oc-facts").first();
   const terms = facts.getByRole("term");
   expect(await terms.count(), "the peek lists several facts").toBeGreaterThan(1);
-  const lineHeight = await terms.first().evaluate((node) => parseFloat(getComputedStyle(node).lineHeight));
   const valueEdges: number[] = [];
   for (const term of await terms.all()) {
     const label = (await term.textContent()) ?? "";
-    expect((await term.boundingBox())!.height, `${label} stays on one line`).toBeLessThanOrEqual(lineHeight + 1);
+    const lines = await term.evaluate((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return new Set(Array.from(range.getClientRects()).map((rect) => Math.round(rect.top))).size;
+    });
+    expect(lines, `${label} stays on one line`).toBe(1);
     valueEdges.push((await term.locator("+ dd").boundingBox())!.x);
   }
   expect(Math.max(...valueEdges) - Math.min(...valueEdges), "values share one left edge").toBeLessThanOrEqual(1);
