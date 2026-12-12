@@ -279,6 +279,28 @@ test("renders breadcrumbs preserving register filters, one facts strip of at mos
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
 });
 
+test("the tab row starts on the page title's left edge", { tag: "@narrow" }, async ({ page }) => {
+  await mockControlRecord(page);
+  await page.goto("/controls/12");
+
+  const firstTab = page
+    .getByRole("region", { name: automatedControl.title, exact: true })
+    .getByRole("button", { name: "Evidence", exact: true });
+  await expect(firstTab).toBeVisible();
+  const titleLeft = await page.getByRole("heading", { level: 1 }).evaluate((heading) => heading.getBoundingClientRect().left);
+  const labelLeft = await firstTab.evaluate((tab) => {
+    const text = document.createTreeWalker(tab, NodeFilter.SHOW_TEXT);
+    for (let node = text.nextNode(); node; node = text.nextNode()) {
+      if (!node.textContent?.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return range.getBoundingClientRect().left;
+    }
+    return -1;
+  });
+  expect(Math.abs(labelLeft - titleLeft)).toBeLessThan(2);
+});
+
 test("edit drawer names the next revision, uses formatted DateField, and shows Applicability rationale only when Excluded", async ({ page }) => {
   let current: Control = { ...automatedControl, nextReviewOn: "2027-03-01", reviewDueOn: "2027-03-01", reviewState: "upcoming" };
   await mockControlRecord(page, () => current);

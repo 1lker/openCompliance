@@ -241,6 +241,24 @@ test("AreaNav renders Tab-reachable links with aria-current=page and non-looping
   await expect(docsLink).toBeFocused();
 });
 
+test("area tabs stay on one row and scroll sideways when they do not fit", { tag: "@narrow" }, async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  await page.setViewportSize({ width: 320, height: 700 });
+
+  await page.goto("/privacy/requests");
+  const links = page.getByRole("navigation", { name: "Privacy sections", exact: true }).getByRole("link");
+  await expect(links).toHaveCount(2);
+  const row = await links.evaluateAll((anchors) => {
+    const strip = anchors[0]?.closest("ul");
+    return {
+      tops: [...new Set(anchors.map((anchor) => Math.round(anchor.getBoundingClientRect().top)))],
+      scrolls: strip ? strip.scrollWidth > strip.clientWidth : false,
+      pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    };
+  });
+  expect(row).toEqual({ tops: [expect.any(Number)], scrolls: true, pageOverflow: 0 });
+});
+
 test("control owner and contributor without program management see only Corrective actions with no Audits sidebar", async ({ page }) => {
   for (const member of [controlOwner, contributor]) {
     const forbiddenHits: string[] = [];
