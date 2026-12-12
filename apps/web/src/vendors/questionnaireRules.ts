@@ -141,11 +141,86 @@ export function hasAnyAnswer(answers: Readonly<QuestionnaireAnswers>): boolean {
   );
 }
 
-/** Clamps text to at most `maxCodePoints` Unicode scalar values, matching server validation limits. */
+/**
+ * True when an `answers.<id>` follow-up condition is satisfied by `answers` (or waits for an
+ * unanswered gate). When `includedIds` is supplied, a gate question omitted from earlier scope
+ * also excludes its follow-up, matching `QuestionSet::for_vendor` on the server.
+ */
+export function conditionAllowsAnswer(
+  condition: ReviewQuestion["conditionalOn"],
+  answers: Readonly<QuestionnaireAnswers>,
+  includedIds?: ReadonlySet<string>,
+): boolean {
+  if (!condition || !condition.field.startsWith(ANSWERS_PREFIX)) return true;
+  const gateId = condition.field.slice(ANSWERS_PREFIX.length);
+  if (includedIds && !includedIds.has(gateId)) return false;
+  const gateValue = answers[gateId];
+  if (typeof gateValue !== "string") return true;
+  const trimmed = gateValue.trim();
+  if (!trimmed) return true;
+  if (condition.operator === "eq" && typeof condition.value === "string") {
+    return trimmed === condition.value;
+  }
+  if (condition.operator === "in" && Array.isArray(condition.value)) {
+    return condition.value.includes(trimmed);
+  }
+  return true;
+}
+
+/**
+ * Drops answers and rule exclusions whose question ID is outside `questions` or whose
+ * `answers.<id>` follow-up gate is closed by the current answers.
+ */
+export function pruneDraftForQuestions(
+  questions: readonly ReviewQuestion[],
+  answers: Readonly<QuestionnaireAnswers>,
+  excludedRuleIds: ReadonlySet<string>,
+): { answers: QuestionnaireAnswers; excludedRuleIds: Set<string> } {
+  const includedIds = new Set<string>();
+  const nextAnswers: QuestionnaireAnswers = {};
+  const nextExcluded = new Set<string>();
+  for (const question of questions) {
+    if (!conditionAllowsAnswer(question.conditionalOn, nextAnswers, includedIds)) {
+      continue;
+    }
+    includedIds.add(question.id);
+    const value = answers[question.id];
+    if (value !== undefined) {
+      nextAnswers[question.id] = value;
+    }
+    if (excludedRuleIds.has(question.id)) {
+      nextExcluded.add(question.id);
+    }
+  }
+  return { answers: nextAnswers, excludedRuleIds: nextExcluded };
+}
+
+/** Counts non-empty answers that belong to `questions` and pass their `answers.*` gates. */
+export function countInScopeAnswers(
+  questions: readonly ReviewQuestion[],
+  answers: Readonly<QuestionnaireAnswers>,
+): number {
+  const { answers: inScope } = pruneDraftForQuestions(questions, answers, new Set());
+  return Object.values(inScope).filter((value) =>
+    Array.isArray(value) ? value.length > 0 : value.trim().length > 0,
+  ).length;
+}
+
+/** Clamps text to at most `maxCodePoints` Unicode scalar values on a word boundary when possible. */
 function clampCodePoints(value: string, maxCodePoints: number): string {
   const chars = [...value.trim()];
   if (chars.length <= maxCodePoints) return chars.join("");
-  return `${chars.slice(0, Math.max(0, maxCodePoints - 1)).join("").trimEnd()}…`;
+  const slice = chars.slice(0, Math.max(0, maxCodePoints - 1)).join("");
+  const lastSpace = slice.lastIndexOf(" ");
+  const cut = lastSpace >= Math.floor(maxCodePoints * 0.6) ? slice.slice(0, lastSpace) : slice;
+  return `${cut.trimEnd().replace(/[,;:.?!-]+$/, "")}…`;
+}
+
+/** Prefers the shipped concise finding title, falling back to a word-boundary shortened title. */
+function suggestedFindingTitle(question: ReviewQuestion): string {
+  const explicit = question.findingTitle?.trim();
+  if (explicit) return clampCodePoints(explicit, TITLE_MAX);
+  return clampCodePoints(question.text, TITLE_MAX);
 }
 
 function answerTriggersRule(
@@ -204,7 +279,7 @@ export function evaluateTriggeredFindingRules(
     const raw = answers[question.id];
     if (!answerTriggersRule(question, raw, questionSet.tier, todayUtc, gateIds)) continue;
     const answerDisplay = formatAnswerLabel(question, raw);
-    const suggestedTitle = clampCodePoints(question.text, TITLE_MAX);
+    const suggestedTitle = suggestedFindingTitle(question);
     const suggestedDescription = clampCodePoints(
       `Answer: ${answerDisplay}. Rule: ${question.findingTrigger}`,
       TEXT_MAX,

@@ -43,7 +43,9 @@ export function validateDraft(draft: MemberDraft, method: SignInMethod):
   if (draft.memberId !== undefined && (!memberId || !isValidId(memberId))) {
     errors.memberId = "Use up to 64 lowercase letters, digits, hyphens or underscores.";
   }
-  if (!displayName || hasControl(displayName) || [...displayName].length > TITLE_MAX) {
+  if (!displayName) {
+    errors.displayName = "Enter a display name.";
+  } else if (hasControl(displayName) || [...displayName].length > TITLE_MAX) {
     errors.displayName = `Enter a name of up to ${TITLE_MAX} characters.`;
   }
   if (contactEmail && (!/^[^\s@]+@[^\s@]+$/.test(contactEmail) || [...contactEmail].length > EMAIL_MAX)) {

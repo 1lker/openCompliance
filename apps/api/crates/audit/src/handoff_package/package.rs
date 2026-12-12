@@ -121,6 +121,7 @@ pub struct Selected {
     pub statement_of_applicability: bool,
     pub redacted: bool,
     pub policy_rosters: bool,
+    pub withheld_feedback_attachments: u32,
 }
 
 /// Everything the manifest header states besides the key and the files.
@@ -174,6 +175,22 @@ fn sections(selected: &Selected) -> Vec<Section> {
                 ("redaction", None) => (SectionStatus::NotSelected, None),
                 ("policyRosters", None) if !selected.policy_rosters => {
                     (SectionStatus::NotSelected, None)
+                }
+                ("dispositionsAndFollowUps", None)
+                    if selected.withheld_feedback_attachments > 0 =>
+                {
+                    let count = selected.withheld_feedback_attachments;
+                    (
+                        SectionStatus::Included,
+                        Some(format!(
+                            "{count} follow-up response {} withheld because the attached document or parent selection was withdrawn or tombstoned.",
+                            if count == 1 {
+                                "attachment was"
+                            } else {
+                                "attachments were"
+                            }
+                        )),
+                    )
                 }
                 _ => (SectionStatus::Included, None),
             };

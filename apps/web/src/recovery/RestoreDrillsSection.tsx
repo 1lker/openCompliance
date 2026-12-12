@@ -1,3 +1,4 @@
+import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
@@ -31,6 +32,7 @@ import {
   formatDrillPeekParam,
   parseDrillPeekParam,
 } from "./format";
+import { RecordRestoreDrillDrawer } from "./RecordRestoreDrillDrawer";
 import { RestoreDrillPeek } from "./RestoreDrillPeek";
 import type { RestoreDrill } from "./transport";
 import { useRestoreDrillDetail, useRestoreDrills } from "./useRestoreDrills";
@@ -98,6 +100,7 @@ function RestoreDrillsSectionInner({
     goTo,
   } = useRestoreDrills(access);
   const [attachingDrill, setAttachingDrill] = useState<RestoreDrill | null>(null);
+  const [recordingDrill, setRecordingDrill] = useState(false);
   const toast = useActionToast();
 
   const activePeekId = parseDrillPeekParam(new URLSearchParams(search).get("peek"));
@@ -142,6 +145,16 @@ function RestoreDrillsSectionInner({
       return false;
     },
     [onAccessChange],
+  );
+
+  const handleRecorded = useCallback(
+    (drill: RestoreDrill) => {
+      setRecordingDrill(false);
+      if (page !== 1) goTo(1);
+      toast.done("Restore drill recorded");
+      openPeek(drill.id, activePeekId !== null);
+    },
+    [activePeekId, goTo, openPeek, page, toast],
   );
 
   const handleAccessRefresh = useCallback(() => {
@@ -296,7 +309,16 @@ function RestoreDrillsSectionInner({
 
   return (
     <>
-      <Region title="Restore drills">
+      <Region
+        title="Restore drills"
+        actions={(
+          <Button
+            label="Record restore drill"
+            variant="secondary"
+            onClick={() => setRecordingDrill(true)}
+          />
+        )}
+      >
         {loading && <RegionSkeleton label="Loading restore drills" rows={3} />}
         {failure && !pageData && (
           coordinated ? (
@@ -327,7 +349,7 @@ function RestoreDrillsSectionInner({
             isCompact
             headingLevel={3}
             title="No restore drills yet"
-            description="Record a restore drill after verifying a restored backup copy."
+            description="Recorded backup restore verifications appear here and can be attached to controls as evidence."
           />
         )}
         {pageData && (drills.length > 0 || page > 1) && (
@@ -358,7 +380,7 @@ function RestoreDrillsSectionInner({
         )}
       </Region>
       <RestoreDrillPeek
-        peekId={attachingDrill === null ? activePeekId : null}
+        peekId={attachingDrill === null && !recordingDrill ? activePeekId : null}
         drill={peekDrill}
         loading={activePeekId !== null && peekDrill === null && (loading || detailQuery.loading)}
         notFound={detailQuery.notFound}
@@ -371,6 +393,13 @@ function RestoreDrillsSectionInner({
         onPrevious={previousDrill ? () => openPeek(previousDrill.id, true) : undefined}
         onNext={nextDrill ? () => openPeek(nextDrill.id, true) : undefined}
         hasNavigation={drills.length > 1 && peekIndex >= 0}
+      />
+      <RecordRestoreDrillDrawer
+        access={access}
+        isOpen={recordingDrill}
+        onClose={() => setRecordingDrill(false)}
+        onRecorded={handleRecorded}
+        onAccessChange={onAccessChange}
       />
       <AttachDrillDrawer
         access={access}

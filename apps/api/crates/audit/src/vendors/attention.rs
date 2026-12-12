@@ -10,7 +10,9 @@ use crate::control_register::{TODAY_UTC, date_overdue};
 /// SQL join adding `certificate` (name and expiry) from the latest review of vendor revision `v`
 /// that recorded a certificate, up to that revision.
 pub const LATEST_CERTIFICATE: &str = "LEFT JOIN LATERAL (
-        SELECT certificate_name,certificate_expires_on FROM vendor_reviews review
+        SELECT certificate_name,certificate_expires_on,
+               (certificate_document_id IS NOT NULL) AS certificate_documented
+        FROM vendor_reviews review
         WHERE (review.workspace_id,review.vendor_id)=(v.workspace_id,v.vendor_id)
           AND review.vendor_revision<=v.revision AND review.certificate_expires_on IS NOT NULL
         ORDER BY review.reviewed_on DESC,review.id DESC LIMIT 1

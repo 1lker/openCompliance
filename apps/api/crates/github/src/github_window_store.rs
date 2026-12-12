@@ -187,6 +187,30 @@ pub async fn record(
     window: impl Into<CollectionWindow>,
     result: WindowCaptures,
 ) -> Result<WindowOutcome, WindowStoreError> {
+    record_with_batch_key(
+        transaction,
+        evidence_store,
+        workspace,
+        installation_id,
+        repository,
+        window,
+        result,
+        None,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn record_with_batch_key(
+    transaction: &mut Transaction<'_, Postgres>,
+    evidence_store: Option<&EvidenceStore>,
+    workspace: &str,
+    installation_id: NonZeroU64,
+    repository: &Repository<'_>,
+    window: impl Into<CollectionWindow>,
+    result: WindowCaptures,
+    alert_batch_key: Option<&str>,
+) -> Result<WindowOutcome, WindowStoreError> {
     let window = window.into();
     let from = window.range.start;
     let until = window.range.end;
@@ -285,10 +309,15 @@ pub async fn record(
         .await?;
 
         for (orig_idx, prepared) in prepared_captures {
-            let stored =
-                github_store::store_prepared(&mut write, evidence_store, workspace, prepared)
-                    .await
-                    .map_err(|_| WindowStoreError::Storage)?;
+            let stored = github_store::store_prepared(
+                &mut write,
+                evidence_store,
+                workspace,
+                prepared,
+                alert_batch_key,
+            )
+            .await
+            .map_err(|_| WindowStoreError::Storage)?;
             check_ids[orig_idx] = stored.check_id;
         }
     }

@@ -67,7 +67,7 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, on
       : draft[field] !== emptyDraft[field],
   );
   return (
-    <FormDrawer isOpen={isOpen} title="Add member" size="wide"
+    <FormDrawer isOpen={isOpen} title="Add member" size={draft.role === "operator" ? "wide" : "default"}
       subtitle={method === "accessCode"
         ? "They sign in with a one-time code you share with them."
         : "They sign in through your identity provider."}

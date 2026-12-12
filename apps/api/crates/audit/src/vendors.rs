@@ -45,8 +45,8 @@ mod types;
 
 pub use mutations::*;
 pub use requests::{
-    AnswerTierQuestions, ApproveVendor, CreateVendor, EditVendor, ListQuery, OffboardVendor,
-    StartVendorUse,
+    AnswerTierQuestions, ApproveVendor, ChangeVendorOwner, CreateVendor, EditVendor, ListQuery,
+    OffboardVendor, ReopenVendor, StartVendorUse,
 };
 pub use types::{Tier, VendorDetail, VendorPage, VendorResponse, VendorRevisionPage, VendorView};
 

@@ -330,7 +330,7 @@ test("the create form selects a pinned version inside the period, names API toke
   await form.getByLabel("Engagement title").fill(engagement.title);
   await chooseAuditType(page);
   await form.getByLabel("Audit period start").fill(engagement.periodFrom);
-  await form.getByLabel("Audit period end").fill(engagement.periodUntil);
+  await form.getByLabel("Audit period end").fill("2026-09-30");
   await form.getByLabel("Access starts").fill("2026-12-01");
   await form.getByLabel("Access ends").fill("2027-12-31");
   await chooseEvidenceTypes(page, ["Document version"], form);

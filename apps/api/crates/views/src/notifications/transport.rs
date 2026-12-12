@@ -1,3 +1,9 @@
+use std::{
+    collections::HashMap,
+    sync::{Mutex, OnceLock},
+    time::{Duration, Instant},
+};
+
 use lettre::{
     AsyncSmtpTransport, AsyncTransport, Tokio1Executor,
     message::{Mailbox, header::ContentType},
@@ -10,9 +16,24 @@ use reqwest::header::CONTENT_TYPE;
 
 use super::{
     config::{Smtp, SmtpSecurity, Webhook},
-    message::{SIGNATURE_HEADER, TIMESTAMP_HEADER, sign},
+    destinations::DestinationTestHooks,
+    message::{
+        DELIVERY_HEADER, EVENT_HEADER, SIGNATURE_HEADER, TIMESTAMP_HEADER, sanitize_email_header,
+        sign,
+    },
 };
-use crate::oidc_provider::REQUEST_TIMEOUT;
+use crate::{
+    net_guard::{self, DestinationKind, HttpGuardPolicy, NetGuardError},
+    oidc_provider::REQUEST_TIMEOUT,
+};
+
+/// Maximum remote HTTP response body bytes drained and discarded per attempt (4 KiB, Plan §6.2).
+const MAX_DISCARD_RESPONSE_BYTES: usize = 4 * 1024;
+/// Minimum interval between Slack Incoming Webhook requests to the same destination (`1 req/sec`,
+/// `https://docs.slack.dev/messaging/incoming-webhooks`).
+const SLACK_MIN_INTERVAL: Duration = Duration::from_secs(1);
+
+static SLACK_LAST_SEND: OnceLock<Mutex<HashMap<i64, Instant>>> = OnceLock::new();
 
 /// Why a message was not delivered. Stored in the delivery log; never the server's own words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,6 +45,9 @@ pub(crate) enum Failure {
     MemberInactive,
     NotConfigured,
     BeforeSetup,
+    BlockedDestination,
+    #[allow(dead_code)]
+    OptedOut,
 }
 
 impl Failure {
@@ -36,12 +60,38 @@ impl Failure {
             Self::MemberInactive => "member_inactive",
             Self::NotConfigured => "not_configured",
             Self::BeforeSetup => "before_setup",
+            Self::BlockedDestination => "blocked_destination",
+            Self::OptedOut => "opted_out",
         }
     }
 
     /// Failures that a later attempt cannot change are recorded as suppressed at once.
     pub(crate) const fn retryable(self) -> bool {
         matches!(self, Self::Unreachable | Self::Rejected | Self::Timeout)
+    }
+}
+
+/// Result of one delivery attempt, carrying the optional numeric HTTP status code without ever
+/// capturing remote response bodies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct AttemptOutcome {
+    pub(crate) result: Result<(), Failure>,
+    pub(crate) http_status: Option<i16>,
+}
+
+impl AttemptOutcome {
+    pub(crate) const fn ok(http_status: Option<i16>) -> Self {
+        Self {
+            result: Ok(()),
+            http_status,
+        }
+    }
+
+    pub(crate) const fn err(failure: Failure, http_status: Option<i16>) -> Self {
+        Self {
+            result: Err(failure),
+            http_status,
+        }
     }
 }
 
@@ -55,12 +105,43 @@ fn smtp_failure(error: &lettre::transport::smtp::Error) -> Failure {
     }
 }
 
+fn map_send_guard_error(error: NetGuardError) -> Failure {
+    match error {
+        NetGuardError::DnsLookupFailed | NetGuardError::NoResolvedAddresses => Failure::Unreachable,
+        NetGuardError::ClientBuildFailed => Failure::NotConfigured,
+        NetGuardError::InvalidUrl
+        | NetGuardError::EmbeddedCredentials
+        | NetGuardError::DisallowedScheme
+        | NetGuardError::DisallowedFragment
+        | NetGuardError::MissingPort
+        | NetGuardError::MissingHost
+        | NetGuardError::InvalidHost
+        | NetGuardError::DisallowedHost
+        | NetGuardError::DisallowedDestinationHost(_)
+        | NetGuardError::RetiredTeamsWebhook
+        | NetGuardError::NonPublicIp
+        | NetGuardError::ResolvedToNonPublicIp
+        | NetGuardError::PlaintextSmtpDisallowed
+        | NetGuardError::DisallowedSmtpPort(_) => Failure::BlockedDestination,
+    }
+}
+
 /// Bounds a whole attempt, from connecting to the last reply, by the outbound request timeout:
 /// a relay or endpoint that accepts the connection and then stays silent counts as a timeout.
-async fn within_timeout(send: impl Future<Output = Result<(), Failure>>) -> Result<(), Failure> {
+async fn within_timeout(send: impl Future<Output = AttemptOutcome>) -> AttemptOutcome {
     tokio::time::timeout(REQUEST_TIMEOUT, send)
         .await
-        .unwrap_or(Err(Failure::Timeout))
+        .unwrap_or_else(|_| AttemptOutcome::err(Failure::Timeout, None))
+}
+
+fn parse_single_mailbox(raw: &str) -> Option<Mailbox> {
+    if raw
+        .chars()
+        .any(|ch| ch.is_control() || matches!(ch, '\u{2028}' | '\u{2029}'))
+    {
+        return None;
+    }
+    raw.parse().ok()
 }
 
 pub(crate) async fn send_email(
@@ -68,21 +149,29 @@ pub(crate) async fn send_email(
     to: &str,
     subject: String,
     body: String,
-) -> Result<(), Failure> {
-    let from: Mailbox = smtp.from.parse().map_err(|_| Failure::NotConfigured)?;
-    let to: Mailbox = to.parse().map_err(|_| Failure::NoContactAddress)?;
-    let email = lettre::Message::builder()
+) -> AttemptOutcome {
+    let Some(from) = parse_single_mailbox(&smtp.from) else {
+        return AttemptOutcome::err(Failure::NotConfigured, None);
+    };
+    let Some(to) = parse_single_mailbox(to) else {
+        return AttemptOutcome::err(Failure::NoContactAddress, None);
+    };
+    let subject = sanitize_email_header(&subject);
+    let Ok(email) = lettre::Message::builder()
         .from(from)
         .to(to)
         .subject(subject)
         .header(ContentType::TEXT_PLAIN)
         .body(body)
-        .map_err(|_| Failure::Rejected)?;
+    else {
+        return AttemptOutcome::err(Failure::Rejected, None);
+    };
     let tls = match smtp.security {
         SmtpSecurity::None => Tls::None,
         SmtpSecurity::Tls | SmtpSecurity::StartTls => {
-            let parameters =
-                TlsParameters::new(smtp.host.clone()).map_err(|_| Failure::NotConfigured)?;
+            let Ok(parameters) = TlsParameters::new(smtp.host.clone()) else {
+                return AttemptOutcome::err(Failure::NotConfigured, None);
+            };
             if smtp.security == SmtpSecurity::Tls {
                 Tls::Wrapper(parameters)
             } else {
@@ -99,47 +188,306 @@ pub(crate) async fn send_email(
     }
     let transport = builder.build();
     within_timeout(async {
-        transport
-            .send(email)
-            .await
-            .map(|_| ())
-            .map_err(|error| smtp_failure(&error))
+        match transport.send(email).await {
+            Ok(_) => AttemptOutcome::ok(None),
+            Err(error) => AttemptOutcome::err(smtp_failure(&error), None),
+        }
     })
     .await
 }
 
+async fn discard_bounded_body(mut response: reqwest::Response) {
+    let mut drained = 0usize;
+    while drained < MAX_DISCARD_RESPONSE_BYTES {
+        match response.chunk().await {
+            Ok(Some(chunk)) => drained = drained.saturating_add(chunk.len()),
+            Ok(None) | Err(_) => break,
+        }
+    }
+}
+
+async fn execute_http_post(request: reqwest::RequestBuilder) -> AttemptOutcome {
+    let response = match request.send().await {
+        Ok(response) => response,
+        Err(error) => {
+            let failure = if error.is_timeout() {
+                Failure::Timeout
+            } else {
+                Failure::Unreachable
+            };
+            return AttemptOutcome::err(failure, None);
+        }
+    };
+    let status = response.status();
+    let http_status = i16::try_from(status.as_u16())
+        .ok()
+        .filter(|&code| (100..=599).contains(&code));
+    discard_bounded_body(response).await;
+    if status.is_success() {
+        AttemptOutcome::ok(http_status)
+    } else {
+        AttemptOutcome::err(Failure::Rejected, http_status)
+    }
+}
+
+/// Sends a message to the server-level `OPEN_COMPLIANCE_WEBHOOK_URL` with DNS pinning, no proxy,
+/// no redirects, bounded response discard, and HMAC-SHA256 signing headers. Loopback HTTP remains
+/// allowed for server-level env webhooks so local self-hosted receivers and tests keep working.
 pub(crate) async fn send_webhook(
     webhook: &Webhook,
+    delivery_id: i64,
+    event: &str,
     timestamp: i64,
     body: Vec<u8>,
-) -> Result<(), Failure> {
-    let client = reqwest::Client::builder()
-        .timeout(REQUEST_TIMEOUT)
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|_| Failure::NotConfigured)?;
-    let signature = sign(&webhook.secret, timestamp, &body);
-    within_timeout(async {
-        let response = client
-            .post(webhook.url.clone())
-            .header(CONTENT_TYPE, "application/json")
-            .header(TIMESTAMP_HEADER, timestamp.to_string())
-            .header(SIGNATURE_HEADER, signature)
-            .body(body)
-            .send()
-            .await
-            .map_err(|error| {
-                if error.is_timeout() {
-                    Failure::Timeout
-                } else {
-                    Failure::Unreachable
-                }
-            })?;
-        if response.status().is_success() {
-            Ok(())
-        } else {
-            Err(Failure::Rejected)
-        }
-    })
+) -> AttemptOutcome {
+    let target = match net_guard::resolve_and_validate_http_url(
+        webhook.url.as_str(),
+        HttpGuardPolicy {
+            allow_loopback: true,
+        },
+    )
     .await
+    {
+        Ok(target) => target,
+        Err(error) => return AttemptOutcome::err(map_send_guard_error(error), None),
+    };
+    let Ok(client) = target.build_client() else {
+        return AttemptOutcome::err(Failure::NotConfigured, None);
+    };
+    let signature = sign(&webhook.secret, timestamp, &body);
+    let request = client
+        .post(target.into_url())
+        .header(CONTENT_TYPE, "application/json")
+        .header(TIMESTAMP_HEADER, timestamp.to_string())
+        .header(SIGNATURE_HEADER, signature)
+        .header(DELIVERY_HEADER, delivery_id.to_string())
+        .header(EVENT_HEADER, event)
+        .body(body);
+    within_timeout(execute_http_post(request)).await
+}
+
+fn schedule_slack_slot(
+    last_by_dest: &mut HashMap<i64, Instant>,
+    destination_id: i64,
+    now: Instant,
+    min_interval: Duration,
+) -> Duration {
+    last_by_dest.retain(|_, last| now.saturating_duration_since(*last) < min_interval);
+    let next_allowed = last_by_dest
+        .get(&destination_id)
+        .map_or(now, |last| *last + min_interval);
+    let scheduled = next_allowed.max(now);
+    last_by_dest.insert(destination_id, scheduled);
+    scheduled.saturating_duration_since(now)
+}
+
+async fn pace_slack_destination(destination_id: i64) {
+    let delay = {
+        let mut last_by_dest = SLACK_LAST_SEND
+            .get_or_init(|| Mutex::new(HashMap::new()))
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        schedule_slack_slot(
+            &mut last_by_dest,
+            destination_id,
+            Instant::now(),
+            SLACK_MIN_INTERVAL,
+        )
+    };
+    if !delay.is_zero() {
+        tokio::time::sleep(delay).await;
+    }
+}
+
+pub(crate) struct DestinationSend<'a> {
+    pub(crate) kind: DestinationKind,
+    pub(crate) destination_id: i64,
+    pub(crate) url: &'a str,
+    pub(crate) signing_secret: Option<&'a [u8]>,
+    pub(crate) delivery_id: i64,
+    pub(crate) event: &'a str,
+    pub(crate) timestamp: i64,
+    pub(crate) body: Vec<u8>,
+}
+
+fn build_destination_post(
+    client: &reqwest::Client,
+    url: url::Url,
+    send: DestinationSend<'_>,
+) -> Result<reqwest::RequestBuilder, Failure> {
+    let mut request = client.post(url).header(CONTENT_TYPE, "application/json");
+    if send.kind == DestinationKind::Webhook {
+        let secret = send.signing_secret.ok_or(Failure::NotConfigured)?;
+        let signature = sign(secret, send.timestamp, &send.body);
+        request = request
+            .header(TIMESTAMP_HEADER, send.timestamp.to_string())
+            .header(SIGNATURE_HEADER, signature)
+            .header(DELIVERY_HEADER, send.delivery_id.to_string())
+            .header(EVENT_HEADER, send.event);
+    }
+    Ok(request.body(send.body))
+}
+
+/// Sends a message to a workspace-configured Slack, Microsoft Teams Workflows, or signed custom
+/// webhook destination, enforcing `net_guard` (HTTPS-only, host allowlist, public-IP DNS pinning,
+/// no proxy, no redirects) at send time.
+#[cfg(not(any(test, feature = "test-support")))]
+pub(crate) async fn send_destination(
+    send: DestinationSend<'_>,
+    _test_hooks: Option<&DestinationTestHooks>,
+) -> AttemptOutcome {
+    let target = match net_guard::resolve_and_validate_destination_url(send.kind, send.url).await {
+        Ok(target) => target,
+        Err(error) => return AttemptOutcome::err(map_send_guard_error(error), None),
+    };
+    if send.kind == DestinationKind::Slack {
+        pace_slack_destination(send.destination_id).await;
+    }
+    let Ok(client) = target.build_client() else {
+        return AttemptOutcome::err(Failure::NotConfigured, None);
+    };
+    let request = match build_destination_post(&client, target.into_url(), send) {
+        Ok(request) => request,
+        Err(failure) => return AttemptOutcome::err(failure, None),
+    };
+    within_timeout(execute_http_post(request)).await
+}
+
+/// Sends a message to a workspace-configured destination, supporting optional test hooks for
+/// deterministic DNS and in-process HTTP capture while still running the full production
+/// `net_guard` validation.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) async fn send_destination(
+    send: DestinationSend<'_>,
+    test_hooks: Option<&DestinationTestHooks>,
+) -> AttemptOutcome {
+    let Some(hooks) = test_hooks else {
+        let target =
+            match net_guard::resolve_and_validate_destination_url(send.kind, send.url).await {
+                Ok(target) => target,
+                Err(error) => return AttemptOutcome::err(map_send_guard_error(error), None),
+            };
+        if send.kind == DestinationKind::Slack {
+            pace_slack_destination(send.destination_id).await;
+        }
+        let Ok(client) = target.build_client() else {
+            return AttemptOutcome::err(Failure::NotConfigured, None);
+        };
+        let request = match build_destination_post(&client, target.into_url(), send) {
+            Ok(request) => request,
+            Err(failure) => return AttemptOutcome::err(failure, None),
+        };
+        return within_timeout(execute_http_post(request)).await;
+    };
+
+    let lookup = hooks.dns_lookup.clone();
+    let target = match net_guard::resolve_and_validate_destination_url_with_lookup(
+        send.kind,
+        send.url,
+        move |host, port| lookup(host, port),
+    )
+    .await
+    {
+        Ok(target) => target,
+        Err(error) => return AttemptOutcome::err(map_send_guard_error(error), None),
+    };
+    let (client, post_url) = match &hooks.forward_to {
+        Some(local_url) => {
+            let Ok(client) = reqwest::Client::builder()
+                .no_proxy()
+                .redirect(reqwest::redirect::Policy::none())
+                .timeout(REQUEST_TIMEOUT)
+                .build()
+            else {
+                return AttemptOutcome::err(Failure::NotConfigured, None);
+            };
+            (client, local_url.clone())
+        }
+        None => {
+            let Ok(client) = target.build_client() else {
+                return AttemptOutcome::err(Failure::NotConfigured, None);
+            };
+            (client, target.into_url())
+        }
+    };
+    let request = match build_destination_post(&client, post_url, send) {
+        Ok(request) => request,
+        Err(failure) => return AttemptOutcome::err(failure, None),
+    };
+    within_timeout(execute_http_post(request)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slack_pacing_enforces_one_request_per_second_per_destination_and_prunes_expired_entries() {
+        let mut slots = HashMap::new();
+        let t0 = Instant::now();
+
+        assert_eq!(
+            schedule_slack_slot(&mut slots, 1, t0, SLACK_MIN_INTERVAL),
+            Duration::ZERO
+        );
+        assert_eq!(
+            schedule_slack_slot(
+                &mut slots,
+                1,
+                t0 + Duration::from_millis(200),
+                SLACK_MIN_INTERVAL
+            ),
+            Duration::from_millis(800)
+        );
+        // A third queued request for the same destination reserves the following second.
+        assert_eq!(
+            schedule_slack_slot(
+                &mut slots,
+                1,
+                t0 + Duration::from_millis(200),
+                SLACK_MIN_INTERVAL
+            ),
+            Duration::from_millis(1800)
+        );
+        // A different destination is paced independently with no delay.
+        assert_eq!(
+            schedule_slack_slot(
+                &mut slots,
+                2,
+                t0 + Duration::from_millis(200),
+                SLACK_MIN_INTERVAL
+            ),
+            Duration::ZERO
+        );
+        assert_eq!(slots.len(), 2);
+
+        // Once the minimum interval has elapsed since every earlier slot, expired entries are
+        // pruned so deleted or idle destinations do not accumulate.
+        assert_eq!(
+            schedule_slack_slot(
+                &mut slots,
+                3,
+                t0 + Duration::from_secs(3),
+                SLACK_MIN_INTERVAL
+            ),
+            Duration::ZERO
+        );
+        assert_eq!(slots.len(), 1);
+        assert!(slots.contains_key(&3));
+        assert!(!slots.contains_key(&1));
+        assert!(!slots.contains_key(&2));
+    }
+
+    #[tokio::test]
+    async fn pace_slack_destination_delays_back_to_back_sends_for_same_destination() {
+        let destination_id = -9_876_543_i64;
+        let started = Instant::now();
+        pace_slack_destination(destination_id).await;
+        pace_slack_destination(destination_id).await;
+        assert!(
+            started.elapsed() >= Duration::from_millis(900),
+            "expected >= ~1s spacing for back-to-back Slack sends, got {:?}",
+            started.elapsed()
+        );
+    }
 }

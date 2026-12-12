@@ -36,7 +36,13 @@ export const SEVERITY_LABEL: Record<Severity, string> = {
 export type AssignableTask = Pick<RemediationTask, "owner" | "unowned" | "severity" | "dueOn">;
 
 /** The drawer's title for a new task, its subtitle and where the default due date counts from. */
-export type AssignCopy = { openTitle: string; subtitle: string; severityDescription: string };
+export type AssignCopy = {
+  openTitle: string;
+  subtitle: string;
+  severityDescription: string;
+  dueDescription?: string;
+  itemNoun?: string;
+};
 
 const CHECK_COPY: AssignCopy = {
   openTitle: "Assign owner",
@@ -130,6 +136,9 @@ export default function AssignTaskDrawer({
     else onClose();
   }
 
+  const itemNoun = copy.itemNoun ?? "task";
+  const fixedNote = `fixed when the ${itemNoun} was recorded`;
+  const dueDescription = copy.dueDescription ?? "UTC, today or later. Fixed once the task is recorded.";
   const isDirty = owner !== (task?.owner && !task.unowned ? task.owner.id : "") || severity !== (task?.severity ?? undefined)
     || due !== undefined || reason !== "";
   const title = recorded ? "Change owner" : copy.openTitle;
@@ -144,11 +153,11 @@ export default function AssignTaskDrawer({
         <Facts placement="stack">
           {task?.severity && (
             <MetadataListItem label="Severity">
-              <Text>{SEVERITY_LABEL[task.severity]} · fixed when the task was recorded</Text>
+              <Text>{SEVERITY_LABEL[task.severity]} · {fixedNote}</Text>
             </MetadataListItem>
           )}
           <MetadataListItem label="Due date">
-            <Text><DateText value={fixedDue} /> · fixed when the task was recorded</Text>
+            <Text><DateText value={fixedDue} /> · {fixedNote}</Text>
           </MetadataListItem>
         </Facts>
       ) : (
@@ -176,7 +185,7 @@ export default function AssignTaskDrawer({
               The default due date, <DateText value={defaultDue} />, has passed. Choose today or later and give a reason.
             </Text>
           )}
-          <DateField label="Due date" description="UTC, today or later. Fixed once the task is recorded."
+          <DateField label="Due date" description={dueDescription}
             value={due} onChange={setDue}
             min={(ready?.today ?? new Date().toISOString().slice(0, 10)) as DateInputProps["min"]}
             isDisabled={busy || !severity} />

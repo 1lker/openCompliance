@@ -303,7 +303,7 @@ test("briefly highlights a newly added register row once without layout shift or
   await expect(page.getByRole("dialog", { name: "Billing service" })).toHaveCount(0);
 
   const readsBeforeRefresh = getListReads();
-  await page.getByRole("button", { name: "Load older scope entries", exact: true }).click();
+  await page.getByRole("navigation", { name: "Scope entry pages" }).getByRole("button", { name: "Go to next page" }).click();
   await expect(table.getByRole("row").filter({ hasText: olderEntry.name })).toBeVisible();
 
   const filterSelect = page.getByRole("combobox", { name: "Show", exact: true });

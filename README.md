@@ -235,7 +235,9 @@ Set `OPEN_COMPLIANCE_CONTROL_IMPORT_MAX_BYTES` to the largest control list impor
 
 The server can tell people about work that needs them without opening the app: each member gets one email a day listing their overdue work, and the work due within `OPEN_COMPLIANCE_DUE_SOON_DAYS` (only overdue work when that is unset), by the same rule as **My work**. Operators are told once for each alert scheduled GitHub collection raises when it stays incomplete for `OPEN_COMPLIANCE_COLLECTION_INCOMPLETE_RUNS_ALERT` runs in a row; the next alert comes only after a complete run. Alerts raised before a channel was first set up are listed as not sent on that channel rather than arriving as a backlog. Messages carry titles, due dates and a link into the app, which still requires sign-in. They never contain evidence, document references, digests or secrets. Deactivated members receive nothing, and members without a contact email are listed as suppressed.
 
-With neither SMTP nor a webhook configured, nothing is sent and the app works as before. Operators see how each channel is doing and every delivery (sent, failed, suppressed, or pending with its next attempt), filtered by status, and can send a test message under **Notifications**. Reviewers, testers and participants cannot open it.
+With neither server settings nor workspace destinations configured, nothing is sent and the app works as before. Administrators see how each channel and destination is doing, inspect delivery details, filter the log by status or channel, send test messages, and manually retry failed deliveries under **Notifications**. Reviewers, testers and participants cannot open it.
+
+When `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` is set, workspace administrators can also manage workspace-scoped destinations through `/api/notifications/destinations` — Slack Incoming Webhooks (Block Kit with a plain-text fallback, paced to at most one request per second per destination), Microsoft Teams Workflows (Adaptive Card v1.4; retired `*.webhook.office.com` Office 365 Connectors are rejected), and signed custom HTTPS webhooks — and override workspace reminder defaults (`PUT /api/notifications/settings`). Destination URLs and custom webhook signing secrets are sealed at rest and never returned by `GET` endpoints (which show only redacted host hints). Workspace alerts deliver once per enabled subscribed destination, never once per member.
 
 | Setting | Effect |
 | --- | --- |
@@ -249,9 +251,22 @@ With neither SMTP nor a webhook configured, nothing is sent and the app works as
 | `OPEN_COMPLIANCE_NOTIFY_MAX_ATTEMPTS` | Attempts per message before it is recorded as failed. Default `3` |
 | `OPEN_COMPLIANCE_NOTIFY_RETRY_SECONDS` | Wait before the first retry; each later retry waits that long times the attempts made. Default `300` |
 
-Each SMTP or webhook attempt, from connecting through TLS and the SMTP dialogue to the last reply, times out after 10 seconds, the same limit as other outbound requests. An unreachable or silent relay or endpoint is retried up to the attempt limit and then shown as failed; other messages keep going out and the rest of the app is unaffected. Delivery is at least once: a server that stops between sending a message and recording it sends it again, so receivers should ignore a `deliveryId` they have already handled. An invalid value stops the server at startup and fails `check-deployment`.
+Each SMTP or HTTP attempt, from connecting through TLS to the last reply, times out after 10 seconds, the same limit as other outbound requests. Redirects are never followed, outbound addresses are validated against public IP rules at save and send time, and unreachable or failing relays and endpoints are retried up to the attempt limit and then shown as failed while other messages keep going out and the rest of the app is unaffected. Delivery is at least once: a server that stops between sending a message and recording it, or an administrator who triggers a manual retry, sends another request, so receivers must deduplicate by delivery ID. An invalid setting stops the server at startup and fails `check-deployment`.
 
-Webhook requests are `POST` with a JSON body that has `"version": 1`, `event` (`work_digest`, `collection_incomplete` or `test`), `workspaceId`, `deliveryId`, `recipientMemberId`, `title` and `link`, plus `items` and `more` for a digest or `runs` and `raisedAt` for a collection alert. Each request carries `X-Open-Compliance-Timestamp` (Unix seconds, taken when that request is sent) and `X-Open-Compliance-Signature: v1=<hex>`, the HMAC-SHA256 of `<timestamp>.<body>` with the secret. Receivers recompute it, compare in constant time and reject old timestamps.
+Custom workspace webhooks and the server-level `OPEN_COMPLIANCE_WEBHOOK_URL` webhook both send `POST` requests with a JSON body containing `"version": 1`, `event` (`work_digest`, `collection_incomplete`, `policy_acknowledgement_reminder` or `test`), `category` (`work_digest`, `connector_health`, `due_reminders` or `test`), `workspaceId`, `deliveryId`, `recipientMemberId` (`null` for workspace-wide alerts and destination tests), `title`, `summary` and `link`, plus event-specific fields: `items` and `more` for `work_digest`; `runs` and `raisedAt` for `collection_incomplete`; `policyId`, `policyTitle`, `revision`, `dueOn`, `overdue` and `assignmentId` for `policy_acknowledgement_reminder`.
+
+Every signed webhook request carries four headers:
+- `X-Open-Compliance-Timestamp`: Unix timestamp in seconds taken when that delivery attempt is sent;
+- `X-Open-Compliance-Signature`: `v1=<hex>`, the lowercase hexadecimal HMAC-SHA256 over `<timestamp>.<body>` computed with the destination's `whsec_` signing secret (or `OPEN_COMPLIANCE_WEBHOOK_SECRET_FILE` for the server webhook);
+- `X-Open-Compliance-Delivery`: the delivery ID (matching `deliveryId` in the JSON payload);
+- `X-Open-Compliance-Event`: the event name (matching `event` in the JSON payload).
+
+To verify a webhook delivery and guard against replays, receivers should:
+1. Parse `X-Open-Compliance-Timestamp` and reject timestamps outside a tolerance window chosen by the receiver (both stale and far-future timestamps).
+2. Recompute `v1=<hex>` as HMAC-SHA256 over `<timestamp>.<raw request body>` using the configured signing secret and compare it against `X-Open-Compliance-Signature` in constant time.
+3. Deduplicate deliveries by `X-Open-Compliance-Delivery` (also in the JSON body as `deliveryId`).
+
+Workspace custom webhook signing secrets (`whsec_…`) are returned once on creation (`POST /api/notifications/destinations`) and once on rotation (`POST /api/notifications/destinations/{id}/rotate-secret`). Secret rotation uses immediate cutover with no dual-signature overlap window: every delivery sent after rotation is signed exclusively with the new secret, so update the receiver's verification secret as soon as rotation completes.
 
 ## Shared sign-in with OIDC
 

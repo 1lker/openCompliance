@@ -2,7 +2,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
+import { Pagination } from "@astryxdesign/core/Pagination";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
@@ -72,7 +72,6 @@ export default function MigrationReportView({
           headingLevel={2}
           title="Import report unavailable"
           description="This import report was not found in this workspace."
-          actions={<Link href={migrationHref({ kind: "list" })} hasUnderline>Back to Import</Link>}
         />
       </Page>
     );
@@ -215,14 +214,14 @@ export default function MigrationReportView({
         <Facts placement="peek" items={detailFacts} />
       </PeekBlock>
 
-      {report.sourceLinks.length > 0 && (
+      {vm.detailSourceLinks.length > 0 && (
         <Region
           title="Migrated record identifiers"
           level={3}
-          meta={`${report.sourceLinks.length}${report.nextAfterLinkId ? " shown" : ""}`}
+          meta={`${vm.detailSourceLinks.length}${vm.hasMoreDetailLinks ? " shown" : ""}`}
         >
           <ContentStack>
-            {report.sourceLinks.map((link) => {
+            {vm.detailSourceLinks.map((link) => {
               const label = formatFrameworkText(
                 link.sourceLabel.trim() || `${entityTypeLabel(link.targetEntityType)} #${link.targetId}`,
               );
@@ -252,14 +251,14 @@ export default function MigrationReportView({
         </Region>
       )}
 
-      {report.unresolvedItems.length > 0 && (
+      {vm.detailUnresolvedItems.length > 0 && (
         <Region
           title="Unresolved item identifiers"
           level={3}
-          meta={`${report.unresolvedItems.length}${report.nextAfterUnresolvedId ? " shown" : ""}`}
+          meta={`${vm.detailUnresolvedItems.length}${vm.hasMoreDetailUnresolved ? " shown" : ""}`}
         >
           <ContentStack>
-            {report.unresolvedItems.map((item) => {
+            {vm.detailUnresolvedItems.map((item) => {
               const label = formatFrameworkText(
                 item.sourceLabel.trim() || entityTypeLabel(item.sourceEntityType),
               );
@@ -295,25 +294,31 @@ export default function MigrationReportView({
     >
       <Region
         title="Migrated records"
-        meta={`${report.sourceLinks.length}${report.nextAfterLinkId ? " shown" : ""}`}
+        meta={`${report.sourceLinks.length}${vm.linkPage > 1 || vm.hasMoreLinks ? " shown" : ""}`}
         description={`Each record created or reused in Open Compliance linked to its ${platformLabel} source ID.`}
-        actions={report.nextAfterLinkId && vm.pagingError !== "links" ? (
-          <Button
-            label="Load more migrated records"
-            variant="secondary"
-            isLoading={vm.loadingLinks}
-            onClick={() => void vm.loadMoreLinks()}
-          />
-        ) : undefined}
       >
         {report.sourceLinks.length > 0 ? (
           <>
-            <SourceLinksTable links={report.sourceLinks} sourcePlatform={summary.sourcePlatform} />
+            <SourceLinksTable
+              links={report.sourceLinks}
+              sourcePlatform={summary.sourcePlatform}
+              isBusy={vm.loadingLinks}
+              pagination={vm.linkPage > 1 || vm.hasMoreLinks ? (
+                <Pagination
+                  variant="none"
+                  label="Migrated record pages"
+                  page={vm.linkPage}
+                  hasMore={vm.hasMoreLinks}
+                  isDisabled={vm.loadingLinks}
+                  onChange={vm.goToLinksPage}
+                />
+              ) : undefined}
+            />
             {vm.pagingError === "links" && (
               <PageFailure
                 kind="load"
                 title="Could not load more migrated records."
-                onRetry={() => void vm.loadMoreLinks()}
+                onRetry={vm.retryLinksPage}
               />
             )}
           </>
@@ -329,25 +334,32 @@ export default function MigrationReportView({
 
       <Region
         title="Unresolved items"
-        meta={`${report.unresolvedItems.length}${report.nextAfterUnresolvedId ? " shown" : ""}`}
+        meta={`${report.unresolvedItems.length}${vm.unresolvedPage > 1 || vm.hasMoreUnresolved ? " shown" : ""}`}
         description={PROVENANCE_BOUNDARY_NOTE}
-        actions={report.nextAfterUnresolvedId && vm.pagingError !== "unresolved" ? (
-          <Button
-            label="Load more unresolved items"
-            variant="secondary"
-            isLoading={vm.loadingUnresolved}
-            onClick={() => void vm.loadMoreUnresolved()}
-          />
-        ) : undefined}
       >
         {report.unresolvedItems.length > 0 ? (
           <>
-            <FindingsTable items={report.unresolvedItems} ariaLabel="Unresolved items" showCategory />
+            <FindingsTable
+              items={report.unresolvedItems}
+              ariaLabel="Unresolved items"
+              showCategory
+              isBusy={vm.loadingUnresolved}
+              pagination={vm.unresolvedPage > 1 || vm.hasMoreUnresolved ? (
+                <Pagination
+                  variant="none"
+                  label="Unresolved item pages"
+                  page={vm.unresolvedPage}
+                  hasMore={vm.hasMoreUnresolved}
+                  isDisabled={vm.loadingUnresolved}
+                  onChange={vm.goToUnresolvedPage}
+                />
+              ) : undefined}
+            />
             {vm.pagingError === "unresolved" && (
               <PageFailure
                 kind="load"
                 title="Could not load more unresolved items."
-                onRetry={() => void vm.loadMoreUnresolved()}
+                onRetry={vm.retryUnresolvedPage}
               />
             )}
           </>
