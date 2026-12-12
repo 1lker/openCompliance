@@ -2179,6 +2179,50 @@ test("pages through revision history past thirty revisions using numbered pagina
 });
 
 test(
+  "a management review action row keeps its owner and due date on one meta line, in order",
+  { tag: ["@narrow", "@tablet"] },
+  async ({ page }) => {
+    await mockBaseWorkspace(page, operator);
+    const review = sampleReviewDetail([], {
+      id: "2",
+      title: "Q2 ISMS management review",
+      status: "draft",
+      actions: [{
+        id: "901",
+        reviewId: "2",
+        title: "Refresh the supplier risk assessment",
+        description: "Reassess tier-1 suppliers before the next review.",
+        ownerMemberId: priya.id,
+        owner: priya,
+        dueOn: "2027-01-31",
+        overdue: false,
+        status: "open",
+        completedBy: null,
+        completedAt: null,
+        createdByMemberId: priya.id,
+        createdBy: priya,
+        createdAt: "2026-12-05T14:00:00Z",
+      }],
+    });
+    await page.route("**/api/management-reviews/2", (route) =>
+      route.fulfill({ json: { access: operator, review } }));
+
+    await page.goto("/internal-audits?review=2&tab=decisions");
+    const row = page.getByRole("list", { name: "Management review actions" }).getByRole("listitem");
+    const owner = row.locator(".oc-list-row-meta .oc-fact").filter({ hasText: "Priya Shah (owner)" });
+    const due = row.locator(".oc-list-row-meta .oc-fact").filter({ hasText: "Due" });
+    await expect(owner).toHaveCount(1);
+    await expect(due).toHaveCount(1);
+    await expect(due).toContainText("31 Jan 2027");
+
+    const ownerBox = (await owner.boundingBox())!;
+    const dueBox = (await due.boundingBox())!;
+    expect(Math.abs(dueBox.y - ownerBox.y), "owner and due date share one line").toBeLessThanOrEqual(4);
+    expect(dueBox.x, "the due date follows the owner").toBeGreaterThan(ownerBox.x + ownerBox.width - 1);
+  },
+);
+
+test(
   "an audit finding row wraps its meta line so the clause reference stays readable on a narrow screen",
   { tag: ["@narrow", "@tablet"] },
   async ({ page }) => {

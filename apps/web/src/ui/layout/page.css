@@ -260,6 +260,13 @@
   min-inline-size: 0;
 }
 
+/* A row whose action is a text button, not the "..." menu, lets it drop below a long title on a narrow screen, where it is always visible. */
+@media (width < 40rem) {
+  .oc-list-row-head:has(.oc-list-row-menu button:not([aria-haspopup])) {
+    flex-wrap: wrap;
+  }
+}
+
 .oc-list-row-title-group {
   display: flex;
   flex-direction: row;

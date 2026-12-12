@@ -742,6 +742,7 @@ export default function ManagementReviewRecord({
                     key={action.id}
                     title={action.title}
                     status={<ReviewActionStatusText status={action.status} />}
+                    wrapMeta
                     meta={(
                       <InlineFacts
                         items={[
@@ -752,6 +753,7 @@ export default function ManagementReviewRecord({
                               date={action.dueOn}
                               state={action.overdue ? "overdue" : "none"}
                               prefix="Due"
+                              size="supporting"
                             />
                           ) : action.completedAt ? (
                             <InlineFact key="completed">
