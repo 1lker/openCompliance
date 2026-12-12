@@ -673,20 +673,19 @@ pub async fn cancel(
     }
 
     require_risk(&mut tx, &member, risk_id, true).await?;
-    let (cancelled_by, cancel_request) =
-        sqlx::query_as::<_, (Option<String>, Option<String>)>(
-            "SELECT cancelled_by_member_id, cancel_request_id
+    let (cancelled_by, cancel_request) = sqlx::query_as::<_, (Option<String>, Option<String>)>(
+        "SELECT cancelled_by_member_id, cancel_request_id
              FROM program_risk_treatment_items
              WHERE workspace_id = $1 AND risk_id = $2 AND id = $3
              FOR UPDATE",
-        )
-        .bind(&member.workspace_id)
-        .bind(risk_id)
-        .bind(item_id)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?
-        .ok_or_else(not_found)?;
+    )
+    .bind(&member.workspace_id)
+    .bind(risk_id)
+    .bind(item_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
 
     match (cancelled_by, cancel_request) {
         (Some(by), Some(request)) => {

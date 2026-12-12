@@ -262,7 +262,10 @@ async fn risk_closure_reopen_blocks_mutations_and_records_history() {
     second_close["requestId"] = json!("close-2");
     assert_eq!(
         call(&app, &close_path, Some(&operator), Some(second_close)).await,
-        (StatusCode::CONFLICT, json!({"error": "risk_already_closed"}))
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "risk_already_closed"})
+        )
     );
 
     // Every mutation on the closed risk returns 409 risk_closed.
@@ -433,7 +436,10 @@ async fn risk_closure_reopen_blocks_mutations_and_records_history() {
     let (status, isms_closed) = call(&app, "/api/iso-27001/readiness", Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK, "{isms_closed}");
     assert_eq!(isms_closed["riskSummary"]["totalRisks"], 0);
-    assert_eq!(isms_closed["riskSummary"]["acceptedWithoutApprovalCount"], 0);
+    assert_eq!(
+        isms_closed["riskSummary"]["acceptedWithoutApprovalCount"],
+        0
+    );
     assert_eq!(isms_closed["riskSummary"]["overdueTreatmentItemCount"], 0);
 
     // Reopen with reason restores mutations and preserves history.
@@ -441,8 +447,13 @@ async fn risk_closure_reopen_blocks_mutations_and_records_history() {
         "workspaceId": workspace, "memberId": "operator", "requestId": "reopen-1",
         "expectedRevision": 1, "reason": "Staging subnet still has a legacy jump host."
     });
-    let (status, reopened) =
-        call(&app, &reopen_path, Some(&operator), Some(reopen_body.clone())).await;
+    let (status, reopened) = call(
+        &app,
+        &reopen_path,
+        Some(&operator),
+        Some(reopen_body.clone()),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{reopened}");
     assert!(reopened["risk"]["closure"].is_null());
 
@@ -692,8 +703,13 @@ async fn treatment_item_cancellation_and_register_filters_and_sort() {
         "workspaceId": workspace, "memberId": "operator", "requestId": "cancel-ti-1"
     });
     let cancel_path = format!("{RISKS}/{r_high_id}/treatment-items/{item1_id}/cancel");
-    let (status, cancelled) =
-        call(&app, &cancel_path, Some(&operator), Some(cancel_body.clone())).await;
+    let (status, cancelled) = call(
+        &app,
+        &cancel_path,
+        Some(&operator),
+        Some(cancel_body.clone()),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{cancelled}");
     assert!(cancelled["item"]["cancelledAt"].is_string());
     assert_eq!(cancelled["item"]["cancelledByMemberId"], "operator");
@@ -702,7 +718,13 @@ async fn treatment_item_cancellation_and_register_filters_and_sort() {
     // Replay succeeds; second cancel with different requestId -> item_already_cancelled;
     // reusing same requestId on item2 -> request_id_reused; PUT on cancelled item -> item_already_cancelled.
     assert_eq!(
-        call(&app, &cancel_path, Some(&operator), Some(cancel_body.clone())).await,
+        call(
+            &app,
+            &cancel_path,
+            Some(&operator),
+            Some(cancel_body.clone())
+        )
+        .await,
         (StatusCode::OK, cancelled)
     );
     assert_eq!(
@@ -799,7 +821,13 @@ async fn treatment_item_cancellation_and_register_filters_and_sort() {
             .collect()
     };
 
-    let (_, by_owner) = call(&app, &format!("{RISKS}?owner=owner-b"), Some(&operator), None).await;
+    let (_, by_owner) = call(
+        &app,
+        &format!("{RISKS}?owner=owner-b"),
+        Some(&operator),
+        None,
+    )
+    .await;
     assert_eq!(ids(&by_owner), vec![r_med_id]);
 
     let (_, by_not_set) = call(
@@ -811,7 +839,13 @@ async fn treatment_item_cancellation_and_register_filters_and_sort() {
     .await;
     assert_eq!(ids(&by_not_set), vec![r_unassessed_id, r_med_id]);
 
-    let (_, by_closed) = call(&app, &format!("{RISKS}?status=closed"), Some(&operator), None).await;
+    let (_, by_closed) = call(
+        &app,
+        &format!("{RISKS}?status=closed"),
+        Some(&operator),
+        None,
+    )
+    .await;
     assert_eq!(ids(&by_closed), vec![r_unassessed_id]);
 
     let (_, by_open) = call(&app, &format!("{RISKS}?status=open"), Some(&operator), None).await;
@@ -839,7 +873,13 @@ async fn treatment_item_cancellation_and_register_filters_and_sort() {
     assert_eq!(ids(&by_unassessed), vec![r_unassessed_id]);
 
     // Sorts: title_asc, title_desc, rating_desc, rating_asc.
-    let (_, title_asc) = call(&app, &format!("{RISKS}?sort=title_asc"), Some(&operator), None).await;
+    let (_, title_asc) = call(
+        &app,
+        &format!("{RISKS}?sort=title_asc"),
+        Some(&operator),
+        None,
+    )
+    .await;
     assert_eq!(
         ids(&title_asc),
         vec![r_med_id, r_unassessed_id, r_low_id, r_high_id]

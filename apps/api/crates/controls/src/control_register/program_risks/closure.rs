@@ -14,8 +14,7 @@ use sqlx::{FromRow, PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
-    FIELDS, ProgramRisk, ProgramRiskResponse, SCOPE_JOIN,
-    revisions::current_revision,
+    FIELDS, ProgramRisk, ProgramRiskResponse, SCOPE_JOIN, revisions::current_revision,
     settle_exceptions,
 };
 use crate::{
