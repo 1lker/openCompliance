@@ -50,6 +50,8 @@ export interface Iso27001Route {
   domain: AnnexADomain | null;
   risk: string | null;
   gapKind: IsmsGapKind | null;
+  q: string | null;
+  state: string | null;
   engagementId: string | null;
 }
 
@@ -82,10 +84,16 @@ export function parseIso27001Route(search: string): Iso27001Route {
     ? rawGapKind
     : null;
 
+  const rawQ = params.get("q")?.trim() ?? "";
+  const q = rawQ.length > 0 ? rawQ : null;
+
+  const rawState = params.get("state");
+  const state = rawState === "breaks" ? "breaks" : null;
+
   const rawEngagementId = params.get("engagementId");
   const engagementId = isValidId(rawEngagementId) ? rawEngagementId : null;
 
-  return { section, version, entry, snapshot, domain, risk, gapKind, engagementId };
+  return { section, version, entry, snapshot, domain, risk, gapKind, q, state, engagementId };
 }
 
 const ISO27001_PACK_ID = packKey(ISO27001_PACK_KEY);
@@ -99,6 +107,8 @@ function buildIso27001Params(route: Partial<Iso27001Route>): URLSearchParams {
   if (route.domain) params.set("domain", route.domain);
   if (route.risk) params.set("risk", route.risk);
   if (route.gapKind) params.set("gapKind", route.gapKind);
+  if (route.q) params.set("q", route.q);
+  if (route.state) params.set("state", route.state);
   if (route.engagementId) params.set("engagementId", route.engagementId);
   return params;
 }

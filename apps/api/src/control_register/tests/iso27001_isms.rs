@@ -2075,6 +2075,21 @@ async fn iso27001_isms_readiness_connects_clauses_4_to_10() {
     assert_eq!(metric("4", "scope_entries_active"), 1);
     assert_eq!(metric("5", "policies_in_force"), 1);
     assert_eq!(metric("5", "active_members_total"), 2);
+    assert_eq!(metric("5", "role_operators"), 2);
+    let clause5_keys: Vec<&str> = clauses.iter().find(|c| c["clause"] == "5").unwrap()["metrics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["key"].as_str().unwrap())
+        .collect();
+    for obsolete in [
+        "compliance_managers",
+        "administrators",
+        "control_owners",
+        "contributors",
+    ] {
+        assert!(!clause5_keys.contains(&obsolete), "{clause5_keys:?}");
+    }
     assert_eq!(metric("6", "objectives_met"), 1);
     assert_eq!(metric("9", "internal_audits_total"), 1);
     assert_eq!(metric("9", "management_reviews_total"), 1);
@@ -2501,7 +2516,7 @@ async fn iso27001_traceability_chain_end_to_end() {
     .await;
     assert_eq!(s, StatusCode::CREATED, "{map_2013}");
 
-    // 3. Stale not_reported custom-rule passed check -> missing_evidence fires.
+    // 3. Stale not_reported custom-rule passed check -> check_not_passing fires (evidence itself is current).
     let (r_not_reported, c_not_reported) = make_case("not-reported", "applicable").await;
     let c_not_reported_i64: i64 = c_not_reported.parse().unwrap();
     sqlx::query(
@@ -2841,7 +2856,8 @@ async fn iso27001_traceability_chain_end_to_end() {
 
     let nr_row = find_trace(&r_not_reported);
     assert_eq!(nr_row["controls"][0]["evidenceDefined"], true);
-    assert!(trace_gaps(nr_row).contains(&"missing_evidence"));
+    assert!(!trace_gaps(nr_row).contains(&"missing_evidence"));
+    assert!(trace_gaps(nr_row).contains(&"check_not_passing"));
 
     let exp_row = find_trace(&r_expired_me);
     assert!(trace_gaps(exp_row).contains(&"missing_evidence"));
@@ -3150,6 +3166,12 @@ async fn iso27001_gaps_and_framework_journey_readiness() {
     assert!(gap_kinds.contains(&"annex_a_evidence_missing_or_stale"));
     assert!(gap_kinds.contains(&"annex_a_check_failed"));
     assert!(gap_kinds.contains(&"required_policy_not_in_force"));
+    for gap in isms_r["gaps"].as_array().unwrap() {
+        if gap["kind"] == "required_policy_not_in_force" {
+            let detail = gap["detail"].as_str().unwrap();
+            assert!(!detail.contains("carrier control"), "{detail}");
+        }
+    }
     assert!(gap_kinds.contains(&"risk_no_treatment"));
     assert!(gap_kinds.contains(&"risk_accepted_unapproved"));
     assert!(gap_kinds.contains(&"treatment_item_overdue"));
@@ -4196,5 +4218,172 @@ async fn iso27001_soa_live_readiness_and_traceability_agree_on_covering_checks()
             .iter()
             .any(|g| g == "missing_evidence"),
         "{covered_trace_rev2}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn iso27001_traceability_evidence_state_agrees_with_control_standing() {
+    let pool = db_pool().await;
+    let app = test_app(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let today = db_today(&pool).await;
+    let today_str = today.format("%Y-%m-%d").to_string();
+
+    activate_iso_pack(&app, &operator, &workspace, "operator").await;
+
+    // Create a control with current manual evidence AND a failing pinned check (mirrors Control 21).
+    let (status, ctrl) = req_json(
+        &app,
+        Method::POST,
+        CONTROLS,
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "trace-agree-ctrl",
+            "title": "Production change control",
+            "objective": "Require approved changes in production.",
+            "scope": "Production",
+            "ownerMemberId": "operator",
+            "applicability": "applicable",
+            "nextReviewOn": "2027-06-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{ctrl}");
+    let ctrl_id = ctrl["control"]["id"].as_str().unwrap().to_owned();
+    let ctrl_i64: i64 = ctrl_id.parse().unwrap();
+
+    let (status, manual) = req_json(
+        &app,
+        Method::POST,
+        &format!("{CONTROLS}/{ctrl_id}/manual-evidence"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "trace-agree-manual",
+            "expectedRevision": 1,
+            "title": "Quarterly change log sample",
+            "documentReference": "CHG-2026-Q4",
+            "documentDigest": format!("sha256:{}", "b".repeat(64)),
+            "evidenceOn": today_str
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{manual}");
+
+    let fail_digest = format!("sha256:{}", "c".repeat(64));
+    sqlx::query(
+        "INSERT INTO checks
+            (workspace_id, id, title, description, repository, checked_at, status, rule)
+         VALUES ($1, 'chk-failing-102', 'Branch protection check', 'Checks PR approval.', 'org/app',
+                 statement_timestamp(), 'failed', 'github.branch-protection')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO review_evidence_receipts
+            (workspace_id, check_id, evidence_revision_digest, evidence)
+         VALUES ($1, 'chk-failing-102', $2,
+                 jsonb_build_object('title', 'Branch protection check', 'status', 'failed'))",
+    )
+    .bind(&workspace)
+    .bind(&fail_digest)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO control_evidence_links
+            (workspace_id, control_id, control_revision, check_id, evidence_revision_digest,
+             check_title, result, checked_at, linked_by_member_id)
+         VALUES ($1, $2, 1, 'chk-failing-102', $3, 'Branch protection check', 'failed',
+                 statement_timestamp(), 'operator')",
+    )
+    .bind(&workspace)
+    .bind(ctrl_i64)
+    .bind(&fail_digest)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Link the control as treatment for a mitigate risk.
+    let (status, risk) = req_json(
+        &app,
+        Method::POST,
+        RISKS,
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "trace-agree-risk",
+            "title": "Unapproved change reaches production",
+            "riskStatement": "Production changes bypass review.",
+            "ownerMemberId": "operator",
+            "likelihood": "medium",
+            "impact": "high",
+            "treatment": { "strategy": "mitigate", "rationale": "Enforce peer review." }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{risk}");
+    let risk_id = risk["risk"]["id"].as_str().unwrap().to_owned();
+
+    let (status, linked) = req_json(
+        &app,
+        Method::POST,
+        &format!("{RISKS}/{risk_id}/treatment-controls"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "expectedRiskRevision": 1,
+            "controlId": ctrl_id,
+            "controlRevision": 1
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{linked}");
+
+    // Confirm the control's own evidence standing on /api/controls is "current".
+    let (status, controls_list) = req_json(&app, Method::GET, CONTROLS, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{controls_list}");
+    let listed_ctrl = controls_list["controls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == ctrl_id)
+        .unwrap();
+    assert_eq!(
+        listed_ctrl["freshness"]["state"], "current",
+        "{listed_ctrl}"
+    );
+
+    // Traceability must agree: NOT missing_evidence, and accurately report check_not_passing.
+    let (status, readiness) = req_json(&app, Method::GET, ISO_READINESS, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{readiness}");
+    let row = readiness["traceability"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["riskId"] == risk_id)
+        .unwrap();
+    let gaps: Vec<&str> = row["traceGaps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| g.as_str().unwrap())
+        .collect();
+    assert!(
+        !gaps.contains(&"missing_evidence"),
+        "control has current evidence on its own record, so Traceability must not claim missing_evidence: {row}"
+    );
+    assert!(
+        gaps.contains(&"check_not_passing"),
+        "failing pinned check should surface as check_not_passing: {row}"
     );
 }
