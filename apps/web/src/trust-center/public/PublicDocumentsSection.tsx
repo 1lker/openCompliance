@@ -39,7 +39,7 @@ export function PublicDocumentsSection({ documents }: { documents: readonly Publ
                 />
               )}
               action={(
-                <Link href={doc.downloadPath} download={doc.fileName} hasUnderline aria-label={`Download ${doc.title}`}>
+                <Link href={doc.downloadPath} download={doc.fileName} aria-label={`Download ${doc.title}`}>
                   Download
                 </Link>
               )}

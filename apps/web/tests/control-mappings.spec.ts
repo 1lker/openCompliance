@@ -599,6 +599,20 @@ test("links and unlinks a policy in place through a drawer without leaving the c
   const drawer = page.getByRole("dialog", { name: "Link policy", exact: true });
   const table = drawer.getByRole("table", { name: "Policies", exact: true });
   await expect(table.getByRole("checkbox", { name: retiredPolicy.title })).toHaveCount(0);
+
+  // A search that matches nothing puts one more announced line in place of the rows; clearing it brings the rows back.
+  const announced = drawer.getByRole("status").filter({ hasText: /\S/ });
+  const announcedWithRows = await announced.count();
+  const search = drawer.getByRole("searchbox", { name: "Search policies" });
+  await search.fill("zzqqxx");
+  await search.press("Enter");
+  await expect(table).toHaveCount(0);
+  await expect(announced).toHaveCount(announcedWithRows + 1);
+  await search.fill("");
+  await search.press("Enter");
+  await expect(table.getByRole("checkbox", { name: activePolicy.title })).toBeVisible();
+  await expect(announced).toHaveCount(announcedWithRows);
+
   await table.getByRole("checkbox", { name: activePolicy.title }).check();
   await drawer.getByRole("button", { name: "Link policy", exact: true }).click();
   await expect(drawer).toHaveCount(0);

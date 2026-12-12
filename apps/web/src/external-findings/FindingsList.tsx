@@ -6,11 +6,11 @@ import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
+import { type MemberViewer, SIGNED_IN_PERSON_LABEL, useMemberPeople } from "../people/useMemberPeople";
 import { hrefForViewSearch } from "../routes/paths";
-import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
-import { ContentStack, FilterBar, InlineFacts, RegisterTable, TightStack } from "../ui/layout";
+import { ContentStack, FilterBar, InlineFacts, ItemLines, RegisterTable, TightStack } from "../ui/layout";
+import { personFact } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import {
@@ -116,8 +116,13 @@ export function FindingsList({
   onClearFilters,
   onOpenPeek,
 }: FindingsListProps) {
-  const compact = useIsCompact();
   const people = useMemberPeople(viewer);
+
+  /** "Lena Fischer (tester, you)": the person's name on the meta line, with how they relate to the finding. */
+  const named = (person: Finding["tester"], memberId: string, role: string) => {
+    if (!person) return people(memberId, role);
+    return personFact(person, memberId === viewer.memberId ? [role, SIGNED_IN_PERSON_LABEL.toLowerCase()] : [role]);
+  };
 
   const peekHref = (findingId: string) =>
     hrefForViewSearch(buildFindingsRouteSearch({ ...route, findingId: null, peekId: findingId }));
@@ -139,7 +144,8 @@ export function FindingsList({
           </Link>
           <InlineFacts
             items={[
-              people(finding.tester ?? finding.testerMemberId, "Tester"),
+              named(finding.tester, finding.testerMemberId, "tester"),
+              named(finding.remediationOwner, finding.remediationOwnerMemberId, "owner"),
               <DateText value={finding.createdAt} />,
             ]}
           />
@@ -153,21 +159,34 @@ export function FindingsList({
     {
       key: "title",
       header: "Finding",
-      width: proportional(3),
+      width: proportional(4),
       renderCell: (finding) => {
         const isCurrent = finding.id === selectedPeekId;
         return (
-          <Link
-            href={peekHref(finding.id)}
-            aria-current={isCurrent ? "true" : undefined}
-            onClick={onOpenPeek ? (event) => {
-              if (!isPlainLinkClick(event)) return;
-              event.preventDefault();
-              onOpenPeek(finding.id);
-            } : undefined}
-          >
-            {finding.title}
-          </Link>
+          <ItemLines
+            lead={(
+              <Link
+                href={peekHref(finding.id)}
+                aria-current={isCurrent ? "true" : undefined}
+                onClick={onOpenPeek ? (event) => {
+                  if (!isPlainLinkClick(event)) return;
+                  event.preventDefault();
+                  onOpenPeek(finding.id);
+                } : undefined}
+              >
+                {finding.title}
+              </Link>
+            )}
+            supporting={(
+              <InlineFacts
+                items={[
+                  named(finding.tester, finding.testerMemberId, "tester"),
+                  named(finding.remediationOwner, finding.remediationOwnerMemberId, "owner"),
+                  <DateText value={finding.createdAt} />,
+                ]}
+              />
+            )}
+          />
         );
       },
     },
@@ -177,28 +196,6 @@ export function FindingsList({
       width: proportional(2.25),
       renderCell: (finding) => <LifecycleText kind="finding" state={findingStatus(finding)} />,
     },
-    {
-      key: "tester",
-      header: "Assigned tester",
-      width: proportional(2),
-      renderCell: (finding) => people(finding.tester ?? finding.testerMemberId),
-    },
-    {
-      key: "remediationOwner",
-      header: "Remediation owner",
-      width: proportional(2),
-      renderCell: (finding) => people(finding.remediationOwner ?? finding.remediationOwnerMemberId),
-    },
-    ...(compact
-      ? []
-      : [
-          {
-            key: "createdAt",
-            header: "Created",
-            width: proportional(1.5),
-            renderCell: (finding: Finding) => <DateText value={finding.createdAt} />,
-          },
-        ]),
   ];
 
   const pagination = (route.after !== null || nextAfter !== null) ? (

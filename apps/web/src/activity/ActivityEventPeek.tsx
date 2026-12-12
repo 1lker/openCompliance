@@ -1,11 +1,12 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { Actions, Facts, MachineText } from "../ui/layout";
+import { Facts, MachineText } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -90,7 +91,6 @@ function ActivityEventPeekBody({
     return (
       <PeekPanel
         isOpen
-        size="wide"
         title="Activity event"
         onClose={onClose}
         focusKey={`missing-${peekId}`}
@@ -109,11 +109,23 @@ function ActivityEventPeekBody({
   const actorId = typeof actor === "string" ? actor : actor.id;
   const recordTarget = primaryRecordFilterTarget(event);
   const primaryLink = primaryRecordOpenLink(event);
+  const filterItems = [
+    { label: "Filter by this actor", onClick: () => onFilterActor(actorId) },
+    ...(recordTarget ? [{
+      label: recordTarget.recordId !== null
+        ? `Filter by this ${activityRecordTypeSingular(recordTarget.recordType)}`
+        : `Filter by ${activityRecordTypePlural(recordTarget.recordType)}`,
+      onClick: () => onFilterRecord(recordTarget.recordType, recordTarget.recordId),
+    }] : []),
+    ...(event.auditEngagementId !== null && recordTarget?.recordType !== "engagement" ? [{
+      label: "Filter by this audit engagement",
+      onClick: () => onFilterRecord("engagement", event.auditEngagementId),
+    }] : []),
+  ];
 
   return (
     <PeekPanel
       isOpen
-      size="wide"
       title={actionLabel(event)}
       subtitle={(
         <Tooltip content={event.recordedAt}>
@@ -121,6 +133,13 @@ function ActivityEventPeekBody({
             <DateText value={event.recordedAt} withTime />
           </Text>
         </Tooltip>
+      )}
+      headerEndContent={(
+        <MoreMenu
+          label="Filter the log"
+          alignment="end"
+          items={filterItems}
+        />
       )}
       onClose={onClose}
       onPrevious={onPrevious}
@@ -217,32 +236,6 @@ function ActivityEventPeekBody({
           </Facts>
         </PeekBlock>
       )}
-
-      <PeekBlock title="Filter log">
-        <Actions stretchBelow="narrow">
-          <Button
-            label="Filter by this actor"
-            variant="secondary"
-            onClick={() => onFilterActor(actorId)}
-          />
-          {recordTarget && (
-            <Button
-              label={recordTarget.recordId !== null
-                ? `Filter by this ${activityRecordTypeSingular(recordTarget.recordType)}`
-                : `Filter by ${activityRecordTypePlural(recordTarget.recordType)}`}
-              variant="secondary"
-              onClick={() => onFilterRecord(recordTarget.recordType, recordTarget.recordId)}
-            />
-          )}
-          {event.auditEngagementId !== null && recordTarget?.recordType !== "engagement" && (
-            <Button
-              label="Filter by this audit engagement"
-              variant="secondary"
-              onClick={() => onFilterRecord("engagement", event.auditEngagementId)}
-            />
-          )}
-        </Actions>
-      </PeekBlock>
     </PeekPanel>
   );
 }

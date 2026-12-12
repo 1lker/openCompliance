@@ -1,7 +1,8 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { useId, type RefObject } from "react";
+import { Notice } from "../states/Notice";
+import "./fields.css";
 
 export interface FormErrorSummaryItem {
   key: string;
@@ -195,7 +196,7 @@ export function sameErrorSummary(
 
 /**
  * Shared validation error summary shown at the top of a form when a submit fails with multiple invalid fields.
- * Built on Astryx's non-collapsible, non-live error `Banner` inside a programmatically focused region so screen
+ * Built on the shared `Notice` (error, not live) inside a programmatically focused region so screen
  * readers announce it once when focus moves to it and stay silent while the list shrinks during field edits.
  */
 export function FormErrorSummary({
@@ -213,9 +214,9 @@ export function FormErrorSummary({
 
   return (
     <div ref={summaryRef} tabIndex={-1} role="region" aria-labelledby={titleId}>
-      <Banner
+      <Notice
         status="error"
-        collapsible={false}
+        announcement="none"
         title={<span id={titleId}>{heading}</span>}
       >
         <List density="compact" edge="flush">
@@ -241,7 +242,7 @@ export function FormErrorSummary({
             );
           })}
         </List>
-      </Banner>
+      </Notice>
     </div>
   );
 }

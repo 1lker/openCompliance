@@ -487,7 +487,7 @@ test("a retired policy's links can still be ended after confirmation", async ({ 
   await page.getByRole("table", { name: "Policies", exact: true }).getByRole("link", { name: changePolicy.title, exact: true }).click();
   await page.getByRole("dialog", { name: changePolicy.title }).getByRole("link", { name: "Open full record", exact: true }).click();
   await page.getByRole("button", { name: "Controls", exact: true }).click();
-  const linked = page.getByRole("table", { name: "Linked controls" });
+  const linked = page.getByRole("list", { name: "Linked controls" });
   await expect(page.getByRole("button", { name: "Link controls" })).toBeDisabled();
   await linked.getByRole("button", { name: "More actions for Independent approval of production changes" }).click();
   const unlinkItem = page.getByRole("menuitem", { name: "Unlink" });
@@ -507,7 +507,7 @@ test("unlinking a control from an active policy offers Undo and the server resto
   await page.getByRole("table", { name: "Policies", exact: true }).getByRole("link", { name: changePolicy.title, exact: true }).click();
   await page.getByRole("dialog", { name: changePolicy.title }).getByRole("link", { name: "Open full record", exact: true }).click();
   await page.getByRole("button", { name: "Controls", exact: true }).click();
-  const linked = page.getByRole("table", { name: "Linked controls" });
+  const linked = page.getByRole("list", { name: "Linked controls" });
   await expect(linked).toContainText("Independent approval of production changes");
 
   await linked.getByRole("button", { name: "More actions for Independent approval of production changes" }).click();
@@ -525,7 +525,7 @@ test("unlinking a control from an active policy offers Undo and the server resto
   expect(restores[0]).toEqual({ workspaceId: actor.workspaceId, memberId: actor.memberId, unlinkRequestId: requestId });
   expect(links).toHaveLength(0);
   // The row shows the link as the server returned it, and no ended copy is left behind.
-  const row = linked.getByRole("row").filter({ hasText: "Independent approval of production changes" });
+  const row = linked.getByRole("listitem").filter({ hasText: "Independent approval of production changes" });
   await expect(row).toContainText("Priya Shah");
   await expect(row).toContainText("at revision 3");
   await expect(page.getByRole("region", { name: "Earlier links" })).not.toContainText("Independent approval of production changes");
@@ -536,7 +536,7 @@ test("a policy shows the controls it supports with their requirements and keeps 
   await page.getByRole("table", { name: "Policies", exact: true }).getByRole("link", { name: changePolicy.title, exact: true }).click();
   await page.getByRole("dialog", { name: changePolicy.title }).getByRole("link", { name: "Open full record", exact: true }).click();
   await page.getByRole("button", { name: "Controls", exact: true }).click();
-  const linked = page.getByRole("table", { name: "Linked controls" });
+  const linked = page.getByRole("list", { name: "Linked controls" });
   await expect(linked).toContainText("Independent approval of production changes");
   await expect(linked).toContainText("CC8.1");
   await expect(linked).toContainText("A.8.32");

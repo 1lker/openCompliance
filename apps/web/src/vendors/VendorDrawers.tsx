@@ -416,6 +416,14 @@ function higherTier(left: VendorTier, right: VendorTier): VendorTier {
   return TIER_RANK[right] > TIER_RANK[left] ? right : left;
 }
 
+/** The tier questions that can still raise the tier above what the data shared already sets. */
+function applicableTierQuestions(vendor: Vendor, tiering: Tiering) {
+  const baselineTier: VendorTier = tiering.dataShared.tiers[vendor.dataShared] ?? "low";
+  return tiering.questions.filter((question) =>
+    question.options.some((option) => TIER_RANK[option.tier] > TIER_RANK[baselineTier]),
+  );
+}
+
 export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, onClose, onSaved, onAccessChange }: {
   access: WorkspaceAccess; vendor: Vendor; tiering: Tiering; returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onClose: () => void; onSaved: (message: string) => void; onAccessChange: (error?: ApiError) => void;
@@ -424,10 +432,7 @@ export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, on
   const queryClient = useQueryClient();
   const write = useWrite(onAccessChange);
   const baselineTier: VendorTier = tiering.dataShared.tiers[vendor.dataShared] ?? "low";
-  const applicableQuestions = tiering.questions.filter((question) =>
-    question.options.some((option) => TIER_RANK[option.tier] > TIER_RANK[baselineTier]),
-  );
-  const distinctIntervals = new Set(tiering.tiers.map((rule) => rule.reviewInterval)).size > 1;
+  const applicableQuestions = applicableTierQuestions(vendor, tiering);
   const missing = applicableQuestions.some((question) => !answers[question.id]) ? "Answer every question." : null;
   const isDirty = applicableQuestions.some((question) => (answers[question.id] ?? "") !== (vendor.tierAnswers?.[question.id] ?? ""));
   const resultingTier: VendorTier | null = missing
@@ -451,27 +456,37 @@ export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, on
       return Boolean(question?.options.some((option) => option.id === optionId));
     }),
   );
+  const saveTier = () => {
+    if (missing) return;
+    void write.run((requestId, signal) => changeVendor(access, vendor, "tier", requestId, { answers: submitAnswers }, signal), () => {
+      void queryClient.invalidateQueries({
+        queryKey: vendorKeys.reviewQuestionnaireDraft(access, vendor.id),
+        exact: true,
+      });
+      onSaved(`Tier set for ${vendor.name}.`);
+    });
+  };
+  // Nothing to ask: the data shared alone sets the tier, so the choice is one confirmation, not a form.
+  if (applicableQuestions.length === 0) {
+    return (
+      <ConfirmDialog
+        isOpen
+        onClose={onClose}
+        title={`Set tier to ${tierLabels[baselineTier]}?`}
+        description={`${dataSharedLabels[vendor.dataShared]} sets ${vendor.name} to ${tierLabels[baselineTier]} tier.`}
+        actionLabel="Set tier"
+        actionVariant="primary"
+        isBusy={write.busy}
+        error={write.error ?? undefined}
+        returnFocusFallbackRef={returnFocusFallbackRef}
+        onConfirm={saveTier}
+      />
+    );
+  }
   return (
-    <Shell task="tier" subtitle={`${vendor.name} · ${dataSharedLabels[vendor.dataShared]}`} size="wide" busy={write.busy}
+    <Shell task="tier" subtitle={`${vendor.name} · ${dataSharedLabels[vendor.dataShared]}`} busy={write.busy}
       error={write.error} missing={missing} isDirty={isDirty} returnFocusFallbackRef={returnFocusFallbackRef} onClose={onClose}
-      onSubmit={() => {
-        if (!missing) {
-          void write.run((requestId, signal) => changeVendor(access, vendor, "tier", requestId, { answers: submitAnswers }, signal), () => {
-            void queryClient.invalidateQueries({
-              queryKey: vendorKeys.reviewQuestionnaireDraft(access, vendor.id),
-              exact: true,
-            });
-            onSaved(`Tier set for ${vendor.name}.`);
-          });
-        }
-      }}>
-      <Text color="secondary">
-        {applicableQuestions.length === 0
-          ? `${dataSharedLabels[vendor.dataShared]} sets this vendor to ${tierLabels[baselineTier]} tier. No additional questions can raise it further.`
-          : distinctIntervals
-            ? "The tier is the highest of the data shared and your answers. It sets the review interval and what a review must examine."
-            : "The tier is the highest of the data shared and your answers. It sets what a review must examine."}
-      </Text>
+      onSubmit={saveTier}>
       {applicableQuestions.map((question) => {
         const help = question.help?.trim() || undefined;
         return (
@@ -510,7 +525,7 @@ export function ApproveDrawer({ access, vendor, today, onClose, onSaved, onAcces
   const missing = !approvedOn ? "Choose the approval date."
     : needsReason && !reason.trim() ? "Record why there is no data processing agreement." : null;
   return (
-    <Shell task="approve" subtitle={vendor.name} size="wide" busy={write.busy} error={write.error} missing={missing}
+    <Shell task="approve" subtitle={vendor.name} busy={write.busy} error={write.error} missing={missing}
       isDirty={approvedOn !== today || conditions !== "" || reason !== ""} onClose={onClose}
       onSubmit={() => {
         if (missing) return;
@@ -518,7 +533,6 @@ export function ApproveDrawer({ access, vendor, today, onClose, onSaved, onAcces
           approvedOn, conditions: conditions.trim() || null, dpaExemptionReason: needsReason ? reason.trim() : null,
         }, signal), () => onSaved(`${vendor.name} approved.`));
       }}>
-      <Text color="secondary">You are recorded as the approver.</Text>
       <DateField label="Approved on" value={dateValue(approvedOn)} onChange={(value) => setApprovedOn(value ?? null)} isDisabled={write.busy} />
       <TextArea label="Conditions" isOptional value={conditions} onChange={setConditions} rows={3} maxLength={TEXT_MAX} isDisabled={write.busy} />
       {needsReason && <DpaReasonField value={reason} onChange={setReason} isDisabled={write.busy} />}
@@ -526,16 +540,23 @@ export function ApproveDrawer({ access, vendor, today, onClose, onSaved, onAcces
   );
 }
 
-export function StartUseDrawer({ access, vendor, onClose, onSaved, onAccessChange }: {
+export function StartUseDialog({ access, vendor, onClose, onSaved, onAccessChange }: {
   access: WorkspaceAccess; vendor: Vendor; onClose: () => void;
   onSaved: (message: string) => void; onAccessChange: (error?: ApiError) => void;
 }) {
   const write = useWrite(onAccessChange);
   return (
-    <Shell task="use" subtitle={vendor.name} busy={write.busy} error={write.error} missing={null} isDirty={false} onClose={onClose}
-      onSubmit={() => void write.run((requestId, signal) => changeVendor(access, vendor, "use", requestId, {}, signal), () => onSaved(`${vendor.name} is in use.`))}>
-      <Text>The vendor was approved and the organization now depends on it.</Text>
-    </Shell>
+    <ConfirmDialog
+      isOpen
+      onClose={onClose}
+      title={`Mark ${vendor.name} in use?`}
+      description={`${vendor.name} moves from Approved to In use.`}
+      actionLabel="Mark in use"
+      actionVariant="primary"
+      isBusy={write.busy}
+      error={write.error ?? undefined}
+      onConfirm={() => void write.run((requestId, signal) => changeVendor(access, vendor, "use", requestId, {}, signal), () => onSaved(`${vendor.name} is in use.`))}
+    />
   );
 }
 
@@ -762,14 +783,7 @@ export function ReviewDrawer({
             status={write.fieldReason === "review_date_in_future" ? { type: "error", message: reasonMessages.review_date_in_future } : undefined}
             onChange={(value) => { setReviewedOn(value ?? null); write.clearFieldReason(); }} />
           <ContentStack as="section" aria-label="Evidence examined">
-            {rule && required.length > 0 && (
-              <TightStack>
-                <Heading level={3} accessibilityLevel={2}>Evidence examined</Heading>
-                <Text color="secondary">
-                  Provide at least one: {orList.format(nouns)}.
-                </Text>
-              </TightStack>
-            )}
+            {rule && required.length > 0 && <Heading level={3} accessibilityLevel={2}>Evidence examined</Heading>}
             <DocumentField id={reviewFieldIds.report} label="Report received" isOptional={!required.includes("report")} value={report} isDisabled={write.busy}
               status={evidenceStatus("report")} onChoose={() => setPicker({ kind: "report", mode: "existing" })}
               onUpload={canUpload ? () => setPicker({ kind: "report", mode: "upload" }) : undefined}
@@ -894,7 +908,7 @@ export function OffboardDrawer({ access, vendor, today, onClose, onSaved, onAcce
   const missing = !endedOn ? "Choose the end date." : !confirmation.trim() ? "Describe how the return or deletion was confirmed." : null;
   return (
     <>
-      <Shell task="offboard" subtitle={vendor.name} size="wide" busy={write.busy} error={write.error} missing={missing}
+      <Shell task="offboard" subtitle={vendor.name} busy={write.busy} error={write.error} missing={missing}
         isDirty={endedOn !== today || disposition !== OPENING_DISPOSITION || confirmation !== ""} onClose={onClose}
         onSubmit={() => { if (!missing) setConfirming(true); }}>
         <DateField label="Relationship ended on" value={dateValue(endedOn)} onChange={(value) => setEndedOn(value ?? null)} isDisabled={write.busy} />

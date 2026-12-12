@@ -157,7 +157,7 @@ test("the register hides search when empty and shows state, owner display name, 
   await expect(page.getByText("2 policies", { exact: true })).toBeVisible();
 });
 
-test("a record shows its facts strip, comparison diff, expandable history links, unmounted drawers and returns focus on breadcrumb", async ({ page }) => {
+test("a record shows its facts strip, comparison diff, expandable history revisions, unmounted drawers and returns focus on breadcrumb", async ({ page }) => {
   await fixture(page, { history: [draft, inForce] });
   await expect(page.getByRole("table", { name: "Policies" })).toBeVisible();
   for (const name of ["Link policy", "Start from a template"]) {
@@ -177,8 +177,10 @@ test("a record shows its facts strip, comparison diff, expandable history links,
   await expect(strip).not.toContainText("priya-shah");
   await expect(strip).toContainText("Revision 1 since 2 Nov 2026");
   await expect(strip).toContainText("2 Nov 2027");
-  await expect(strip).toContainText("Revision 2 by Marcus Lee");
-  await expect(strip.locator('time[datetime="2026-12-02T12:34:50Z"]')).toHaveText(/12:34 UTC$/);
+  await expect(strip).toContainText("Revision 2");
+  const current = page.getByRole("region", { name: "Current revision" });
+  await expect(current).toContainText("Drafted by Marcus Lee");
+  await expect(current.locator('time[datetime="2026-12-02T12:34:50Z"]')).toHaveText(/12:34 UTC$/);
   await expect(page.getByRole("button", { name: "Review revision", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: /^Export revision/ })).toHaveCount(0);
 
@@ -199,7 +201,7 @@ test("a record shows its facts strip, comparison diff, expandable history links,
   expect(comparisonAria).toContain("Unchanged");
   expect(comparisonAria).not.toMatch(/[+\u2212=]\s*(Added|Removed|Unchanged)/);
 
-  // History lists revisions as expandable views without a row button and carries canonical record links.
+  // History lists revisions as expandable views without a row button and without links that repeat the tabs.
   await page.getByRole("button", { name: "History", exact: true }).click();
   const historyRegion = page.getByRole("region", { name: "Revision history" });
   await expect(historyRegion.getByRole("button", { name: /^View revision/ })).toHaveCount(0);
@@ -210,7 +212,8 @@ test("a record shows its facts strip, comparison diff, expandable history links,
   await expect(first).toHaveAttribute("aria-expanded", "true");
   const revision = historyRegion.getByRole("region", { name: "Policy revision 1", exact: true });
   await expect(revision.getByText("Access is reviewed yearly.")).toBeVisible();
-  await expect(revision.getByRole("link", { name: "View acknowledgements" })).toHaveAttribute("href", "/policies/49?tab=acknowledgements");
+  await expect(revision.getByRole("heading")).toHaveCount(0);
+  await expect(revision.getByRole("link")).toHaveCount(0);
   await expect(revision.getByRole("button", { name: "View point-in-time roster", exact: true })).toBeVisible();
   await first.press("Enter");
   await expect(first).toHaveAttribute("aria-expanded", "false");

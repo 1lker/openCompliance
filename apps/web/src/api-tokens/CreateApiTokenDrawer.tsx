@@ -53,9 +53,11 @@ function expiryProblem(expiresOn: string | undefined, rejected: boolean, expiry:
 }
 
 /** DESIGN.md pattern 2: the form that creates an API token. Its value is shown once, after it is created. */
-export default function CreateApiTokenDrawer({ access, expiry, busy, error, onClose, onSubmit, onAccessChange }: {
+export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute, busy, error, onClose, onSubmit, onAccessChange }: {
   access: WorkspaceAccess;
   expiry: ExpiryChoice;
+  /** How many requests a minute each token may make. */
+  requestsPerMinute: number;
   busy: boolean;
   /** The answer to the last submit: under the expiry field when it belongs there, else at the top. */
   error: { message: string; field?: "expiresOn" } | undefined;
@@ -163,7 +165,7 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
   }
 
   return (
-    <FormDrawer title="Create API token" subtitle="Its value is shown once, when it is created" size="wide"
+    <FormDrawer title="Create API token" subtitle="Its value is shown once, when it is created" size={pushes || uploads ? "wide" : "default"}
       onClose={onClose} onSubmit={submit} submitLabel="Create API token" isSubmitting={busy}
       isDirty={Boolean(name.trim()) || scopes.join() !== DEFAULT_SCOPES.join() || customRules.length > 0
         || evidenceRequests.length > 0 || controls.length > 0
@@ -174,7 +176,7 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
         onChange={(value) => { setName(value); if (problem?.field === "name") setProblem(null); }}
         onBlur={() => { if (name.trim()) setProblem((current) => current ?? nameProblem(name)); }}
         status={fieldStatus(shown, "name")} />
-      <CheckboxList label="Scopes" description="What the token may do. It opens no other route and no screen of this app."
+      <CheckboxList label="Scopes" description={`What the token may do, ${requestsPerMinute} requests a minute at most. It opens no other route and no screen of this app.`}
         value={scopes} isDisabled={busy} status={fieldStatus(shown, "scopes")}
         onChange={(next) => { setScopes(availableScopes.filter((scope) => next.includes(scope))); setProblem(null); }}>
         {availableScopes.map((scope) => (

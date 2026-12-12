@@ -560,7 +560,8 @@ test("marking false positive is refused without a reason and requires a second p
 
   // 1. Operator A proposes false positive: empty reason is refused before any API write.
   await page.goto("/vulnerabilities/401?tab=closure");
-  await page.getByRole("button", { name: "Propose false positive", exact: true }).click();
+  await page.getByRole("button", { name: /^More actions for/ }).click();
+  await page.getByRole("menuitem", { name: "Propose false positive", exact: true }).click();
   const proposeDrawer = page.getByRole("dialog", { name: "Propose false positive" });
   await proposeDrawer.getByRole("button", { name: "Propose false positive", exact: true }).click();
   const reasonInput = proposeDrawer.getByRole("textbox", { name: /^Reason/ });
@@ -654,7 +655,8 @@ test("acceptance requires reason, future expiry, and independent approval, and e
 
   // 1. Operator A proposes acceptance: past/today expiry rejected client-side; future date succeeds.
   await page.goto("/vulnerabilities/501?tab=closure");
-  await page.getByRole("button", { name: "Propose acceptance", exact: true }).click();
+  await page.getByRole("button", { name: /^More actions for/ }).click();
+  await page.getByRole("menuitem", { name: "Propose acceptance", exact: true }).click();
   const proposeDrawer = page.getByRole("dialog", { name: "Propose acceptance" });
   const reasonInput = proposeDrawer.getByRole("textbox", { name: /^Acceptance reason/ });
   const expiryInput = proposeDrawer.getByLabel("Expires on (UTC)");
@@ -893,7 +895,8 @@ test("CSV import previews errors, applies idempotently without duplicates, and i
   });
 
   await page.goto("/vulnerabilities");
-  await page.getByRole("button", { name: "Import CSV", exact: true }).click();
+  await page.getByRole("button", { name: "More vulnerability register actions" }).click();
+  await page.getByRole("menuitem", { name: "Import CSV", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Import vulnerabilities" });
   await expect(drawer).toBeVisible();
 
@@ -1555,7 +1558,8 @@ test("Header-only CSV preview with no closing findings explains that no rows wer
   });
 
   await page.goto("/vulnerabilities");
-  await page.getByRole("button", { name: "Import CSV", exact: true }).click();
+  await page.getByRole("button", { name: "More vulnerability register actions" }).click();
+  await page.getByRole("menuitem", { name: "Import CSV", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Import vulnerabilities" });
   await expect(drawer).toBeVisible();
 
@@ -1946,7 +1950,7 @@ test("starts status toggle and Undo from a fresher list entry instead of a stale
       status: "in_progress",
       updatedAt: "2026-12-12T05:20:00Z",
     };
-    await page.getByRole("region", { name: "Recorded vulnerabilities" })
+    await page.getByRole("search", { name: "Filter vulnerabilities" })
       .getByRole("button", { name: "Clear filters", exact: true })
       .click();
     await expect(table.getByRole("link", { name: "Concurrent edit after toggle", exact: true })).toBeVisible();

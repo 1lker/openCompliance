@@ -152,6 +152,39 @@
 }
 
 /*
+ * The tab row starts on the title's left edge and ends on the content edge, every tab sits in primary ink
+ * at one weight, and the current one differs by the thin ink underline alone. Narrow and touch screens keep
+ * the touch height.
+ */
+.oc-page-tabs-list {
+  margin-inline-start: calc(-1 * var(--spacing-3));
+  inline-size: calc(100% + var(--spacing-3));
+}
+
+.oc-page-tabs [data-tab-value]:not(:disabled):not([aria-disabled="true"]) {
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-normal);
+}
+
+.oc-page-tabs .astryx-tab-indicator {
+  background-color: var(--color-text-primary);
+}
+
+/* Forced colors drop the underline's fill, so the border draws it in the system text colour. */
+@media (forced-colors: active) {
+  .oc-page-tabs .astryx-tab-indicator[data-selected="selected"] {
+    box-sizing: border-box;
+    border-block-end: var(--spacing-0-5) solid CanvasText;
+  }
+}
+
+@media (pointer: coarse), (width < 40rem) {
+  .oc-page-tabs [data-tab-value] {
+    min-block-size: var(--spacing-11);
+  }
+}
+
+/*
  * R5: Row titles sit in primary ink with no underline and no accent link colour. Whole clickable
  * register rows show pointer cursor; secondary cell links underline on hover only.
  */
@@ -258,6 +291,13 @@
   gap: var(--spacing-2);
   inline-size: 100%;
   min-inline-size: 0;
+}
+
+/* A row whose action is a text button, not the "..." menu, lets it drop below a long title on a narrow screen, where it is always visible. */
+@media (width < 40rem) {
+  .oc-list-row-head:has(.oc-list-row-menu button:not([aria-haspopup])) {
+    flex-wrap: wrap;
+  }
 }
 
 .oc-list-row-title-group {

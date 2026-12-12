@@ -49,9 +49,9 @@ export function VulnerabilityTimelinessText({
   const detail = everClosedLate && timeliness !== "late" ? "Previously closed late" : undefined;
   switch (timeliness) {
     case "within_deadline":
-      return <StatusMark form="plain" icon="clock" label={timelinessLabels.within_deadline} detail={detail} />;
+      return <StatusMark form="plain" label={timelinessLabels.within_deadline} detail={detail} />;
     case "due_soon":
-      return <StatusMark form="plain" icon="clock" label={timelinessLabels.due_soon} detail={detail} />;
+      return <StatusMark form="plain" label={timelinessLabels.due_soon} detail={detail} />;
     case "open_past_due":
       return <StatusMark form="attention" label={timelinessLabels.open_past_due} detail={detail} />;
     case "on_time":

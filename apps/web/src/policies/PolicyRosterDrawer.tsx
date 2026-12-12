@@ -1,6 +1,6 @@
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -12,7 +12,7 @@ import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { clearToasts, useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineFacts, ItemLines, PageFailure, RegisterTable } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, InlineRow, ItemLines, PageFailure, RegisterTable } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
@@ -276,22 +276,14 @@ export default function PolicyRosterDrawer({
   ];
 
   const exportActions = roster && status === "ready" ? (
-    <Actions stretchBelow="narrow">
-      <Button
-        label="Export CSV"
-        variant="secondary"
-        isLoading={exporting === "csv"}
-        isDisabled={exporting !== null}
-        onClick={() => void handleExport("csv")}
-      />
-      <Button
-        label="Export JSON"
-        variant="secondary"
-        isLoading={exporting === "json"}
-        isDisabled={exporting !== null}
-        onClick={() => void handleExport("json")}
-      />
-    </Actions>
+    <MoreMenu
+      label="Export"
+      alignment="end"
+      items={[
+        { label: "Export CSV", isDisabled: exporting !== null, onClick: () => void handleExport("csv") },
+        { label: "Export JSON", isDisabled: exporting !== null, onClick: () => void handleExport("json") },
+      ]}
+    />
   ) : undefined;
 
   return (
@@ -307,7 +299,7 @@ export default function PolicyRosterDrawer({
         <ContentStack>
           <DateField
             label="As of date (UTC)"
-            description="Shows only people in the audience by this date and acknowledgements recorded on or before it."
+            description="People in the audience and acknowledgements recorded by this date."
             presentation="popover"
             min={effectiveFrom as ISODateString}
             value={asOfOn}
@@ -328,44 +320,29 @@ export default function PolicyRosterDrawer({
           )}
 
           {roster && status === "ready" && (
-            <Facts
-              placement="stack"
-              aria-label="Point-in-time roster summary"
-              items={[
-                {
-                  label: "Acknowledged",
-                  value: (
-                    <Text as="span" hasTabularNumbers>
-                      {roster.counts.acknowledged} of {roster.counts.requiredTotal}
-                    </Text>
-                  ),
-                },
-                {
-                  label: "Overdue",
-                  value: (
-                    <Text as="span" hasTabularNumbers>
-                      {roster.counts.overdue}
-                    </Text>
-                  ),
-                },
-                {
-                  label: "Excluded / Not required",
-                  value: (
-                    <Text as="span" hasTabularNumbers>
-                      {roster.counts.excluded} excluded · {roster.counts.notRequired} not required
-                    </Text>
-                  ),
-                },
-                {
-                  label: "Roster fingerprint",
-                  value: <Identifier value={roster.rosterDigest} label="roster fingerprint" />,
-                },
-                {
-                  label: "Revision fingerprint",
-                  value: <Identifier value={roster.revisionDigest} label="policy revision fingerprint" />,
-                },
-              ]}
-            />
+            <>
+              <InlineRow role="group" aria-label="Point-in-time roster summary">
+                <InlineFacts
+                  tone="body"
+                  items={[
+                    <Text key="acknowledged" as="span" hasTabularNumbers>
+                      {roster.counts.acknowledged} of {roster.counts.requiredTotal} acknowledged
+                    </Text>,
+                    `${roster.counts.overdue} overdue`,
+                    `${roster.counts.excluded} excluded`,
+                    `${roster.counts.notRequired} not required`,
+                  ]}
+                />
+              </InlineRow>
+              <Facts
+                placement="stack"
+                aria-label="Roster fingerprints"
+                items={[
+                  { label: "Roster fingerprint", value: <Identifier value={roster.rosterDigest} label="roster fingerprint" /> },
+                  { label: "Revision fingerprint", value: <Identifier value={roster.revisionDigest} label="policy revision fingerprint" /> },
+                ]}
+              />
+            </>
           )}
         </ContentStack>
       </PeekBlock>

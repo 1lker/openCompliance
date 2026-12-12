@@ -837,7 +837,7 @@ test("internal audit warns when the chosen auditor owns an audited control and r
   await findingDrawer.getByRole("button", { name: "Record finding", exact: true }).click();
 
   await expect(findingDrawer).toHaveCount(0);
-  await expect(page.getByText("Missing manager sign-off on two accounts")).toBeVisible();
+  await expect(page.getByText("Missing manager sign-off on two accounts", { exact: true })).toBeVisible();
 });
 
 test("management review blocks completion until all 8 required inputs are addressed or marked N/A with reason (Acc 1)", async ({ page }) => {
@@ -2178,6 +2178,119 @@ test("pages through revision history past thirty revisions using numbered pagina
   expect(revisionCursors).toEqual([null, "36", "6"]);
 });
 
+test(
+  "a management review action row keeps its owner and due date on one meta line, in order",
+  { tag: ["@narrow", "@tablet"] },
+  async ({ page }) => {
+    await mockBaseWorkspace(page, operator);
+    const review = sampleReviewDetail([], {
+      id: "2",
+      title: "Q2 ISMS management review",
+      status: "draft",
+      actions: [{
+        id: "901",
+        reviewId: "2",
+        title: "Refresh the supplier risk assessment",
+        description: "Reassess tier-1 suppliers before the next review.",
+        ownerMemberId: priya.id,
+        owner: priya,
+        dueOn: "2027-01-31",
+        overdue: false,
+        status: "open",
+        completedBy: null,
+        completedAt: null,
+        createdByMemberId: priya.id,
+        createdBy: priya,
+        createdAt: "2026-12-05T14:00:00Z",
+      }],
+    });
+    await page.route("**/api/management-reviews/2", (route) =>
+      route.fulfill({ json: { access: operator, review } }));
+
+    await page.goto("/internal-audits?review=2&tab=decisions");
+    const row = page.getByRole("list", { name: "Management review actions" }).getByRole("listitem");
+    const owner = row.locator(".oc-list-row-meta .oc-fact").filter({ hasText: "Priya Shah (owner)" });
+    const due = row.locator(".oc-list-row-meta .oc-fact").filter({ hasText: "Due" });
+    await expect(owner).toHaveCount(1);
+    await expect(due).toHaveCount(1);
+    await expect(due).toContainText("31 Jan 2027");
+
+    const ownerBox = (await owner.boundingBox())!;
+    const dueBox = (await due.boundingBox())!;
+    expect(Math.abs(dueBox.y - ownerBox.y), "owner and due date share one line").toBeLessThanOrEqual(4);
+    expect(dueBox.x, "the due date follows the owner").toBeGreaterThan(ownerBox.x + ownerBox.width - 1);
+  },
+);
+
+test(
+  "an audit finding row keeps its meta on one line and its clause reference readable in the body on a narrow screen",
+  { tag: ["@narrow", "@tablet"] },
+  async ({ page }) => {
+    await mockBaseWorkspace(page, operator);
+    await page.route(/\/api\/controls(?:\?|$)/, (route) =>
+      route.fulfill({ json: { access: operator, controls: [], nextBefore: null } }));
+
+    const finding: MockAuditFinding = {
+      id: "71",
+      auditId: "11",
+      auditRevision: 2,
+      grade: "major_nonconformity",
+      title: "Unreviewed break-glass key",
+      description: "Break-glass key lacked quarterly sign-off.",
+      controlId: "12",
+      controlTitle: "Quarterly access review",
+      clauseRef: "A.5.18",
+      recordedByMemberId: priya.id,
+      recordedBy: priya,
+      recordedAt: "2026-12-12T18:05:00Z",
+      nonconformityIds: [],
+    };
+    const audit = sampleAuditDetail({ id: "11", title: "Q4 access control internal audit", findings: [finding] });
+    await page.route(/\/api\/internal-audits\/11(?:\?|$)/, (route) =>
+      route.fulfill({ json: { access: operator, audit } }));
+
+    await page.goto("/internal-audits?audit=11&tab=findings");
+    const row = page.getByRole("list", { name: "Audit findings" }).getByRole("listitem");
+    await expect(row).toHaveCount(1);
+    const meta = row.locator(".oc-list-row-meta");
+    const facts = row.locator(".oc-list-row-body .oc-facts-line");
+    await expect(meta).not.toContainText("Clause");
+    await expect(meta).not.toContainText("Revision");
+    await expect(facts).toContainText("Revision 2");
+    await expect(facts).toContainText("Clause A.5.18");
+
+    const lines = (element: Element) => {
+      const tops = new Set<number>();
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!(node.nodeValue ?? "").trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const rect of Array.from(range.getClientRects())) tops.add(Math.round(rect.top));
+      }
+      return tops.size;
+    };
+    expect(await meta.evaluate(lines), "the meta line stays one line").toBe(1);
+
+    // Every piece of the facts line sits inside the row: the clause is never cut off at the end of a line.
+    const rowBox = (await row.boundingBox())!;
+    const cutOff = await facts.evaluate((element, limit) => {
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      const outside: string[] = [];
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!(node.nodeValue ?? "").trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        if (Array.from(range.getClientRects()).some((rect) => rect.right > limit + 1)) outside.push(node.nodeValue ?? "");
+      }
+      return outside;
+    }, rowBox.x + rowBox.width);
+    expect(cutOff, "the clause and every other fact stay inside the row").toEqual([]);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+  },
+);
+
 test("raising and updating a nonconformity linked to an internal audit invalidates cached audit detail", async ({ page }) => {
   await mockBaseWorkspace(page, operator);
   await page.route(/\/api\/controls(?:\?|$)/, (route) =>
@@ -2274,7 +2387,7 @@ test("raising and updating a nonconformity linked to an internal audit invalidat
   await expect(createDrawer).toHaveCount(0);
   expect(currentNc).not.toBeNull();
   expect("internalAuditId" in currentNc!).toBe(false);
-  const viewActionLink = page.getByRole("link", { name: "View corrective action" });
+  const viewActionLink = page.getByRole("link", { name: "Corrective action NC-45" });
   await expect(viewActionLink).toHaveAttribute("href", "/audits/internal?nonconformity=45");
   expect(auditDetailReads).toBe(2);
 

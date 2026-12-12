@@ -1,17 +1,9 @@
 import { Text } from "@astryxdesign/core/Text";
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { TightStack } from "../ui/layout";
-import { lifecycleEntry, LifecycleText } from "../ui/status/LifecycleText";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { riskLevels, treatmentStrategies, type Risk } from "./transport";
-
-/** Concise likelihood and impact pair for a table cell whose header names both. */
-export function riskRatingPair(risk: Pick<Risk, "likelihood" | "impact">): string | null {
-  if (!risk.likelihood && !risk.impact) return null;
-  const likelihood = risk.likelihood ? riskLevels[risk.likelihood] : "Not assessed";
-  const impact = risk.impact ? riskLevels[risk.impact] : "Not assessed";
-  return `${likelihood} / ${impact}`;
-}
 
 /** Formats a likelihood × impact rating pair for record facts, or null when neither level is set. */
 export function formatRatingPair(
@@ -84,17 +76,6 @@ export function isSelfApprovedAcceptance(acceptance: Risk["acceptance"]): boolea
     && (acceptance.state === "approved" || acceptance.state === "review_due")
     && acceptance.decision?.singleOperator === true,
   );
-}
-
-/** Concise summary of acceptance state for peek navigation rows. */
-export function riskAcceptanceSummary(risk: Risk): string | undefined {
-  if (risk.treatment?.strategy !== "accept") return undefined;
-  if (risk.acceptance) {
-    const label = lifecycleEntry("risk_acceptance", risk.acceptance.state).label;
-    return isSelfApprovedAcceptance(risk.acceptance) ? `${label} · ${NO_INDEPENDENT_APPROVER}` : label;
-  }
-  if (risk.ownerAcceptance) return "Accepted by owner";
-  return "Needs acceptance";
 }
 
 /**

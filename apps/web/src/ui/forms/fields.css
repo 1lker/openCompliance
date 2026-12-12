@@ -1,0 +1,149 @@
+/*
+ * Form fields as claude.ai draws them (product owner decision D7, 12 Dec 2026): filled and borderless, one gap between
+ * fields and one between a label and its field.
+ *
+ * Every value is an Astryx token. The measurements Astryx has no token for (fill, field gap, label gap, field radius,
+ * textarea radius) are defined once, below, each with the claude.ai measurement it comes from. The rules sit in Astryx's own theme layer, so they replace the shipped field
+ * look the way a `defineTheme` component entry does, and no screen carries a class or a number. When the shared theme
+ * layer (`appearance.tsx`) takes the measured tokens, this file moves there as `defineTheme` component entries for
+ * `text-input`, `text-area`, `selector`, `multi-selector`, `typeahead`, `date-input`, `number-input`, `field`,
+ * `form-layout` and `field-status`, and goes away.
+ *
+ * Targets are the class names Astryx documents for each component (`*.doc.mjs`, "parts"). `selector` and
+ * `multi-selector` are filled only as a form field (`data-variant="input"`); the quiet filter dropdown (`ghost`) and the
+ * ghost owner trigger keep their own look.
+ */
+
+@layer astryx-theme {
+  :root {
+    /*
+     * Field fill: claude.ai `fill-field`, ink 5% in light and white 5% in dark, no border (create dialog and library
+     * search, measured 12 Dec 2026). Astryx's hover overlay is those same two values.
+     */
+    --oc-field-fill: var(--color-overlay-hover);
+    /* Between two fields of a form: claude.ai's create dialog puts 28 between field groups (`gap-lg`). */
+    --oc-field-gap: var(--spacing-7);
+    /* From a label to its field: claude.ai's create dialog puts 12 between them (`gap-sm`). */
+    --oc-field-label-gap: var(--spacing-3);
+    /* Field height: claude.ai's text field is 40 high (create dialog, measured 12 Dec 2026), at every width. */
+    --oc-field-height: var(--spacing-10);
+    /* Field radius: claude.ai's text field is radius 10 (create dialog, measured 12 Dec 2026). */
+    --oc-field-radius: 0.625rem;
+    /* Textarea radius: claude.ai's textarea is radius 8 (create dialog, measured 12 Dec 2026). */
+    --oc-textarea-radius: var(--spacing-2);
+  }
+
+  /*
+   * Filled, no border. The border and the hover ring Astryx draws read `--color-border-emphasized`, so the field takes
+   * that token as transparent: nothing is drawn at rest, and the focus ring (accent border plus halo) and the status
+   * borders (`--color-border-error`, `--color-border-warning`) keep their own colours.
+   */
+  .astryx-text-input,
+  .astryx-text-area,
+  .astryx-typeahead,
+  .astryx-date-input,
+  .astryx-date-time-input,
+  .astryx-number-input,
+  .astryx-selector[data-variant="input"],
+  .astryx-multi-selector[data-variant="input"] {
+    --color-border-emphasized: transparent;
+    background-color: var(--oc-field-fill);
+  }
+
+  /*
+   * One height and one radius for every single-line form field. The wrapper carries the height, so the control inside it
+   * has no padding of its own to add to it. The textarea takes the textarea radius and keeps its own height. The
+   * toolbar search is not a form field: its size is the toolbar's.
+   */
+  :is(
+      .astryx-text-input,
+      .astryx-typeahead,
+      .astryx-date-input,
+      .astryx-date-time-input,
+      .astryx-number-input,
+      .astryx-selector[data-variant="input"],
+      .astryx-multi-selector[data-variant="input"]
+    ):not(.oc-filter-bar *) {
+    min-height: var(--oc-field-height);
+    padding-block: 0;
+    border-radius: var(--oc-field-radius);
+  }
+
+  .astryx-text-area {
+    border-radius: var(--oc-textarea-radius);
+  }
+
+  /*
+   * Below 640 px Astryx makes the controls inside a select and a picker 44 high for touch, which would make the field
+   * 46; the field keeps 40 and the 44 high control stays as its pointer target.
+   */
+  @media (width < 40rem) {
+    :is(.astryx-typeahead, .astryx-selector[data-variant="input"]):not(.oc-filter-bar *) {
+      height: var(--oc-field-height);
+    }
+  }
+
+  /*
+   * The text in a field is at least 16 px on a phone so the browser does not zoom in when the field is focused. Astryx
+   * already draws it at 16 when the pointer is coarse and at 14 otherwise; `--font-size-lg` is the 17 px step.
+   */
+  @media (width < 40rem) and (pointer: fine) {
+    :is(.astryx-text-input, .astryx-typeahead, .astryx-date-input, .astryx-date-time-input, .astryx-number-input) input,
+    .astryx-text-area-control,
+    :is(.astryx-selector, .astryx-multi-selector)[data-variant="input"] > button {
+      font-size: var(--font-size-lg);
+    }
+  }
+
+  /* One gap between the fields of a form, and one from a label to its field. */
+  .astryx-form-layout[data-direction="vertical"] {
+    gap: var(--oc-field-gap);
+  }
+
+  .astryx-field {
+    gap: var(--oc-field-label-gap);
+  }
+
+  /*
+   * The chosen person or control is drawn over the search box as an absolutely placed chip. Below 640 px Astryx makes
+   * the search box taller for touch but leaves the chip at the top; this centres it in the box at every size.
+   */
+  .astryx-typeahead .astryx-token {
+    inset-block: 0;
+    margin-block: auto;
+  }
+
+  /*
+   * A field's message sits under the field in the error ink, with no tinted box: the field itself shows the error
+   * border, and the words say what is wrong and how to fix it.
+   */
+  .astryx-field-status[data-variant="attached"] {
+    margin-block-start: var(--spacing-1);
+    padding: 0;
+    background-color: transparent;
+  }
+
+  .astryx-field-status[data-variant="attached"][data-type="error"] {
+    color: var(--color-text-error);
+  }
+
+  .astryx-field-status[data-variant="attached"][data-type="warning"] {
+    color: var(--color-on-warning-muted);
+  }
+
+  .astryx-field-status[data-variant="attached"][data-type="success"] {
+    color: var(--color-text-success);
+  }
+
+  /*
+   * The one-time value (`OneTimeValueField`) is a field too: one filled box holding the value and its copy button at
+   * the end, with no chip of its own inside it.
+   */
+  .oc-one-time-value {
+    padding-block: var(--spacing-1);
+    padding-inline: var(--spacing-3) var(--spacing-1);
+    border-radius: var(--radius-element);
+    background-color: var(--oc-field-fill);
+    --color-background-muted: transparent;
+  }
+}

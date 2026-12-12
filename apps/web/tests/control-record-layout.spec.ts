@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
@@ -278,6 +278,71 @@ test("renders breadcrumbs preserving register filters, one facts strip of at mos
 
   const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
+});
+
+test("the tab row runs from the page title's left edge to the content's right edge", { tag: "@narrow" }, async ({ page }) => {
+  await mockControlRecord(page);
+  await page.goto("/controls/12");
+
+  const firstTab = page
+    .getByRole("region", { name: automatedControl.title, exact: true })
+    .getByRole("button", { name: "Evidence", exact: true });
+  await expect(firstTab).toBeVisible();
+  const titleLeft = await page.getByRole("heading", { level: 1 }).evaluate((heading) => heading.getBoundingClientRect().left);
+  const labelLeft = await firstTab.evaluate((tab) => {
+    const text = document.createTreeWalker(tab, NodeFilter.SHOW_TEXT);
+    for (let node = text.nextNode(); node; node = text.nextNode()) {
+      if (!node.textContent?.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return range.getBoundingClientRect().left;
+    }
+    return -1;
+  });
+  expect(Math.abs(labelLeft - titleLeft)).toBeLessThan(2);
+
+  const { rowRight, contentRight } = await firstTab.evaluate((tab) => {
+    const row = tab.closest(".oc-page-tabs");
+    return {
+      rowRight: row?.getBoundingClientRect().right ?? -1,
+      contentRight: row?.parentElement?.getBoundingClientRect().right ?? -2,
+    };
+  });
+  expect(Math.abs(rowRight - contentRight)).toBeLessThan(1);
+});
+
+test("under forced colors the current rail item is marked by a border", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await mockControlRecord(page);
+  await page.goto("/controls/12");
+
+  const rail = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  const current = rail.locator('a[aria-current="page"]');
+  await expect(current).toHaveCount(1);
+  const borderOf = (locator: Locator) =>
+    locator.first().evaluate((element) => {
+      const { borderTopStyle, borderTopWidth } = getComputedStyle(element);
+      return `${borderTopWidth} ${borderTopStyle}`;
+    });
+  expect(await borderOf(current)).toBe("1px solid");
+  expect(await borderOf(rail.locator('a:not([aria-current="page"])'))).toBe("0px none");
+});
+
+test("under forced colors the current record tab keeps its underline as a border", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await mockControlRecord(page);
+  await page.goto("/controls/12");
+
+  const region = page.getByRole("region", { name: automatedControl.title, exact: true });
+  const current = region.locator('.astryx-tab-indicator[data-selected="selected"]');
+  await expect(current).toHaveCount(1);
+  const underlineOf = (locator: Locator) =>
+    locator.first().evaluate((element) => {
+      const { borderBottomStyle, borderBottomWidth } = getComputedStyle(element);
+      return `${borderBottomWidth} ${borderBottomStyle}`;
+    });
+  expect(await underlineOf(current)).toBe("2px solid");
+  expect(await underlineOf(region.locator('.astryx-tab-indicator:not([data-selected="selected"])'))).toMatch(/^0px /);
 });
 
 test("edit drawer names the next revision, uses formatted DateField, and shows Applicability rationale only when Excluded", async ({ page }) => {

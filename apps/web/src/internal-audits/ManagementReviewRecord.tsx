@@ -22,16 +22,16 @@ import {
   InlineFact,
   InlineFacts,
   InlineRow,
+  ListRow,
   Page,
   PageFailure,
   Rows,
   TightStack,
 } from "../ui/layout";
 import { PageHeaderMenu } from "../ui/PageHeader";
-import { Person } from "../ui/Person";
+import { Person, personFact, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { Region } from "../ui/Region";
-import { RowWithAction } from "../ui/RowWithAction";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
@@ -180,7 +180,7 @@ function ManagementReviewHistory({
   }, [linkedNonconformities, nonconformitiesLookup.items]);
 
   return (
-    <Region title="Revision history" meta={`${revisionCount}`}>
+    <Region title="Revision history">
       {revisions.status === "unavailable" ? (
         <PageFailure kind="denied" title="Revision history is not available" />
       ) : (
@@ -452,7 +452,7 @@ export default function ManagementReviewRecord({
         <Text color="secondary">
           Viewing pinned revision {review.revision} in read-only mode.
         </Text>
-        <Link href={managementReviewHref(review.id)} hasUnderline>
+        <Link href={managementReviewHref(review.id)}>
           View latest revision
         </Link>
       </InlineRow>
@@ -569,51 +569,33 @@ export default function ManagementReviewRecord({
     >
       {tab === "inputs" && (
         <>
-          <Region title="Required review topics" meta={`${coveredCount} of ${MANAGEMENT_REVIEW_INPUTS.length} covered`}>
+          <Region title="Required review topics">
             <Rows aria-label="Management review inputs">
               {MANAGEMENT_REVIEW_INPUTS.map((canonical) => {
                 const entry = review.inputs.find((item) => item.key === canonical.key);
                 const status = entry?.status ?? "pending";
-                const summaryNode = (
-                  <TightStack>
-                    <InlineRow>
-                      <Text type="label">{canonical.order}. {canonical.topic}</Text>
-                      <ReviewInputStatusText status={status} />
-                    </InlineRow>
-                    {status === "addressed" && entry?.summary && (
-                      <WrittenText as="p">{entry.summary}</WrittenText>
-                    )}
-                    {status === "not_applicable" && entry?.notApplicableReason && (
-                      <WrittenText as="p">{entry.notApplicableReason}</WrittenText>
-                    )}
-                    {status === "pending" && (
-                      <Text color="secondary">Not addressed yet</Text>
-                    )}
-                  </TightStack>
-                );
+                const title = `${canonical.order}. ${canonical.topic}`;
                 return (
-                  <ListItem
+                  <ListRow
                     key={canonical.key}
-                    label={canMutate && isDraft ? (
-                      <RowWithAction
-                        summary={summaryNode}
-                        action={(
-                          <Button
-                            label="Edit"
-                            aria-label={`Edit ${canonical.topic}`}
-                            variant="ghost"
-                            onClick={() => onEditInput(detail, canonical.key)}
-                          />
-                        )}
-                      />
-                    ) : summaryNode}
+                    title={title}
+                    status={<ReviewInputStatusText status={status} />}
+                    body={
+                      status === "addressed" && entry?.summary
+                        ? <WrittenText as="p">{entry.summary}</WrittenText>
+                        : status === "not_applicable" && entry?.notApplicableReason
+                          ? <WrittenText as="p">{entry.notApplicableReason}</WrittenText>
+                          : undefined
+                    }
+                    onActivate={canMutate && isDraft ? () => onEditInput(detail, canonical.key) : undefined}
+                    activateLabel={canMutate && isDraft ? `Edit ${title}` : undefined}
                   />
                 );
               })}
             </Rows>
           </Region>
 
-          <Region title="Attendees and sign-off" meta={`${review.attendees.length}`}>
+          <Region title="Attendees and sign-off">
             <ContentStack>
               {review.attendees.length === 0 ? (
                 <Text color="secondary">No attendees recorded yet.</Text>
@@ -756,43 +738,35 @@ export default function ManagementReviewRecord({
             ) : (
               <Rows aria-label="Management review actions">
                 {detail.actions.map((action) => (
-                  <ListItem
+                  <ListRow
                     key={action.id}
-                    label={(
-                      <RowWithAction
-                        summary={(
-                          <TightStack>
-                            <InlineRow>
-                              <Text type="label">{action.title}</Text>
-                              <ReviewActionStatusText status={action.status} />
-                            </InlineRow>
-                            <InlineRow>
-                              <Person person={action.owner} secondary="Owner" inline />
-                              {action.status === "open" ? (
-                                <DueText
-                                  date={action.dueOn}
-                                  state={action.overdue ? "overdue" : "none"}
-                                  prefix="Due"
-                                />
-                              ) : action.completedAt ? (
-                                <Text type="supporting" color="secondary">
-                                  Completed <DateText value={action.completedAt} withTime />
-                                </Text>
-                              ) : null}
-                            </InlineRow>
-                            {action.description && <WrittenText as="p">{action.description}</WrittenText>}
-                          </TightStack>
-                        )}
-                        action={canMutate && action.status === "open" ? (
-                          <Button
-                            label="Mark completed"
-                            variant="ghost"
-                            isLoading={completingActionId === action.id}
-                            onClick={() => void handleCompleteAction(detail, action.id)}
-                          />
-                        ) : undefined}
+                    title={action.title}
+                    status={<ReviewActionStatusText status={action.status} />}
+                    meta={(
+                      <InlineFacts
+                        items={[
+                          action.owner ? personFact(action.owner, ["owner"]) : `${UNKNOWN_MEMBER_LABEL} (owner)`,
+                          action.status === "open" ? (
+                            <InlineFact key="due">
+                              {action.overdue ? "Overdue, due" : "Due"} <DateText value={action.dueOn} />
+                            </InlineFact>
+                          ) : action.completedAt ? (
+                            <InlineFact key="completed">
+                              Completed <DateText value={action.completedAt} withTime />
+                            </InlineFact>
+                          ) : null,
+                        ]}
                       />
                     )}
+                    body={action.description ? <WrittenText as="p">{action.description}</WrittenText> : undefined}
+                    menu={canMutate && action.status === "open" ? (
+                      <Button
+                        label="Mark completed"
+                        variant="ghost"
+                        isLoading={completingActionId === action.id}
+                        onClick={() => void handleCompleteAction(detail, action.id)}
+                      />
+                    ) : undefined}
                   />
                 ))}
               </Rows>
