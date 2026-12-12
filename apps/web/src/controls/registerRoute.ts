@@ -14,15 +14,19 @@ export type ControlsPeek =
 /** Full URL-backed state of the Controls register: search, filters, sort, page, and open peek. */
 export type ControlsRegisterRoute = {
   q: string;
+  framework?: string;
   owner?: string;
   review?: ReviewState;
   applicability?: ControlApplicability;
   evidence?: EvidenceTypeFilter;
   freshness?: FreshnessState;
-  sort?: Exclude<ControlSort, "newest">;
+  /** Non-default sort order in the URL; omitted means the default (`next_review_asc`). */
+  sort?: Exclude<ControlSort, "next_review_asc">;
   page: number;
   peek?: ControlsPeek;
 };
+
+export const DEFAULT_CONTROL_SORT: ControlSort = "next_review_asc";
 
 export const APPLICABILITY_OPTIONS: { value: ControlApplicability; label: string }[] = [
   { value: "applicable", label: "Applicable" },
@@ -33,19 +37,13 @@ export const APPLICABILITY_OPTIONS: { value: ControlApplicability; label: string
 export const FRESHNESS_OPTIONS = (Object.keys(FRESHNESS_LABELS) as FreshnessState[])
   .map((value) => ({ value, label: FRESHNESS_LABELS[value] }));
 
-export const SORT_OPTIONS: { value: Exclude<ControlSort, "newest">; label: string }[] = [
-  { value: "title_asc", label: "Title (A–Z)" },
-  { value: "title_desc", label: "Title (Z–A)" },
-  { value: "next_review_asc", label: "Next review (earliest first)" },
-  { value: "next_review_desc", label: "Next review (latest first)" },
+export const SORT_OPTIONS: { value: ControlSort; label: string }[] = [
+  { value: "next_review_asc", label: "Due first" },
+  { value: "next_review_desc", label: "Due last" },
+  { value: "newest", label: "Newest" },
+  { value: "title_asc", label: "Title A–Z" },
+  { value: "title_desc", label: "Title Z–A" },
 ];
-
-const SORT_COUNT_LABELS: Record<Exclude<ControlSort, "newest">, string> = {
-  title_asc: "title A–Z",
-  title_desc: "title Z–A",
-  next_review_asc: "next review first",
-  next_review_desc: "latest review first",
-};
 
 const PEEK_PREFIX = "control:";
 
@@ -53,10 +51,14 @@ export function isControlApplicability(value: string | null | undefined): value 
   return value === "applicable" || value === "excluded";
 }
 
-export function parseControlSort(value: string | null | undefined): Exclude<ControlSort, "newest"> | undefined {
-  return value === "title_asc" || value === "title_desc" || value === "next_review_asc" || value === "next_review_desc"
+export function parseControlSort(value: string | null | undefined): Exclude<ControlSort, "next_review_asc"> | undefined {
+  return value === "newest" || value === "title_asc" || value === "title_desc" || value === "next_review_desc"
     ? value
     : undefined;
+}
+
+export function parseFrameworkFilter(value: string | null | undefined): string | undefined {
+  return value && isProgramRecordId(value) ? value : undefined;
 }
 
 export function parseEvidenceTypeValue(value: string | null | undefined): EvidenceTypeFilter | undefined {
@@ -89,6 +91,7 @@ export function capSearchQuery(value: string): string {
 export function parseControlsRegisterRoute(search: string): ControlsRegisterRoute {
   const params = new URLSearchParams(search);
   const q = capSearchQuery(params.get("q") ?? "");
+  const framework = parseFrameworkFilter(params.get("framework"));
   const rawOwner = params.get("owner");
   const rawReview = params.get("review");
   // An owner the server cannot name is never sent; when paired with a review filter in a malformed link, ignore both.
@@ -103,23 +106,25 @@ export function parseControlsRegisterRoute(search: string): ControlsRegisterRout
   const sort = parseControlSort(params.get("sort"));
   const page = parsePage(params.get("page"));
   const peek = parsePeek(params);
-  return { q, owner, review, applicability, evidence, freshness, sort, page, peek };
+  return { q, framework, owner, review, applicability, evidence, freshness, sort, page, peek };
 }
 
 export function hasActiveFilters(route: ControlsRegisterRoute): boolean {
-  return Boolean(route.q.trim() || route.owner || route.review || route.applicability || route.evidence || route.freshness);
+  return Boolean(route.q.trim() || route.framework || route.owner || route.review || route.applicability || route.evidence || route.freshness);
 }
 
 export function toListFilters(route: ControlsRegisterRoute): ControlListFilters {
   const q = route.q.trim();
+  const sort: ControlSort = route.sort ?? DEFAULT_CONTROL_SORT;
   return {
     ...(q ? { q } : {}),
+    ...(route.framework ? { framework: route.framework } : {}),
     ...(route.owner ? { owner: route.owner } : {}),
     ...(route.review ? { review: route.review } : {}),
     ...(route.applicability ? { applicability: route.applicability } : {}),
     ...(route.evidence ? { evidenceCadence: route.evidence } : {}),
     ...(route.freshness ? { freshness: route.freshness } : {}),
-    ...(route.sort ? { sort: route.sort } : {}),
+    sort,
     ...(route.page > 1 ? { page: route.page } : {}),
   };
 }
@@ -127,6 +132,7 @@ export function toListFilters(route: ControlsRegisterRoute): ControlListFilters 
 function registerParams(route: ControlsRegisterRoute): URLSearchParams {
   const params = new URLSearchParams();
   if (route.q) params.set("q", route.q);
+  if (route.framework) params.set("framework", route.framework);
   if (route.owner) params.set("owner", route.owner);
   if (route.review) params.set("review", route.review);
   if (route.applicability) params.set("applicability", route.applicability);
@@ -157,13 +163,23 @@ export function controlsRegisterFrom(route: ControlsRegisterRoute): string | und
   return query || undefined;
 }
 
-/** Count line beside the filter row (DESIGN.md 4.3): never invents a total the server does not return. */
-export function controlsCountText(shown: number, page: number, hasMore: boolean, sort?: Exclude<ControlSort, "newest">): string {
-  const noun = shown === 1 ? "control" : "controls";
-  const parts: string[] = [
-    page > 1 || hasMore ? `Showing ${shown} ${noun}` : `${shown} ${noun}`,
-  ];
-  if (page > 1) parts.push(`page ${page}`);
-  if (sort) parts.push(SORT_COUNT_LABELS[sort]);
-  return parts.join(" · ");
+/** Count line beside the filter row (DESIGN.md 4.3), showing the exact server total and page range. */
+export function controlsCountText(
+  shown: number,
+  totalCount: number,
+  page: number,
+  pageSize: number,
+  hasMore: boolean,
+): string {
+  const total = Math.max(totalCount, shown);
+  const noun = total === 1 ? "control" : "controls";
+  if (shown === 0) {
+    return total === 0 ? "0 controls" : `${total} ${noun}`;
+  }
+  if (total > shown || page > 1 || hasMore) {
+    const start = (page - 1) * pageSize + 1;
+    const end = start + shown - 1;
+    return total >= end ? `${start}–${end} of ${total}` : `Showing ${shown} ${noun}`;
+  }
+  return `${total} ${noun}`;
 }

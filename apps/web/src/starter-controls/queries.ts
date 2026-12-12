@@ -17,6 +17,8 @@ export function libraryQuery(access: WorkspaceAccess) {
   return queryOptions({
     queryKey: starterKeys.library(access),
     queryFn: ({ signal }) => readLibrary(access, withRequestTimeout(signal)),
+    staleTime: 30_000,
+    refetchOnWindowFocus: "always",
   });
 }
 

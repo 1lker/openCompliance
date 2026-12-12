@@ -271,7 +271,7 @@ test("completes form drawer, alert dialog, peek, dropdown menu, dialog, page nav
 
   // 1. Form drawer + Discard AlertDialog open and close cleanly with no motion.
   await page.getByRole("button", { name: "New control", exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: "New control definition" });
+  const drawer = page.getByRole("dialog", { name: "New control" });
   await expect(drawer).toBeVisible();
   await expectNoMotion(page);
 

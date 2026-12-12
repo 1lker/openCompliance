@@ -104,7 +104,7 @@ test("pins an earlier revision and authors its notes while bulk-adding 93 contro
   await pickerTable.getByRole("checkbox", { name: current.title, exact: true }).check();
   await drawer.getByRole("tab", { name: /^Notes & revisions/ }).click();
   await drawer.getByRole("button", { name: "Choose an earlier revision", exact: true }).click();
-  await drawer.getByRole("combobox", { name: "Control revision", exact: true }).click();
+  await drawer.getByRole("combobox", { name: /^Revision\b/ }).click();
   await page.getByRole("option", { name: "Revision 1", exact: true }).click();
   await expect(drawer).toContainText(historical.title);
   await expect(drawer.getByText(historical.scope, { exact: true })).toHaveJSProperty("textContent", historical.scope);
