@@ -154,6 +154,11 @@ function readSpacing(table: Locator): Promise<Spacing> {
       }
       return false;
     };
+    // A detail that wraps below a status badge leaves its "·" in a clipped slot before the line; it is not visible text.
+    const isClippedSeparator = (node: Node, rect: DOMRect) => {
+      const facts = node.parentElement?.closest(".oc-fact-mark")?.closest(".oc-status-facts, .oc-facts-line");
+      return Boolean(facts && rect.right <= facts.getBoundingClientRect().left + 0.5);
+    };
     const textEdges = (cell: Element) => {
       const range = document.createRange();
       let left = Infinity;
@@ -165,7 +170,7 @@ function readSpacing(table: Locator): Promise<Spacing> {
           range.setStart(text, word.index ?? 0);
           range.setEnd(text, (word.index ?? 0) + word[0].length);
           for (const rect of range.getClientRects()) {
-            if (rect.width === 0) continue;
+            if (rect.width === 0 || isClippedSeparator(text, rect)) continue;
             left = Math.min(left, rect.left);
             right = Math.max(right, rect.right);
           }
