@@ -916,12 +916,8 @@ fn empty_host_inventory_never_marks_scan_complete_and_fixed_short_hostname_match
     // match consistently with open detections.
     let mut partial_fixed = empty_hosts;
     partial_fixed.hosts_error = Some(SourceError::Unavailable);
-    partial_fixed.parameters = QualysVmdrParameters::uniform(
-        Some(7),
-        Some(14),
-        Some(30),
-        vec!["prod-web-01".to_owned()],
-    );
+    partial_fixed.parameters =
+        QualysVmdrParameters::uniform(Some(7), Some(14), Some(30), vec!["prod-web-01".to_owned()]);
     partial_fixed.detections.push(QualysDetection {
         host_id: "1001".to_owned(),
         host_ip: Some("10.10.1.11".to_owned()),
