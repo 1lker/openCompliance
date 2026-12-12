@@ -1433,3 +1433,219 @@ async fn the_bulk_actions_read_another_workspace_as_missing_and_roll_back_the_wh
         assert_eq!(answer["updated"], json!([key_json(&first)]));
     }
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn evidence_register_filters_by_search_query() {
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let today: NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let fixture = Fixture {
+        app: app.clone(),
+        workspace: workspace.clone(),
+        operator: operator.clone(),
+        today,
+    };
+    let due = today.checked_add_days(Days::new(10)).unwrap();
+    let access_ctrl = fixture
+        .control("q-ctrl-access", "Quarterly access review")
+        .await;
+    let backup_ctrl = fixture
+        .control("q-ctrl-backup", "Database backup restore drill")
+        .await;
+
+    let (s1, req1_body) = call(
+        &app,
+        &format!("{CONTROLS}/{access_ctrl}/evidence-requests"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "q-req-1",
+            "expectedRevision": 1, "assigneeMemberId": "operator",
+            "prompt": "Export Okta production admin group members.", "dueOn": due
+        })),
+    )
+    .await;
+    assert_eq!(s1, StatusCode::CREATED, "{req1_body}");
+    let req1 = (
+        access_ctrl.clone(),
+        req1_body["request"]["id"].as_str().unwrap().to_owned(),
+    );
+
+    let (s2, req2_body) = call(
+        &app,
+        &format!("{CONTROLS}/{backup_ctrl}/evidence-requests"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "q-req-2",
+            "expectedRevision": 1, "assigneeMemberId": "operator",
+            "prompt": "Attach the recovery timing worksheet.", "dueOn": due
+        })),
+    )
+    .await;
+    assert_eq!(s2, StatusCode::CREATED, "{req2_body}");
+    let req2 = (
+        backup_ctrl.clone(),
+        req2_body["request"]["id"].as_str().unwrap().to_owned(),
+    );
+
+    // Map an active pack (SOC 2 2026 / CC6.1) to access_ctrl, a deactivated pack (SOC 2 2019 / CC6.1
+    // with custom identifier A.9.4) to backup_ctrl, and an unmapped requirement (HIPAA 2026 / 164.312)
+    // on an active pack to backup_ctrl.
+    let _active_pack = mapped_pack(&pool, &workspace, "2026", &access_ctrl, true).await;
+    let inactive_pack: i64 = sqlx::query_scalar(
+        "INSERT INTO framework_packs (workspace_id,origin,framework,edition,name,source_note,
+             licence_note,content_digest,recorded_by_member_id,request_id)
+         VALUES ($1,'custom','iso27001','2022','ISO 27001 Retired','Northwind import','Internal use',
+             repeat('b',64),'operator','pack-iso-retired')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let inactive_req: i64 = sqlx::query_scalar(
+        "INSERT INTO framework_pack_requirements (workspace_id,pack_id,position,identifier,title)
+         VALUES ($1,$2,0,'A.9.4','System and application access control') RETURNING id",
+    )
+    .bind(&workspace)
+    .bind(inactive_pack)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO framework_requirement_mappings (workspace_id,requirement_id,control_id,
+             control_revision,mapped_by_member_id,request_id)
+         VALUES ($1,$2,$3::bigint,1,'operator','map-iso-retired')",
+    )
+    .bind(&workspace)
+    .bind(inactive_req)
+    .bind(&backup_ctrl)
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (index, state) in [(0, true), (1, false)] {
+        sqlx::query(
+            "INSERT INTO framework_pack_activations (workspace_id,pack_id,active,recorded_by_member_id,request_id)
+             VALUES ($1,$2,$3,'operator','act-iso-' || $4)",
+        )
+        .bind(&workspace)
+        .bind(inactive_pack)
+        .bind(state)
+        .bind(index.to_string())
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    let unmapped_pack: i64 = sqlx::query_scalar(
+        "INSERT INTO framework_packs (workspace_id,origin,framework,edition,name,source_note,
+             licence_note,content_digest,recorded_by_member_id,request_id)
+         VALUES ($1,'custom','hipaa','2026','HIPAA Safeguards','Northwind import','Internal use',
+             repeat('c',64),'operator','pack-hipaa-unmapped')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let unmapped_req: i64 = sqlx::query_scalar(
+        "INSERT INTO framework_pack_requirements (workspace_id,pack_id,position,identifier,title)
+         VALUES ($1,$2,0,'164.312','Technical safeguards') RETURNING id",
+    )
+    .bind(&workspace)
+    .bind(unmapped_pack)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO framework_pack_activations (workspace_id,pack_id,active,recorded_by_member_id,request_id)
+         VALUES ($1,$2,true,'operator','act-hipaa')",
+    )
+    .bind(&workspace)
+    .bind(unmapped_pack)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO framework_requirement_mappings (workspace_id,requirement_id,control_id,
+             control_revision,mapped_by_member_id,request_id,unmapped_at,unmapped_by_member_id)
+         VALUES ($1,$2,$3::bigint,1,'operator','map-hipaa-unmapped',statement_timestamp(),'operator')",
+    )
+    .bind(&workspace)
+    .bind(unmapped_req)
+    .bind(&backup_ctrl)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Search by prompt substring (case-insensitive).
+    let by_prompt = fixture.register("?q=OKTA%20PRODUCTION").await;
+    assert_eq!(keys(&by_prompt), vec![req1.clone()]);
+    assert_eq!(by_prompt["matching"], 1);
+    assert_eq!(by_prompt["counts"]["total"], 1);
+
+    // Search by control title substring (case-insensitive).
+    let by_control = fixture.register("?q=restore%20drill").await;
+    assert_eq!(keys(&by_control), vec![req2.clone()]);
+    assert_eq!(by_control["matching"], 1);
+    assert_eq!(by_control["counts"]["total"], 1);
+
+    // Search by active mapped framework requirement identifier and pack name (case-insensitive).
+    let by_requirement = fixture.register("?q=cc6.1").await;
+    assert_eq!(keys(&by_requirement), vec![req1.clone()]);
+    assert_eq!(by_requirement["matching"], 1);
+    assert_eq!(by_requirement["counts"]["total"], 1);
+
+    let by_pack_name = fixture.register("?q=soc%202%202026").await;
+    assert_eq!(keys(&by_pack_name), vec![req1.clone()]);
+    assert_eq!(by_pack_name["matching"], 1);
+    assert_eq!(by_pack_name["counts"]["total"], 1);
+
+    // Inactive framework packs and unmapped requirements do not match search.
+    for ignored in [
+        "a.9.4",
+        "ISO%2027001%20Retired",
+        "164.312",
+        "HIPAA%20Safeguards",
+    ] {
+        let empty = fixture.register(&format!("?q={ignored}")).await;
+        assert_eq!(empty["matching"], 0, "{ignored}: {empty}");
+        assert_eq!(empty["counts"]["total"], 0, "{ignored}: {empty}");
+    }
+
+    // Blank q acts as unfiltered.
+    let blank = fixture.register("?q=%20%20").await;
+    assert_eq!(blank["matching"], 2);
+    assert_eq!(blank["counts"]["total"], 2);
+
+    // Control chars and >160 chars are rejected with 400.
+    let (ctrl_status, ctrl_body) = call(
+        &app,
+        &format!("{REGISTER}?q=bad%0Aline"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(
+        (ctrl_status, ctrl_body),
+        (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"}))
+    );
+    let long_q = "a".repeat(161);
+    let (long_status, long_body) = call(
+        &app,
+        &format!("{REGISTER}?q={long_q}"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(
+        (long_status, long_body),
+        (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"}))
+    );
+}

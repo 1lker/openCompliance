@@ -647,7 +647,7 @@ impl<'a> TargetColumns<'a> {
                 columns.control_id = Some(positive_id(control_id)?);
                 columns.manual_evidence_id = Some(positive_id(manual_evidence_id)?);
                 columns.manual_control_revision = Some(*control_revision);
-                columns.manual_document_digest = Some(document_digest);
+                columns.manual_document_digest = document_digest.as_deref();
             }
             FeedbackSelection::Policy(PolicyFeedbackTarget::PolicyVersion {
                 policy_id,
