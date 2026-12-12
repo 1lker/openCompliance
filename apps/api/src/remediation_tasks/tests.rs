@@ -1917,6 +1917,18 @@ async fn migration_0217_moves_github_scheduled_tasks_to_connector_check_preservi
     .unwrap();
 
     // Seed scheduled runs and legacy github_scheduled_check tasks (one open, one verified).
+    crate::github_schedule_store::configure(
+        &mut tx,
+        &w,
+        Some(crate::github_schedule_store::Scope {
+            installation_id: NonZeroU64::new(2).unwrap(),
+            repository_id: NonZeroU64::new(8001).unwrap(),
+        }),
+        24,
+        true,
+    )
+    .await
+    .unwrap();
     for (run_id, outcome, check_id, from, due) in [
         (1i64, "failed", &pr201.check_id, "2026-01-15T00:00:00Z", "2026-01-16T00:00:00Z"),
         (2i64, "failed", &pr202.check_id, "2026-01-16T00:00:00Z", "2026-01-17T00:00:00Z"),

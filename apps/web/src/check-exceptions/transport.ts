@@ -232,12 +232,9 @@ function decodeVerifiedRetest(value: unknown): VerifiedRetest | undefined {
     remediationId, proofRunId, proofCheckId, proofEvidenceRevisionDigest, observedAt, verifiedAt, verifiedByMemberId, linkedAt, linkedByMemberId,
   } = raw;
   const hasVerifier = verifiedByMemberId !== undefined && verifiedByMemberId !== null;
-  const people = peopleOf(
-    raw,
-    hasVerifier
-      ? { verifiedBy: "verifiedByMemberId", linkedBy: "linkedByMemberId" }
-      : { linkedBy: "linkedByMemberId" },
-  );
+  const people = hasVerifier
+    ? peopleOf(raw, { verifiedBy: "verifiedByMemberId", linkedBy: "linkedByMemberId" })
+    : peopleOf(raw, { linkedBy: "linkedByMemberId" });
   if (!people || !isProgramRecordId(remediationId)
     || (proofRunId !== undefined && proofRunId !== null && !isProgramRecordId(proofRunId))
     || typeof proofCheckId !== "string" || !proofCheckId

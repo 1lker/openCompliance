@@ -801,6 +801,8 @@ async fn withdrawing_renewal_keeps_earlier_approved_exception_on_same_revision_a
 
     // 4. Audit engagement check read and signed handoff export both return approved #1.
     let binding = json!({"workspaceId": workspace, "memberId": "proposer"});
+    let period_from = (Utc::now() - Duration::days(30)).format("%Y-%m-%d").to_string();
+    let period_until = (Utc::now() + Duration::days(30)).format("%Y-%m-%d").to_string();
     let (status, engagement) = call(
         &app,
         "/api/audit-engagements",
@@ -811,9 +813,9 @@ async fn withdrawing_renewal_keeps_earlier_approved_exception_on_same_revision_a
             "requestId": "ren-withdraw-eng",
             "title": "Renewal withdrawal audit",
             "reviewerMemberId": "auditor",
-            "periodFrom": "2026-01-01",
-            "periodUntil": "2026-02-01",
-            "accessStartsOn": "2026-01-01",
+            "periodFrom": period_from,
+            "periodUntil": period_until,
+            "accessStartsOn": period_from,
             "accessEndsOn": "2999-12-31",
             "selections": [{"kind": "check", "checkId": failed, "evidenceRevisionDigest": digest}],
         })),

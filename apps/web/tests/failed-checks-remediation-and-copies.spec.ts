@@ -819,7 +819,7 @@ test("migrated GitHub task changes owner inline without severity, VerifiedRetest
     sourceId: "chk-gh-migrated-1",
     ownerMemberId: "marco-alvarez",
   });
-  expect(assignPayloads[0].severity).toBeUndefined();
+  expect(assignPayloads[0]?.severity).toBeUndefined();
 
   // VerifiedRetestPicker lists a verified connector_check remediation task from /api/remediations?checkId=
   // and links it via POST .../retest without requiring /api/remediations/github.
