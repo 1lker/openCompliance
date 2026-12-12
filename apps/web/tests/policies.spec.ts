@@ -123,9 +123,12 @@ async function fixture(page: Page, options: Policy[] | FixtureOptions = {}) {
 }
 
 async function open(page: Page, title: string = draft.title) {
-  const row = page.getByRole("table", { name: "Policies" }).getByRole("button", { name: title, exact: true });
-  await expect(row).toBeEnabled();
+  const row = page.getByRole("table", { name: "Policies" }).getByRole("link", { name: title, exact: true });
+  await expect(row).toBeVisible();
   await row.press("Enter");
+  const peek = page.getByRole("dialog", { name: title });
+  await expect(peek).toBeVisible();
+  await peek.getByRole("link", { name: "Open full record", exact: true }).click();
   await expect(page.getByRole("heading", { name: title, level: 1 })).toBeFocused();
 }
 
@@ -138,7 +141,7 @@ test("the register hides search when empty and shows state, owner display name, 
   setPolicies([summary, overdue]);
   await page.reload();
   const table = page.getByRole("table", { name: "Policies" });
-  await expect(table.getByRole("button", { name: draft.title, exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: draft.title, exact: true })).toBeVisible();
   await expect(page.getByText("2 policies", { exact: true })).toBeVisible();
   await expect(table).toContainText("In review");
   await expect(table).toContainText("Priya Shah");
@@ -147,7 +150,7 @@ test("the register hides search when empty and shows state, owner display name, 
   await expect(page.getByRole("button", { name: "New policy", exact: true })).toHaveCount(1);
   await page.getByRole("searchbox", { name: "Search policies" }).fill("acceptable");
   await expect(page.getByText("1 policy", { exact: true })).toBeVisible();
-  await expect(table.getByRole("button", { name: draft.title, exact: true })).toHaveCount(0);
+  await expect(table.getByRole("link", { name: draft.title, exact: true })).toHaveCount(0);
   await page.getByRole("searchbox", { name: "Search policies" }).fill("nothing like this");
   await expect(page.getByRole("heading", { name: "No policies match" })).toBeVisible();
   await page.getByRole("button", { name: "Clear search", exact: true }).press("Enter");
@@ -208,7 +211,7 @@ test("a record shows its facts strip, comparison diff, expandable history links,
   const revision = historyRegion.getByRole("region", { name: "Policy revision 1", exact: true });
   await expect(revision.getByText("Access is reviewed yearly.")).toBeVisible();
   await expect(revision.getByRole("link", { name: "View acknowledgements" })).toHaveAttribute("href", "/policies/49?tab=acknowledgements");
-  await expect(revision.getByRole("link", { name: /^View timeline/ })).toHaveAttribute("href", "/policies/49?tab=timeline");
+  await expect(revision.getByRole("button", { name: "View point-in-time roster", exact: true })).toBeVisible();
   await first.press("Enter");
   await expect(first).toHaveAttribute("aria-expanded", "false");
   await expect(historyRegion.getByText("Access is reviewed yearly.")).toBeHidden();
@@ -220,7 +223,7 @@ test("a record shows its facts strip, comparison diff, expandable history links,
 
   // Returning via breadcrumb restores focus to the opened policy row.
   await crumbs.getByRole("link", { name: "Policies", exact: true }).click();
-  await expect(page.getByRole("table", { name: "Policies" }).getByRole("button", { name: draft.title, exact: true })).toBeFocused();
+  await expect(page.getByRole("table", { name: "Policies" }).getByRole("link", { name: draft.title, exact: true })).toBeFocused();
 
   // Opening an in-force record deduplicates state and revision in the facts strip.
   await open(page, overdue.title);
@@ -279,12 +282,17 @@ test("approving your own revision explains why Record review is disabled and con
   await drawer.getByRole("radio", { name: /^Approve/ }).check();
   await expect(submit).toBeDisabled();
   await expect(status).toContainText(/\S/);
+  await expect(drawer.getByLabel("Effective from")).not.toHaveValue("");
 
   await drawer.getByLabel("Review reason").fill("Ready for the deployment team.");
-  await expect(submit).toBeDisabled();
-  await expect(status).toContainText(/\S/);
+  await expect(submit).toBeEnabled();
   await expect(drawer.getByRole("radio", { name: /^Request changes/ })).not.toBeChecked();
   expect(reviews).toEqual([]);
+
+  await drawer.getByLabel("Effective from").fill("");
+  await drawer.getByLabel("Effective from").press("Enter");
+  await expect(submit).toBeDisabled();
+  await expect(status).toContainText(/\S/);
 
   await drawer.getByLabel("Effective from").fill("4 Jan 2027");
   await drawer.getByLabel("Effective from").press("Enter");
@@ -589,7 +597,7 @@ test("clicking the Policies breadcrumb while a write is in flight keeps the reco
   await expect(unlinked).toBeVisible();
 
   await policiesLink.click();
-  await expect(page.getByRole("table", { name: "Policies" }).getByRole("button", { name: templatePolicy.title, exact: true })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Policies" }).getByRole("link", { name: templatePolicy.title, exact: true })).toBeVisible();
 });
 
 test("a policy record keeps its URL and tab across reload, Back and copied links, and honors modified breadcrumb clicks", async ({ page }) => {
@@ -694,7 +702,7 @@ test("a missing, malformed or unreadable policy shows the not-found state with a
 
   await backLink.click();
   await expect(page).toHaveURL("/policies");
-  await expect(page.getByRole("table", { name: "Policies" }).getByRole("button", { name: draft.title, exact: true })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Policies" }).getByRole("link", { name: draft.title, exact: true })).toBeVisible();
 
   // Malformed policy ID never calls the API and shows the not-found state.
   await page.goto("/policies/not-a-policy");

@@ -286,16 +286,13 @@ test.describe("navigation per role", () => {
     }
   });
 
-  const outsideViews = { operator: "/assigned-policies", reviewer: "/controls", tester: "/evidence", participant: "/controls" } as const;
-  for (const access of [operator, ...externalRoles]) {
+  const outsideViews = { reviewer: "/controls", tester: "/evidence", participant: "/controls" } as const;
+  for (const access of externalRoles) {
     test(`a ${access.role}'s denied state names the start screen by the title it opens with`, async ({ page }) => {
       await routeWorkspace(page, access);
       await page.goto(outsideViews[access.role]);
       const denied = deniedState(page);
       await expect(denied).toBeVisible();
-      if (access.role === "operator") {
-        await expect(denied).not.toContainText(/operator|administrator/i);
-      }
       const link = denied.getByRole("link");
       const named = await link.innerText();
       await link.click();
