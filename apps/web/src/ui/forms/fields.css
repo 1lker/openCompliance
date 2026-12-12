@@ -2,8 +2,8 @@
  * Form fields as claude.ai draws them (product owner decision D7, 12 Dec 2026): filled and borderless, one gap between
  * fields and one between a label and its field.
  *
- * Every value is an Astryx token. The three measurements Astryx has no token for are defined once, below, each with the
- * claude.ai measurement it comes from. The rules sit in Astryx's own theme layer, so they replace the shipped field
+ * Every value is an Astryx token. The measurements Astryx has no token for (fill, field gap, label gap, field radius,
+ * textarea radius) are defined once, below, each with the claude.ai measurement it comes from. The rules sit in Astryx's own theme layer, so they replace the shipped field
  * look the way a `defineTheme` component entry does, and no screen carries a class or a number. When the shared theme
  * layer (`appearance.tsx`) takes the measured tokens, this file moves there as `defineTheme` component entries for
  * `text-input`, `text-area`, `selector`, `multi-selector`, `typeahead`, `date-input`, `number-input`, `field`,
@@ -25,6 +25,12 @@
     --oc-field-gap: var(--spacing-7);
     /* From a label to its field: claude.ai's create dialog puts 12 between them (`gap-sm`). */
     --oc-field-label-gap: var(--spacing-3);
+    /* Field height: claude.ai's text field is 40 high (create dialog, measured 12 Dec 2026), at every width. */
+    --oc-field-height: var(--spacing-10);
+    /* Field radius: claude.ai's text field is radius 10 (create dialog, measured 12 Dec 2026). */
+    --oc-field-radius: 0.625rem;
+    /* Textarea radius: claude.ai's textarea is radius 8 (create dialog, measured 12 Dec 2026). */
+    --oc-textarea-radius: var(--spacing-2);
   }
 
   /*
@@ -42,6 +48,51 @@
   .astryx-multi-selector[data-variant="input"] {
     --color-border-emphasized: transparent;
     background-color: var(--oc-field-fill);
+  }
+
+  /*
+   * One height and one radius for every single-line form field. The wrapper carries the height, so the control inside it
+   * has no padding of its own to add to it. The textarea takes the textarea radius and keeps its own height. The
+   * toolbar search is not a form field: its size is the toolbar's.
+   */
+  :is(
+      .astryx-text-input,
+      .astryx-typeahead,
+      .astryx-date-input,
+      .astryx-date-time-input,
+      .astryx-number-input,
+      .astryx-selector[data-variant="input"],
+      .astryx-multi-selector[data-variant="input"]
+    ):not(.oc-filter-bar *) {
+    min-height: var(--oc-field-height);
+    padding-block: 0;
+    border-radius: var(--oc-field-radius);
+  }
+
+  .astryx-text-area {
+    border-radius: var(--oc-textarea-radius);
+  }
+
+  /*
+   * Below 640 px Astryx makes the controls inside a select and a picker 44 high for touch, which would make the field
+   * 46; the field keeps 40 and the 44 high control stays as its pointer target.
+   */
+  @media (width < 40rem) {
+    :is(.astryx-typeahead, .astryx-selector[data-variant="input"]):not(.oc-filter-bar *) {
+      height: var(--oc-field-height);
+    }
+  }
+
+  /*
+   * The text in a field is at least 16 px on a phone so the browser does not zoom in when the field is focused. Astryx
+   * already draws it at 16 when the pointer is coarse and at 14 otherwise; `--font-size-lg` is the 17 px step.
+   */
+  @media (width < 40rem) and (pointer: fine) {
+    :is(.astryx-text-input, .astryx-typeahead, .astryx-date-input, .astryx-date-time-input, .astryx-number-input) input,
+    .astryx-text-area-control,
+    :is(.astryx-selector, .astryx-multi-selector)[data-variant="input"] > button {
+      font-size: var(--font-size-lg);
+    }
   }
 
   /* One gap between the fields of a form, and one from a label to its field. */
