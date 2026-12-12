@@ -220,9 +220,12 @@ fn compose_forwards_all_missing_connectors_and_gcp_settings() {
     }
 }
 
+type SecretMount = (&'static str, &'static str, &'static str);
+type OverlaySpec = (&'static str, &'static [SecretMount]);
+
 #[test]
 fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
-    let overlays: &[(&str, &[(&str, &str, &str)])] = &[
+    let overlays: &[OverlaySpec] = &[
         (
             "compose.azure.yaml",
             &[(
@@ -506,9 +509,10 @@ fn compose_google_cloud_overlay_does_not_require_service_account() {
         ),
     ];
     let config = crate::google_cloud::Config::from_settings(&policy, true, |key| {
+        let full = format!("OPEN_COMPLIANCE_GCP_{key}");
         forwarded
-            .contains(key)
-            .then(|| lookup(key_file_env)(key))
+            .contains(&full)
+            .then(|| lookup(key_file_env)(&full))
             .flatten()
     })
     .expect("GCP key-file config through compose.yaml should be valid")
@@ -563,33 +567,33 @@ fn compose_forwarded_env_enables_all_19_connectors() {
     );
 
     // 2. Azure
+    let azure_entries: &[(&str, &str)] = &[
+        ("OPEN_COMPLIANCE_AZURE_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_AZURE_TENANT_ID",
+            "11111111-1111-1111-1111-111111111111",
+        ),
+        (
+            "OPEN_COMPLIANCE_AZURE_SUBSCRIPTIONS",
+            "22222222-2222-2222-2222-222222222222",
+        ),
+        (
+            "OPEN_COMPLIANCE_AZURE_CLIENT_ID",
+            "33333333-3333-3333-3333-333333333333",
+        ),
+        (
+            "OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE",
+            "/run/secrets/azure_client_secret",
+        ),
+    ];
     assert!(
-        crate::azure::Config::from_settings(
-            &policy,
-            true,
-            with_forwarded(
-                &forwarded,
-                &[
-                    ("OPEN_COMPLIANCE_AZURE_WORKSPACE", "northwind"),
-                    (
-                        "OPEN_COMPLIANCE_AZURE_TENANT_ID",
-                        "11111111-1111-1111-1111-111111111111",
-                    ),
-                    (
-                        "OPEN_COMPLIANCE_AZURE_SUBSCRIPTIONS",
-                        "22222222-2222-2222-2222-222222222222",
-                    ),
-                    (
-                        "OPEN_COMPLIANCE_AZURE_CLIENT_ID",
-                        "33333333-3333-3333-3333-333333333333",
-                    ),
-                    (
-                        "OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE",
-                        "/run/secrets/azure_client_secret",
-                    ),
-                ],
-            ),
-        )
+        crate::azure::Config::from_settings(&policy, true, |key| {
+            let full = format!("OPEN_COMPLIANCE_AZURE_{key}");
+            forwarded
+                .contains(&full)
+                .then(|| lookup(azure_entries)(&full))
+                .flatten()
+        })
         .unwrap()
         .is_some(),
         "Azure must turn on when forwarded through compose.yaml"
