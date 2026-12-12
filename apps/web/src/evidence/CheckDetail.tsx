@@ -123,10 +123,10 @@ function CheckRedactionsRegion({
                       items={[
                         titleText ? <DateText key="at" value={redaction.createdAt} withTime /> : null,
                         hiddenLabel,
-                        <Identifier key="digest" value={redaction.redactedDigest} label="redacted copy fingerprint" />,
                       ]}
                     />
                   )}
+                  body={<Identifier value={redaction.redactedDigest} label="redacted copy fingerprint" />}
                   metaTitle={metaTitle}
                   menu={(
                     <MoreMenu
