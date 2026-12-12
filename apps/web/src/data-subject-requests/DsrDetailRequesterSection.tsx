@@ -3,26 +3,23 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, MachineText, Region, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, MachineText, Region, TightStack } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
-import { intakeChannelLabel, isDsrClosed, processingRoleLabel, requesterTypeLabel } from "./format";
-import type { DataSubjectRequestDetail, DsrRequesterDetails } from "./types";
-
-function hasIdentifyingValues(details: DsrRequesterDetails | null | undefined): details is DsrRequesterDetails {
-  if (!details) return false;
-  return Boolean(
-    details.fullName?.trim()
-    || details.contactEmail?.trim()
-    || details.contactDetails?.trim()
-    || details.identifyingNotes?.trim(),
-  );
-}
+import {
+  hasIdentifyingValues,
+  intakeChannelLabel,
+  isDsrClosed,
+  processingRoleLabel,
+  requesterTypeLabel,
+} from "./format";
+import type { DataSubjectRequestDetail } from "./types";
 
 export type DsrDetailRequesterSectionProps = {
   request: DataSubjectRequestDetail;
   canReadRequesterDetails: boolean;
   canManage: boolean;
   onVerifyIdentity: () => void;
+  onEditRequest?: () => void;
 };
 
 /**
@@ -35,10 +32,11 @@ export function DsrDetailRequesterSection({
   canReadRequesterDetails,
   canManage,
   onVerifyIdentity,
+  onEditRequest,
 }: DsrDetailRequesterSectionProps) {
   const closed = isDsrClosed(request);
   const meta = request.anonymisedAt
-    ? "Identifying details anonymised"
+    ? "Identifying details anonymized"
     : canReadRequesterDetails
       ? "Privacy-restricted details"
       : "Pseudonymized view";
@@ -83,7 +81,7 @@ export function DsrDetailRequesterSection({
               status, and deadline record only.
             </Text>
           ) : hasIdentifyingValues(request.requesterDetails) ? (
-            <Facts placement="stack">
+            <Facts placement="page">
               {request.requesterDetails.fullName && (
                 <MetadataListItem label="Full name">
                   {request.requesterDetails.fullName}
@@ -106,9 +104,16 @@ export function DsrDetailRequesterSection({
               )}
             </Facts>
           ) : (
-            <Text color="secondary">
-              No identifying requester details recorded. Add minimal contact details via Edit request only if needed to respond.
-            </Text>
+            <ContentStack>
+              <Text color="secondary">
+                No identifying requester details recorded.
+              </Text>
+              {!closed && canManage && onEditRequest && (
+                <Actions>
+                  <Button label="Add requester details" variant="secondary" onClick={onEditRequest} />
+                </Actions>
+              )}
+            </ContentStack>
           )}
         </TightStack>
       </ContentStack>

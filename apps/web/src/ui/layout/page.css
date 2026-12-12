@@ -1,0 +1,37 @@
+/*
+ * Shared page-frame styles owned by Page.tsx (PO-13, IAN-772).
+ * Uses only defined Astryx CSS tokens, zero @import, and zero astryx-* selectors.
+ */
+
+/*
+ * PO-13(a) (IAN-772): Record, connection, and settings pages keep their Astryx 960 px width cap
+ * while starting at the content's left edge instead of centring, so page titles hold one left
+ * edge from register to record. Form pages (640 px) and standalone headerless empty states keep
+ * Astryx Layout contentWidth centring. Subtracting LayoutHeader/LayoutContent's inline padding
+ * keeps the exact inner width Astryx's contentWidth produces while keeping the full-bleed header
+ * divider and outer-edge scrollport.
+ */
+.oc-page-capped-960 {
+  inline-size: 100%;
+  max-inline-size: calc(960px - 2 * var(--spacing-6));
+  min-inline-size: 0;
+}
+
+/*
+ * Contain Astryx TabList's :has(:focus-visible) negative inline ring-bleed (-5 px on each side
+ * of the full-bleed strip) within LayoutHeader so keyboard-focusing a tab does not trigger a
+ * 5 px horizontal scroll on AppShell's <main>. First and last tab focus rings remain >= 7 px
+ * inside LayoutHeader (12 px strip inset minus 5 px ring), and overflow-y stays visible.
+ */
+.oc-page-header-bleed {
+  overflow-x: clip;
+}
+
+/*
+ * Transparent ref holder around a full-bleed TabList so Astryx's negative inline-bleed margins
+ * extend directly inside LayoutHeader without creating an intermediate box that reports 24 px
+ * of horizontal overflow when the tab strip itself does not scroll.
+ */
+.oc-page-tabs-bleed {
+  display: contents;
+}

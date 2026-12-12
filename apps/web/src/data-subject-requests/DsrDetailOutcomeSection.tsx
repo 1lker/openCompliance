@@ -102,7 +102,7 @@ export function DsrDetailOutcomeSection({
           </Facts>
 
           {request.outcome === "refused" && (request.refusalReason || request.refusalLegalBasis) && (
-            <Facts placement="peek">
+            <Facts placement="page">
               {request.refusalLegalBasis && (
                 <MetadataListItem label="Legal basis">
                   {request.refusalLegalBasis}

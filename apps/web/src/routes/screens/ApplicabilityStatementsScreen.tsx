@@ -32,6 +32,7 @@ function ApplicabilityStatementsResolver({
     const params = new URLSearchParams(search);
     const statementIds = params.getAll("statement");
     const peekValues = params.getAll("peek");
+    const queryValues = params.getAll("q");
 
     const next = new URLSearchParams({
       view: "frameworks",
@@ -42,6 +43,9 @@ function ApplicabilityStatementsResolver({
     }
     for (const value of peekValues) {
       next.append("peek", value);
+    }
+    for (const value of queryValues) {
+      next.append("q", value);
     }
     return `?${next}`;
   }, [canReadFrameworks, packs.data, search]);
