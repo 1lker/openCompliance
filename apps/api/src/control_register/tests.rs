@@ -1321,10 +1321,7 @@ async fn manual_evidence_and_submissions_accept_external_url_and_path_references
 
     // Optional checksum (Option B): absent or null checksum is accepted on manual evidence and
     // external-reference submissions, while a malformed checksum is still rejected with 400.
-    for (req_id, payload_digest) in [
-        ("absent-digest", None),
-        ("null-digest", Some(Value::Null)),
-    ] {
+    for (req_id, payload_digest) in [("absent-digest", None), ("null-digest", Some(Value::Null))] {
         let mut body = json!({
             "workspaceId": workspace, "memberId": "operator", "requestId": req_id,
             "expectedRevision": 1, "title": "Cloud drive review",

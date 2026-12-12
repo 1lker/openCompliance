@@ -1498,7 +1498,10 @@ async fn audit_feedback_pins_manual_evidence_with_or_without_checksum() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{unhashed_follow_up}");
-    assert_eq!(unhashed_follow_up["selection"]["documentDigest"], Value::Null);
+    assert_eq!(
+        unhashed_follow_up["selection"]["documentDigest"],
+        Value::Null
+    );
 
     let (status, unhashed_reply) = call(
         &app,
@@ -1540,7 +1543,9 @@ async fn audit_feedback_pins_manual_evidence_with_or_without_checksum() {
     )
     .await;
     assert_eq!(export_result.status(), StatusCode::OK);
-    let bytes = to_bytes(export_result.into_body(), 128 * 1024).await.unwrap();
+    let bytes = to_bytes(export_result.into_body(), 128 * 1024)
+        .await
+        .unwrap();
     let handoff = crate::handoff_package::test_support::unpack(&bytes);
     assert_eq!(handoff["feedback"].as_array().unwrap().len(), 4);
 }

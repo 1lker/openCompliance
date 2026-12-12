@@ -1608,7 +1608,12 @@ async fn evidence_register_filters_by_search_query() {
     assert_eq!(by_pack_name["counts"]["total"], 1);
 
     // Inactive framework packs and unmapped requirements do not match search.
-    for ignored in ["a.9.4", "ISO%2027001%20Retired", "164.312", "HIPAA%20Safeguards"] {
+    for ignored in [
+        "a.9.4",
+        "ISO%2027001%20Retired",
+        "164.312",
+        "HIPAA%20Safeguards",
+    ] {
         let empty = fixture.register(&format!("?q={ignored}")).await;
         assert_eq!(empty["matching"], 0, "{ignored}: {empty}");
         assert_eq!(empty["counts"]["total"], 0, "{ignored}: {empty}");
