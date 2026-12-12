@@ -39,7 +39,7 @@ import {
   isElementVisible,
   isUsableFallbackTarget,
 } from "./useRestoreOverlayFocus";
-import { WIDE_DRAWER_MIN_WIDTH_REM } from "./widths";
+import { WIDE_DRAWER_WIDTH } from "./widths";
 
 const MENU_OR_LISTBOX_SELECTOR =
   '[role="menu"], [role="menubar"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="listbox"], [role="option"]';
@@ -219,7 +219,7 @@ export type PeekPanelProps = {
   mark?: MarkRef;
   /** Optional supporting line under the title (such as `<reference> · <kind>`). */
   subtitle?: ReactNode;
-  /** Panel width: record peeks default to `wide` (`max(50%, 40rem)`); below 1024 px every panel fills the width. */
+  /** Panel width: record peeks default to `wide` (half the window, from 40rem up to the theme's wide-panel cap); below 1024 px every panel fills the width. */
   size?: "default" | "wide";
   isOpen: boolean;
   onClose: () => void;
@@ -793,7 +793,7 @@ export function PeekPanel({
       onOpenChange={close}
       label={retained.title}
       side="end"
-      width={compact ? "100%" : retained.size === "wide" ? `max(50%, ${WIDE_DRAWER_MIN_WIDTH_REM}rem)` : undefined}
+      width={compact ? "100%" : retained.size === "wide" ? WIDE_DRAWER_WIDTH : undefined}
       hasScrim={false}
       purpose="info"
       experimental={{ isFullWidthOnMobile: true }}
