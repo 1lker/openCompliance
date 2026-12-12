@@ -199,10 +199,7 @@ pub enum CheckAlertSubject<'a> {
         pull_request: Option<u64>,
     },
     /// A self-reported custom rule check in `custom_rule_results` keyed by `(rule_id, subject)`.
-    CustomRule {
-        rule_id: &'a str,
-        subject: &'a str,
-    },
+    CustomRule { rule_id: &'a str, subject: &'a str },
     /// A check without a `connector_check_records` or `custom_rule_results` subject.
     Standalone {
         provider: Option<Provider>,
@@ -475,10 +472,7 @@ pub async fn emit_check_failed_if_eligible(
             );
         }
         CheckAlertSubject::CustomRule { rule_id, subject } => {
-            payload.insert(
-                "source".to_owned(),
-                Value::String("custom_rule".to_owned()),
-            );
+            payload.insert("source".to_owned(), Value::String("custom_rule".to_owned()));
             payload.insert("ruleId".to_owned(), Value::String(rule_id.to_owned()));
             payload.insert("targetName".to_owned(), Value::String(subject.to_owned()));
         }
@@ -507,7 +501,12 @@ pub async fn emit_check_failed_if_eligible(
         workspace,
         NotificationEventKind::CheckFailed,
         check_failed_dedupe_key(check_id),
-        NotificationTarget::new("check", check_id, title, format!("/evidence?check={check_id}")),
+        NotificationTarget::new(
+            "check",
+            check_id,
+            title,
+            format!("/evidence?check={check_id}"),
+        ),
         RecipientScope::Workspace,
     )
     .with_batch_key(batch_key)

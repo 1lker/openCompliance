@@ -180,7 +180,10 @@ async fn emit_attention_if_transitioned(
     let event = NewNotificationEvent::new(
         workspace,
         NotificationEventKind::ConnectorAttention,
-        format!("connector_attention:{}:{health_event_id}", provider.as_str()),
+        format!(
+            "connector_attention:{}:{health_event_id}",
+            provider.as_str()
+        ),
         NotificationTarget::new(
             "connector",
             provider.as_str(),

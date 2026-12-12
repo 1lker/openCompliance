@@ -1035,7 +1035,11 @@ mod tests {
         .fetch_all(&pool)
         .await
         .unwrap();
-        assert_eq!(rows.len(), 2, "only sched-fail-1 and sched-fail-2 should alert");
+        assert_eq!(
+            rows.len(),
+            2,
+            "only sched-fail-1 and sched-fail-2 should alert"
+        );
         assert_eq!(rows[0].0, "sched-fail-1");
         assert_eq!(rows[1].0, "sched-fail-2");
         assert!(rows[0].1.is_some());

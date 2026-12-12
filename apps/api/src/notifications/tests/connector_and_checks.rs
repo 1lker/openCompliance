@@ -392,7 +392,10 @@ async fn connector_health_transitions_emit_once_and_roll_back_atomically() {
         first.event_kind,
         NotificationEventKind::ConnectorAttention.as_str()
     );
-    assert_eq!(first.category, NotificationCategory::ConnectorHealth.as_str());
+    assert_eq!(
+        first.category,
+        NotificationCategory::ConnectorHealth.as_str()
+    );
     assert_eq!(first.batch_key, None);
     assert_eq!(first.actor_member_id, None);
     assert_eq!(first.target_kind, "connector");
@@ -779,7 +782,10 @@ async fn active_exception_and_open_remediation_suppress_check_failed_events() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{review}");
-    let digest = review["evidenceRevisionDigest"].as_str().unwrap().to_owned();
+    let digest = review["evidenceRevisionDigest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let expires = (now + Duration::days(30)).to_rfc3339();
     let (status, proposed) = call_session(
@@ -977,44 +983,47 @@ async fn imported_prowler_checks_batch_in_same_tx_and_skip_passing_and_unchanged
     let t3 = t1 + Duration::seconds(23);
     let t4 = t1 + Duration::seconds(37);
 
-    let make_imported =
-        |rule_id: &str, target_id: &str, outcome: Outcome, coverage: Coverage, at: DateTime<Utc>| {
-            ImportedCheckResult::new(
-                ImportedCollection {
-                    rule: ImportedRuleIdentity {
-                        id: rule_id.to_owned(),
-                        version: format!("{rule_id}@1"),
-                        provider: Provider::Aws,
-                        permissions: vec!["prowler:json-ocsf".to_owned()],
-                        check_prefix: "prowler".to_owned(),
-                        title: format!("Prowler {rule_id}"),
-                        statement: format!("Prowler check {rule_id}"),
-                    },
-                    target: Target {
-                        id: target_id.to_owned(),
-                        name: target_id.to_owned(),
-                    },
-                    run: ImportedCollectionRun {
-                        requested_scope: vec!["account:111122223333".to_owned()],
-                        window_from: None,
-                        as_of: at,
-                        collector_version: "prowler/5.53.0".to_owned(),
-                        started_at: at,
-                        finished_at: at,
-                    },
-                    coverage,
+    let make_imported = |rule_id: &str,
+                         target_id: &str,
+                         outcome: Outcome,
+                         coverage: Coverage,
+                         at: DateTime<Utc>| {
+        ImportedCheckResult::new(
+            ImportedCollection {
+                rule: ImportedRuleIdentity {
+                    id: rule_id.to_owned(),
+                    version: format!("{rule_id}@1"),
+                    provider: Provider::Aws,
+                    permissions: vec!["prowler:json-ocsf".to_owned()],
+                    check_prefix: "prowler".to_owned(),
+                    title: format!("Prowler {rule_id}"),
+                    statement: format!("Prowler check {rule_id}"),
                 },
-                outcome,
-                vec![Observation {
-                    key: "finding".to_owned(),
-                    label: "Prowler finding".to_owned(),
-                    detail: format!("Finding at {}", at.timestamp()),
-                    source: "Prowler 5.53.0".to_owned(),
-                    observed_at: at,
-                }],
-                format!("Imported {rule_id}"),
-            )
-        };
+                target: Target {
+                    id: target_id.to_owned(),
+                    name: target_id.to_owned(),
+                },
+                run: ImportedCollectionRun {
+                    requested_scope: vec!["account:111122223333".to_owned()],
+                    window_from: None,
+                    as_of: at,
+                    collector_version: "prowler/5.53.0".to_owned(),
+                    started_at: at,
+                    finished_at: at,
+                },
+                coverage,
+            },
+            outcome,
+            vec![Observation {
+                key: "finding".to_owned(),
+                label: "Prowler finding".to_owned(),
+                detail: format!("Finding at {}", at.timestamp()),
+                source: "Prowler 5.53.0".to_owned(),
+                observed_at: at,
+            }],
+            format!("Imported {rule_id}"),
+        )
+    };
 
     // Even when findings inside one Prowler scan carry different observed_at timestamps,
     // recording them in one transaction batches all newly failed / insufficient_evidence checks.
@@ -1144,7 +1153,10 @@ async fn github_captures_and_windows_emit_batched_check_failed_and_skip_passing_
 
     let rows = outbox_rows(&pool, &workspace).await;
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].event_kind, NotificationEventKind::CheckFailed.as_str());
+    assert_eq!(
+        rows[0].event_kind,
+        NotificationEventKind::CheckFailed.as_str()
+    );
     assert_eq!(rows[0].target_id, failed_single.check_id);
     assert_eq!(rows[0].payload.0["provider"], "github");
     assert_eq!(rows[0].payload.0["status"], "failed");
@@ -1310,7 +1322,10 @@ async fn custom_rules_push_emits_on_transition_and_skips_passing_replays_and_unc
 
     let rows = outbox_rows(&pool, &workspace).await;
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].event_kind, NotificationEventKind::CheckFailed.as_str());
+    assert_eq!(
+        rows[0].event_kind,
+        NotificationEventKind::CheckFailed.as_str()
+    );
     assert_eq!(rows[0].target_id, failed_id);
     assert_eq!(rows[0].target_title, "Backup restore tested");
     assert_eq!(rows[0].link_path, format!("/evidence?check={failed_id}"));
