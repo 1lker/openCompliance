@@ -1096,6 +1096,9 @@ impl BackgroundCheckJudgedInputs {
                 self.max_completed_accepted_days_late
                     .is_some_and(|days| days > u32::from(tol))
                     || self
+                        .max_completed_unclassified_days_late
+                        .is_some_and(|days| days > u32::from(tol))
+                    || self
                         .max_pending_days_past_start
                         .is_some_and(|days| days > u32::from(tol))
             });
@@ -1397,7 +1400,16 @@ pub fn evaluate_background_check(
                     }
                 }
             }
-            ScreeningMatchKey::CandidateId => {}
+            ScreeningMatchKey::CandidateId => {
+                for rec in &conflict.records {
+                    if let Some(raw) = rec.candidate_id.as_deref() {
+                        let cand = raw.trim();
+                        if !cand.is_empty() {
+                            hr_known_keys.insert(cand.to_owned());
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1867,15 +1879,30 @@ pub fn evaluate_background_check(
                     None => {
                         let _ = checked_inc(&mut judged.completed_unclassified_count);
                         update_max(&mut judged.max_completed_unclassified_days_late, days_late);
-                        summary_undecided_count = summary_undecided_count.saturating_add(1);
-                        (
-                            ScreeningPriority::Undecided,
-                            "Joiner screening waiting on accepted outcomes",
-                            format!(
-                                "Person {} from {} (start {start}, screening {check_ref}) completed on {completed_on} with outcome '{outcome}' ({days_between} days vs start); accepted outcomes are not set.",
-                                person.id, person_source
-                            ),
-                        )
+                        match tolerance {
+                            Some(tol) if days_late > u32::from(tol) => {
+                                failed_count = failed_count.saturating_add(1);
+                                (
+                                    ScreeningPriority::Failed,
+                                    "Joiner screening completed late",
+                                    format!(
+                                        "Person {} from {} (start {start}, screening {check_ref}) completed on {completed_on} ({days_late} days after start, exceeding {tol}-day tolerance) with outcome '{outcome}'; accepted outcomes are not set.",
+                                        person.id, person_source
+                                    ),
+                                )
+                            }
+                            _ => {
+                                summary_undecided_count = summary_undecided_count.saturating_add(1);
+                                (
+                                    ScreeningPriority::Undecided,
+                                    "Joiner screening waiting on accepted outcomes",
+                                    format!(
+                                        "Person {} from {} (start {start}, screening {check_ref}) completed on {completed_on} with outcome '{outcome}' ({days_between} days vs start); accepted outcomes are not set.",
+                                        person.id, person_source
+                                    ),
+                                )
+                            }
+                        }
                     }
                     Some(accepted) if !accepted.contains(&outcome) => {
                         let _ = checked_inc(&mut judged.completed_rejected_count);
