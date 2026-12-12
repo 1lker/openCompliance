@@ -40,14 +40,6 @@ function signInSummary(member: MemberRow, method: SignInMethod): string {
   return "Sign-in code";
 }
 
-function memberSubtitle(member: MemberRow): string {
-  if (!member.role) return "No role";
-  if (member.role === "operator" && member.presets?.length) {
-    return `${memberRoles[member.role]} · ${presetLabels(member.presets)}`;
-  }
-  return memberRoles[member.role];
-}
-
 export function MemberPeek({
   peekId,
   member,
@@ -185,7 +177,7 @@ function MemberPeekBody({
       isOpen
       wholeTimes
       title={isSelf ? `${name} (You)` : name}
-      subtitle={memberSubtitle(member)}
+      subtitle="Workspace member"
       headerEndContent={headerEndContent}
       onClose={onClose}
       onPrevious={onPrevious}

@@ -15,118 +15,16 @@ import { FormRow, PageFailure } from "../ui/layout";
 import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { meets, viewRequirements } from "../workspace-session/capabilities";
+import {
+  composeExternalPeopleRecord,
+  EXTERNAL_PEOPLE_RECORD_SOURCES,
+  MEMBER_PEOPLE_RECORD_SOURCE,
+  parseExternalPeopleRecord,
+} from "./peopleRecordSources";
 
 type PeopleRecordMode = "member" | "other";
 
 const MEMBER_RECORD_PREFIX = "member:";
-
-type ExternalSourceSpec = {
-  prefix: string;
-  label: string;
-  firstLabel: string;
-  firstPlaceholder: string;
-  secondLabel?: string;
-  secondPlaceholder?: string;
-};
-
-const EXTERNAL_SOURCES: readonly ExternalSourceSpec[] = [
-  {
-    prefix: "google_admin",
-    label: "Google Workspace admin",
-    firstLabel: "User ID",
-    firstPlaceholder: "user-1",
-  },
-  {
-    prefix: "hr_roster",
-    label: "HR roster",
-    firstLabel: "Provider",
-    firstPlaceholder: "bamboohr",
-  },
-  {
-    prefix: "azure_devops_identity",
-    label: "Azure DevOps user",
-    firstLabel: "User key",
-    firstPlaceholder: "user-key",
-  },
-  {
-    prefix: "azure_devops_pr_author",
-    label: "Azure DevOps pull request author",
-    firstLabel: "Repository",
-    firstPlaceholder: "org/repo",
-    secondLabel: "Pull request number",
-    secondPlaceholder: "42",
-  },
-  {
-    prefix: "bitbucket_identity",
-    label: "Bitbucket Cloud user",
-    firstLabel: "Account UUID",
-    firstPlaceholder: "account-uuid",
-  },
-  {
-    prefix: "gitlab_identity",
-    label: "GitLab user",
-    firstLabel: "Project",
-    firstPlaceholder: "group/project",
-    secondLabel: "User",
-    secondPlaceholder: "username",
-  },
-  {
-    prefix: "gitlab_mr_author",
-    label: "GitLab merge request author",
-    firstLabel: "Project",
-    firstPlaceholder: "group/project",
-    secondLabel: "Merge request number",
-    secondPlaceholder: "18",
-  },
-  {
-    prefix: "gitlab_retrospective_approval",
-    label: "GitLab retrospective approval",
-    firstLabel: "Project",
-    firstPlaceholder: "group/project",
-    secondLabel: "Merge request number",
-    secondPlaceholder: "18",
-  },
-];
-
-const MEMBER_SOURCE_SPEC: ExternalSourceSpec = {
-  prefix: "member",
-  label: "Workspace member",
-  firstLabel: "Member ID",
-  firstPlaceholder: "member-id",
-};
-
-function parseExternalRecord(
-  raw: string,
-  specs: readonly ExternalSourceSpec[],
-): { prefix: string; first: string; second: string } {
-  const trimmed = raw.trim();
-  const firstColon = trimmed.indexOf(":");
-  if (firstColon > 0) {
-    const prefix = trimmed.slice(0, firstColon);
-    const rest = trimmed.slice(firstColon + 1);
-    const spec = specs.find((item) => item.prefix === prefix);
-    if (spec) {
-      if (spec.secondLabel) {
-        const lastColon = rest.lastIndexOf(":");
-        if (lastColon >= 0) {
-          return { prefix, first: rest.slice(0, lastColon), second: rest.slice(lastColon + 1) };
-        }
-        return { prefix, first: rest, second: "" };
-      }
-      return { prefix, first: rest, second: "" };
-    }
-  }
-  return { prefix: specs[0]!.prefix, first: "", second: "" };
-}
-
-function composeExternalRecord(spec: ExternalSourceSpec, first: string, second: string): string {
-  const left = first.trim();
-  if (!spec.secondLabel) {
-    return left ? `${spec.prefix}:${left}` : "";
-  }
-  const right = second.trim();
-  return left && right ? `${spec.prefix}:${left}:${right}` : "";
-}
 
 async function listAllWorkspaceMembers(access: WorkspaceAccess, signal: AbortSignal): Promise<MemberRow[]> {
   const members: MemberRow[] = [];
@@ -168,15 +66,6 @@ export function PeopleRecordField({
   const canReadAssignmentMembers = meets(access, "contribution:own_controls");
   const canPickMember = canReadMembers || canReadAssignmentMembers;
 
-  const externalSpecs = useMemo(
-    () => (canPickMember ? EXTERNAL_SOURCES : [MEMBER_SOURCE_SPEC, ...EXTERNAL_SOURCES]),
-    [canPickMember],
-  );
-  const externalOptions = useMemo(
-    () => externalSpecs.map((spec) => ({ value: spec.prefix, label: spec.label })),
-    [externalSpecs],
-  );
-
   const trimmed = value.trim();
   const initialMode: PeopleRecordMode = !canPickMember
     ? "other"
@@ -185,7 +74,30 @@ export function PeopleRecordField({
       : "member";
 
   const [mode, setMode] = useState<PeopleRecordMode>(initialMode);
-  const [externalDraft, setExternalDraft] = useState(() => parseExternalRecord(value, externalSpecs));
+  const [memberDraft, setMemberDraft] = useState(() => (
+    trimmed.startsWith(MEMBER_RECORD_PREFIX) ? trimmed.slice(MEMBER_RECORD_PREFIX.length) : ""
+  ));
+
+  const membersQuery = useQuery({
+    queryKey: ["members", ...sessionScopeKey(access), "people-record-picker"] as const,
+    queryFn: ({ signal }) => listAllWorkspaceMembers(access, signal),
+    enabled: open && mode === "member" && canReadMembers,
+    staleTime: 60_000,
+  });
+
+  const includeManualMemberSource = !canReadMembers || membersQuery.isError;
+  const externalSpecs = useMemo(
+    () => (includeManualMemberSource
+      ? [MEMBER_PEOPLE_RECORD_SOURCE, ...EXTERNAL_PEOPLE_RECORD_SOURCES]
+      : EXTERNAL_PEOPLE_RECORD_SOURCES),
+    [includeManualMemberSource],
+  );
+  const externalOptions = useMemo(
+    () => externalSpecs.map((spec) => ({ value: spec.prefix, label: spec.label })),
+    [externalSpecs],
+  );
+
+  const [externalDraft, setExternalDraft] = useState(() => parseExternalPeopleRecord(value, externalSpecs));
   const wasOpenRef = useRef(false);
 
   useEffect(() => {
@@ -198,17 +110,15 @@ export function PeopleRecordField({
             ? "other"
             : "member",
       );
-      setExternalDraft(parseExternalRecord(currentTrimmed, externalSpecs));
+      setMemberDraft(
+        currentTrimmed.startsWith(MEMBER_RECORD_PREFIX)
+          ? currentTrimmed.slice(MEMBER_RECORD_PREFIX.length)
+          : "",
+      );
+      setExternalDraft(parseExternalPeopleRecord(currentTrimmed, externalSpecs));
     }
     wasOpenRef.current = open;
   }, [canPickMember, externalSpecs, open, value]);
-
-  const membersQuery = useQuery({
-    queryKey: ["members", ...sessionScopeKey(access), "people-record-picker"] as const,
-    queryFn: ({ signal }) => listAllWorkspaceMembers(access, signal),
-    enabled: open && mode === "member" && canReadMembers,
-    staleTime: 60_000,
-  });
 
   useEffect(() => {
     if (membersQuery.error instanceof ControlScopeError) {
@@ -233,16 +143,26 @@ export function PeopleRecordField({
       .sort((a, b) => a.displayName.localeCompare(b.displayName));
   }, [membersQuery.data]);
 
-  const selectedMemberId = trimmed.startsWith(MEMBER_RECORD_PREFIX)
-    ? trimmed.slice(MEMBER_RECORD_PREFIX.length)
-    : "";
+  const matchedSpec = externalSpecs.find((item) => item.prefix === externalDraft.prefix);
+  const activeSpec = matchedSpec ?? externalSpecs[0]!;
+  const activeFirst = matchedSpec ? externalDraft.first : "";
+  const activeSecond = matchedSpec ? externalDraft.second : "";
 
-  const activeSpec = externalSpecs.find((item) => item.prefix === externalDraft.prefix) ?? externalSpecs[0]!;
+  const firstEmpty = !activeFirst.trim();
+  const secondEmpty = !activeSecond.trim();
+  const overflowOnSecond = !firstEmpty && !secondEmpty && activeSecond.trim().length > activeFirst.trim().length;
+  const firstStatus = status && (firstEmpty || (!secondEmpty && !overflowOnSecond)) ? status : undefined;
+  const secondStatus = status && (!firstEmpty && (secondEmpty || overflowOnSecond)) ? status : undefined;
+
+  function selectMember(memberId: string) {
+    setMemberDraft(memberId);
+    onChange(memberId ? `${MEMBER_RECORD_PREFIX}${memberId}` : "");
+  }
 
   function updateExternal(next: { prefix: string; first: string; second: string }) {
     setExternalDraft(next);
     const spec = externalSpecs.find((item) => item.prefix === next.prefix) ?? externalSpecs[0]!;
-    onChange(composeExternalRecord(spec, next.first, next.second));
+    onChange(composeExternalPeopleRecord(spec, next.first, next.second));
   }
 
   return (
@@ -253,14 +173,12 @@ export function PeopleRecordField({
           value={mode}
           onChange={(next) => {
             const nextMode: PeopleRecordMode = next === "other" ? "other" : "member";
+            if (nextMode === mode) return;
             setMode(nextMode);
             if (nextMode === "member") {
-              if (trimmed !== "" && !trimmed.startsWith(MEMBER_RECORD_PREFIX)) {
-                onChange("");
-              }
+              onChange(memberDraft ? `${MEMBER_RECORD_PREFIX}${memberDraft}` : "");
             } else {
-              const composed = composeExternalRecord(activeSpec, externalDraft.first, externalDraft.second);
-              onChange(composed);
+              onChange(composeExternalPeopleRecord(activeSpec, activeFirst, activeSecond));
             }
           }}
           isDisabled={isDisabled}
@@ -282,8 +200,8 @@ export function PeopleRecordField({
                 onAuthFailure={(failure) => onAccessChange?.(failure)}
                 label="Workspace member"
                 description="Switch to Directory, HR, or code-host account for deactivated members or external accounts."
-                value={selectedMemberId}
-                onChange={(memberId) => onChange(memberId ? `${MEMBER_RECORD_PREFIX}${memberId}` : "")}
+                value={memberDraft}
+                onChange={selectMember}
                 status={status}
                 isDisabled={isDisabled}
               />
@@ -306,8 +224,8 @@ export function PeopleRecordField({
             <PersonPicker
               label="Workspace member"
               people={memberOptions}
-              value={selectedMemberId}
-              onChange={(memberId) => onChange(memberId ? `${MEMBER_RECORD_PREFIX}${memberId}` : "")}
+              value={memberDraft}
+              onChange={selectMember}
               status={status}
               isDisabled={isDisabled}
             />
@@ -319,8 +237,8 @@ export function PeopleRecordField({
             onAuthFailure={(failure) => onAccessChange?.(failure)}
             label="Workspace member"
             description="Switch to Directory, HR, or code-host account for deactivated members or external accounts."
-            value={selectedMemberId}
-            onChange={(memberId) => onChange(memberId ? `${MEMBER_RECORD_PREFIX}${memberId}` : "")}
+            value={memberDraft}
+            onChange={selectMember}
             status={status}
             isDisabled={isDisabled}
           />
@@ -342,10 +260,11 @@ export function PeopleRecordField({
               <TextInput
                 label={activeSpec.firstLabel}
                 placeholder={activeSpec.firstPlaceholder}
-                value={externalDraft.first}
-                onChange={(first) => updateExternal({ ...externalDraft, first })}
+                inputMode={activeSpec.firstInputMode}
+                value={activeFirst}
+                onChange={(first) => updateExternal({ prefix: activeSpec.prefix, first, second: activeSecond })}
                 onBlur={onBlur}
-                status={!externalDraft.first.trim() ? status : undefined}
+                status={firstStatus}
                 isDisabled={isDisabled}
                 autoComplete="off"
                 hasSpellCheck={false}
@@ -353,10 +272,11 @@ export function PeopleRecordField({
               <TextInput
                 label={activeSpec.secondLabel}
                 placeholder={activeSpec.secondPlaceholder}
-                value={externalDraft.second}
-                onChange={(second) => updateExternal({ ...externalDraft, second })}
+                inputMode={activeSpec.secondInputMode}
+                value={activeSecond}
+                onChange={(second) => updateExternal({ prefix: activeSpec.prefix, first: activeFirst, second })}
                 onBlur={onBlur}
-                status={externalDraft.first.trim() && !externalDraft.second.trim() ? status : undefined}
+                status={secondStatus}
                 isDisabled={isDisabled}
                 autoComplete="off"
                 hasSpellCheck={false}
@@ -366,8 +286,9 @@ export function PeopleRecordField({
             <TextInput
               label={activeSpec.firstLabel}
               placeholder={activeSpec.firstPlaceholder}
-              value={externalDraft.first}
-              onChange={(first) => updateExternal({ ...externalDraft, first })}
+              inputMode={activeSpec.firstInputMode}
+              value={activeFirst}
+              onChange={(first) => updateExternal({ prefix: activeSpec.prefix, first, second: "" })}
               onBlur={onBlur}
               status={status}
               isDisabled={isDisabled}

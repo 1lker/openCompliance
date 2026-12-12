@@ -10,11 +10,12 @@ import {
   UtcDateTimeField,
   type UtcDateTimeDraft,
 } from "../incidents/forms/UtcDateTimeField";
-import { ApiError } from "../shared/apiError";
+import { ApiError, isAuthError } from "../shared/apiError";
 import { TEXT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { FormRow } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import {
   DATABASE_STATE_LABELS,
   ENCRYPTION_SECRET_LABELS,
@@ -22,6 +23,7 @@ import {
   TRANSIENT_SIGN_IN_LABELS,
 } from "./format";
 import {
+  isRecoveryScopeFailure,
   type RecordRestoreDrillInput,
   type RecoveryDatabaseState,
   type RecoveryEncryptionSecret,
@@ -150,13 +152,13 @@ export function RecordRestoreDrillDrawer({
   isOpen,
   onClose,
   onRecorded,
-  onScopeFailure,
+  onAccessChange,
 }: {
   access: WorkspaceAccess;
   isOpen: boolean;
   onClose: () => void;
   onRecorded: (drill: RestoreDrill) => void;
-  onScopeFailure: (error: unknown) => boolean;
+  onAccessChange: (error?: ApiError) => void;
 }) {
   const [baseline, setBaseline] = useState<DrillDraft>(initialDraft);
   const [draft, setDraft] = useState<DrillDraft>(baseline);
@@ -209,7 +211,16 @@ export function RecordRestoreDrillDrawer({
       requestKeyRef.current = null;
       onRecorded(drill);
     } catch (err) {
-      if (onScopeFailure(err)) return;
+      if (isAuthError(err)) {
+        refuseUnlessDeferred(onAccessChange, err, onClose);
+        return;
+      }
+      if (isRecoveryScopeFailure(err)) {
+        requestKeyRef.current = null;
+        onAccessChange();
+        setSubmitError("Your workspace session changed. Refresh and try again.");
+        return;
+      }
       if (err instanceof ApiError && err.code === "request_id_reused") {
         requestKeyRef.current = null;
         setSubmitError("This submission conflicted with an earlier attempt. Try recording again.");
@@ -233,6 +244,7 @@ export function RecordRestoreDrillDrawer({
       isSubmitting={busy}
       isDirty={isDirty}
       error={submitError || undefined}
+      onFormChange={() => { if (submitError) setSubmitError(""); }}
       formRef={formRef}
     >
       <UtcDateTimeField

@@ -77,7 +77,7 @@ export function retentionErrorMessage(error: unknown, fallback: string): string 
       case "legal_hold_already_released":
         return "This legal hold has already been released.";
       case "evidence_tombstoned":
-        return "This record has already been deleted to a tombstone.";
+        return "This record has already been deleted.";
       case "not_found":
         return "The named record could not be found in this workspace.";
       case "invalid_request":

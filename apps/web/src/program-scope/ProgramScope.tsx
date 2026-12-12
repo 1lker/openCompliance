@@ -258,10 +258,20 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       void write(`create:${JSON.stringify({ ...input, inScopeFrom })}`,
         (requestId, signal) => createScopeEntry(access, input, requestId, signal, inScopeFrom),
         (entry) => {
-          if ((committedSearch || searchDraft.trim()) && !entryMatchesSearch(entry, committedSearch || searchDraft)) {
+          const hadCommittedSearch = Boolean(committedSearch);
+          const willClearSearch = Boolean(
+            (committedSearch || searchDraft.trim()) && !entryMatchesSearch(entry, committedSearch || searchDraft),
+          );
+          if (willClearSearch) {
             clearSearch();
           }
-          records.remember(entry);
+          if (filter === "active" && !(willClearSearch && hadCommittedSearch)) {
+            if (records.pageNumber > 1) {
+              void records.load(null);
+            } else {
+              records.remember(entry);
+            }
+          }
           markSaved(entry.id, "active");
           setForm(null);
           openEntry(entry, "active");

@@ -139,7 +139,6 @@ function RestoreDrillsSectionInner({
     (err: unknown): boolean => {
       if (isAuthError(err)) {
         setAttachingDrill(null);
-        setRecordingDrill(false);
         onAccessChange(err);
         return true;
       }
@@ -400,7 +399,7 @@ function RestoreDrillsSectionInner({
         isOpen={recordingDrill}
         onClose={() => setRecordingDrill(false)}
         onRecorded={handleRecorded}
-        onScopeFailure={handleScopeFailure}
+        onAccessChange={onAccessChange}
       />
       <AttachDrillDrawer
         access={access}

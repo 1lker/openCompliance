@@ -51,8 +51,8 @@ export const sourcePlatformFileLabel: Record<SourcePlatform, string> = {
 
 export function sourcePlatformMissingFileMessage(sourcePlatform: SourcePlatform): string {
   return sourcePlatform === "drata"
-    ? "Choose a Drata API v2 snapshot (.tar.gz or .json)."
-    : "Choose a CISO Assistant backup-full (.tar.gz) archive.";
+    ? "Choose a Drata (.tar.gz or .json) snapshot."
+    : "Choose a CISO Assistant (.tar.gz) archive.";
 }
 
 /** Builds plain-language file-input guidance from live server settings without hardcoding byte limits. */
@@ -369,20 +369,20 @@ export function migrationErrorMessage(
   switch (code) {
     case "archive_empty":
       return sourcePlatform === "drata"
-        ? "The uploaded snapshot is empty. Choose a recorded Drata API v2 snapshot (.tar.gz or .json)."
-        : "The uploaded archive is empty. Choose a CISO Assistant backup-full (.tar.gz) archive.";
+        ? "The uploaded snapshot is empty. Choose a Drata (.tar.gz or .json) snapshot."
+        : "The uploaded archive is empty. Choose a CISO Assistant (.tar.gz) archive.";
     case "archive_too_large":
       return "The file exceeds the server size limit.";
     case "archive_invalid":
       return sourcePlatform === "drata"
-        ? "The file could not be read as a valid Drata API v2 snapshot (.tar.gz or .json)."
-        : "The archive could not be read as a valid CISO Assistant backup-full (.tar.gz) export.";
+        ? "The file could not be read as a valid Drata (.tar.gz or .json) snapshot."
+        : "The archive could not be read as a valid CISO Assistant (.tar.gz) export.";
     case "archive_digest_mismatch":
       return "The file changed after the preview was generated. Preview again before confirming.";
     case "upload_offset_mismatch":
-      return "The chunked upload fell out of order. Try uploading the file again.";
+      return "The upload fell out of order. Try uploading the file again.";
     case "not_found":
-      return "The staged upload session expired or could not be found. Try uploading the file again.";
+      return "The upload session expired or could not be found. Try uploading the file again.";
     case "document_storage_unavailable":
       return "Private document storage is not set up on this server, so evidence files from this export cannot be stored yet.";
     case "request_id_reused":

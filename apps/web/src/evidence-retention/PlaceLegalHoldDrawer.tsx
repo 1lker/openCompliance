@@ -234,7 +234,13 @@ export function PlaceLegalHoldDrawer({
         onChange={(value) => {
           const nextScope = value as HoldScope;
           setScope(nextScope);
-          if (nextScope !== "record") setTargetWaiting(false);
+          if (nextScope !== "record") {
+            setTargetWaiting(false);
+            if (!hasPresetOptions && !hasPresetRecord) {
+              setRecordId("");
+              setTouched((current) => ({ ...current, recordId: false }));
+            }
+          }
           if (error) setError("");
         }}
         isDisabled={mutation.isPending}
