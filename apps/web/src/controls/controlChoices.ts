@@ -51,3 +51,16 @@ export async function listOlderControlChoices(access: WorkspaceAccess, control: 
   }
   return validatePage(revisions.map((snapshot) => ({ id: String(snapshot.revision), snapshot })), boundary, nextBefore);
 }
+
+/** Loads every older revision of `control` by draining cursor pages monotonically. */
+export async function drainOlderControlChoices(access: WorkspaceAccess, control: Control, signal: AbortSignal): Promise<Control[]> {
+  const older: Control[] = [];
+  let cursor: string | null = null;
+  for (;;) {
+    const { items, nextBefore } = await listOlderControlChoices(access, control, cursor, withRequestTimeout(signal));
+    for (const item of items) older.push(item.snapshot);
+    if (nextBefore === null || items.length === 0) break;
+    cursor = nextBefore;
+  }
+  return older;
+}

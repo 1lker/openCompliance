@@ -4,7 +4,7 @@ import { parseStarterStep, STARTER_STEPS, starterSearch, type StarterOpenTarget,
 const FIRST_STEP: StarterStep = "frameworks";
 
 function resolveOpenTarget(target: StarterOpenTarget | undefined): StarterOpenTarget {
-  if (target === "import") return "import";
+  if (target === "import" || target === "mappings") return target;
   if (target && STARTER_STEPS.includes(target)) return target;
   return FIRST_STEP;
 }

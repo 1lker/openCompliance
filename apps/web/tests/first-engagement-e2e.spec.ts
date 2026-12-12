@@ -365,7 +365,7 @@ test(
       await navigateTo(page, "Controls", /\/controls$/);
       await expect(page.getByRole("heading", { level: 2, name: "No controls yet", exact: true })).toBeVisible();
       await page.getByRole("button", { name: "New control", exact: true }).click();
-      const controlDrawer = page.getByRole("dialog", { name: "New control definition", exact: true });
+      const controlDrawer = page.getByRole("dialog", { name: "New control", exact: true });
       await expect(controlDrawer).toBeVisible();
       await controlDrawer.getByLabel(/^Title/).fill(controlTitle);
       await controlDrawer.getByLabel(/^Objective/).fill("Every production release is reviewed before deployment.");
