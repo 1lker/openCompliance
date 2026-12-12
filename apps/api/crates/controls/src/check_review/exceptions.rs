@@ -13,11 +13,11 @@ pub mod retest;
 mod types;
 pub mod undecidable;
 
-pub use mutations::{__path_decide, __path_propose, decide, propose};
+pub use mutations::{__path_decide, __path_propose, __path_withdraw, decide, propose, withdraw};
 pub use queries::{on_revision, owns_control};
 pub use types::{
     CheckException, DecideException, EXCEPTION_STATE, EarlierExceptionPage, EarlierQuery,
-    ExceptionQuery, ExceptionResponse, ProposeException, of_subject,
+    ExceptionQuery, ExceptionResponse, ProposeException, WithdrawException, of_subject,
 };
 
 pub(crate) use queries::refused;

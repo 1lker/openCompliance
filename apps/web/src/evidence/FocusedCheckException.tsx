@@ -1,7 +1,6 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
-import { Divider } from "@astryxdesign/core/Divider";
+import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { HistoricalSnapshotBody } from "../auditor-review/RevisionHistorySection";
@@ -12,7 +11,7 @@ import { ExceptionScopeError, loadCheckException, type ExceptionResponse } from 
 import { ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useRecordTitle } from "../ui/documentTitle";
-import { Page, PageFailure, Region } from "../ui/layout";
+import { Page, PageFailure } from "../ui/layout";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { views } from "../workspace-nav";
 import type { ExceptionTarget } from "./exceptionRoute";
@@ -89,11 +88,13 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
           title="Exception evidence unavailable"
           description={unavailableDescription}
           headingLevel={2}
-          actions={<Link href={views.evidence.href} hasUnderline>Back to checks</Link>}
+          actions={<Button label="Back to checks" href={views.evidence.href} variant="secondary" />}
         />
       </Page>
     );
   }
+
+  const pageTitle = state.kind === "ready" ? state.receipt.evidence.title : "Exception evidence";
 
   return (
     <Page
@@ -104,7 +105,7 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
           <BreadcrumbItem isCurrent>Exception evidence</BreadcrumbItem>
         </Breadcrumbs>
       )}
-      title="Exception evidence"
+      title={pageTitle}
       headingId="focused-exception-heading"
       headingRef={headingRef}
     >
@@ -116,21 +117,23 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
           onRetry={retry}
         />
       ) : state.kind === "ready" && target ? (
-        <Region title={state.receipt.evidence.title}>
-          <HistoricalSnapshotBody receipt={state.receipt} />
-          <Divider />
+        <>
+          <HistoricalSnapshotBody receipt={state.receipt} headingLevel={2} />
           <ExceptionGovernance
             access={access}
             checkId={target.checkId}
+            checkTitle={state.receipt.evidence.title}
             digest={target.digest}
             expectedExceptionId={target.exceptionId}
             initial={state.exception}
             historical
+            factsPlacement="page"
+            level={2}
             revalidateSession={revalidateSession}
             onCheckUnavailable={unavailable}
             reloadEvidence={retry}
           />
-        </Region>
+        </>
       ) : (
         <PageSkeleton kind="record" label="Loading exception evidence" />
       )}

@@ -77,7 +77,7 @@ export default function ControlManualEvidence({
       )}
       <OverlayPresence value={formVisible}>
         <ManualEvidenceForm
-          subtitle={`${control.title} · Revision ${control.revision}`}
+          subtitle={`${control.title} (Revision ${control.revision})`}
           busy={vm.busy}
           error={vm.error}
           onRecord={vm.record}
@@ -105,8 +105,9 @@ export default function ControlManualEvidence({
               <InlineRow>
                 <MemberPerson person={item.submittedBy} secondary="Submitted by" inline />
                 <InlineFacts
+                  separator="space"
                   items={[
-                    `Control revision ${item.controlRevision}`,
+                    <Text key="rev" as="span" type="supporting">Control revision {item.controlRevision}</Text>,
                     <EvidenceDates key="dates" evidence={item} />,
                   ]}
                 />
@@ -118,10 +119,12 @@ export default function ControlManualEvidence({
                     <BreakAtSeparators value={item.documentReference} />
                   </Code>
                 </Text>
-                <InlineRow>
-                  <Text type="supporting">SHA-256</Text>
-                  <Identifier value={item.documentDigest} label="SHA-256 hash" />
-                </InlineRow>
+                {item.documentDigest && (
+                  <InlineRow>
+                    <Text type="supporting">SHA-256</Text>
+                    <Identifier value={item.documentDigest} label="SHA-256 hash" />
+                  </InlineRow>
+                )}
                 <EvidenceAcceptanceText acceptance={item.acceptance} />
               </InlineRow>
             </TightStack>

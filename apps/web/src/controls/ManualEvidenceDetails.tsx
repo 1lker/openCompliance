@@ -5,7 +5,7 @@ import { Identifier } from "../ui/Identifier";
 import { ReferenceOnly } from "../evidence-documents/ReferenceOnly";
 import { StoredFile } from "../evidence-documents/StoredFile";
 import { DateText } from "../ui/DateText";
-import { InlineRow, TightStack } from "../ui/layout";
+import { InlineFacts, InlineRow, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { DispositionText } from "../ui/status/DispositionText";
 import type { ManualEvidence, StoredEvidenceFile } from "./manualEvidenceTransport";
@@ -16,12 +16,19 @@ export function EvidenceDates({ evidence }: {
 }) {
   const { evidenceOn, coversFrom, coversTo, validUntil, recordedAt } = evidence;
   return (
-    <Text type="supporting">
-      Evidence date <DateText value={evidenceOn} />
-      {coversFrom && coversTo && <> · covers <DateText value={coversFrom} /> – <DateText value={coversTo} /></>}
-      {validUntil && <> · valid until <DateText value={validUntil} /></>}
-      {" · "}Uploaded <DateText value={recordedAt} withTime />
-    </Text>
+    <InlineFacts
+      separator="space"
+      items={[
+        <Text key="date" as="span" type="supporting">Evidence date <DateText value={evidenceOn} /></Text>,
+        coversFrom && coversTo && (
+          <Text key="covers" as="span" type="supporting">Covers <DateText value={coversFrom} /> – <DateText value={coversTo} /></Text>
+        ),
+        validUntil && (
+          <Text key="valid" as="span" type="supporting">Valid until <DateText value={validUntil} /></Text>
+        ),
+        <Text key="uploaded" as="span" type="supporting">Uploaded <DateText value={recordedAt} withTime /></Text>,
+      ]}
+    />
   );
 }
 
@@ -50,15 +57,16 @@ type ShownEvidence = Pick<ManualEvidence, "controlRevision" | "documentReference
  * Control evidence, or what a submission proposes as evidence. Who submitted and who accepted it
  * are named where the record is shown, never here.
  */
-export default function ManualEvidenceDetails({ evidence, file, canDownload }: {
+export default function ManualEvidenceDetails({ evidence, file, canDownload, hideControlRevision = false }: {
   evidence: ShownEvidence;
   file: StoredEvidenceFile | null | undefined;
   canDownload: boolean;
+  hideControlRevision?: boolean;
 }) {
   const { controlRevision, documentReference, documentDigest, acceptance } = evidence;
   return (
     <TightStack>
-      <Text type="supporting">Control revision {controlRevision}</Text>
+      {!hideControlRevision && <Text type="supporting">Control revision {controlRevision}</Text>}
       <EvidenceFile file={file} canDownload={canDownload} />
       <EvidenceDates evidence={evidence} />
       <Text type="supporting">
@@ -67,10 +75,12 @@ export default function ManualEvidenceDetails({ evidence, file, canDownload }: {
           <BreakAtSeparators value={documentReference} />
         </Code>
       </Text>
-      <InlineRow>
-        <Text type="supporting">SHA-256</Text>
-        <Identifier value={documentDigest} label="SHA-256 hash" />
-      </InlineRow>
+      {documentDigest && (
+        <InlineRow>
+          <Text type="supporting">SHA-256</Text>
+          <Identifier value={documentDigest} label="SHA-256 hash" />
+        </InlineRow>
+      )}
       <EvidenceAcceptanceText acceptance={acceptance} />
     </TightStack>
   );

@@ -1,23 +1,28 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Check, WorkspaceAccess } from "../api";
 import { evidenceHref } from "../overview-workflow/workflowState";
+import { CloseDecisionDialog } from "../remediation/CloseDecisionDialog";
 import { FixDocumentFact, TaskActor } from "../remediation/RemediationFacts";
 import { RemediationHistoryList } from "../remediation/RemediationHistoryList";
+import RemediationTaskDrawer from "../remediation/RemediationTaskDrawer";
 import { SendBackFixDialog } from "../remediation/SendBackFixDialog";
 import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
+import { useActionToast } from "../ui/feedback";
 import { Actions, ContentStack, Facts, InlineRow, PageFailure, TightStack } from "../ui/layout";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { OwnerField } from "../ui/people/OwnerField";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { RemediationStatusText } from "../ui/status/RemediationStatusText";
+import { WrittenText } from "../ui/WrittenText";
 import { reachesSection } from "../workspace-session/capabilities";
 import AssignTaskDrawer, { SEVERITY_LABEL } from "./AssignTaskDrawer";
 import type { RemediationTask } from "./transport";
@@ -28,7 +33,7 @@ function Closure({ task }: { task: RemediationTask }) {
   if (task.closedBy === "run" && task.proofCheckId) {
     return (
       <TightStack>
-        <Link href={evidenceHref(task.proofCheckId)} hasUnderline>Later complete run passed</Link>
+        <Link href={evidenceHref(task.proofCheckId)} color="inherit">Later complete run passed</Link>
         {task.proofCheckedAt && <Text type="supporting" color="secondary"><DateText value={task.proofCheckedAt} withTime /></Text>}
       </TightStack>
     );
@@ -39,9 +44,16 @@ function Closure({ task }: { task: RemediationTask }) {
   return <Text color="secondary">Not available</Text>;
 }
 
+/** True for a PR-scoped `github.change-approval` task, which supports fix document, decision, and same-PR pass closure. */
+function isRetrospectiveTask(task: RemediationTask | null | undefined) {
+  return task?.sourceKind === "connector_check" && task.ruleId === "github.change-approval";
+}
+
 /** The sources whose task closes when program management verifies the fix its assignee recorded. */
 function closesByFix(task: RemediationTask | null | undefined) {
-  return task?.sourceKind === "review_disposition" || task?.sourceKind === "external_finding";
+  return task?.sourceKind === "review_disposition"
+    || task?.sourceKind === "external_finding"
+    || isRetrospectiveTask(task);
 }
 
 /**
@@ -58,25 +70,35 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
   onAccessChange: (error?: ApiError) => void;
 }) {
   const internalController = useConnectorRemediation({
-    access, checkId: check.id, onAccessChange, enabled: controller === undefined,
+    access, checkId: check.id, onAccessChange, enabled: controller === undefined && access.role === "operator",
   });
-  const { state, reload, assign, dueDates, verify, verifying, sendBack, sendingBack } = controller ?? internalController;
+  const {
+    state, reload, assign, changeOwner, dueDates, verify, verifying, sendBack, sendingBack, closeByDecision, closing,
+  } = controller ?? internalController;
+  const toast = useActionToast();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [fixDrawerOpen, setFixDrawerOpen] = useState(false);
   const [sendBackOpen, setSendBackOpen] = useState(false);
   const [sendBackError, setSendBackError] = useState("");
+  const [closeDecisionOpen, setCloseDecisionOpen] = useState(false);
+  const [closeDecisionError, setCloseDecisionError] = useState("");
   const opener = useRef<HTMLButtonElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const wasDrawerOpen = useRef(false);
 
   useEffect(() => {
+    setFixDrawerOpen(false);
     setSendBackOpen(false);
     setSendBackError("");
+    setCloseDecisionOpen(false);
+    setCloseDecisionError("");
   }, [check.id]);
 
   useLayoutEffect(() => {
     const hadDrawer = wasDrawerOpen.current;
     wasDrawerOpen.current = drawerOpen;
     if (hadDrawer && !drawerOpen) {
-      return focusAfterClosingModals(() => opener.current);
+      return focusAfterClosingModals(() => opener.current ?? headingRef.current);
     }
   }, [drawerOpen]);
 
@@ -90,19 +112,23 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
   const open = task?.status === "open";
   const closed = task != null && isClosed(task.status);
   const byFix = closesByFix(task);
+  const retrospective = isRetrospectiveTask(task);
+  const isAssignee = Boolean(task && !task.unowned && task.owner?.id === access.memberId);
+  const canRecordFix = Boolean(open && retrospective && isAssignee && !task?.fixDocument);
+  const canCloseByDecision = Boolean(open && retrospective && mayAssign && !task?.fixDocument);
   const mayManageFix = Boolean(fixed && byFix && access.role === "operator" && reachesSection(access, "verifyRemediation"));
   // Another member verifies a fix, unless no one else in the workspace holds program management.
   const mayVerify = Boolean(mayManageFix && task && (task.fixedBy?.id !== access.memberId || task.fixerMayVerify));
   const maySendBack = mayManageFix;
   // A recorded fix stands in for the facts of the failure: who fixed it, with which document, and who verified it.
   const fixFacts = byFix && task?.fixedAt != null;
-  // A run that failed after the fix was verified or closed without proof needs a new task.
+  // A run that failed after the fix was verified or closed needs a new task.
   const failedAgain = (task?.status === "verified" && task.proofCheckedAt !== null
     && Date.parse(check.checkedAt) > Date.parse(task.proofCheckedAt))
-    || (task?.status === "closed_without_proof" && task.verifiedAt !== null
+    || ((task?.status === "closed_without_proof" || (task?.status === "verified" && task.proofCheckedAt === null))
+      && task.verifiedAt !== null
       && task.checkId !== check.id
       && Date.parse(check.checkedAt) > Date.parse(task.verifiedAt));
-  const assignable = task === null || open || failedAgain;
   const history = open || !failedAgain ? task?.history ?? [] : [];
 
   function close() {
@@ -127,13 +153,58 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
     setSendBackError("");
   }
 
-  const showAssign = Boolean(mayAssign && tasks !== undefined && assignable);
-  const hasActions = showAssign || Boolean((mayVerify || maySendBack) && task);
+  function closeDecisionModal() {
+    if (closing) return;
+    setCloseDecisionOpen(false);
+    setCloseDecisionError("");
+  }
+
+  async function submitCloseDecision(note: string) {
+    if (!task) return;
+    setCloseDecisionError("");
+    const result = await closeByDecision(task.id, note);
+    if (result === "failed") {
+      setCloseDecisionError("Could not close the task. Try again.");
+      return;
+    }
+    setCloseDecisionOpen(false);
+    setCloseDecisionError("");
+  }
+
+  const canInlineOwner = Boolean(mayAssign && open);
+  const showAssign = Boolean(mayAssign && tasks !== undefined && (task === null || failedAgain));
+  const openRetrospectiveActions = [
+    ...(canRecordFix ? [{ id: "record-fix", label: "Record fix", onClick: () => setFixDrawerOpen(true) }] : []),
+    ...(canCloseByDecision ? [{
+      id: "close-decision",
+      label: "Close by decision",
+      onClick: () => { setCloseDecisionError(""); setCloseDecisionOpen(true); },
+    }] : []),
+  ];
+  const soleOpenAction = openRetrospectiveActions.length === 1 ? openRetrospectiveActions[0] : undefined;
+  const onlyMenuAction = !showAssign && openRetrospectiveActions.length >= 2 && !(mayVerify || maySendBack);
+  const hasActions = showAssign || openRetrospectiveActions.length > 0 || Boolean((mayVerify || maySendBack) && task);
   const actionControls = (
     <>
       {showAssign && (
         <Button ref={opener} label={open ? "Change owner" : "Assign owner"} variant="secondary"
           onClick={() => setDrawerOpen(true)} />
+      )}
+      {soleOpenAction && (
+        <Button
+          label={soleOpenAction.label}
+          variant="secondary"
+          isDisabled={closing}
+          onClick={soleOpenAction.onClick}
+        />
+      )}
+      {openRetrospectiveActions.length >= 2 && (
+        <MoreMenu
+          label="More remediation actions"
+          alignment="end"
+          isDisabled={closing}
+          items={openRetrospectiveActions}
+        />
       )}
       {mayVerify && task && (
         <Button label="Verify fix" variant="secondary"
@@ -147,22 +218,28 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
     </>
   );
 
+  if (access.role !== "operator") {
+    return (
+      <ContentStack as="section" aria-labelledby="connector-remediation-heading">
+        <InlineRow>
+          <Heading level={3} id="connector-remediation-heading">Remediation</Heading>
+          <Text type="supporting" color="secondary">Read-only</Text>
+        </InlineRow>
+        <Text as="p" color="secondary">Managed by workspace operators.</Text>
+      </ContentStack>
+    );
+  }
+
   return (
     <ContentStack as="section" aria-labelledby="connector-remediation-heading">
-      <Divider />
-      <InlineRow justify="between">
-        <Heading level={3} id="connector-remediation-heading">Remediation</Heading>
+      <InlineRow justify="between" wrap={onlyMenuAction ? "nowrap" : "wrap"}>
+        <Heading level={3} id="connector-remediation-heading" tabIndex={-1} ref={headingRef}>Remediation</Heading>
         {hasActions && (
-          <Actions align="end" stretchBelow="narrow">
+          <Actions align="end" stretchBelow={onlyMenuAction ? undefined : "narrow"}>
             {actionControls}
           </Actions>
         )}
       </InlineRow>
-      <Text as="p" color="secondary">
-        {byFix
-          ? "The failed result stays recorded. The task closes when program management verifies the fix its assignee records."
-          : "The failed result stays recorded. The task is fixed when a later complete run of the same check passes."}
-      </Text>
 
       {state.phase === "error" && (
         <PageFailure
@@ -185,11 +262,31 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
       )}
 
       {task && !failedAgain && (
-        <Facts placement="stack">
-          <MetadataListItem label="Status"><RemediationStatusText status={task.status} /></MetadataListItem>
+        <Facts placement="peek">
+          <MetadataListItem label="Status">
+            <TightStack>
+              <RemediationStatusText status={task.status} closedByDecision={task.closedBy === "decision"} />
+              {open && retrospective && (
+                <Text type="supporting" color="secondary">
+                  Closes with a verified fix document, a recorded decision with a note, or a later passing capture of this pull request.
+                </Text>
+              )}
+            </TightStack>
+          </MetadataListItem>
           {!fixFacts && (
             <MetadataListItem label="Owner">
-              <Person person={open && task.unowned ? null : task.owner} />
+              {canInlineOwner ? (
+                <OwnerField
+                  access={access}
+                  owner={task.unowned ? null : task.owner}
+                  canChange
+                  onSave={(memberId, requestId) => changeOwner(memberId, task.severity, requestId)}
+                  onReload={() => void reload()}
+                  onAuthFailure={onAccessChange}
+                />
+              ) : (
+                <Person person={open && task.unowned ? null : task.owner} />
+              )}
             </MetadataListItem>
           )}
           {task.severity && (
@@ -216,7 +313,21 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
           {fixFacts && task.fixDocument && (
             <MetadataListItem label="Fix document"><FixDocumentFact document={task.fixDocument} access={access} /></MetadataListItem>
           )}
-          {task.status === "verified" && <MetadataListItem label="Verified by"><Closure task={task} /></MetadataListItem>}
+          {task.status === "verified" && task.closedBy === "decision" && (
+            <>
+              <MetadataListItem label="Closed by">
+                <TaskActor person={task.verifiedBy} at={task.verifiedAt} />
+              </MetadataListItem>
+              {task.closureNote && (
+                <MetadataListItem label="Closure note">
+                  <WrittenText>{task.closureNote}</WrittenText>
+                </MetadataListItem>
+              )}
+            </>
+          )}
+          {task.status === "verified" && task.closedBy !== "decision" && (
+            <MetadataListItem label="Verified by"><Closure task={task} /></MetadataListItem>
+          )}
         </Facts>
       )}
 
@@ -252,6 +363,38 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
             error={sendBackError}
             onSubmit={(reason) => void submitSendBack(reason)}
             onClose={closeSendBack}
+          />
+        )}
+      </OverlayPresence>
+
+      <OverlayPresence value={closeDecisionOpen && canCloseByDecision && task ? task : null}>
+        {(activeTask) => (
+          <CloseDecisionDialog
+            taskTitle={activeTask.title}
+            busy={closing}
+            error={closeDecisionError}
+            onSubmit={(note) => void submitCloseDecision(note)}
+            onClose={closeDecisionModal}
+          />
+        )}
+      </OverlayPresence>
+
+      <OverlayPresence value={fixDrawerOpen && task ? task.id : null}>
+        {(activeTaskId) => (
+          <RemediationTaskDrawer
+            access={access}
+            taskId={activeTaskId}
+            currentCheckId={check.id}
+            onClose={() => setFixDrawerOpen(false)}
+            onAccessError={(failure) => {
+              setFixDrawerOpen(false);
+              onAccessChange(failure as ApiError | undefined);
+            }}
+            onFixed={(message) => {
+              setFixDrawerOpen(false);
+              toast.done(message);
+              void reload();
+            }}
           />
         )}
       </OverlayPresence>

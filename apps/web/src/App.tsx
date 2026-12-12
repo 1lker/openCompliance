@@ -17,8 +17,6 @@ import { parseControlsRoute } from "./controls/FocusedControl";
 import { useRefusedForRole } from "./connector-return/useRefusedForRole";
 import { createWorkspaceQueryClient, useQuerySessionScope } from "./data/queryClient";
 import { EvidenceSections, UploadDocumentAction } from "./evidence-documents/EvidenceSections";
-import { isEvidenceRequestsRoute } from "./evidence-register/route";
-import { EvidenceExportAction } from "./EvidenceAccess";
 import { isFocusedExceptionRoute } from "./evidence/exceptionRoute";
 import { CREATE_API_TOKEN_BUTTON_ID } from "./api-tokens/ApiTokensView";
 import { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
@@ -68,7 +66,6 @@ function WorkspaceApp({
     search,
     view,
     notFound,
-    focusedException,
     evidenceDocuments,
     shellView,
     checkView,
@@ -84,11 +81,9 @@ function WorkspaceApp({
     signOutState,
     verifyingNavigation,
     hideProtectedContent,
-    selected,
     arrivalBack,
     refresh,
     signedIn,
-    endSession,
     navigate,
     onAccessChange,
   } = session;
@@ -337,15 +332,6 @@ function WorkspaceApp({
         <NotificationsAction controller={notifications} />
       ) : evidenceDocuments && access?.role === "operator" && reachesSection(access, "evidenceDocuments") && !roleRestricted && !hideProtectedContent ? (
         <UploadDocumentAction />
-      ) : access && view === "evidence" && !focusedException && !evidenceDocuments && !isEvidenceRequestsRoute(search) && selected && !hideProtectedContent && access.role !== "tester"
-        && (access.role !== "operator" || reachesSection(access, "exportCheck")) ? (
-        <EvidenceExportAction
-          key={`${sessionKey}:${selected.id}`}
-          access={access}
-          checkId={selected.id}
-          bundleAvailable={selected.bundleAvailable === true}
-          onEnd={endSession}
-        />
       ) : access?.role === "operator" && view === "frameworks" && !roleRestricted && !verifyingNavigation && !hideProtectedContent
         ? frameworkHeaderAction(search, {
           onImportPack: () => setPackImportRequested(true),

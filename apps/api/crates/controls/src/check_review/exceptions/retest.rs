@@ -141,23 +141,46 @@ pub async fn link(
                 repository,
             )
             .await
-            .map_err(|_| unavailable())?
-            .ok_or_else(|| conflict(ErrorCode::InvalidRetestProof))?;
-            if failure.evidence["status"] != "failed"
-                || capture.synthetic_example
-                || capture.change_approval_outcome != Some(Outcome::Failed)
-                || failure.capture_digest.as_deref() != Some(capture.digest.as_str())
-            {
-                return Err(conflict(ErrorCode::InvalidRetestProof));
-            }
+            .map_err(|_| unavailable())?;
             let passing = evidence_revision(&state, &mut tx, &member, &proof.check_id).await?;
-            if passing.evidence["status"] != "passed"
-                || !passing.capture.as_ref().is_some_and(|capture| {
-                    !capture.synthetic_example
-                        && capture.change_approval_outcome == Some(Outcome::Passed)
-                })
-            {
-                return Err(conflict(ErrorCode::InvalidRetestProof));
+            if let Some(capture) = capture {
+                if failure.evidence["status"] != "failed"
+                    || capture.synthetic_example
+                    || capture.change_approval_outcome != Some(Outcome::Failed)
+                    || failure.capture_digest.as_deref() != Some(capture.digest.as_str())
+                {
+                    return Err(conflict(ErrorCode::InvalidRetestProof));
+                }
+                if passing.evidence["status"] != "passed"
+                    || !passing.capture.as_ref().is_some_and(|proof_capture| {
+                        !proof_capture.synthetic_example
+                            && proof_capture.change_approval_outcome == Some(Outcome::Passed)
+                    })
+                {
+                    return Err(conflict(ErrorCode::InvalidRetestProof));
+                }
+            } else {
+                let failure_provider = failure
+                    .evidence
+                    .get("source")
+                    .and_then(|source| source.get("provider"))
+                    .and_then(serde_json::Value::as_str);
+                let passing_source = passing.evidence.get("source");
+                let passing_provider = passing_source
+                    .and_then(|source| source.get("provider"))
+                    .and_then(serde_json::Value::as_str);
+                let passing_complete = passing_source
+                    .and_then(|source| source.get("coverage"))
+                    .and_then(serde_json::Value::as_str)
+                    == Some("complete");
+                if failure.evidence["status"] != "failed"
+                    || passing.evidence["status"] != "passed"
+                    || failure_provider.is_none()
+                    || passing_provider != failure_provider
+                    || !passing_complete
+                {
+                    return Err(conflict(ErrorCode::InvalidRetestProof));
+                }
             }
             reviews::save_receipt(
                 &mut tx,

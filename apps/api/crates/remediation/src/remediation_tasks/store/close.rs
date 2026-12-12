@@ -13,7 +13,9 @@ use crate::access::{self, Member};
 #[derive(FromRow)]
 struct CloseTask {
     source_kind: SourceKind,
+    source_id: String,
     closure_note: Option<String>,
+    failure_run_id: Option<i64>,
     failure_check_id: Option<String>,
     verified_at: Option<DateTime<Utc>>,
     proof_check_id: Option<String>,
@@ -35,14 +37,16 @@ pub(crate) async fn close(
     lock_dsr_parent(tx, workspace, id).await?;
     let CloseTask {
         source_kind: kind,
+        source_id,
         closure_note: recorded,
+        failure_run_id,
         failure_check_id,
         verified_at,
         proof_check_id,
         fix_document_id,
     } = sqlx::query_as::<_, CloseTask>(
-        "SELECT source_kind, closure_note, failure_check_id, verified_at, proof_check_id,
-                fix_document_id
+        "SELECT source_kind, source_id, closure_note, failure_run_id, failure_check_id, verified_at,
+                proof_check_id, fix_document_id
          FROM remediation_tasks WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
     )
     .bind(workspace)
@@ -57,50 +61,63 @@ pub(crate) async fn close(
             Err(Error::Conflict)
         };
     }
-    match kind.closed_by() {
-        ClosedBy::Decision => {
-            if fix_document_id.is_some() && verified_at.is_none() {
-                return Err(Error::FixRecorded);
-            }
-            if verified_at.is_some() {
+    if kind.supports_decision_close_for(&source_id) {
+        if fix_document_id.is_some() && verified_at.is_none() {
+            return Err(Error::FixRecorded);
+        }
+        if verified_at.is_some() || proof_check_id.is_some() {
+            return Err(Error::Conflict);
+        }
+        if kind == SourceKind::ConnectorCheck
+            && let Some(check_id) = failure_check_id.as_deref()
+        {
+            let proven =
+                sqlx::query_scalar::<_, Option<String>>("SELECT connector_check_fixed_by($1, $2)")
+                    .bind(workspace)
+                    .bind(check_id)
+                    .fetch_one(&mut **tx)
+                    .await?;
+            if proven.is_some() {
                 return Err(Error::Conflict);
             }
-            sqlx::query(
-                "UPDATE remediation_tasks SET closure_note = $3, verified_by = $4, verified_at = statement_timestamp()
-                 WHERE workspace_id = $1 AND id = $2",
-            )
-            .bind(workspace)
-            .bind(id)
-            .bind(note)
-            .bind(&member.member_id)
-            .execute(&mut **tx)
-            .await
-            .map_err(Error::InputStorage)?;
-            sqlx::query(
-                "INSERT INTO remediation_task_history (workspace_id, task_id, kind, actor_member_id, note)
-                 VALUES ($1, $2, 'verified', $3, $4)",
-            )
-            .bind(workspace)
-            .bind(id)
-            .bind(&member.member_id)
-            .bind(note)
-            .execute(&mut **tx)
-            .await
-            .map_err(Error::InputStorage)?;
-            if kind == SourceKind::DataSubjectRequest {
-                complete_dsr_system_on_task_close(
-                    tx,
-                    workspace,
-                    &member.member_id,
-                    id,
-                    "decision",
-                    Some(note),
-                    true,
-                )
-                .await?;
-            }
-            task(tx, workspace, id).await
         }
+        sqlx::query(
+            "UPDATE remediation_tasks SET closure_note = $3, verified_by = $4, verified_at = statement_timestamp()
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace)
+        .bind(id)
+        .bind(note)
+        .bind(&member.member_id)
+        .execute(&mut **tx)
+        .await
+        .map_err(Error::InputStorage)?;
+        sqlx::query(
+            "INSERT INTO remediation_task_history (workspace_id, task_id, kind, actor_member_id, note)
+             VALUES ($1, $2, 'verified', $3, $4)",
+        )
+        .bind(workspace)
+        .bind(id)
+        .bind(&member.member_id)
+        .bind(note)
+        .execute(&mut **tx)
+        .await
+        .map_err(Error::InputStorage)?;
+        if kind == SourceKind::DataSubjectRequest {
+            complete_dsr_system_on_task_close(
+                tx,
+                workspace,
+                &member.member_id,
+                id,
+                "decision",
+                Some(note),
+                true,
+            )
+            .await?;
+        }
+        return task(tx, workspace, id).await;
+    }
+    match kind.closed_by() {
         ClosedBy::Run => {
             if verified_at.is_some() || proof_check_id.is_some() {
                 return Err(Error::Conflict);
@@ -121,20 +138,23 @@ pub(crate) async fn close(
             }
             let provider = match kind {
                 SourceKind::GithubScheduledCheck => Some("github".to_owned()),
-                SourceKind::ConnectorCheck => match failure_check_id.as_deref() {
-                    Some(check_id) => {
-                        sqlx::query_scalar::<_, String>(
-                            "SELECT provider FROM connector_check_records
-                             WHERE workspace_id = $1 AND check_id = $2
-                               AND target_id NOT LIKE 'prowler:%'",
-                        )
-                        .bind(workspace)
-                        .bind(check_id)
-                        .fetch_optional(&mut **tx)
-                        .await?
-                    }
-                    None => None,
-                },
+                SourceKind::ConnectorCheck => {
+                    let recorded_provider = match failure_check_id.as_deref() {
+                        Some(check_id) => {
+                            sqlx::query_scalar::<_, String>(
+                                "SELECT provider FROM connector_check_records
+                                 WHERE workspace_id = $1 AND check_id = $2
+                                   AND target_id NOT LIKE 'prowler:%'",
+                            )
+                            .bind(workspace)
+                            .bind(check_id)
+                            .fetch_optional(&mut **tx)
+                            .await?
+                        }
+                        None => None,
+                    };
+                    recorded_provider.or_else(|| failure_run_id.map(|_| "github".to_owned()))
+                }
                 _ => None,
             };
             let Some(provider) = provider else {

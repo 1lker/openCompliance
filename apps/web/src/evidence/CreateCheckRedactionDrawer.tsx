@@ -1,4 +1,6 @@
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
+import { Collapsible } from "@astryxdesign/core/Collapsible";
+import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQueryClient } from "@tanstack/react-query";
@@ -15,26 +17,18 @@ import { TEXT_MAX } from "../shared/limits";
 import { useActionToast } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
+  CHECK_REDACTION_PRESET_FIELDS,
   checkRedactionKeys,
   createCheckRevisionRedaction,
 } from "./redactionTransport";
 
 const MAX_REASON_CHARS = TEXT_MAX;
 
-const PRESET_FIELDS = [
-  { value: "observations.detail", label: "Observation details (observations.detail)" },
-  { value: "observations.source", label: "Observation sources (observations.source)" },
-  { value: "observations.label", label: "Observation labels (observations.label)" },
-  { value: "repository", label: "Repository / subject (repository)" },
-  { value: "description", label: "Description (description)" },
-  { value: "title", label: "Title (title)" },
-] as const;
-
 const FAILURE_MESSAGES: Record<string, string> = {
-  redaction_unchanged: "None of the selected fields changed the receipt payload. Choose at least one field present on this receipt.",
-  evidence_tombstoned: "This check receipt was deleted under retention and cannot be redacted.",
-  role_not_allowed: "Your role cannot create redacted check derivatives.",
-  request_id_reused: "This request conflicts with an earlier redaction submission. Submit again to retry.",
+  redaction_unchanged: "None of the selected fields changed the check copy. Choose at least one field present on this check.",
+  evidence_tombstoned: "This check record was deleted under retention and cannot be redacted.",
+  role_not_allowed: "Your role cannot create redacted copies.",
+  request_id_reused: "This request conflicts with an earlier redaction submission. Try again.",
   conflict: "This request conflicts with an earlier redaction submission. Try again.",
 };
 
@@ -104,7 +98,7 @@ export function CreateCheckRedactionDrawer({
     : null;
 
   const reasonProblem = !trimmedReason
-    ? "Enter a reason for creating this redacted derivative."
+    ? "Enter a reason for creating this redacted copy."
     : codePointLength(trimmedReason) > MAX_REASON_CHARS
       ? `Use up to ${MAX_REASON_CHARS.toLocaleString("en")} characters.`
       : null;
@@ -151,7 +145,7 @@ export function CreateCheckRedactionDrawer({
           queryKey: activityKeys.all(access),
         }),
       ]);
-      toast.done("Redacted derivative created");
+      toast.done("Redacted copy created");
       onCreated(response.redaction);
     } catch (failure) {
       if (currentController.signal.aborted) return;
@@ -165,7 +159,7 @@ export function CreateCheckRedactionDrawer({
       }
       const code = apiErrorCode(failure);
       if (code === "request_id_reused" || code === "conflict") rotateRequestId();
-      setError((code && FAILURE_MESSAGES[code]) ?? "The redacted derivative could not be created. Try again.");
+      setError((code && FAILURE_MESSAGES[code]) ?? "The redacted copy could not be created. Try again.");
     } finally {
       if (!currentController.signal.aborted) setBusy(false);
     }
@@ -174,43 +168,46 @@ export function CreateCheckRedactionDrawer({
   return (
     <FormDrawer
       isOpen={isOpen}
-      title="Create redacted derivative"
-      subtitle={`${checkTitle}. Masks named fields with [REDACTED] without altering the original receipt.`}
-      size="wide"
+      title="Create redacted copy"
+      subtitle={checkTitle}
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel="Create redacted derivative"
+      submitLabel="Create redacted copy"
       isSubmitting={busy}
       isDirty={isDirty}
-      disabledReason={submitted && missing ? missing : undefined}
       error={error ?? undefined}
     >
       <CheckboxList
-        label="Fields to redact"
-        description="Matched values in the receipt JSON are replaced with [REDACTED]."
+        label="Fields to hide"
+        description="Replaced with [REDACTED] in the copy; the original evidence stays unchanged."
         value={selectedPresets}
         onChange={setSelectedPresets}
         status={submitted && fieldsProblem ? { type: "error", message: fieldsProblem } : undefined}
         isDisabled={busy}
       >
-        {PRESET_FIELDS.map((field) => (
+        {CHECK_REDACTION_PRESET_FIELDS.map((field) => (
           <CheckboxListItem key={field.value} value={field.value} label={field.label} />
         ))}
       </CheckboxList>
 
-      <TextInput
-        label="Additional field paths"
-        isOptional
-        description="Optional comma-separated JSON keys or dotted paths to mask."
-        placeholder="observations.actor, accountEmail"
-        value={customFields}
-        onChange={setCustomFields}
-        isDisabled={busy}
-      />
+      <Collapsible
+        defaultIsOpen={false}
+        trigger={<Text as="span" type="label">Additional field paths</Text>}
+      >
+        <TextInput
+          label="Additional field paths"
+          isLabelHidden
+          isOptional
+          description="Comma-separated field paths to hide, such as observations.actor or accountEmail."
+          value={customFields}
+          onChange={setCustomFields}
+          isDisabled={busy}
+        />
+      </Collapsible>
 
       <TextArea
         label="Reason"
-        description="Recorded in Activity log and alongside the derivative digest."
+        description="Recorded in Activity log alongside the copy fingerprint."
         value={reason}
         onChange={setReason}
         rows={3}

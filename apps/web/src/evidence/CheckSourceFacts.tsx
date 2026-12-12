@@ -46,8 +46,6 @@ function formatReason(
   return reasons[reason];
 }
 
-const UNAVAILABLE = "Not available";
-
 const selfReportedCoverage: Record<string, Coverage> = {
   complete: "covered",
   incomplete: "partial",
@@ -69,7 +67,12 @@ export function checkSubjectText(check: { repository: string; selfReported?: unk
 export function SelfReportedSubject({ subject, source }: { subject: string; source: SelfReportedSource }) {
   return (
     <MetadataListItem label="Subject">
-      <Text>{subject} · Self-reported through the API token <bdi>{source.tokenName}</bdi></Text>
+      <TightStack>
+        <Text>{subject}</Text>
+        <Text type="supporting" color="secondary">
+          Self-reported through the API token <bdi>{source.tokenName}</bdi>
+        </Text>
+      </TightStack>
     </MetadataListItem>
   );
 }
@@ -172,14 +175,16 @@ export function CheckSourceFacts({
   return (
     <>
       {location}
-      <MetadataListItem label="Connection">
-        {source.health ? <ConnectorHealthText state={source.health} /> : <Text color="secondary">{UNAVAILABLE}</Text>}
-      </MetadataListItem>
+      {source.health && (
+        <MetadataListItem label="Connection">
+          <ConnectorHealthText state={source.health} />
+        </MetadataListItem>
+      )}
       <MetadataListItem label="Coverage">
         {settingsHref ? (
           <TightStack>
             <CoverageText coverage={coverage[source.coverage]} detail={gaps || undefined} />
-            <Link href={settingsHref} hasUnderline>Open test settings</Link>
+            <Link href={settingsHref} color="inherit">Open test settings</Link>
           </TightStack>
         ) : (
           <CoverageText coverage={coverage[source.coverage]} detail={gaps || undefined} />

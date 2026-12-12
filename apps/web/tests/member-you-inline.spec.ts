@@ -901,7 +901,7 @@ test(
     );
 
     await page.goto("/controls?control=17&request=25");
-    const requestRegion = page.getByRole("region", { name: "Evidence request", exact: true });
+    const requestRegion = page.getByRole("region", { name: periodicRequest.prompt, exact: true });
     await expect(requestRegion).toBeVisible();
     const facts = requestRegion.locator("dl").first();
     await expect(facts.getByRole("term")).toHaveText(["Status", "Control", "Assignee", "Requested", "Period"]);

@@ -91,6 +91,8 @@ struct ExceptionReadinessCounts {
     expired: i64,
     /// Proposed, never decided, and past its date.
     lapsed: i64,
+    /// Proposed, never decided, and withdrawn by its proposer.
+    withdrawn: i64,
     /// Proposed, never decided, and past deciding: the run's evidence changed after the proposal.
     undecidable: i64,
 }
@@ -118,7 +120,7 @@ pub struct ExceptionReadinessPage {
 #[utoipa::path(
     get, path = "/api/workspace/readiness/exceptions", operation_id = "listExceptionReadiness",
     params(
-        ("scope" = Option<ExceptionReadinessScope>, Query, description = "Open (default) for pending and approved, closed for expired, lapsed, rejected and undecidable"),
+        ("scope" = Option<ExceptionReadinessScope>, Query, description = "Open (default) for pending and approved, closed for expired, lapsed, rejected, withdrawn and undecidable"),
         ("afterExpiresAt" = Option<String>, Query, description = "UTC expiry from nextAfter"),
         ("afterExceptionId" = Option<String>, Query, description = "Exception ID from nextAfter"),
         ("afterCheckId" = Option<String>, Query, description = "Check ID from nextAfter")
@@ -162,7 +164,9 @@ pub async fn list(
     };
     let scope = match query.scope {
         ExceptionReadinessScope::Open => "state IN ('pending','approved')",
-        ExceptionReadinessScope::Closed => "state IN ('rejected','expired','lapsed','undecidable')",
+        ExceptionReadinessScope::Closed => {
+            "state IN ('rejected','expired','lapsed','withdrawn','undecidable')"
+        }
     };
     let undecidable = undecidable_ids(&state, &mut tx, &member.workspace_id, None).await?;
     let state_sql = settled_state_sql("$6");
@@ -192,6 +196,7 @@ pub async fn list(
                     'rejected',count(*) FILTER (WHERE state='rejected'),
                     'expired',count(*) FILTER (WHERE state='expired'),
                     'lapsed',count(*) FILTER (WHERE state='lapsed'),
+                    'withdrawn',count(*) FILTER (WHERE state='withdrawn'),
                     'undecidable',count(*) FILTER (WHERE state='undecidable')
                 ) FROM classified) AS counts,
                 COALESCE((SELECT jsonb_agg(jsonb_build_object(

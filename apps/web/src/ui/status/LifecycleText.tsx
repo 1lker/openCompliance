@@ -116,6 +116,7 @@ export const LIFECYCLES = {
     pending: progress("Pending decision"),
     approved: done("Approved"),
     rejected: plain("Rejected"),
+    withdrawn: plain("Withdrawn"),
     expired: attention("Expired"),
     lapsed: plain("Not decided in time"),
     undecidable: plain("Can no longer be decided"),

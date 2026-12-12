@@ -1,13 +1,12 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineRow, ListRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { ExceptionStateText } from "../ui/status/ExceptionStateText";
 import { WrittenText } from "../ui/WrittenText";
@@ -46,7 +45,7 @@ export function CoveredBy({ covering, linked = true }: { covering: CoveringExcep
         <Text type="label">Proposal rationale</Text>
         <WrittenText><bdi>{covering.reason}</bdi></WrittenText>
       </TightStack>
-      {linked && <Link href={evidenceHref(covering.checkId)} hasUnderline>Open the exception</Link>}
+      {linked && <Link href={evidenceHref(covering.checkId)} color="inherit">Open the exception</Link>}
     </ContentStack>
   );
 }
@@ -103,14 +102,17 @@ export function CoveredRuns({ checkId, exceptionId }: { checkId: string; excepti
       </TightStack>
       <Rows aria-labelledby={headingId}>
         {runs.map((run) => (
-          <ListItem key={run.checkId}
-            label={<Link href={evidenceHref(run.checkId)} hasUnderline><DateText value={run.checkedAt} withTime /></Link>}
-            description={(
+          <ListRow
+            key={run.checkId}
+            href={evidenceHref(run.checkId)}
+            title={<Text weight="semibold" hasTabularNumbers><DateText value={run.checkedAt} withTime /></Text>}
+            body={(
               <InlineRow>
                 <Text type="supporting" color="secondary">Rule version {run.ruleVersion}</Text>
                 <Identifier value={run.evidenceRevisionDigest} label="run fingerprint" />
               </InlineRow>
-            )} />
+            )}
+          />
         ))}
       </Rows>
       {next && (

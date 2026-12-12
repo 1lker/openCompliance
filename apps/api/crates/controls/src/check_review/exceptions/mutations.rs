@@ -13,7 +13,7 @@ use super::{
     },
     types::{
         CheckException, DecideException, EXCEPTION_SELECT, ExceptionDecisionKind,
-        ExceptionResponse, ExceptionState, ExpiryBounds, ProposeException,
+        ExceptionResponse, ExceptionState, ExpiryBounds, ProposeException, WithdrawException,
     },
 };
 use crate::{
@@ -132,7 +132,10 @@ pub async fn propose(
     }
     let revision = require_current(&state, &mut tx, &member.workspace_id, &id, &digest).await?;
     let renews_check = match renews {
-        None if by_revision(&mut tx, &member, &id, &digest).await?.is_some() => {
+        None if by_revision(&mut tx, &member, &id, &digest)
+            .await?
+            .is_some_and(|existing| !matches!(existing.state, ExceptionState::Withdrawn)) =>
+        {
             return Err(conflict(ErrorCode::ExceptionAlreadyExists));
         }
         // A proposal pending on another run of the subject is decided first.
@@ -280,6 +283,9 @@ pub async fn decide(
     if target.evidence_revision_digest != digest {
         return Err(conflict(ErrorCode::RevisionChanged));
     }
+    if target.withdrawal.is_some() {
+        return Err(conflict(ErrorCode::ExceptionWithdrawn));
+    }
     if target.decision.is_some() {
         return Err(conflict(ErrorCode::ExceptionAlreadyDecided));
     }
@@ -317,7 +323,8 @@ pub async fn decide(
         "INSERT INTO check_exception_decisions (workspace_id,check_id,exception_id,decision,reason,decided_by_member_id,request_id,
              decided_as,single_operator)
          SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9 FROM check_exception_proposals
-         WHERE workspace_id=$1 AND check_id=$2 AND id=$3 AND expires_at>statement_timestamp()"
+         WHERE workspace_id=$1 AND check_id=$2 AND id=$3
+           AND withdrawn_at IS NULL AND expires_at>statement_timestamp()"
     ).bind(&member.workspace_id).bind(&id).bind(number).bind(input.decision).bind(reason)
       .bind(&member.member_id).bind(&input.request_id).bind(member.role).bind(input.single_operator)
       .execute(&mut *tx).await.map_err(database_write_error)?;
@@ -349,6 +356,141 @@ pub async fn decide(
     .map_err(database_error)?;
     let saved = by_revision(&mut tx, &member, &id, &digest)
         .await?
+        .ok_or_else(not_found)?;
+    Ok(Json(
+        respond(tx, member, id, digest, true, Some(saved)).await?,
+    ))
+}
+
+#[utoipa::path(
+    post, path = "/api/checks/{id}/exceptions/{exception_id}/withdraw", operation_id = "withdrawCheckException",
+    params(("id" = String, Path, description = "Workspace check ID"), ("exception_id" = String, Path, description = "Exception ID")),
+    request_body = WithdrawException,
+    responses(
+        (status = 200, description = "Pending proposal withdrawn by its proposer (or exact replay)", body = ExceptionResponse),
+        (status = 400, description = "Invalid withdrawal request", body = ReviewErrorBody),
+        (status = 401, description = "Sign-in required", body = ReviewErrorBody),
+        (status = 403, description = "Origin, actor, operator capability, or proposer check refused (not_exception_proposer)", body = ReviewErrorBody),
+        (status = 404, description = "Check or exception unavailable in scope", body = ReviewErrorBody),
+        (status = 409, description = "Stale, expired, already decided, already withdrawn, or conflicting request", body = ReviewErrorBody),
+        (status = 500, description = "Withdrawal could not be recorded", body = ReviewErrorBody)
+    )
+)]
+pub async fn withdraw(
+    State(state): State<AppState>,
+    Path((id, exception_id)): Path<(String, String)>,
+    headers: HeaderMap,
+    payload: Result<Json<WithdrawException>, JsonRejection>,
+) -> Result<Json<ExceptionResponse>, AppError> {
+    let (mut tx, member) = authorize_member(&state, &headers).await?;
+    exception_coverage::lock_subject(&mut tx, &member.workspace_id, &id)
+        .await
+        .map_err(database_error)?;
+    require_check(&mut tx, &member, &id, CheckLock::Write).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    validate(
+        &member,
+        &input.workspace_id,
+        &input.member_id,
+        &input.request_id,
+        &input.evidence_revision_digest,
+    )?;
+    let number = positive_id(&exception_id)?;
+    let digest = input.evidence_revision_digest;
+    let previous = sqlx::query_as::<_, CheckException>(&format!(
+        "{EXCEPTION_SELECT} AND p.withdrawn_by_member_id=$3 AND p.withdraw_request_id=$4"
+    ))
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .bind(&member.member_id)
+    .bind(&input.request_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(database_error)?;
+    if let Some(saved) = previous {
+        if saved.id != exception_id || saved.evidence_revision_digest != digest {
+            return Err(conflict(ErrorCode::RequestIdReused));
+        }
+        reviews::receipt(&mut tx, &member, &id, &digest)
+            .await
+            .map_err(store_error)?;
+        let current = current_eligible(&state, &mut tx, &member.workspace_id, &id, &digest).await;
+        return Ok(Json(
+            respond(tx, member, id, digest, current, Some(saved)).await?,
+        ));
+    }
+    let target = sqlx::query_as::<_, CheckException>(&format!("{EXCEPTION_SELECT} AND p.id=$3"))
+        .bind(&member.workspace_id)
+        .bind(&id)
+        .bind(number)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(database_error)?
+        .ok_or_else(not_found)?;
+    if target.proposed_by_member_id != member.member_id {
+        return Err(forbidden(ErrorCode::NotExceptionProposer));
+    }
+    if target.evidence_revision_digest != digest {
+        return Err(conflict(ErrorCode::RevisionChanged));
+    }
+    if target.withdrawal.is_some() {
+        return Err(conflict(ErrorCode::ExceptionWithdrawn));
+    }
+    if target.decision.is_some() {
+        return Err(conflict(ErrorCode::ExceptionAlreadyDecided));
+    }
+    if matches!(
+        target.state,
+        ExceptionState::Expired | ExceptionState::Lapsed
+    ) {
+        return Err(conflict(ErrorCode::ExceptionExpired));
+    }
+    require_current(&state, &mut tx, &member.workspace_id, &id, &digest).await?;
+    reviews::receipt(&mut tx, &member, &id, &digest)
+        .await
+        .map_err(store_error)?;
+    let updated = sqlx::query(
+        "UPDATE check_exception_proposals
+         SET withdrawn_at = statement_timestamp(),
+             withdrawn_by_member_id = $4,
+             withdraw_request_id = $5
+         WHERE workspace_id = $1 AND check_id = $2 AND id = $3
+           AND withdrawn_at IS NULL
+           AND expires_at > statement_timestamp()
+           AND NOT EXISTS (
+               SELECT 1 FROM check_exception_decisions d
+               WHERE (d.workspace_id, d.check_id, d.exception_id) = ($1, $2, $3)
+           )",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .bind(number)
+    .bind(&member.member_id)
+    .bind(&input.request_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(database_write_error)?;
+    if updated.rows_affected() == 0 {
+        return Err(conflict(ErrorCode::ExceptionExpired));
+    }
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id,member_id,kind,check_id,audit_item_id)
+         VALUES ($1,$2,'check_exception_withdrawn',$3,$4)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(&id)
+    .bind(number.to_string())
+    .execute(&mut *tx)
+    .await
+    .map_err(database_error)?;
+    let saved = sqlx::query_as::<_, CheckException>(&format!("{EXCEPTION_SELECT} AND p.id=$3"))
+        .bind(&member.workspace_id)
+        .bind(&id)
+        .bind(number)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(database_error)?
         .ok_or_else(not_found)?;
     Ok(Json(
         respond(tx, member, id, digest, true, Some(saved)).await?,

@@ -3,7 +3,6 @@ import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
 import type { CheckDraft, CheckDraftState } from "../src/check-drafts/transport";
 import { routeChecks } from "./support/checkRoutes";
-import { expectNotSetUp } from "./support/notSetUp";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "daniel-okafor", role: "reviewer" } satisfies WorkspaceAccess;
@@ -155,18 +154,13 @@ test("blocks approval of unverified citations until dismissed, and shows earlier
 });
 
 test("handles unconfigured drafting, generation failure retry, and on-screen evidence revision binding", async ({ page }) => {
-  // 1. Offers nothing to click when drafting is not set up.
+  // 1. Hides the Follow-up request section when drafting is not set up and no earlier drafts exist.
   const calls = await workspace(page, operator, { drafting: "not_configured", draft: null });
   await page.goto(path);
   const followUp = section(page);
-  await expect(followUp).toHaveAttribute("aria-busy", "false");
-  await expect(followUp.getByRole("button")).toHaveCount(0);
-  const group = followUp.getByRole("group", { name: "Follow-up drafting" });
-  await expectNotSetUp(group, { isOperator: true, hasSetupCheck: false });
-  await expect(group.getByRole("link")).toHaveCount(0);
-  await expect(group).not.toContainText(/Workspace settings|Setup check/i);
-  expect(calls).toEqual(["GET"]);
   await expect(page.locator("#check-detail > header").getByText("Insufficient evidence", { exact: true })).toBeVisible();
+  await expect(followUp).toHaveCount(0);
+  expect(calls).toEqual(["GET"]);
 
   // 2. A failed draft keeps the check result and offers a retry that retries POST.
   let postAttempts = 0;
@@ -208,8 +202,9 @@ test("handles unconfigured drafting, generation failure retry, and on-screen evi
     return route.fulfill({ status: 409, json: { error: "revision_changed" } });
   });
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Independent review" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Independent review" })).toHaveCount(0);
   await expect(followUp).toHaveAttribute("aria-busy", "false");
+  await expect(followUp.getByRole("button", { name: "Draft a follow-up request", exact: true })).toBeVisible();
   clicked = true;
   await followUp.getByRole("button", { name: "Draft a follow-up request", exact: true }).click();
   await expect(followUp.getByRole("alert")).toBeVisible();

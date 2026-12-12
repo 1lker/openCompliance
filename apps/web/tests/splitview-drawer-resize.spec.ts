@@ -368,7 +368,7 @@ test(
     await expect(selectedCheckLink).toHaveAttribute("aria-current", "true");
 
     const detail = page.getByRole("article", { name: failedCheck.title, exact: true });
-    const createButton = detail.getByRole("button", { name: "Create redacted derivative", exact: true });
+    const createButton = detail.getByRole("button", { name: "Create redacted copy", exact: true });
     await expect(createButton).toBeVisible();
 
     const initial = page.viewportSize() ?? DESKTOP;
@@ -392,12 +392,13 @@ test(
 
     await createButton.click();
 
-    const drawer = page.getByRole("dialog", { name: "Create redacted derivative", exact: true });
+    const drawer = page.getByRole("dialog", { name: "Create redacted copy", exact: true });
     await expect(drawer).toBeVisible();
     await waitForFiniteAnimations(page);
 
     const customPaths = "observations.actor, accountEmail";
     const redactionReason = "Mask reviewer email addresses before external sharing.";
+    await drawer.getByRole("button", { name: "Additional field paths", exact: true }).click();
     const customPathsField = drawer.getByRole("textbox", { name: /^Additional field paths/ });
     const reasonField = drawer.getByRole("textbox", { name: /^Reason/ });
     await customPathsField.fill(customPaths);
@@ -596,7 +597,7 @@ for (const { reader, act } of [
     act: async (page: Page) => {
       await page
         .getByRole("article", { name: failedCheck.title, exact: true })
-        .getByRole("button", { name: "Create redacted derivative", exact: true })
+        .getByRole("button", { name: "Create redacted copy", exact: true })
         .focus();
     },
   },

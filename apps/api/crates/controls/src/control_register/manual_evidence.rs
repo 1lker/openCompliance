@@ -23,7 +23,7 @@ use crate::{
     limits,
     people::{NamesPeople, PersonRef, person_json, profile_display_name_sql},
     valid_id,
-    validation::{positive_id, text},
+    validation::{positive_id, single_line_text, text},
 };
 
 /// SQL select list of a [`ManualEvidence`] from the `control_manual_evidence` row named `evidence`.
@@ -115,8 +115,9 @@ pub struct RecordManualEvidence {
     title: String,
     /// Opaque reference assigned by the document custodian.
     document_reference: String,
-    /// Submitter-provided SHA-256 of the exact document bytes, prefixed with sha256:.
-    document_digest: String,
+    /// Optional submitter-provided SHA-256 of the exact document bytes, prefixed with sha256:.
+    #[serde(default)]
+    document_digest: Option<String>,
     /// Day the evidenced activity happened, or the as-of date when no period is given.
     evidence_on: NaiveDate,
     #[serde(flatten)]
@@ -179,8 +180,8 @@ impl RecordManualEvidence {
         }
         validate_metadata(
             &mut self.title,
-            &self.document_reference,
-            &self.document_digest,
+            &mut self.document_reference,
+            self.document_digest.as_deref(),
             self.evidence_on,
         )?;
         self.dates.validate(self.evidence_on)
@@ -189,20 +190,18 @@ impl RecordManualEvidence {
 
 pub(super) fn validate_metadata(
     title: &mut String,
-    document_reference: &str,
-    document_digest: &str,
+    document_reference: &mut String,
+    document_digest: Option<&str>,
     evidence_on: NaiveDate,
 ) -> Result<(), AppError> {
     *title = text(title, limits::TITLE_MAX)?;
-    if document_reference.is_empty()
-        || document_reference.len() > DOCUMENT_REFERENCE_MAX
-        || !document_reference
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
-        || document_digest
+    *document_reference =
+        single_line_text(document_reference, DOCUMENT_REFERENCE_MAX).ok_or_else(invalid)?;
+    if document_digest.is_some_and(|digest| {
+        digest
             .strip_prefix("sha256:")
-            .is_none_or(|digest| validate_digest(digest).is_err())
-        || !(1..=9999).contains(&evidence_on.year())
+            .is_none_or(|hex| validate_digest(hex).is_err())
+    }) || !(1..=9999).contains(&evidence_on.year())
     {
         return Err(invalid());
     }
@@ -216,7 +215,8 @@ pub struct ManualEvidence {
     pub control_revision: i32,
     pub(super) title: String,
     pub(super) document_reference: String,
-    pub document_digest: String,
+    #[schema(required = true)]
+    pub document_digest: Option<String>,
     pub(crate) evidence_on: NaiveDate,
     #[serde(flatten)]
     #[sqlx(flatten)]
@@ -466,7 +466,7 @@ pub async fn record(
             control_revision: input.expected_revision,
             title: &input.title,
             document_reference: &input.document_reference,
-            document_digest: &input.document_digest,
+            document_digest: input.document_digest.as_deref(),
             evidence_on: input.evidence_on,
             dates: input.dates,
             request_id: &input.request_id,
@@ -487,7 +487,7 @@ pub(super) struct NewManualEvidence<'a> {
     pub(super) control_revision: i32,
     pub(super) title: &'a str,
     pub(super) document_reference: &'a str,
-    pub(super) document_digest: &'a str,
+    pub(super) document_digest: Option<&'a str>,
     pub(super) evidence_on: NaiveDate,
     pub(super) dates: EvidenceDates,
     pub(super) request_id: &'a str,

@@ -8122,6 +8122,117 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/checks/{id}/exceptions/{exception_id}/withdraw": {
+      "post": {
+        "tags": [
+          "check_review::exceptions"
+        ],
+        "operationId": "withdrawCheckException",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Workspace check ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exception_id",
+            "in": "path",
+            "description": "Exception ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawException"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Pending proposal withdrawn by its proposer (or exact replay)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExceptionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid withdrawal request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, actor, operator capability, or proposer check refused (not_exception_proposer); or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Check or exception unavailable in scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale, expired, already decided, already withdrawn, or conflicting request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Withdrawal could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/checks/{id}/export": {
       "post": {
         "tags": [],
@@ -9138,6 +9249,114 @@
           }
         },
         "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/checks/{id}/revisions/{digest}/redactions/{redaction_id}/download": {
+      "get": {
+        "tags": [
+          "evidence_retention::redactions"
+        ],
+        "operationId": "downloadCheckRevisionRedaction",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Check ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "digest",
+            "in": "path",
+            "description": "Original evidence revision digest (sha256:...)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "redaction_id",
+            "in": "path",
+            "description": "Redacted copy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Redacted check receipt JSON with redaction provenance headers",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid check ID, digest, or redaction ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role cannot read check redactions; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Redacted copy not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Redacted copy was tombstoned under retention or DSR erasure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Redacted copy could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/connector-coverage": {
@@ -53775,6 +53994,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Filter by lifecycle state: open (open or awaiting fix verification) or closed (verified or closed without proof)",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/RemediationListStatus"
+            }
           }
         ],
         "responses": {
@@ -61944,6 +62172,15 @@
         "operationId": "listEvidenceRegister",
         "parameters": [
           {
+            "name": "q",
+            "in": "query",
+            "description": "Text the request prompt, control title, or mapped requirement contains, ignoring case; at most 160 characters",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "state",
             "in": "query",
             "description": "Comma-separated states: collected, due_soon, overdue, stale, never_provided",
@@ -62620,7 +62857,7 @@
           {
             "name": "scope",
             "in": "query",
-            "description": "Open (default) for pending and approved, closed for expired, lapsed, rejected and undecidable",
+            "description": "Open (default) for pending and approved, closed for expired, lapsed, rejected, withdrawn and undecidable",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/ExceptionReadinessScope"
@@ -65300,8 +65537,7 @@
           "requestId",
           "sourceKind",
           "sourceId",
-          "ownerMemberId",
-          "severity"
+          "ownerMemberId"
         ],
         "properties": {
           "dueOn": {
@@ -65329,8 +65565,15 @@
             "type": "string"
           },
           "severity": {
-            "$ref": "#/components/schemas/Severity",
-            "description": "How urgent the fix is. Fixed when the task is first recorded."
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Severity",
+                "description": "How urgent the fix is. Required when opening a new task and fixed once recorded; omitted\nwhen reassigning a migrated GitHub task that carries no severity."
+              }
+            ]
           },
           "sourceId": {
             "type": "string",
@@ -72418,6 +72661,16 @@
                 "$ref": "#/components/schemas/VerifiedRetest"
               }
             ]
+          },
+          "withdrawal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ExceptionWithdrawal"
+              }
+            ]
           }
         }
       },
@@ -75726,6 +75979,27 @@
           },
           "schedule": {
             "$ref": "#/components/schemas/ControlReviewSchedule"
+          }
+        }
+      },
+      "ControlReviewSource": {
+        "type": "object",
+        "description": "The control and review a control-review task was opened from.",
+        "required": [
+          "controlId",
+          "controlRevision",
+          "reviewId"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reviewId": {
+            "type": "string"
           }
         }
       },
@@ -88081,6 +88355,7 @@
           "exception_expired",
           "exception_not_eligible",
           "exception_pending",
+          "exception_withdrawn",
           "exclusion_rationale_required",
           "exercise_flag_immutable",
           "expiry_beyond_maximum",
@@ -88318,6 +88593,7 @@
           "nonconformity_already_closed",
           "nonconformity_already_exists",
           "not_acceptance_proposer",
+          "not_exception_proposer",
           "not_found",
           "not_risk_owner",
           "note_required",
@@ -90808,6 +91084,7 @@
           "rejected",
           "expired",
           "lapsed",
+          "withdrawn",
           "undecidable"
         ],
         "properties": {
@@ -90838,6 +91115,11 @@
             "type": "integer",
             "format": "int64",
             "description": "Proposed, never decided, and past deciding: the run's evidence changed after the proposal."
+          },
+          "withdrawn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Proposed, never decided, and withdrawn by its proposer."
           }
         }
       },
@@ -91086,8 +91368,29 @@
           "rejected",
           "expired",
           "lapsed",
+          "withdrawn",
           "undecidable"
         ]
+      },
+      "ExceptionWithdrawal": {
+        "type": "object",
+        "required": [
+          "withdrawnByMemberId",
+          "withdrawnBy",
+          "withdrawnAt"
+        ],
+        "properties": {
+          "withdrawnAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "withdrawnBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "withdrawnByMemberId": {
+            "type": "string"
+          }
+        }
       },
       "ExecuteDsrErasureRequest": {
         "type": "object",
@@ -107266,7 +107569,10 @@
                 ]
               },
               "documentDigest": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "documentReference": {
                 "type": "string"
@@ -107368,7 +107674,6 @@
               "controlId",
               "manualEvidenceId",
               "controlRevision",
-              "documentDigest",
               "kind"
             ],
             "properties": {
@@ -107380,7 +107685,10 @@
                 "format": "int32"
               },
               "documentDigest": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "kind": {
                 "type": "string",
@@ -125002,13 +125310,15 @@
               "expectedRevision",
               "title",
               "documentReference",
-              "documentDigest",
               "evidenceOn"
             ],
             "properties": {
               "documentDigest": {
-                "type": "string",
-                "description": "Submitter-provided SHA-256 of the exact document bytes, prefixed with sha256:."
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Optional submitter-provided SHA-256 of the exact document bytes, prefixed with sha256:."
               },
               "documentReference": {
                 "type": "string",
@@ -126178,6 +126488,14 @@
           }
         }
       },
+      "RemediationListStatus": {
+        "type": "string",
+        "description": "Optional status filter on `GET /api/remediations`.",
+        "enum": [
+          "open",
+          "closed"
+        ]
+      },
       "RemediationPerson": {
         "type": "object",
         "description": "A member by name; `active` is false once they left the workspace.",
@@ -126300,6 +126618,17 @@
             "format": "date-time",
             "description": "When the task's connector was disconnected; null while connected or for non-connector tasks."
           },
+          "controlReview": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ControlReviewSource",
+                "description": "The control and review a control-review task was opened from."
+              }
+            ]
+          },
           "dataSubjectRequest": {
             "oneOf": [
               {
@@ -126408,12 +126737,26 @@
             ],
             "format": "date-time"
           },
+          "proofRunId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The GitHub scheduled check run that proved the task fixed, when verified against a scheduled run."
+          },
           "provider": {
             "type": [
               "string",
               "null"
             ],
             "description": "The check's connector provider (`github` for GitHub checks); absent for self-reported\nchecks, checks without a recorded provider, and findings."
+          },
+          "ruleId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Connector rule ID of a `connector_check` task (such as `github.change-approval`); absent\nfor non-connector tasks."
           },
           "selfVerified": {
             "type": "boolean",
@@ -137497,12 +137840,14 @@
                 "required": [
                   "title",
                   "documentReference",
-                  "documentDigest",
                   "evidenceOn"
                 ],
                 "properties": {
                   "documentDigest": {
-                    "type": "string"
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "documentReference": {
                     "type": "string"
@@ -137666,7 +138011,10 @@
                 "format": "int32"
               },
               "documentDigest": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "documentReference": {
                 "type": "string"
@@ -143056,13 +143404,10 @@
         "type": "object",
         "required": [
           "remediationId",
-          "proofRunId",
           "proofCheckId",
           "proofEvidenceRevisionDigest",
           "observedAt",
           "verifiedAt",
-          "verifiedByMemberId",
-          "verifiedBy",
           "linkedAt",
           "linkedByMemberId",
           "linkedBy"
@@ -143089,7 +143434,10 @@
             "type": "string"
           },
           "proofRunId": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "remediationId": {
             "type": "string"
@@ -143099,10 +143447,20 @@
             "format": "date-time"
           },
           "verifiedBy": {
-            "$ref": "#/components/schemas/PersonRef"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
           },
           "verifiedByMemberId": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -144333,6 +144691,30 @@
           }
         ],
         "description": "Request body for `POST /api/audit-engagements/{id}/documents/{document_id}/versions/{version}/withdraw`.\n`reason` is required and must contain 1..=2000 non-whitespace characters."
+      },
+      "WithdrawException": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "evidenceRevisionDigest"
+        ],
+        "properties": {
+          "evidenceRevisionDigest": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "WithdrawRiskAcceptance": {
         "type": "object",

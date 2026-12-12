@@ -52,8 +52,8 @@ pub(super) enum SubmissionInput {
         title: String,
         #[serde(rename = "documentReference")]
         document_reference: String,
-        #[serde(rename = "documentDigest")]
-        document_digest: String,
+        #[serde(default, rename = "documentDigest")]
+        document_digest: Option<String>,
         /// Day the evidence is about; never after the upload.
         #[serde(rename = "evidenceOn")]
         evidence_on: NaiveDate,
@@ -85,7 +85,12 @@ impl SubmissionInput {
                 document_digest,
                 evidence_on,
                 ..
-            } => validate_metadata(title, document_reference, document_digest, *evidence_on),
+            } => validate_metadata(
+                title,
+                document_reference,
+                document_digest.as_deref(),
+                *evidence_on,
+            ),
             Self::Document {
                 title,
                 document_id,
@@ -143,7 +148,8 @@ pub(super) struct SubmittedEvidence {
     pub(super) control_revision: i32,
     pub(super) title: String,
     pub(super) document_reference: String,
-    pub(super) document_digest: String,
+    #[schema(required = true)]
+    pub(super) document_digest: Option<String>,
     /// Day the evidence is about; it governs every period check.
     pub(super) evidence_on: NaiveDate,
     #[serde(flatten)]

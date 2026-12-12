@@ -2,7 +2,7 @@ import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import type { components, paths } from "../generated/schema";
 import { isPersonOf } from "../people/personRecord";
-import { isNonBlankString, isNonEmptyString, isPositiveSafeInteger, isRecord, isTimestamp, isValidText } from "../shared/decoders";
+import { codePointLength, isNonBlankString, isNonEmptyString, isPositiveSafeInteger, isRecord, isTimestamp, isValidText, trimProgramText } from "../shared/decoders";
 import { TITLE_MAX } from "../shared/limits";
 import type { FieldProblem } from "../ui/feedback";
 import { ControlScopeError, isControlDate, requestControlPayload } from "./transport";
@@ -15,9 +15,17 @@ export type EvidenceMetadata = Pick<RecordEvidence, "title" | "evidenceOn" | "do
 /** A stored document version that evidence carries. */
 export type StoredEvidenceFile = components["schemas"]["StoredEvidenceFile"];
 
-const reference = new RegExp(`^[A-Za-z0-9._-]{1,${TITLE_MAX}}$`);
+const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F-\u009F]/;
 const digest = /^sha256:[a-f0-9]{64}$/;
 const recordId = /^[1-9][0-9]*$/;
+
+/** Single-line reference or location (URL, folder path, or identifier) up to 160 characters, trimmed, without control characters. */
+export function isValidDocumentReference(value: string): boolean {
+  return value.length > 0
+    && trimProgramText(value) === value
+    && codePointLength(value) <= TITLE_MAX
+    && !CONTROL_CHARACTERS.test(value);
+}
 
 /** The review that accepted the record, or null when none did. */
 function isAcceptance(value: unknown) {
@@ -47,8 +55,8 @@ export function isManualEvidence(value: unknown): value is ManualEvidence {
   if (!isRecord(value)) return false;
   return typeof value.id === "string" && recordId.test(value.id)
     && isPositiveSafeInteger(value.controlRevision) && typeof value.title === "string"
-    && typeof value.documentReference === "string" && reference.test(value.documentReference)
-    && typeof value.documentDigest === "string" && digest.test(value.documentDigest)
+    && typeof value.documentReference === "string" && isValidDocumentReference(value.documentReference)
+    && (value.documentDigest === null || (typeof value.documentDigest === "string" && digest.test(value.documentDigest)))
     && isControlDate(value.evidenceOn)
     && isTimestamp(value.recordedAt)
     && isValidMemberId(value.submittedByMemberId)
@@ -64,13 +72,13 @@ export function validateEvidenceMetadata(metadata: EvidenceMetadata): FieldProbl
     return { field: "title", message: `Enter a title of up to ${TITLE_MAX} characters.` };
   }
   if (!isControlDate(metadata.evidenceOn)) return { field: "evidenceOn", message: "Enter a valid evidence date." };
-  if (!reference.test(metadata.documentReference)) {
+  if (!isValidDocumentReference(metadata.documentReference)) {
     return {
       field: "documentReference",
-      message: `Enter a document reference of up to ${TITLE_MAX} letters, digits, periods, underscores, or hyphens.`,
+      message: `Enter a document reference or location of up to ${TITLE_MAX} characters.`,
     };
   }
-  if (!digest.test(metadata.documentDigest)) {
+  if (metadata.documentDigest != null && !digest.test(metadata.documentDigest)) {
     return { field: "documentDigest", message: "Enter 64 hexadecimal characters, optionally prefixed with sha256:." };
   }
   return undefined;
@@ -109,7 +117,7 @@ export async function recordManualEvidence(
   });
   if (!isManualEvidence(evidence) || evidence.submittedByMemberId !== access.memberId || evidence.controlRevision !== expectedRevision
     || evidence.title !== metadata.title || evidence.evidenceOn !== metadata.evidenceOn
-    || evidence.documentReference !== metadata.documentReference || evidence.documentDigest !== metadata.documentDigest) {
+    || evidence.documentReference !== metadata.documentReference || (evidence.documentDigest ?? null) !== (metadata.documentDigest ?? null)) {
     throw new ControlScopeError();
   }
 }
