@@ -2,7 +2,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Region, RegisterTable, Rows, TightStack } from "../ui/layout";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -93,6 +93,25 @@ function RolesCell({ account }: { account: EntraAccount }) {
 const registeredLabel = (registered: boolean | null) =>
   registered === null ? "Not observed" : registered ? "Registered" : "Not registered";
 
+/** Microsoft Graph names authentication methods in camelCase (`microsoftAuthenticatorPush`); allow wrapping between words. */
+function MethodList({ methods }: { methods: readonly string[] }) {
+  return (
+    <bdi>
+      {methods.map((method, methodIndex) => (
+        <Fragment key={`${method}-${methodIndex}`}>
+          {methodIndex > 0 && ", "}
+          {method.split(/(?<=[a-z0-9])(?=[A-Z])/).map((part, partIndex) => (
+            <Fragment key={partIndex}>
+              {partIndex > 0 && <wbr />}
+              {part}
+            </Fragment>
+          ))}
+        </Fragment>
+      ))}
+    </bdi>
+  );
+}
+
 /**
  * MFA capable decides the outcome. In the table, MFA registered, which is weaker, is the line under it,
  * with the methods Microsoft lists, so the six facts of an account fit five columns. Where capability
@@ -108,7 +127,7 @@ function CapabilityCell({ account, withRegistration = false }: { account: EntraA
       {withRegistration && !saidByCapability && (
         <Text type="supporting" color="secondary">
           {registeredLabel(registered)}
-          {methods.length > 0 && <> · <bdi>{methods.join(", ")}</bdi></>}
+          {methods.length > 0 && <> · <MethodList methods={methods} /></>}
         </Text>
       )}
       <ObservedAt value={account.registrationObservedAt} />
@@ -122,7 +141,7 @@ function RegisteredCell({ account }: { account: EntraAccount }) {
   return (
     <TightStack>
       <Text>{registeredLabel(registered)}</Text>
-      {methods.length > 0 && <Text type="supporting" color="secondary"><bdi>{methods.join(", ")}</bdi></Text>}
+      {methods.length > 0 && <Text type="supporting" color="secondary"><MethodList methods={methods} /></Text>}
     </TightStack>
   );
 }
