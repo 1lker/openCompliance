@@ -602,7 +602,7 @@ test(
       await page.goto("/audits/internal");
       await expect(page.getByRole("link", { name: sampleAuditSummary.title })).toBeVisible();
       await page.getByRole("link", { name: sampleAuditSummary.title }).click();
-      await page.getByRole("link", { name: /^Overview/ }).click();
+      await page.getByRole("dialog", { name: sampleAuditSummary.title }).getByRole("link", { name: "Open full record" }).click();
       await expect(page).toHaveURL("/audits/internal?audit=11");
       await expect(page.getByText(sampleAuditDetail.scope)).toBeVisible();
 
