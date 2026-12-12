@@ -1266,7 +1266,7 @@ test("IAN-847: linked record pickers search server-side without Escape traps, De
     ];
     const needle = q.trim().toLowerCase();
     const matched = needle
-      ? allControls.filter((c) => c.title.toLowerCase().includes(needle))
+      ? allControls.filter((c) => `${c.title} ${c.objective}`.toLowerCase().includes(needle))
       : allControls;
     return route.fulfill({
       json: {
@@ -1303,7 +1303,7 @@ test("IAN-847: linked record pickers search server-side without Escape traps, De
             createdByMemberId: "priya-shah",
             createdBy: priya,
             evidenceCadence: "continuous_automated",
-            nextReviewOn: null,
+            nextReviewOn: "2027-01-15",
             reviewIntervalMonths: null,
           },
         ],

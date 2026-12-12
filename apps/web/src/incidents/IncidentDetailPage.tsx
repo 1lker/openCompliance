@@ -499,7 +499,9 @@ function BreachAssessmentTab({
             isCompact
             headingLevel={3}
             title="No impact details recorded"
-            description="Record affected people, data categories, consequences, and measures."
+            description={canManage
+              ? "Record affected people, data categories, consequences, and measures."
+              : "No affected people, data categories, consequences, or measures recorded."}
             actions={canManage ? <Button label="Add details" variant="secondary" onClick={onUpdate} /> : undefined}
           />
         ) : (
@@ -708,7 +710,9 @@ function DetailsTab({
             isCompact
             headingLevel={3}
             title="No linked records yet"
-            description="Link affected systems, controls, risks, or evidence documents."
+            description={canEditLinks
+              ? "Link affected systems, controls, risks, or evidence documents."
+              : "No affected systems, controls, risks, or evidence documents linked."}
             actions={canEditLinks
               ? <Button label="Link records" variant="secondary" onClick={onEditLinks} />
               : undefined}
