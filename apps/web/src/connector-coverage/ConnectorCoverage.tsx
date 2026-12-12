@@ -1,11 +1,8 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
-import { Text } from "@astryxdesign/core/Text";
 import { useCallback } from "react";
 import type { WorkspaceAccess } from "../api";
-import { workspaceHref } from "../routes/paths";
 import { ApiError } from "../shared/apiError";
-import { Page, PageFailure, Region } from "../ui/layout";
+import { Page, PageFailure } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -94,14 +91,7 @@ export default function ConnectorCoverage({ access, search, onNavigateSearch, on
       )}
     >
       <FrameworkCounts frameworks={coverage.frameworks} />
-      {canOpenConnectors ? (
-        <Region title="Connectors">
-          <Text color="secondary">
-            Inspect each connector&apos;s tests and mapped requirements in{" "}
-            <Link href={workspaceHref("connectors")} type="inherit" hasUnderline>All connectors</Link>.
-          </Text>
-        </Region>
-      ) : (
+      {!canOpenConnectors && (
         <ConnectorList
           connectors={coverage.connectors}
           hasFrameworks={coverage.frameworks.length > 0}
