@@ -16,7 +16,6 @@ import { providerDisplay } from "../connectors/providerDisplay";
 import { hrefForViewSearch } from "../routes/paths";
 import { SEARCH_DEBOUNCE_MS } from "../shared/limits";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
-import { DateText } from "../ui/DateText";
 import { Actions, ContentStack, FilterBar, InlineFacts, InlineRow, ListRow, Rows } from "../ui/layout";
 import { CHECK_RESULT_FORMS, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { SELF_REPORTED } from "./CheckSourceFacts";
@@ -217,7 +216,6 @@ export function CheckTable({
           />
         )}
         metaTitle={check.selfReported ? `${check.repository}, ${SELF_REPORTED}` : check.repository}
-        date={<DateText value={check.checkedAt} />}
         href={hrefForViewSearch(openCheckSearch(pageSearch, check))}
         activateLabel={label}
         isCurrent={selected}
