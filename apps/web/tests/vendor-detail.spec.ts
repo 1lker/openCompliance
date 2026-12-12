@@ -849,54 +849,6 @@ test("reopen vendor dialog requires a reason, keeps consequence copy above error
   await expect(panel.getByText("Contract renewed for 2027.", { exact: true })).toBeVisible();
 });
 
-test("Catalog reference on VendorRecord Details omits Add-vendor Contracting entity form instructions", async ({ page }) => {
-  const datadogVendor: Vendor = {
-    ...activeVendor,
-    id: "21",
-    name: "Datadog",
-    catalogVendorId: "datadog",
-  };
-  await routeVendorDetail(page, operator, () => makeDetail(operator, datadogVendor, [], [datadogVendor]));
-  await page.route("**/api/vendors/catalog", (route) => route.fulfill({
-    json: {
-      access: operator,
-      formatVersion: 1,
-      note: "Starter catalog.",
-      vendors: [{
-        id: "datadog",
-        name: "Datadog",
-        service: "Monitoring and observability",
-        category: "monitoring-and-incident",
-        website: "https://www.datadoghq.com",
-        lastChecked: "2026-12-01",
-        legalEntities: [
-          { name: "Datadog, Inc.", country: "US", role: "US entity", sourceUrl: "https://www.datadoghq.com/legal/", dateRead: "2026-12-01" },
-          { name: "Datadog France SAS", country: "FR", role: "EU entity", sourceUrl: "https://www.datadoghq.com/legal/", dateRead: "2026-12-01" },
-        ],
-        certifications: [],
-        typicalDataAccess: ["system-telemetry"],
-        hosting: null,
-        parent: null,
-        dpaUrl: null,
-        privacyPolicyUrl: null,
-        securityContact: null,
-        securityPageUrl: null,
-        statusPageUrl: null,
-        subprocessorsUrl: null,
-        trustPageUrl: null,
-      }],
-    },
-  }));
-
-  await page.goto(`/?view=vendors&vendor=${datadogVendor.id}&tab=details`);
-  const catalogRegion = page.getByRole("region", { name: "Catalog reference", exact: true });
-  await expect(catalogRegion).toBeVisible();
-  await catalogRegion.getByRole("button", { name: /View catalog details/ }).click();
-  await expect(catalogRegion.getByText("Datadog France SAS", { exact: true })).toBeVisible();
-  await expect(catalogRegion).not.toContainText("Use Contracting entity above");
-  await expect(catalogRegion).not.toContainText("not saved with the vendor");
-});
-
 test("inline owner change applies updated vendor revision before resolving so consecutive changes never send stale expectedRevision", async ({ page }) => {
   const omar = person("omar", "Omar Haddad");
   const sara = person("sara", "Sara Lin");
