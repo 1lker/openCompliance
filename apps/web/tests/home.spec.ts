@@ -187,10 +187,6 @@ async function routeWorkspace(page: Page, access: WorkspaceAccess) {
   }));
 }
 
-function isWide(page: Page) {
-  return (page.viewportSize()?.width ?? 1440) >= 640;
-}
-
 function queue(page: Page) {
   return page.getByRole("region", { name: "Needs attention", exact: true });
 }
@@ -277,8 +273,7 @@ test("counts every open item when a group holds more than its first page", async
   await expect(queue(page).getByText("Showing 3 of 6 open · most urgent first", { exact: true })).toBeVisible();
 });
 
-test("says No due date for work without a date, never a blank cell", async ({ page }) => {
-  test.skip(!isWide(page), "Below 640 px the row has no Why column");
+test("says No due date for work without a date, never a blank line", async ({ page }) => {
   await routeWorkspace(page, operator);
   const task = item({ kind: "remediation_task", primaryAction: "open_check", id: "55", checkId: "chk-failed-101", title: "Enable branch protection" });
   await page.route("**/api/my-work", (route) => route.fulfill({
@@ -286,7 +281,7 @@ test("says No due date for work without a date, never a blank cell", async ({ pa
   }));
   await page.goto("/");
   const row = queue(page).getByRole("row").filter({ hasText: "Enable branch protection" });
-  await expect(row.getByRole("cell").nth(1)).toHaveText("No due date");
+  await expect(row).toContainText("No due date");
 });
 
 test("shows every count with its total, each link named for what it counts", async ({ page }) => {
@@ -716,8 +711,7 @@ test("says nothing is waiting, and names what is watched, when the operator's qu
   await page.goto("/");
   const needs = queue(page);
   await expect(needs.getByRole("heading", { level: 3, name: "Nothing is waiting for you" })).toBeVisible();
-  // The queue names the kinds of work the API says it asks this member for (`asked`), first to last.
-  await expect(needs.getByText(/^Control reviews, .* and connections that need attention appear here\.$/)).toBeVisible();
+  await expect(needs.getByText("Your reviews, requests and checks appear here.", { exact: true })).toBeVisible();
   await expect(needs.getByRole("table")).toHaveCount(0);
   await expect(needs.getByRole("alert")).toHaveCount(0);
   await expect(needs.getByRole("link", { name: "View all", exact: true })).toBeVisible();
