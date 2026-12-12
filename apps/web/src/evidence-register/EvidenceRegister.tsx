@@ -606,13 +606,13 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     {
       key: "dueOn",
       header: "Due date",
-      width: pixel(136),
+      width: proportional(2),
       renderCell: (request) => <DueText date={request.dueOn} state="none" />,
     },
     {
       key: "actions",
       header: "Actions",
-      width: pixel(64),
+      width: pixel(96),
       renderCell: (request) => {
         const items = rowMenuItems(request);
         return items.length > 0 ? (
