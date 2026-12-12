@@ -1312,7 +1312,7 @@ test("IAN-847: linked record pickers search server-side without Escape traps, De
     }),
   );
 
-  await page.route(/\/api\/risks(?:\?.*)?$/, (route) => {
+  await page.route(/\/api\/program\/risks(?:\?.*)?$/, (route) => {
     const q = new URL(route.request().url()).searchParams.get("q") ?? "";
     riskQueries.push(q);
     const allRisks = [
