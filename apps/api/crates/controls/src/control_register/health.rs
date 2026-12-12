@@ -21,15 +21,8 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use super::{
-    TODAY_UTC,
-    evidence_items::latest_covering_evidence_on_sql,
-};
-use crate::{
-    checks::CheckStatus,
-    custom_rules::check_not_reported,
-    test_catalog,
-};
+use super::{TODAY_UTC, evidence_items::latest_covering_evidence_on_sql};
+use crate::{checks::CheckStatus, custom_rules::check_not_reported, test_catalog};
 
 /// Server-computed health of a control on its current revision.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]

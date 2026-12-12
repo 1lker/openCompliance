@@ -304,6 +304,12 @@ pub struct EvidenceItem {
     latest_check: Option<LinkedEvidenceCheck>,
     /// Check revisions covering the item.
     check_count: i64,
+    /// Distinct covering checks whose pinned outcome is failed.
+    #[serde(default)]
+    failed_check_count: i64,
+    /// Distinct covering checks whose pinned outcome is insufficient evidence.
+    #[serde(default)]
+    insufficient_check_count: i64,
     /// Who recorded the item's current revision (for a not applicable item, who marked it).
     revised_by: PersonRef,
     revised_at: DateTime<Utc>,
@@ -323,6 +329,8 @@ struct ItemRow {
     document_count: i64,
     latest_check: Option<DbJson<LinkedEvidenceCheck>>,
     check_count: i64,
+    failed_check_count: i64,
+    insufficient_check_count: i64,
     latest_evidence_on: Option<NaiveDate>,
     control_interval: Option<String>,
     today: NaiveDate,
@@ -356,6 +364,8 @@ impl ItemRow {
             document_count: self.document_count,
             latest_check,
             check_count: self.check_count,
+            failed_check_count: self.failed_check_count,
+            insufficient_check_count: self.insufficient_check_count,
             revised_by: self.revised_by.0,
             revised_at: self.revised_at,
         }
@@ -495,6 +505,8 @@ fn item_query(filter: &str) -> String {
                 {revised_by} AS revised_by, latest.revised_at,
                 newest.document AS latest_document, linked.count AS document_count,
                 newest_check.linked_check AS latest_check, linked_checks.count AS check_count,
+                linked_checks.failed_count AS failed_check_count,
+                linked_checks.insufficient_count AS insufficient_check_count,
                 {latest_evidence_on} AS latest_evidence_on,
                 control_interval.value AS control_interval,
                 {TODAY_UTC} AS today
@@ -538,7 +550,9 @@ fn item_query(filter: &str) -> String {
              ORDER BY p.evidence_on DESC, p.id DESC LIMIT 1
          ) newest ON TRUE
          CROSS JOIN LATERAL (
-             SELECT count(*) AS count
+             SELECT count(*) AS count,
+                    count(DISTINCT l.check_id) FILTER (WHERE l.result = 'failed') AS failed_count,
+                    count(DISTINCT l.check_id) FILTER (WHERE l.result = 'insufficient_evidence') AS insufficient_count
              FROM control_evidence_links l
              WHERE {covering_check}
          ) linked_checks

@@ -12,7 +12,10 @@ import {
   isTimestamp,
 } from "../shared/decoders";
 
-export type EvidenceItem = components["schemas"]["EvidenceItem"];
+export type EvidenceItem = components["schemas"]["EvidenceItem"] & {
+  failedCheckCount?: number;
+  insufficientCheckCount?: number;
+};
 export type EvidenceItemDefinition = components["schemas"]["EvidenceItemDefinition"];
 export type EvidenceItemType = components["schemas"]["EvidenceItemType"];
 export type EvidenceItemCadence = components["schemas"]["EvidenceItemCadence"];
@@ -114,6 +117,8 @@ export function isEvidenceItem(value: unknown): value is EvidenceItem {
     && isNonNegativeSafeInteger(item.documentCount)
     && isLinkedCheck(item.latestCheck)
     && isNonNegativeSafeInteger(item.checkCount)
+    && (item.failedCheckCount === undefined || isNonNegativeSafeInteger(item.failedCheckCount))
+    && (item.insufficientCheckCount === undefined || isNonNegativeSafeInteger(item.insufficientCheckCount))
     && isPerson(item.revisedBy) && isTimestamp(item.revisedAt);
 }
 

@@ -73,6 +73,7 @@ export default function ControlPeek({
   const canRequest = canEdit;
   const nextAction = control && canEdit ? controlNextAction(control) : null;
   const primaryIsReview = nextAction?.kind === "review";
+  const primaryIsConnect = nextAction?.kind === "connect";
   const primaryIsRequest = nextAction?.kind === "evidence" && canRequest && Boolean(onRequestEvidence);
 
   const footer = control ? (
@@ -87,7 +88,7 @@ export default function ControlPeek({
       {canRequest && onRequestEvidence && !primaryIsRequest && (
         <Button label="Request evidence" variant="secondary" onClick={() => onRequestEvidence(control)} />
       )}
-      {canEdit && onEdit && (primaryIsReview || primaryIsRequest) && (
+      {canEdit && onEdit && (primaryIsReview || primaryIsConnect || primaryIsRequest) && (
         <Button label="Edit control" variant="secondary" onClick={() => onEdit(control)} />
       )}
       {primaryIsReview ? (
@@ -98,6 +99,8 @@ export default function ControlPeek({
             href={controlRecordHref(control.id, { tab: "details", from, revision })}
           />
         </OriginScope>
+      ) : primaryIsConnect && nextAction ? (
+        <Button label={nextAction.label} variant="primary" href={nextAction.href} />
       ) : primaryIsRequest && onRequestEvidence ? (
         <Button label="Request evidence" variant="primary" onClick={() => onRequestEvidence(control)} />
       ) : canEdit && onEdit ? (

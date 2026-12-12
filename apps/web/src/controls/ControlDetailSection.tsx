@@ -1,3 +1,5 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
@@ -23,7 +25,7 @@ import ControlEvidencePeriods from "./ControlEvidencePeriods";
 import ControlEvidenceRequests from "./ControlEvidenceRequests";
 import { applicabilityLabel, NextReview } from "./ControlFields";
 import ControlFrameworkReferences from "./ControlFrameworkReferences";
-import { ControlHealthMark, ControlLatestCheck } from "./ControlHealthMark";
+import { ControlHealthMark, ControlLatestCheck, disconnectedSourceNotice } from "./ControlHealthMark";
 import ControlHistory from "./ControlHistory";
 import ControlManualEvidence from "./ControlManualEvidence";
 import ControlPolicies from "./ControlPolicies";
@@ -236,10 +238,22 @@ export default function ControlDetailSection({
     { label: "Record manual evidence", onClick: () => setRecordManualSignal((n) => n + 1) },
   ] : undefined), [canChange]);
 
+  const sourceNotice = !control.retirement ? disconnectedSourceNotice(control.health) : null;
+
   const tabRegions = (
     <>
       {tab === "evidence" && (
         <>
+          {sourceNotice && (
+            <Banner
+              status="warning"
+              title={sourceNotice.title}
+              description={sourceNotice.description}
+              endContent={sourceNotice.actionHref && sourceNotice.actionLabel ? (
+                <Button label={sourceNotice.actionLabel} variant="secondary" href={sourceNotice.actionHref} />
+              ) : undefined}
+            />
+          )}
           <ControlEvidenceItems
             key={`evidence-items:${control.id}`}
             access={access}

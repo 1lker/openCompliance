@@ -100,11 +100,19 @@ function ItemHealthState({ item }: { item: EvidenceItem }) {
     const checkDate = item.latestCheck.checkedAt.slice(0, 10);
     const docDate = item.latestDocument?.evidenceOn ?? null;
     const checkIsLatest = !docDate || checkDate >= docDate;
-    if (checkIsLatest && item.latestCheck.result === "failed") {
-      return <StatusMark form="failure" label="Check failed" detail={<DateText value={item.latestCheck.checkedAt} />} />;
+    const failedCount = item.failedCheckCount ?? 0;
+    const insufficientCount = item.insufficientCheckCount ?? 0;
+    if (failedCount > 0 || (checkIsLatest && item.latestCheck.result === "failed")) {
+      const detail = failedCount > 1
+        ? `${failedCount} checks`
+        : <DateText value={item.latestCheck.checkedAt} />;
+      return <StatusMark form="failure" label="Check failed" detail={detail} />;
     }
-    if (checkIsLatest && item.latestCheck.result === "insufficient_evidence") {
-      return <StatusMark form="attention" label="Check insufficient" detail={<DateText value={item.latestCheck.checkedAt} />} />;
+    if (insufficientCount > 0 || (checkIsLatest && item.latestCheck.result === "insufficient_evidence")) {
+      const detail = insufficientCount > 1
+        ? `${insufficientCount} checks`
+        : <DateText value={item.latestCheck.checkedAt} />;
+      return <StatusMark form="attention" label="Check insufficient" detail={detail} />;
     }
   }
   return (
@@ -168,6 +176,9 @@ function ItemRow({ item, controlInterval, busy, canChange, onTask }: {
                 <Text type="supporting" color="secondary">
                   Checked <DateText value={item.latestCheck.checkedAt} withTime />
                   {item.latestCheck.selfReported ? ` · ${SELF_REPORTED}` : ""}
+                  {(item.failedCheckCount ?? 0) > 0 && item.latestCheck.result !== "failed"
+                    ? ` · ${item.failedCheckCount} failed`
+                    : ""}
                   {item.checkCount > 1 ? ` · ${item.checkCount - 1} earlier` : ""}
                 </Text>
               </InlineRow>

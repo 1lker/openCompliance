@@ -9,15 +9,43 @@ import type { Control, ControlHealth } from "./transport";
 
 export type ControlNextAction =
   | { kind: "review"; label: "Record review" }
+  | { kind: "connect"; label: string; href: string }
   | { kind: "evidence"; label: "Add evidence" }
   | { kind: "edit"; label: "Edit control" };
 
+export type DisconnectedSourceNotice = {
+  title: string;
+  description: string;
+  actionLabel?: string;
+  actionHref?: string;
+};
+
+function providerInfo(provider: string | null) {
+  if (!provider || !Object.hasOwn(providerDisplay, provider)) return undefined;
+  return providerDisplay[provider as keyof typeof providerDisplay];
+}
+
 function sourceLabel(provider: string | null): string {
-  if (!provider) return "Source";
-  if (Object.hasOwn(providerDisplay, provider)) {
-    return providerDisplay[provider as keyof typeof providerDisplay].label;
-  }
-  return "Source";
+  return providerInfo(provider)?.label ?? "Source";
+}
+
+export function disconnectedSourceNotice(health: ControlHealth | null | undefined): DisconnectedSourceNotice | null {
+  if (!health?.sourceDisconnected) return null;
+  const info = providerInfo(health.sourceProvider);
+  const name = info?.label ?? "Source";
+  const title = health.sourceExplicitlyDisconnected
+    ? `${name} is disconnected.`
+    : `${name} is not connected.`;
+  const description = health.latestCheckResult
+    ? "Historical checks remain on this control; new checks cannot run until it is connected."
+    : "Automated checks cannot run until this source is connected.";
+  const setup = info?.setup;
+  return {
+    title,
+    description,
+    actionLabel: setup?.href ? setup.label : undefined,
+    actionHref: setup?.href ?? undefined,
+  };
 }
 
 /**
@@ -156,6 +184,12 @@ export function controlNextAction(control: Control): ControlNextAction | null {
     return { kind: "review", label: "Record review" };
   }
   const state = control.health?.state;
+  if (state === "source_disconnected") {
+    const info = providerInfo(control.health?.sourceProvider ?? null);
+    if (info?.setup.href) {
+      return { kind: "connect", label: `Connect ${info.label}`, href: info.setup.href };
+    }
+  }
   if (
     state === "check_failed"
     || state === "check_insufficient"

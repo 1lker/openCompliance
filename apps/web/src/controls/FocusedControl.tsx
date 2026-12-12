@@ -505,6 +505,8 @@ export default function FocusedControl({
 
   const primaryAction = nextAction?.kind === "review" ? (
     <Button label="Record review" variant="primary" isDisabled={headerBusy} onClick={openRecordReview} />
+  ) : nextAction?.kind === "connect" ? (
+    <Button label={nextAction.label} variant="primary" isDisabled={headerBusy} href={nextAction.href} />
   ) : nextAction?.kind === "evidence" ? (
     <Button label="Add evidence" variant="primary" isDisabled={headerBusy} onClick={openAddEvidence} />
   ) : nextAction?.kind === "edit" ? (

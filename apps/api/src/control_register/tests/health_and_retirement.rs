@@ -258,7 +258,10 @@ async fn control_health_reflects_checks_required_items_connector_and_needs_work(
     // Register and header must report identical health.
     let (status, register) = call(&app, CONTROLS, Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK, "{register}");
-    assert_eq!(find_control(&register, &checks_id)["health"], current["health"]);
+    assert_eq!(
+        find_control(&register, &checks_id)["health"],
+        current["health"]
+    );
 
     // 2. Missing required evidence item prevents Current.
     let (status, created) = call(
@@ -448,8 +451,14 @@ async fn retiring_a_control_enforces_roles_keeps_history_and_leaves_default_queu
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
-    let control_owner =
-        sign_in_presets(&pool, &app, &workspace, "owner-only", &[Preset::ControlOwner]).await;
+    let control_owner = sign_in_presets(
+        &pool,
+        &app,
+        &workspace,
+        "owner-only",
+        &[Preset::ControlOwner],
+    )
+    .await;
     let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
     let participant = sign_in(&pool, &app, &workspace, "participant", Role::Participant).await;
     let foreign = sign_in(&pool, &app, &foreign_workspace, "operator", Role::Operator).await;
@@ -478,17 +487,21 @@ async fn retiring_a_control_enforces_roles_keeps_history_and_leaves_default_queu
 
     // Before retirement: appears in default register, My work overdue, and Needs attention.
     let (_, register) = call(&app, CONTROLS, Some(&operator), None).await;
-    assert!(register["controls"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|c| c["id"] == id));
+    assert!(
+        register["controls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["id"] == id)
+    );
     let (_, my_work) = call(&app, "/api/my-work", Some(&operator), None).await;
-    assert!(my_work["groups"]["overdue"]["items"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|item| item["kind"] == "control_review" && item["id"] == id));
+    assert!(
+        my_work["groups"]["overdue"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["kind"] == "control_review" && item["id"] == id)
+    );
     let (_, attention) = call(
         &app,
         "/api/workspace/readiness/needs-attention",
@@ -496,11 +509,13 @@ async fn retiring_a_control_enforces_roles_keeps_history_and_leaves_default_queu
         None,
     )
     .await;
-    assert!(attention["groups"]["overdueReviews"]["rows"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|row| row["id"] == id));
+    assert!(
+        attention["groups"]["overdueReviews"]["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["id"] == id)
+    );
 
     let retire_body = json!({
         "workspaceId": workspace,
@@ -563,17 +578,17 @@ async fn retiring_a_control_enforces_roles_keeps_history_and_leaves_default_queu
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{retry}");
-    assert_eq!(retry["control"]["retirement"], retired["control"]["retirement"]);
+    assert_eq!(
+        retry["control"]["retirement"],
+        retired["control"]["retirement"]
+    );
 
     // Same requestId with different reason is rejected.
     let mut bad_retry = retire_body.clone();
     bad_retry["reason"] = json!("Different reason.");
     assert_eq!(
         call(&app, &retire_path, Some(&operator), Some(bad_retry)).await,
-        (
-            StatusCode::CONFLICT,
-            json!({"error": "request_id_reused"})
-        )
+        (StatusCode::CONFLICT, json!({"error": "request_id_reused"}))
     );
 
     // Retiring again with a new requestId returns 409 control_retired.
@@ -594,18 +609,25 @@ async fn retiring_a_control_enforces_roles_keeps_history_and_leaves_default_queu
             .any(|c| c["id"] == id),
         "retired control must leave default register"
     );
-    let (_, register_with_retired) =
-        call(&app, &format!("{CONTROLS}?includeRetired=true"), Some(&operator), None).await;
+    let (_, register_with_retired) = call(
+        &app,
+        &format!("{CONTROLS}?includeRetired=true"),
+        Some(&operator),
+        None,
+    )
+    .await;
     assert_eq!(
         find_control(&register_with_retired, &id)["health"]["state"],
         "retired"
     );
     let (_, my_work_after) = call(&app, "/api/my-work", Some(&operator), None).await;
-    assert!(!my_work_after["groups"]["overdue"]["items"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|item| item["kind"] == "control_review" && item["id"] == id));
+    assert!(
+        !my_work_after["groups"]["overdue"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["kind"] == "control_review" && item["id"] == id)
+    );
     let (_, attention_after) = call(
         &app,
         "/api/workspace/readiness/needs-attention",
@@ -613,11 +635,13 @@ async fn retiring_a_control_enforces_roles_keeps_history_and_leaves_default_queu
         None,
     )
     .await;
-    assert!(!attention_after["groups"]["overdueReviews"]["rows"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|row| row["id"] == id));
+    assert!(
+        !attention_after["groups"]["overdueReviews"]["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["id"] == id)
+    );
 
     // History remains readable with retirement metadata, and Activity records control_retired.
     let history_entry = read_current_from_revisions(&app, &operator, &id).await;
@@ -662,7 +686,10 @@ async fn retiring_a_control_enforces_roles_keeps_history_and_leaves_default_queu
         })),
     )
     .await;
-    assert_eq!((status, body), (StatusCode::CONFLICT, json!({"error": "control_retired"})));
+    assert_eq!(
+        (status, body),
+        (StatusCode::CONFLICT, json!({"error": "control_retired"}))
+    );
 
     let (status, body) = put(
         &app,
@@ -675,7 +702,10 @@ async fn retiring_a_control_enforces_roles_keeps_history_and_leaves_default_queu
         }),
     )
     .await;
-    assert_eq!((status, body), (StatusCode::CONFLICT, json!({"error": "control_retired"})));
+    assert_eq!(
+        (status, body),
+        (StatusCode::CONFLICT, json!({"error": "control_retired"}))
+    );
 }
 
 #[tokio::test]
