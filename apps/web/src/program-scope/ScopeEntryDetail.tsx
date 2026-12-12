@@ -5,6 +5,8 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
+import type { WorkspaceAccess } from "../api";
+import ScopeEntryControlEvidence from "../scoped-control-evidence/ScopeEntryControlEvidence";
 import { useRecordTitle } from "../ui/documentTitle";
 import { ContentStack, Facts, InlineFact, InlineFacts, PageFailure, Rows, TightStack } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -63,7 +65,8 @@ function PeriodItem({ period }: { period: ScopePeriod }) {
   );
 }
 
-function Loaded({ state: { detail: { entry, periods, firstDayCorrections }, revisions } }: {
+function Loaded({ access, state: { detail: { entry, periods, firstDayCorrections }, revisions } }: {
+  access: WorkspaceAccess;
   state: Extract<DetailState, { status: "ready" }>;
 }) {
   useRecordTitle(entry.name);
@@ -141,14 +144,16 @@ function Loaded({ state: { detail: { entry, periods, firstDayCorrections }, revi
           </Rows>
         </PeekBlock>
       )}
+      <ScopeEntryControlEvidence access={access} scopeEntryId={entry.id} />
     </>
   );
 }
 
-/** Light-record peek holding the entire scope entry: lifecycle, facts, in-scope periods, history and actions. */
+/** Light-record peek holding the entire scope entry: lifecycle, facts, in-scope periods, history, control evidence and actions. */
 export default function ScopeEntryDetail({
-  isOpen, focusKey, state, preview, busy, onClose, onPrevious, onNext, hasNavigation, onEdit, onCorrectFirstDay, onRetire, onRetry,
+  access, isOpen, focusKey, state, preview, busy, onClose, onPrevious, onNext, hasNavigation, onEdit, onCorrectFirstDay, onRetire, onRetry,
 }: {
+  access: WorkspaceAccess;
   isOpen: boolean;
   focusKey?: string | null;
   state: DetailState;
@@ -235,7 +240,7 @@ export default function ScopeEntryDetail({
           description="It does not exist in this workspace. Choose an entry from the register."
         />
       )}
-      {isOpen && ready && <Loaded state={ready} />}
+      {isOpen && ready && <Loaded access={access} state={ready} />}
     </PeekPanel>
   );
 }
