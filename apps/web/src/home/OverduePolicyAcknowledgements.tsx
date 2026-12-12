@@ -1,5 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
@@ -19,10 +17,9 @@ import {
   isTimestamp,
 } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
-import { ContentStack, InlineFacts, ItemLines, Region, Rows } from "../ui/layout";
+import { ContentStack, InlineFacts, ListRow, Region, Rows } from "../ui/layout";
 import { DueText } from "../ui/status/DueText";
 import { CalendarDate } from "../WorkspaceOverview";
-import { lacksViewCapability } from "../workspace-session/capabilities";
 import { LoadedAt, metaLine, useHomeRead } from "./homeReads";
 
 type Schemas = components["schemas"];
@@ -148,12 +145,6 @@ export default function OverduePolicyAcknowledgements({
   if (!summary) return null;
   if (summary.overdue.total === 0 && summary.renewals.total === 0) return null;
 
-  const policiesAction = !lacksViewCapability(access, "policies") ? (
-    <Link href={workspaceHref("policies")} hasUnderline>
-      Open Policies
-    </Link>
-  ) : undefined;
-
   return (
     <Region
       title="Overdue policy acknowledgements"
@@ -171,7 +162,6 @@ export default function OverduePolicyAcknowledgements({
         </>,
         failed && loadedAt && <LoadedAt value={loadedAt} />,
       ])}
-      actions={policiesAction}
     >
       <ContentStack>
         {summary.overdue.rows.length > 0 && (
@@ -179,44 +169,31 @@ export default function OverduePolicyAcknowledgements({
             {summary.overdue.rows.map((row, index) => {
               const dueOn = rowDate(row.since);
               return (
-                <ListItem
+                <ListRow
                   key={`overdue:${row.id}:${row.revision ?? 0}:${row.since ?? ""}:${index}`}
-                  label={
-                    <Link
-                      href={workspaceHref("policies", {
-                        policy: row.id,
-                        tab: "acknowledgements",
-                        status: "overdue",
-                      })}
-                      hasUnderline
-                    >
-                      {row.label}
-                    </Link>
-                  }
-                  description={
-                    <ItemLines>
-                      {row.revision !== null && (
-                        <InlineFacts items={[`Revision ${row.revision}`]} />
-                      )}
-                      <InlineFacts
-                        tone="body"
-                        items={[
-                          dueOn ? (
-                            <DueText key="due" date={dueOn} state="overdue" asOf={summary.asOfDate} />
-                          ) : false,
-                          row.owner ? (
-                            <MemberPerson
-                              key="owner"
-                              person={row.owner}
-                              operator={row.ownerActive}
-                              secondary="Owner"
-                              inline
-                            />
-                          ) : false,
-                        ]}
-                      />
-                    </ItemLines>
-                  }
+                  title={row.label}
+                  href={workspaceHref("policies", {
+                    policy: row.id,
+                    tab: "acknowledgements",
+                    status: "overdue",
+                  })}
+                  body={(
+                    <InlineFacts
+                      items={[
+                        row.revision !== null && `Revision ${row.revision}`,
+                        dueOn ? <DueText key="due" date={dueOn} state="overdue" asOf={summary.asOfDate} /> : false,
+                        row.owner ? (
+                          <MemberPerson
+                            key="owner"
+                            person={row.owner}
+                            operator={row.ownerActive}
+                            secondary="Owner"
+                            inline
+                          />
+                        ) : false,
+                      ]}
+                    />
+                  )}
                 />
               );
             })}
@@ -229,48 +206,37 @@ export default function OverduePolicyAcknowledgements({
               {summary.renewals.rows.map((row, index) => {
                 const renewalOn = rowDate(row.since);
                 return (
-                  <ListItem
+                  <ListRow
                     key={`renewal:${row.id}:${row.revision ?? 0}:${row.since ?? ""}:${index}`}
-                    label={
-                      <Link
-                        href={workspaceHref("policies", {
-                          policy: row.id,
-                          tab: "acknowledgements",
-                        })}
-                        hasUnderline
-                      >
-                        {row.label}
-                      </Link>
-                    }
-                    description={
-                      <ItemLines>
-                        {row.revision !== null && (
-                          <InlineFacts items={[`Revision ${row.revision}`]} />
-                        )}
-                        <InlineFacts
-                          tone="body"
-                          items={[
-                            renewalOn ? (
-                              <DueText
-                                key="renewal"
-                                date={renewalOn}
-                                state={renewalOn < summary.asOfDate ? "overdue" : "due_soon"}
-                                asOf={summary.asOfDate}
-                              />
-                            ) : false,
-                            row.owner ? (
-                              <MemberPerson
-                                key="owner"
-                                person={row.owner}
-                                operator={row.ownerActive}
-                                secondary="Owner"
-                                inline
-                              />
-                            ) : false,
-                          ]}
-                        />
-                      </ItemLines>
-                    }
+                    title={row.label}
+                    href={workspaceHref("policies", {
+                      policy: row.id,
+                      tab: "acknowledgements",
+                    })}
+                    body={(
+                      <InlineFacts
+                        items={[
+                          row.revision !== null && `Revision ${row.revision}`,
+                          renewalOn ? (
+                            <DueText
+                              key="renewal"
+                              date={renewalOn}
+                              state={renewalOn < summary.asOfDate ? "overdue" : "due_soon"}
+                              asOf={summary.asOfDate}
+                            />
+                          ) : false,
+                          row.owner ? (
+                            <MemberPerson
+                              key="owner"
+                              person={row.owner}
+                              operator={row.ownerActive}
+                              secondary="Owner"
+                              inline
+                            />
+                          ) : false,
+                        ]}
+                      />
+                    )}
                   />
                 );
               })}

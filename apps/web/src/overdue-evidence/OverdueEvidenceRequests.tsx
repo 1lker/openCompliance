@@ -1,9 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
@@ -11,14 +8,12 @@ import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { LoadedAt, metaLine, useHomeRead } from "../home/homeReads";
 import { MemberPerson } from "../people/useMemberPeople";
-import { workspaceHref } from "../routes/paths";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
-import { InlineFacts, ItemLines, Region, Rows } from "../ui/layout";
+import { EmptyState, InlineFacts, ListRow, Region, Rows } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { CalendarDate } from "../WorkspaceOverview";
-import { lacksViewCapability } from "../workspace-session/capabilities";
 import {
   evidenceRequestHref,
   listOverdueEvidence,
@@ -51,7 +46,7 @@ export default function OverdueEvidenceRequests({
   const [loadedAt, setLoadedAt] = useState<string>();
   const pending = useRef<AbortController | null>(null);
   const loadMore = useRef<HTMLButtonElement>(null);
-  const requestLinks = useRef(new Map<string, HTMLAnchorElement | HTMLButtonElement>());
+  /** `next` is the link of the first request the last page added. */
   const pendingFocus = useRef<{ scope: OverdueScope; trigger: HTMLButtonElement; next?: string } | undefined>(
     undefined,
   );
@@ -89,7 +84,7 @@ export default function OverdueEvidenceRequests({
             if (previous && trigger && document.activeElement === trigger && next.nextAfter === null) {
               const known = new Set(previous.requests.map(requestKey));
               const firstNew = next.requests.find((item) => !known.has(requestKey(item)));
-              pendingFocus.current = { scope, trigger, next: firstNew && requestKey(firstNew) };
+              pendingFocus.current = { scope, trigger, next: firstNew && evidenceRequestHref(firstNew.controlId, firstNew.id) };
             }
             setPage(next);
             setLoadedAt(new Date().toISOString());
@@ -136,7 +131,11 @@ export default function OverdueEvidenceRequests({
     pendingFocus.current = undefined;
     if (!move || move.scope !== scope || shown?.nextAfter !== null) return;
     if (document.activeElement !== document.body && document.activeElement !== move.trigger) return;
-    (move.next ? requestLinks.current.get(move.next) ?? document.getElementById(HEADING_ID) : document.getElementById(HEADING_ID))?.focus();
+    const heading = document.getElementById(HEADING_ID);
+    const link = move.next
+      ? heading?.closest("section")?.querySelector<HTMLElement>(`a[href="${CSS.escape(move.next)}"]`)
+      : null;
+    (link ?? heading)?.focus();
   }, [scope, shown]);
 
   // A failed read is the page's one banner; Retry reads again what failed: the next page, the first page behind the list on screen, or the list.
@@ -191,59 +190,33 @@ export default function OverdueEvidenceRequests({
         (shown.requests.length ? (
           <Rows aria-label="Overdue requests">
             {shown.requests.map((item) => (
-              <ListItem
+              <ListRow
                 key={requestKey(item)}
-                label={
-                  <Link
-                    href={evidenceRequestHref(item.controlId, item.id)}
-                    hasUnderline
-                    ref={(element) => {
-                      if (element) requestLinks.current.set(requestKey(item), element);
-                      else requestLinks.current.delete(requestKey(item));
-                    }}
-                  >
-                    {item.prompt}
-                  </Link>
-                }
-                description={
-                  <ItemLines>
-                    <InlineFacts items={[item.controlTitle, `Revision ${item.controlRevision}`]} />
-                    <InlineFacts
-                      tone="body"
-                      items={[
-                        <DueText key="due" date={item.dueOn} state="overdue" asOf={shown.asOf} />,
-                        <MemberPerson
-                          key="assignee"
-                          person={item.assignee}
-                          operator={item.assigneeActive}
-                          secondary="Assignee"
-                          inline
-                        />,
-                      ]}
-                    />
-                  </ItemLines>
-                }
+                title={item.prompt}
+                href={evidenceRequestHref(item.controlId, item.id)}
+                body={(
+                  <InlineFacts
+                    items={[
+                      item.controlTitle,
+                      `Revision ${item.controlRevision}`,
+                      <DueText key="due" date={item.dueOn} state="overdue" asOf={shown.asOf} />,
+                      <MemberPerson
+                        key="assignee"
+                        person={item.assignee}
+                        operator={item.assigneeActive}
+                        secondary="Assignee"
+                        inline
+                      />,
+                    ]}
+                  />
+                )}
               />
             ))}
           </Rows>
         ) : (
-          <EmptyState
-            isCompact
-            headingLevel={3}
-            title="Nothing overdue"
-            description={
-              scope === "mine"
-                ? "No overdue evidence requests assigned to you. Switch to All overdue to check others, or request evidence from Controls."
-                : "No overdue evidence requests in this workspace. Request evidence from Controls when you need a new record."
-            }
-            actions={
-              !lacksViewCapability(access, "controls") ? (
-                <Link href={workspaceHref("controls")} hasUnderline>
-                  Open Controls
-                </Link>
-              ) : undefined
-            }
-          />
+          <EmptyState variant="first-use" placement="region">
+            {scope === "mine" ? "Nothing overdue is assigned to you" : "Nothing overdue"}
+          </EmptyState>
         ))}
     </Region>
   );
