@@ -440,7 +440,9 @@ export async function writePolicy(access: WorkspaceAccess, write: PolicyWrite, r
       || (write.review.effectiveFrom ? saved.publication?.effectiveFrom !== write.review.effectiveFrom : status === 201 && saved.publication !== null)) throw new ControlScopeError();
   } else if (
     !sameReview(write.base, saved)
-    || saved.publication?.publishedByMemberId !== access.memberId
+    || (write.base.publication !== null
+      ? !samePublication(write.base, saved)
+      : saved.publication?.publishedByMemberId !== access.memberId)
     || (write.effectiveFrom && saved.publication?.effectiveFrom !== write.effectiveFrom)
   ) {
     throw new ControlScopeError();

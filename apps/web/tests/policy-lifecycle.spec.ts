@@ -723,3 +723,172 @@ test("PolicyControls linked control peek forwards ControlScopeError through onAc
   await expect.poll(() => sessionReads).toBeGreaterThan(sessionReadsBeforeClick);
   await expect(page.getByRole("heading", { name: "Policy not found" })).toBeVisible();
 });
+
+test("a second operator can reschedule a scheduled publication while initial publication still requires the current member", async ({ page }) => {
+  const scheduledAt = "2026-12-10T09:00:00Z";
+  let scheduledRevision: Revision = {
+    ...baseRevision(),
+    state: "approved",
+    publication: {
+      publishedAt: scheduledAt,
+      publishedByMemberId: admin.memberId,
+      publishedBy: person(admin.memberId, "Marcus Lee"),
+      effectiveFrom: "2027-02-01",
+      nextReviewOn: null,
+      supersedesRevision: null,
+      approvalRecorded: true,
+    },
+  };
+  const scheduledPolicy: Policy = {
+    ...basePolicy(),
+    currentState: "approved",
+    latestPublishedRevision: 1,
+    lastPublishedAt: scheduledAt,
+    inForceRevision: null,
+    effectiveFrom: null,
+  };
+
+  const firstPublishPolicyId = "50";
+  const firstPublishTitle = "Incident escalation policy";
+  let firstPublishRevision: Revision = {
+    ...baseRevision(),
+    policyId: firstPublishPolicyId,
+    title: firstPublishTitle,
+    state: "approved",
+    publication: null,
+  };
+  let firstPublishPolicy: Policy = {
+    ...basePolicy(),
+    id: firstPublishPolicyId,
+    title: firstPublishTitle,
+    currentState: "approved",
+    latestPublishedRevision: null,
+    lastPublishedAt: null,
+    inForceRevision: null,
+    effectiveFrom: null,
+  };
+  let firstPublishAttempts = 0;
+  const rescheduleBodies: Array<Record<string, unknown>> = [];
+
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: assignee }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(`**/api/program/policies/${POLICY_ID}`, (route) =>
+    route.fulfill({
+      json: {
+        access: assignee,
+        policy: scheduledPolicy,
+        currentRevision: scheduledRevision,
+        lastPublishedRevision: scheduledRevision,
+        inForceRevision: null,
+      },
+    }),
+  );
+  await page.route(`**/api/program/policies/${POLICY_ID}/revisions/1/publish`, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    rescheduleBodies.push(body);
+    scheduledRevision = {
+      ...scheduledRevision,
+      publication: {
+        ...scheduledRevision.publication!,
+        effectiveFrom: String(body.effectiveFrom),
+        publishedByMemberId: admin.memberId,
+        publishedBy: person(admin.memberId, "Marcus Lee"),
+        publishedAt: scheduledAt,
+      },
+    };
+    return route.fulfill({
+      status: 200,
+      json: { access: assignee, revision: scheduledRevision },
+    });
+  });
+
+  await page.route(`**/api/program/policies/${firstPublishPolicyId}`, (route) =>
+    route.fulfill({
+      json: {
+        access: assignee,
+        policy: firstPublishPolicy,
+        currentRevision: firstPublishRevision,
+        lastPublishedRevision: firstPublishRevision.publication ? firstPublishRevision : null,
+        inForceRevision: firstPublishRevision.state === "in_force" ? firstPublishRevision : null,
+      },
+    }),
+  );
+  await page.route(`**/api/program/policies/${firstPublishPolicyId}/revisions/1/publish`, (route) => {
+    firstPublishAttempts += 1;
+    const publisher = firstPublishAttempts === 1 ? admin : assignee;
+    const publishedAt = "2026-12-12T10:00:00Z";
+    const published: Revision = {
+      ...firstPublishRevision,
+      state: "in_force",
+      publication: {
+        publishedAt,
+        publishedByMemberId: publisher.memberId,
+        publishedBy: person(publisher.memberId, publisher.memberId === admin.memberId ? "Marcus Lee" : "Priya Shah"),
+        effectiveFrom: "2026-12-12",
+        nextReviewOn: null,
+        supersedesRevision: null,
+        approvalRecorded: true,
+      },
+    };
+    if (firstPublishAttempts > 1) {
+      firstPublishRevision = published;
+      firstPublishPolicy = {
+        ...firstPublishPolicy,
+        currentState: "in_force",
+        latestPublishedRevision: 1,
+        lastPublishedAt: publishedAt,
+        inForceRevision: 1,
+        effectiveFrom: "2026-12-12",
+      };
+    }
+    return route.fulfill({
+      status: 201,
+      json: { access: assignee, revision: published },
+    });
+  });
+
+  // 1. Operator B (Priya Shah) changes the effective date of a publication Operator A (Marcus Lee) scheduled.
+  await page.goto(`/policies/${POLICY_ID}`);
+  await expect(page.getByRole("heading", { name: POLICY_TITLE, level: 1 })).toBeVisible();
+  const currentRevisionSection = page.getByRole("region", { name: "Current revision" });
+  await expect(currentRevisionSection).toContainText("Effective from 1 Feb 2027");
+  await expect(currentRevisionSection).toContainText("Scheduled by Marcus Lee");
+
+  await page.getByRole("button", { name: "More policy actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Change effective date", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Change effective date" });
+  await expect(dialog).toBeVisible();
+  const effectiveInput = dialog.getByLabel("Effective from");
+  await effectiveInput.fill("2027-01-20");
+  await effectiveInput.press("Tab");
+  await expect(effectiveInput).toHaveValue("20 Jan 2027");
+  await dialog.getByRole("button", { name: "Save effective date", exact: true }).click();
+
+  await expect.poll(() => rescheduleBodies.length).toBe(1);
+  expect(rescheduleBodies[0]).toMatchObject({ memberId: assignee.memberId, effectiveFrom: "2027-01-20" });
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  expect(await page.getByRole("heading", { level: 1 }).textContent()).toBe(POLICY_TITLE);
+  await expect(page.getByRole("heading", { name: "Policy not found" })).toHaveCount(0);
+  await expect(currentRevisionSection).toContainText("Effective from 20 Jan 2027");
+  await expect(currentRevisionSection).toContainText("Scheduled by Marcus Lee");
+
+  // 2. A first publication still expects the current member back: a mismatched publisher is rejected.
+  await page.goto(`/policies/${firstPublishPolicyId}`);
+  await expect(page.getByRole("heading", { name: firstPublishTitle, level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Schedule revision", exact: true }).click();
+  const firstDrawer = page.getByRole("dialog", { name: "Schedule revision" });
+  await firstDrawer.getByRole("button", { name: "Put in force", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Policy not found" })).toBeVisible();
+
+  // When the server returns the current member as publisher, first publication succeeds normally.
+  await page.goto(`/policies/${firstPublishPolicyId}`);
+  await expect(page.getByRole("heading", { name: firstPublishTitle, level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Schedule revision", exact: true }).click();
+  const secondDrawer = page.getByRole("dialog", { name: "Schedule revision" });
+  await secondDrawer.getByRole("button", { name: "Put in force", exact: true }).click();
+  await expect(secondDrawer).toBeHidden();
+  await expect(page.getByRole("heading", { name: firstPublishTitle, level: 1 })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Current revision" })).toContainText("Scheduled by Priya Shah");
+});
