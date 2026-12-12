@@ -361,7 +361,7 @@ test("the framework page shows one readiness figure, its parts as counts, and ea
 
   await readiness.getByRole("link", { name: "Checks passing: 2 of 3", exact: true }).click();
   const checks = page.getByRole("region", { name: /not passing/ });
-  await expect(checks.getByRole("link", { name: control.title })).toHaveAttribute("href", /control=12/);
+  await expect(checks.getByRole("link", { name: control.title })).toHaveAttribute("href", /\/controls\/12(?:\?|$)/);
   await checks.getByRole("link", { name: "A.5.15" }).click();
   await expect(page).toHaveURL(/requirement=A\.5\.15/);
   await expect(page).not.toHaveURL(/missing=/);

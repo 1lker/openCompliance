@@ -73445,8 +73445,7 @@
               "revisedAt",
               "revisedBy",
               "ownerActive",
-              "owner",
-              "frameworks"
+              "owner"
             ],
             "properties": {
               "createdAt": {

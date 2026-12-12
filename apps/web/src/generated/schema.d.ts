@@ -12443,7 +12443,7 @@ export interface components {
             /** @description Optional external control code preserved from a platform migration. */
             externalCode?: string | null;
             /** @description Active framework packs mapped to the current revision; empty on older revisions. */
-            frameworks: components["schemas"]["ControlFramework"][];
+            frameworks?: components["schemas"]["ControlFramework"][];
             freshness?: null | components["schemas"]["Freshness"];
             id: string;
             latestCheck?: null | components["schemas"]["ControlLatestCheck"];

@@ -647,6 +647,7 @@ struct Control {
     latest_check: Option<ControlLatestCheck>,
     /// Active framework packs mapped to the current revision; empty on older revisions.
     #[sqlx(json)]
+    #[schema(required = false)]
     frameworks: Vec<ControlFramework>,
     /// Live section counts for the current revision; null on older revisions.
     #[sqlx(json(nullable))]
