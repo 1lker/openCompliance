@@ -170,6 +170,7 @@ test("runs again, edits the schedule from the header menu and removes a domain",
   await pageHeader(page).getByRole("button", { name: "Run again", exact: true }).click();
   await expect(page.getByRole("region", { name: "Tests", exact: true }).getByText("Run in progress")).toBeVisible();
   await pageHeader(page).getByRole("button", { name: "Email domains actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace");
   await page.getByRole("menuitem", { name: "Edit schedule" }).click();
   const dialog = page.getByRole("dialog", { name: "Edit schedule" });
   await dialog.getByLabel("Interval (hours)").fill("0");
@@ -218,7 +219,10 @@ test("starts no schedule until the operator enables it from the header, and show
   const header = pageHeader(page);
   await expect(header.getByRole("button", { name: "Run now", exact: true })).toBeVisible();
   await expect(header.getByRole("button", { name: "Enable schedule", exact: true })).toBeVisible();
-  await expect(header.getByRole("button", { name: "Email domains actions" })).toHaveCount(0);
+  await header.getByRole("button", { name: "Email domains actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Edit schedule" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Disable schedule" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
 
   await header.getByRole("button", { name: "Enable schedule", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Enable schedule" });
@@ -349,6 +353,7 @@ test("opening Edit schedule after a failed turn-off clears the failure toast", a
   await page.getByRole("menuitem", { name: "Disable schedule" }).click();
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
   await pageHeader(page).getByRole("button", { name: "Email domains actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace");
   await page.getByRole("menuitem", { name: "Edit schedule" }).click();
   await expect(page.getByRole("dialog", { name: "Edit schedule" })).toBeVisible();
   // The toast viewport moves into the modal; a toast that is still there would be in the page's markup.
