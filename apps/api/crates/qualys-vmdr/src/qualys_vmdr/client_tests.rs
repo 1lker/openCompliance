@@ -32,7 +32,9 @@ fn demo_policy() -> AccessPolicy {
 }
 
 fn approval_example_policy() -> AccessPolicy {
-    AccessPolicy::new("https://compliance.example", false, true).unwrap()
+    let mut policy = prod_policy();
+    policy.approval_example = true;
+    policy
 }
 
 fn map_lookup(entries: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {

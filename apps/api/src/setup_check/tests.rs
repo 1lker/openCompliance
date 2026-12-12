@@ -2521,7 +2521,7 @@ async fn tenable_vm_and_qualys_vmdr_setup_check_probes_scope_to_workspace_and_ne
     let make_target = |owner_workspace: Option<&str>| {
         let tenable_vm = match owner_workspace {
             Some(owner) => {
-                let owned = vec![
+                let owned = [
                     (
                         "OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE".to_owned(),
                         owner.to_owned(),
@@ -2549,7 +2549,7 @@ async fn tenable_vm_and_qualys_vmdr_setup_check_probes_scope_to_workspace_and_ne
         };
         let qualys_vmdr = match owner_workspace {
             Some(owner) => {
-                let owned = vec![
+                let owned = [
                     (
                         "OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE".to_owned(),
                         owner.to_owned(),

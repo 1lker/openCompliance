@@ -474,7 +474,183 @@ pub(super) async fn secret_file_parses<T>(
         .is_some()
 }
 
+async fn core_and_cloud_probes(
+    target: &Target,
+    pool: Option<&PgPool>,
+    scope: Scope<'_>,
+    shared_oidc: bool,
+    paused: bool,
+) -> Vec<Probe> {
+    let (oidc, tls, github, google, cloud, azure, aws) = tokio::join!(
+        Box::pin(oidc::probes(&target.oidc)),
+        Box::pin(tls::certificate(
+            &target.origin,
+            target.thresholds.tls_warning_days,
+        )),
+        Box::pin(github::probes(&target.github, pool, scope, paused)),
+        Box::pin(google::probes(&target.google, scope, paused)),
+        Box::pin(google_cloud::probes(
+            &target.google_cloud,
+            scope,
+            target.public_demo,
+            shared_oidc,
+            paused,
+        )),
+        Box::pin(azure::probes(&target.azure, scope, paused)),
+        Box::pin(aws::probes(&target.aws, scope, paused)),
+    );
+    let mut probes = Vec::new();
+    probes.extend(oidc);
+    probes.push(tls);
+    probes.extend(github);
+    probes.extend(google);
+    probes.extend(cloud);
+    probes.extend(azure);
+    probes.extend(aws);
+    probes
+}
+
+async fn identity_and_platform_probes(
+    target: &Target,
+    scope: Scope<'_>,
+    paused: bool,
+) -> Vec<Probe> {
+    // Entra, Okta, Rippling, JumpCloud, Supabase, Vercel, Cloudflare and Netlify live probes only
+    // validate local credential files on disk and never call an external provider, so they keep
+    // full scoping and file-readability checks even while collection is paused or no database pool
+    // is configured.
+    let (
+        entra,
+        okta,
+        rippling,
+        jumpcloud,
+        supabase,
+        vercel,
+        cloudflare,
+        netlify,
+        heroku,
+        render,
+        digitalocean,
+        mongodb_atlas,
+    ) = tokio::join!(
+        entra::probes(&target.entra, scope),
+        okta::probes(&target.okta, scope),
+        rippling::probes(&target.rippling, scope),
+        jumpcloud::probes(&target.jumpcloud, scope),
+        supabase::probes(&target.supabase, scope),
+        vercel::probes(&target.vercel, scope),
+        cloudflare::probes(&target.cloudflare, scope),
+        netlify::probes(&target.netlify, scope),
+        Box::pin(heroku::probes(&target.heroku, scope, paused)),
+        Box::pin(render::probes(&target.render, scope, paused)),
+        Box::pin(digitalocean::probes(&target.digitalocean, scope, paused)),
+        Box::pin(mongodb_atlas::probes(&target.mongodb_atlas, scope, paused)),
+    );
+    let mut probes = Vec::new();
+    probes.extend(entra);
+    probes.extend(okta);
+    probes.extend(rippling);
+    probes.extend(jumpcloud);
+    probes.extend(supabase);
+    probes.extend(vercel);
+    probes.extend(cloudflare);
+    probes.extend(netlify);
+    probes.extend(heroku);
+    probes.extend(render);
+    probes.extend(digitalocean);
+    probes.extend(mongodb_atlas);
+    probes
+}
+
+async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> {
+    let (
+        intune,
+        jamf_pro,
+        kandji,
+        azure_devops,
+        bitbucket,
+        gitlab,
+        crowdstrike_falcon,
+        microsoft_defender_endpoint,
+        datadog,
+        knowbe4,
+    ) = tokio::join!(
+        intune::probes(&target.intune, scope),
+        jamf_pro::probes(&target.jamf_pro, scope),
+        kandji::probes(&target.kandji, scope),
+        azure_devops::probes(&target.azure_devops, scope),
+        bitbucket::probes(&target.bitbucket, scope),
+        gitlab::probes(&target.gitlab, scope),
+        crowdstrike_falcon::probes(&target.crowdstrike_falcon, scope),
+        microsoft_defender_endpoint::probes(&target.microsoft_defender_endpoint, scope),
+        datadog::probes(&target.datadog, scope),
+        knowbe4::probes(&target.knowbe4, scope),
+    );
+    let mut probes = Vec::new();
+    probes.extend(intune);
+    probes.extend(jamf_pro);
+    probes.extend(kandji);
+    probes.extend(azure_devops);
+    probes.extend(bitbucket);
+    probes.extend(gitlab);
+    probes.extend(crowdstrike_falcon);
+    probes.extend(microsoft_defender_endpoint);
+    probes.extend(datadog);
+    probes.extend(knowbe4);
+    probes
+}
+
+async fn saas_and_vulnerability_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> {
+    let (onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, tenable_vm, qualys_vmdr) = tokio::join!(
+        onepassword::probes(&target.onepassword, scope),
+        pagerduty::probes(&target.pagerduty, scope),
+        bamboohr::probes(&target.bamboohr, scope),
+        deel::probes(&target.deel, scope),
+        jira::probes(&target.jira, scope),
+        linear::probes(&target.linear, scope),
+        snyk::probes(&target.snyk, scope),
+        tenable_vm::probes(&target.tenable_vm, scope),
+        qualys_vmdr::probes(&target.qualys_vmdr, scope),
+    );
+    let mut probes = Vec::new();
+    probes.extend(onepassword);
+    probes.extend(pagerduty);
+    probes.extend(bamboohr);
+    probes.extend(deel);
+    probes.extend(jira);
+    probes.extend(linear);
+    probes.extend(snyk);
+    probes.extend(tenable_vm);
+    probes.extend(qualys_vmdr);
+    probes
+}
+
+async fn host_and_database_probes(
+    target: &Target,
+    pool: Option<&PgPool>,
+    scope: Scope<'_>,
+    issuer: Option<&str>,
+) -> Vec<Probe> {
+    let (workspaces, evidence, clock, operator) = tokio::join!(
+        database::connector_workspaces(pool, target, scope),
+        evidence::directory(
+            target.evidence_directory.as_deref(),
+            target.thresholds.min_free_mebibytes,
+        ),
+        database::clock_skew(pool, target.thresholds.clock_skew_seconds),
+        database::active_operator(pool, scope.workspace(), issuer, target.public_demo),
+    );
+    let mut probes = workspaces;
+    probes.push(evidence);
+    probes.push(clock);
+    probes.push(operator);
+    probes
+}
+
 /// Runs every probe once, concurrently, and returns them in a fixed order.
+///
+/// Sub-groups are heap-boxed so debug builds keep each async coroutine frame well under the
+/// default 2 MiB thread stack limit.
 pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>) -> Report {
     let issuer = match &target.oidc {
         Setup::Ready(settings) => Some(settings.issuer()),
@@ -489,149 +665,26 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
             .unwrap_or(true),
         None => true,
     };
-    let (
-        oidc,
-        github,
-        google,
-        cloud,
-        azure,
-        aws,
-        entra,
-        okta,
-        rippling,
-        jumpcloud,
-        supabase,
-        vercel,
-        cloudflare,
-        netlify,
-        heroku,
-        render,
-        digitalocean,
-        mongodb_atlas,
-        intune,
-        jamf_pro,
-        kandji,
-        azure_devops,
-        bitbucket,
-        gitlab,
-        crowdstrike_falcon,
-        microsoft_defender_endpoint,
-        datadog,
-        knowbe4,
-        onepassword,
-        pagerduty,
-        bamboohr,
-        deel,
-        jira,
-        linear,
-        snyk,
-        tenable_vm,
-        qualys_vmdr,
-        tls,
-        evidence,
-        clock,
-        operator,
-        workspaces,
-    ) = tokio::join!(
-        oidc::probes(&target.oidc),
-        github::probes(&target.github, pool, scope, paused),
-        google::probes(&target.google, scope, paused),
-        google_cloud::probes(
-            &target.google_cloud,
+    let (core, identity, devices, saas, host) = tokio::join!(
+        Box::pin(core_and_cloud_probes(
+            target,
+            pool,
             scope,
-            target.public_demo,
             shared_oidc,
             paused,
-        ),
-        azure::probes(&target.azure, scope, paused),
-        aws::probes(&target.aws, scope, paused),
-        // Entra, Okta, Rippling, JumpCloud, Supabase, Vercel, Cloudflare and Netlify live probes
-        // only validate local credential files on disk and never call an external provider, so
-        // they keep full scoping and file-readability checks even while collection is paused or no
-        // database pool is configured.
-        entra::probes(&target.entra, scope),
-        okta::probes(&target.okta, scope),
-        rippling::probes(&target.rippling, scope),
-        jumpcloud::probes(&target.jumpcloud, scope),
-        supabase::probes(&target.supabase, scope),
-        vercel::probes(&target.vercel, scope),
-        cloudflare::probes(&target.cloudflare, scope),
-        netlify::probes(&target.netlify, scope),
-        heroku::probes(&target.heroku, scope, paused),
-        render::probes(&target.render, scope, paused),
-        digitalocean::probes(&target.digitalocean, scope, paused),
-        mongodb_atlas::probes(&target.mongodb_atlas, scope, paused),
-        intune::probes(&target.intune, scope),
-        jamf_pro::probes(&target.jamf_pro, scope),
-        kandji::probes(&target.kandji, scope),
-        azure_devops::probes(&target.azure_devops, scope),
-        bitbucket::probes(&target.bitbucket, scope),
-        gitlab::probes(&target.gitlab, scope),
-        crowdstrike_falcon::probes(&target.crowdstrike_falcon, scope),
-        microsoft_defender_endpoint::probes(&target.microsoft_defender_endpoint, scope),
-        datadog::probes(&target.datadog, scope),
-        knowbe4::probes(&target.knowbe4, scope),
-        onepassword::probes(&target.onepassword, scope),
-        pagerduty::probes(&target.pagerduty, scope),
-        bamboohr::probes(&target.bamboohr, scope),
-        deel::probes(&target.deel, scope),
-        jira::probes(&target.jira, scope),
-        linear::probes(&target.linear, scope),
-        snyk::probes(&target.snyk, scope),
-        tenable_vm::probes(&target.tenable_vm, scope),
-        qualys_vmdr::probes(&target.qualys_vmdr, scope),
-        tls::certificate(&target.origin, target.thresholds.tls_warning_days),
-        evidence::directory(
-            target.evidence_directory.as_deref(),
-            target.thresholds.min_free_mebibytes
-        ),
-        database::clock_skew(pool, target.thresholds.clock_skew_seconds),
-        database::active_operator(pool, scope.workspace(), issuer, target.public_demo),
-        database::connector_workspaces(pool, target, scope),
+        )),
+        Box::pin(identity_and_platform_probes(target, scope, paused)),
+        Box::pin(device_and_scm_probes(target, scope)),
+        Box::pin(saas_and_vulnerability_probes(target, scope)),
+        Box::pin(host_and_database_probes(target, pool, scope, issuer)),
     );
-    let mut probes = Vec::new();
-    probes.extend(oidc);
-    probes.push(tls);
-    probes.extend(github);
-    probes.extend(google);
-    probes.extend(cloud);
-    probes.extend(azure);
-    probes.extend(aws);
-    probes.extend(entra);
-    probes.extend(okta);
-    probes.extend(rippling);
-    probes.extend(jumpcloud);
-    probes.extend(supabase);
-    probes.extend(vercel);
-    probes.extend(cloudflare);
-    probes.extend(netlify);
-    probes.extend(heroku);
-    probes.extend(render);
-    probes.extend(digitalocean);
-    probes.extend(mongodb_atlas);
-    probes.extend(intune);
-    probes.extend(jamf_pro);
-    probes.extend(kandji);
-    probes.extend(azure_devops);
-    probes.extend(bitbucket);
-    probes.extend(gitlab);
-    probes.extend(crowdstrike_falcon);
-    probes.extend(microsoft_defender_endpoint);
-    probes.extend(datadog);
-    probes.extend(knowbe4);
-    probes.extend(onepassword);
-    probes.extend(pagerduty);
-    probes.extend(bamboohr);
-    probes.extend(deel);
-    probes.extend(jira);
-    probes.extend(linear);
-    probes.extend(snyk);
-    probes.extend(tenable_vm);
-    probes.extend(qualys_vmdr);
-    probes.extend(workspaces);
-    probes.push(evidence);
-    probes.push(clock);
-    probes.push(operator);
+    let mut probes =
+        Vec::with_capacity(core.len() + identity.len() + devices.len() + saas.len() + host.len());
+    probes.extend(core);
+    probes.extend(identity);
+    probes.extend(devices);
+    probes.extend(saas);
+    probes.extend(host);
     Report::new(probes)
 }
 
