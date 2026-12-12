@@ -109,7 +109,7 @@ function InternalAuditHistory({
   });
 
   const needsControlLookup = useMemo(() => {
-    if (lacksViewCapability(access, "controls")) return false;
+    if (access.role !== "operator" || lacksViewCapability(access, "controls")) return false;
     const known = new Set(auditedControls.map((control) => control.id));
     return revisions.allRevisions.some((entry) => entry.auditedControlIds?.some((id) => !known.has(id)) ?? false);
   }, [access, auditedControls, revisions.allRevisions]);

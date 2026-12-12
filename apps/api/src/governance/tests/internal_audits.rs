@@ -784,7 +784,10 @@ async fn governance_revision_summaries_return_per_revision_link_ids_and_respect_
     .await;
 
     let mut scope_ids = Vec::new();
-    for (req, name) in [("rev-links-scope-1", "Checkout"), ("rev-links-scope-2", "Ledger")] {
+    for (req, name) in [
+        ("rev-links-scope-1", "Checkout"),
+        ("rev-links-scope-2", "Ledger"),
+    ] {
         let (status, body) = post(
             &app,
             "/api/program/scope",
@@ -966,7 +969,10 @@ async fn governance_revision_summaries_return_per_revision_link_ids_and_respect_
         op_revs[0]["internalAuditIds"],
         json!([&audit1_id, &audit2_id])
     );
-    assert_eq!(op_revs[0]["nonconformityIds"], json!([&nc_ids[0], &nc_ids[1]]));
+    assert_eq!(
+        op_revs[0]["nonconformityIds"],
+        json!([&nc_ids[0], &nc_ids[1]])
+    );
     assert_eq!(op_revs[1]["revision"], 1);
     assert_eq!(op_revs[1]["internalAuditIds"], json!([&audit1_id]));
     assert_eq!(op_revs[1]["nonconformityIds"], json!([&nc_ids[0]]));
@@ -1020,6 +1026,12 @@ async fn governance_revision_summaries_return_per_revision_link_ids_and_respect_
 
     let (status, mr_list_rev) = get(&app, "/api/management-reviews", &ines).await;
     assert_eq!(status, StatusCode::OK, "{mr_list_rev}");
-    assert_eq!(mr_list_rev["reviews"][0]["internalAuditIds"], json!([&audit1_id]));
-    assert_eq!(mr_list_rev["reviews"][0]["nonconformityIds"], json!([&nc_ids[0]]));
+    assert_eq!(
+        mr_list_rev["reviews"][0]["internalAuditIds"],
+        json!([&audit1_id])
+    );
+    assert_eq!(
+        mr_list_rev["reviews"][0]["nonconformityIds"],
+        json!([&nc_ids[0]])
+    );
 }
