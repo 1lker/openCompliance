@@ -254,7 +254,6 @@ export function RecordRestoreDrillDrawer({
             setDraft((current) => ({ ...current, sourceBackupDigest: value }));
             setErrors((current) => ({ ...current, sourceBackupDigest: undefined }));
           }}
-          isRequired
           hasAutoFocus
           isDisabled={busy}
           autoComplete="off"
@@ -270,7 +269,6 @@ export function RecordRestoreDrillDrawer({
             setDraft((current) => ({ ...current, durationSeconds: value }));
             setErrors((current) => ({ ...current, durationSeconds: undefined }));
           }}
-          isRequired
           isDisabled={busy}
           autoComplete="off"
           status={fieldStatus(errors.durationSeconds)}
@@ -325,7 +323,7 @@ export function RecordRestoreDrillDrawer({
         }}
         isOptional
         isDisabled={busy}
-        description="Optional observations, environment details, or follow-up actions."
+        description="Observations, environment details, or follow-up actions."
         status={fieldStatus(errors.notes)}
       />
     </FormDrawer>

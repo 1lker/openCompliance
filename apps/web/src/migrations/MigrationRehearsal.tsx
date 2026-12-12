@@ -322,10 +322,11 @@ export default function MigrationRehearsal({
           </ContentStack>
         )}
 
-        <ProseMeasure>
-          <form ref={formRef} noValidate onSubmit={handleUploadSubmit}>
-            <ContentStack>
-              <FormLayout defaultOptionality="required">
+        <ContentStack>
+          <ProseMeasure>
+            <form ref={formRef} noValidate onSubmit={handleUploadSubmit}>
+              <ContentStack>
+                <FormLayout defaultOptionality="required">
                 <RadioList
                   label="Source platform"
                   value={sourcePlatform}
@@ -486,9 +487,10 @@ export default function MigrationRehearsal({
                   isLoading={previewMutation.isPending}
                 />
               </Actions>
-            </ContentStack>
-          </form>
-        </ProseMeasure>
+              </ContentStack>
+            </form>
+          </ProseMeasure>
+        </ContentStack>
       </Page>
     );
   }
