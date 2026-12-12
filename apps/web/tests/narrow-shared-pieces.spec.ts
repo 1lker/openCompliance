@@ -618,8 +618,8 @@ test("region, form drawer, info drawer and dialog actions stack primary-first at
     controlFooter,
     [controlOpenFull],
     ["Open full record"],
-    [],
-    [],
+    [controlOpenFull],
+    ["Open full record"],
     viewportWidth,
     "ControlPeek",
   );

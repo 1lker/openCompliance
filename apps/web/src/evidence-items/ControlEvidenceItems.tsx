@@ -230,8 +230,8 @@ function ItemRow({ item, controlInterval, busy, canChange, linkedPolicies, canOp
           ) : !hasProof ? (
             <InlineFacts
               items={[
-                item.description ? <span key="desc" dir="auto">{item.description}</span> : false,
-                item.requiredWhen ? <span key="req" dir="auto">Required when {item.requiredWhen}</span> : false,
+                item.description ? <Text as="span" type="inherit" color="inherit" dir="auto">{item.description}</Text> : false,
+                item.requiredWhen ? <Text as="span" type="inherit" color="inherit" dir="auto">Required when {item.requiredWhen}</Text> : false,
               ]}
             />
           ) : null}
@@ -241,7 +241,7 @@ function ItemRow({ item, controlInterval, busy, canChange, linkedPolicies, canOp
               <CheckResultBadge result={item.latestCheck.result} size="supporting" />
               <InlineFacts
                 items={[
-                  <span key="checked">Checked <DateText value={item.latestCheck.checkedAt} withTime /></span>,
+                  <>Checked <DateText value={item.latestCheck.checkedAt} withTime /></>,
                   item.latestCheck.selfReported && SELF_REPORTED,
                   (item.failedCheckCount ?? 0) > 0 && item.latestCheck.result !== "failed"
                     && `${item.failedCheckCount} failed`,
@@ -253,9 +253,9 @@ function ItemRow({ item, controlInterval, busy, canChange, linkedPolicies, canOp
           {item.latestDocument && (
             <InlineFacts
               items={[
-                <span key="doc" dir="auto">{item.latestDocument.title}, version {item.latestDocument.version}</span>,
+                <Text as="span" type="inherit" color="inherit" dir="auto">{item.latestDocument.title}, version {item.latestDocument.version}</Text>,
                 item.latestDocument.uploadedThrough && (
-                  <span key="token">Uploaded<ThroughApiToken name={item.latestDocument.uploadedThrough} /></span>
+                  <>Uploaded<ThroughApiToken name={item.latestDocument.uploadedThrough} /></>
                 ),
                 item.documentCount > 1 && `${item.documentCount - 1} earlier`,
               ]}

@@ -165,6 +165,7 @@ export default function ControlDetailSection({
   pendingIntervalOpen = false,
   onIntervalOpenHandled,
   reviewInHeader = false,
+  reviewFocusTarget,
   pendingEvidenceAction = null,
   onEvidenceActionHandled,
   evidenceAddInHeader = false,
@@ -189,6 +190,7 @@ export default function ControlDetailSection({
   pendingIntervalOpen?: boolean;
   onIntervalOpenHandled?: () => void;
   reviewInHeader?: boolean;
+  reviewFocusTarget?: RefObject<HTMLButtonElement | null>;
   pendingEvidenceAction?: EvidenceAddKind | null;
   onEvidenceActionHandled?: () => void;
   evidenceAddInHeader?: boolean;
@@ -357,6 +359,7 @@ export default function ControlDetailSection({
             control={control}
             canChange={canChange}
             reviewInHeader={reviewInHeader}
+            reviewFocusTarget={reviewFocusTarget}
             pendingReviewOpen={pendingReviewOpen}
             onReviewOpenHandled={onReviewOpenHandled}
             pendingIntervalOpen={pendingIntervalOpen}

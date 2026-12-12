@@ -221,7 +221,7 @@ export default function ControlDocumentPins({
                     items={[
                       `Version ${item.version}`,
                       item.fileName,
-                      <span key="date">Evidence date <DateText value={item.evidenceOn} /></span>,
+                      <>Evidence date <DateText value={item.evidenceOn} /></>,
                     ]}
                   />
                 )}

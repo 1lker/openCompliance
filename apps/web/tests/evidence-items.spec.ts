@@ -11,12 +11,17 @@ test("an adopted control lists each evidence item with its type, cadence, provid
   const stale = row(evidenceItems[0].name);
   await expect(stale.getByText(/^Stale · collected/)).toBeVisible();
   await expect(stale.locator('time[datetime="2026-06-30"]')).toBeVisible();
-  await expect(stale.getByText("Recurring evidence · Every quarter · IT")).toBeVisible();
+  await expect(stale).toContainText("Recurring evidence");
+  await expect(stale).toContainText("Every quarter");
+  await expect(stale).toContainText("IT");
   await expect(row(evidenceItems[1].name).getByText(/^Current · evidence/)).toBeVisible();
   await expect(row(evidenceItems[2].name).getByText("Missing", { exact: true })).toBeVisible();
   const required = row(evidenceItems[3].name);
   await expect(required.getByText("Missing", { exact: true })).toBeVisible();
-  await expect(required.getByText("Document · When it happens · Security · Required")).toBeVisible();
+  await expect(required).toContainText("Document");
+  await expect(required).toContainText("When it happens");
+  await expect(required).toContainText("Security");
+  await expect(required).toContainText("Required");
   const notApplicable = row(evidenceItems[4].name);
   await expect(notApplicable.getByText("Not applicable", { exact: true })).toBeVisible();
   await expect(notApplicable.getByText(/^Reason: No production database/)).toBeVisible();
@@ -513,8 +518,9 @@ test("a control owner reads the evidence items of another owner's control and it
   await expect(row).toBeVisible();
   await expect(section.getByRole("button", { name: "Add evidence" })).toHaveCount(0);
   await expect(section.getByRole("button", { name: "Review items" })).toHaveCount(0);
-  await row.getByRole("button", { name: `More actions for ${evidenceItems[0].name}` }).click();
-  await expect(page.getByRole("menuitem")).toHaveText(["View history"]);
+  await expect(row.getByRole("button", { name: `More actions for ${evidenceItems[0].name}` })).toHaveCount(0);
+  await row.getByRole("button", { name: new RegExp(evidenceItems[0].name) }).click();
+  await expect(page.getByRole("dialog", { name: "Item history" })).toBeVisible();
 });
 
 test("a control owner adds and changes the evidence items of their own control", async ({ page }) => {

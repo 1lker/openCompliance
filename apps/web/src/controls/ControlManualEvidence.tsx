@@ -208,11 +208,11 @@ export default function ControlManualEvidence({
                   <InlineFacts
                     items={[
                       submitterName,
-                      <span key="evidence">Evidence date <DateText value={item.evidenceOn} /></span>,
+                      <>Evidence date <DateText value={item.evidenceOn} /></>,
                       item.coversFrom && item.coversTo && (
-                        <span key="covers">Covers <DateText value={item.coversFrom} /> – <DateText value={item.coversTo} /></span>
+                        <>Covers <DateText value={item.coversFrom} /> – <DateText value={item.coversTo} /></>
                       ),
-                      item.validUntil && <span key="valid">Valid until <DateText value={item.validUntil} /></span>,
+                      item.validUntil && <>Valid until <DateText value={item.validUntil} /></>,
                     ]}
                   />
                 )}

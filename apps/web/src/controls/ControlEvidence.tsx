@@ -152,7 +152,7 @@ export default function ControlEvidence({
                 meta={(
                   <InlineFacts
                     items={[
-                      <span key="checked">Checked <DateText value={link.checkedAt} withTime /></span>,
+                      <>Checked <DateText value={link.checkedAt} withTime /></>,
                       link.controlRevision < latestControlRevision
                         && `Revision ${link.controlRevision} (current ${latestControlRevision})`,
                       link.selfReported && SELF_REPORTED,

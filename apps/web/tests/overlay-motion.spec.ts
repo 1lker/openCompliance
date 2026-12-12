@@ -802,10 +802,10 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
     await assertExitingDrawerNonInteractive(
       page,
       controlPeek,
-      controlPeek.getByRole("button", { name: "More control actions", exact: true }),
+      controlPeek.getByRole("link", { name: "Open full record", exact: true }),
       () => page.keyboard.press("Escape"),
     );
-    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(page).toHaveURL(/\/controls$/);
   });
 
   test("chained ControlReviews drawers and MoreMenu ReviewIntervalDialog restore focus to their section controls", async ({ page }) => {
@@ -814,8 +814,7 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
     await page.route("**/api/remediations?*", (route) => route.fulfill({ json: { tasks: [] } }));
 
     await page.goto(`/controls/${control1.id}?tab=details`);
-    const reviews = page.getByRole("region", { name: "Reviews", exact: true });
-    const recordReviewButton = reviews.getByRole("button", { name: "Record review", exact: true });
+    const recordReviewButton = page.getByRole("button", { name: "Record review", exact: true });
     await expect(recordReviewButton).toBeVisible();
 
     // 1. Chained RecordReviewDrawer -> ControlDefinitionForm -> Cancel restores Record review

@@ -2,7 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { loadSourceTasks } from "../connector-remediation/transport";
 import ControlDefinitionForm from "../controls/ControlDefinitionForm";
@@ -124,6 +124,7 @@ export default function ControlReviews({
   control,
   canChange,
   reviewInHeader = false,
+  reviewFocusTarget,
   pendingReviewOpen = false,
   onReviewOpenHandled,
   pendingIntervalOpen = false,
@@ -138,6 +139,8 @@ export default function ControlReviews({
   canChange: boolean;
   /** True when "Record review" is already the control page header's primary action. */
   reviewInHeader?: boolean;
+  /** Header "Record review" button ref to restore focus to when `reviewInHeader` is true. */
+  reviewFocusTarget?: RefObject<HTMLButtonElement | null>;
   /** One-shot flag from the control page header to open the Record review drawer once. */
   pendingReviewOpen?: boolean;
   /** Consumes `pendingReviewOpen` so revisiting Details never reopens the drawer automatically. */
@@ -249,7 +252,7 @@ export default function ControlReviews({
     request.current = null;
     closeFocusCleanup.current?.();
     closeFocusCleanup.current = focusAfterClosingModals(
-      () => recordButton.current ?? document.getElementById("control-reviews-heading"),
+      () => recordButton.current ?? reviewFocusTarget?.current ?? document.getElementById("control-reviews-heading"),
     );
   }
 

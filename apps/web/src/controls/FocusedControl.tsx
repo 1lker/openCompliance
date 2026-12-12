@@ -178,6 +178,7 @@ export default function FocusedControl({
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const detailHeading = useRef<HTMLHeadingElement>(null);
+  const headerReviewButton = useRef<HTMLButtonElement>(null);
   const initialFocused = useRef(false);
   const pendingFocus = useRef(false);
   const pendingReceipt = useRef(false);
@@ -541,7 +542,7 @@ export default function FocusedControl({
   };
 
   const primaryAction = nextAction?.kind === "review" ? (
-    <Button label="Record review" variant="primary" isDisabled={headerBusy} onClick={openRecordReview} />
+    <Button ref={headerReviewButton} label="Record review" variant="primary" isDisabled={headerBusy} onClick={openRecordReview} />
   ) : nextAction?.kind === "connect" ? (
     <Button label={nextAction.label} variant="primary" isDisabled={headerBusy} href={nextAction.href} />
   ) : evidenceAddInHeader ? (
@@ -674,6 +675,7 @@ export default function FocusedControl({
           pendingIntervalOpen={pendingIntervalOpen}
           onIntervalOpenHandled={handleIntervalOpenHandled}
           reviewInHeader={reviewInHeader}
+          reviewFocusTarget={headerReviewButton}
           pendingEvidenceAction={pendingEvidenceAction}
           onEvidenceActionHandled={handleEvidenceActionHandled}
           evidenceAddInHeader={evidenceAddInHeader}

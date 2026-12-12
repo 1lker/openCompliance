@@ -2751,7 +2751,7 @@ async fn retiring_control_clears_scope_open_work_blocks_risk_treatment_and_iso_t
             })),
         )
         .await;
-        assert_eq!(status, StatusCode::OK, "{retired}");
+        assert_eq!(status, StatusCode::CREATED, "{retired}");
     }
 
     // (a) Scope open-work drops the retired control's open evidence request.

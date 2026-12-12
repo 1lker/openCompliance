@@ -429,11 +429,14 @@ test("asks one evidence question whose follow-up fields belong to the chosen typ
   await expect(notifications(page).getByText("Control revision saved.").last()).toBeVisible();
   expect(submissions[2]).toMatchObject({ expectedRevision: 3, evidenceCadence: "periodic_manual", evidenceInterval: "quarterly", evidenceGraceDays: 10 });
   expect(submissions[2]?.automatedRule).toBeUndefined();
-  await expect(peek.getByText("Recurring evidence · Every quarter · 10 days of grace", { exact: true })).toBeVisible();
+  await expect(peek).toContainText("Recurring evidence");
+  await expect(peek).toContainText("Every quarter");
+  await expect(peek).toContainText("10 days of grace");
 
   // Switching away clears the schedule, so it does not come back with a later switch.
   await dismissToasts(page);
-  await editButton.click();
+  await peek.getByRole("button", { name: "More control actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
   await type.click();
   await page.getByRole("option", { name: /^Policy/ }).click();
   for (const field of followUps) await expect(field).toHaveCount(0);

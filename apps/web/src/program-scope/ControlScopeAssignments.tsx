@@ -196,7 +196,7 @@ export default function ControlScopeAssignments({
                   <InlineFacts
                     items={[
                       scopeKinds[link.scopeEntry.kind],
-                      <span key="assigned">Assigned <DateText value={link.linkedAt} /></span>,
+                      <>Assigned <DateText value={link.linkedAt} /></>,
                     ]}
                   />
                 )}

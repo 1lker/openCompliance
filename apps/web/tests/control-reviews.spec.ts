@@ -461,7 +461,7 @@ test("not applicable any more excludes the control with the note as its reason, 
   await expect(notifications(page).getByText("Review interval saved.")).toBeVisible();
   expect(intervals).toEqual([{ workspaceId: "northwind", memberId: "priya-shah", intervalMonths: 6 }]);
   await expect(page.getByLabel("Control facts")).toContainText("Every 6 months");
-  await expect(reviews.getByRole("button", { name: "Record review", exact: true })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Record review", exact: true })).toBeFocused();
 });
 
 test("the Reviews section holds its layout while it loads", async ({ page }) => {

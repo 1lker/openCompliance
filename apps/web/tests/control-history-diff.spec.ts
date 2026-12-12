@@ -517,7 +517,7 @@ test("changing a control's review interval records a revision whose history entr
   await expect(second.getByLabel("Full revision")).toContainText("Every 12 months");
 });
 
-test("history shows setting and clearing a review interval with None for the absent side and avoids false diffs on legacy revisions", async ({ page }) => {
+test("history shows setting and clearing a review interval with No interval for the absent side and avoids false diffs on legacy revisions", async ({ page }) => {
   const rev1Plain: Record<string, unknown> = {
     ...rev1,
     reviewIntervalMonths: null,
@@ -567,16 +567,16 @@ test("history shows setting and clearing a review interval with None for the abs
   const entries = history.getByRole("list", { name: "Control revisions", exact: true }).getByRole("listitem");
   await expect(entries).toHaveCount(4);
 
-  // Revision 4 clears interval: Every 6 months -> None.
+  // Revision 4 clears interval: Every 6 months -> No interval.
   const fourthDiff = entries.nth(0).getByLabel("Changed fields");
   await expect(fourthDiff.locator("dt")).toHaveText(["Review interval"]);
   await expect(fourthDiff).toContainText("Every 6 months");
-  await expect(fourthDiff).toContainText("None");
+  await expect(fourthDiff).toContainText("No interval");
 
-  // Revision 3 sets interval: None -> Every 6 months.
+  // Revision 3 sets interval: No interval -> Every 6 months.
   const thirdDiff = entries.nth(1).getByLabel("Changed fields");
   await expect(thirdDiff.locator("dt")).toHaveText(["Review interval"]);
-  await expect(thirdDiff).toContainText("None");
+  await expect(thirdDiff).toContainText("No interval");
   await expect(thirdDiff).toContainText("Every 6 months");
 
   // Revision 2 (client-side fallback against legacy rev 1 with null interval) shows only Title.

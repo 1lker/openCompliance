@@ -101,7 +101,7 @@ function RequirementRow({
           items={[
             origin === "custom" && "Custom pack",
             !packActive && "Pack not active",
-            <span key="mapped">Mapped <DateText value={requirement.mappedAt} /></span>,
+            <>Mapped <DateText value={requirement.mappedAt} /></>,
           ]}
         />
       )}
@@ -147,7 +147,7 @@ function CitationRow({
         <InlineFacts
           items={[
             `Edition ${reference.edition}`,
-            <span key="recorded">Recorded <DateText value={reference.mappedAt} /></span>,
+            <>Recorded <DateText value={reference.mappedAt} /></>,
           ]}
         />
       )}
