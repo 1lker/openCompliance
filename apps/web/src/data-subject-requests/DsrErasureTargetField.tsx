@@ -23,7 +23,7 @@ import { PeopleRecordField } from "../evidence-retention/PlaceLegalHoldDrawer";
 import { sameAccess, sessionScopeKey } from "../shared/access";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
-import { ContentStack, PageFailure } from "../ui/layout";
+import { Actions, ContentStack, PageFailure } from "../ui/layout";
 import { FormDrawerFooterContent } from "../ui/overlay/FormDrawer";
 import {
   RecordPicker,
@@ -223,7 +223,8 @@ async function fetchActivityPage(
     { ...DEFAULT_ACTIVITY_FILTERS, q: term, reads: "include" },
   );
   return {
-    access: page.access,
+    // `listActivity` already verified `sameAccess(access, responseAccess)` or threw `ActivityScopeError`.
+    access,
     items: page.events,
     nextCursor: page.nextBefore,
   };
@@ -250,13 +251,12 @@ function ManualRecordFallback({
 }) {
   return (
     <ContentStack>
-      <PageFailure
-        kind="load"
-        announcement="status"
-        title={`Could not load ${noun}`}
-        description="Retry browsing or enter the record ID manually."
-        action={<Button label="Retry" variant="secondary" isDisabled={isDisabled} onClick={onRetry} />}
-      />
+      <Text color="secondary">
+        Could not load {noun} to browse right now. Retry browsing or enter the record ID manually.
+      </Text>
+      <Actions>
+        <Button label="Retry" variant="secondary" isDisabled={isDisabled} onClick={onRetry} />
+      </Actions>
       <TextInput
         label="Record ID"
         description={description}

@@ -2508,7 +2508,7 @@ test(
     await page.getByRole("option", { name: "Activity log", exact: true }).click();
     await expect(drawer.getByRole("searchbox", { name: "Search activity log" })).toHaveCount(0);
     await expect(drawer.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
-    await expect(drawer.getByRole("status")).toBeVisible();
+    await expect(drawer.getByRole("status").filter({ hasText: /\S/ })).toBeVisible();
     await drawer.getByLabel("Record ID").fill("701");
     await drawer.getByRole("button", { name: "Execute erasure", exact: true }).click();
     await expect(drawer).toHaveCount(0);
