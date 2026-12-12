@@ -127,7 +127,7 @@ function makeCatalog(access: WorkspaceAccess): ProwlerCatalogReply {
         matchedControls: [{ controlId: "12", title: "Root account MFA protection" }],
       },
     ],
-    services: ["cloudtrail", "iam", "s3"],
+    services: ["awslambda", "cloudtrail", "iam", "s3"],
   };
 }
 
@@ -520,7 +520,9 @@ test("reads and updates Prowler import settings and respects account lock and 40
   await page.keyboard.press("Escape");
 
   await drawer.getByRole("button", { name: /^Expected services/ }).click();
-  await page.getByRole("option", { name: "s3", exact: true }).click();
+  await expect(page.getByRole("option", { name: "Lambda", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: "CloudTrail", exact: true })).toBeVisible();
+  await page.getByRole("option", { name: "S3", exact: true }).click();
   await page.keyboard.press("Escape");
 
   await drawer.getByRole("button", { name: "Save settings" }).click();
@@ -570,7 +572,7 @@ test("reads and updates Prowler import settings and respects account lock and 40
   nextPutStatus = 200;
   nextPutError = null;
   await drawer.getByRole("button", { name: /^Expected services/ }).click();
-  await page.getByRole("option", { name: "iam", exact: true }).click();
+  await page.getByRole("option", { name: "IAM", exact: true }).click();
   await page.keyboard.press("Escape");
   await drawer.getByRole("button", { name: "Save settings" }).click();
   await expect(drawer).toHaveCount(0);
@@ -656,6 +658,35 @@ test("offers write actions only to roles the API admits and restricts external o
   await expect(page.getByRole("link", { name: "prod-2026-12-07.ocsf.json" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Import scan" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Edit settings" })).toHaveCount(0);
+
+  // Control Owner on an unconfigured workspace sees no setup actions or CLI export instructions.
+  await page.unroute(/\/api\/prowler-imports(?:\?|$)/);
+  await page.unroute(/\/api\/prowler-imports\/settings(?:\?|$)/);
+  await page.route(/\/api\/prowler-imports\/settings(?:\?|$)/, (route) => {
+    prowlerRequests.push(`GET settings:${activeAccess.memberId}`);
+    return route.fulfill({
+      json: makeSettings(activeAccess, {
+        expectedAccountId: null,
+        accountSource: "unconfigured",
+        declaredAccountId: null,
+        accountLocked: false,
+        expectedChecks: [],
+        expectedRegions: [],
+        expectedServices: [],
+      }),
+    });
+  });
+  await page.route(/\/api\/prowler-imports(?:\?|$)/, (route) => {
+    prowlerRequests.push(`GET imports:${activeAccess.memberId}`);
+    return route.fulfill({ json: { access: activeAccess, imports: [], nextAfter: null } });
+  });
+  await page.goto("/prowler-scans");
+  await expect(page.getByRole("region", { name: "Imported scans" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Set up Prowler imports" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "How to export a report from Prowler" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Set AWS account" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open AWS connector" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Import scan" })).toHaveCount(0);
 
   // Roles not admitted by READ_PROWLER_IMPORTS (and demo workspace) are blocked without reading /api/prowler-imports.
   const deniedRoles: WorkspaceAccess[] = [CONTRIBUTOR, REVIEWER, TESTER, PARTICIPANT, DEMO_OPERATOR];
