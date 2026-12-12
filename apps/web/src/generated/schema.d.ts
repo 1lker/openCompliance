@@ -11392,7 +11392,7 @@ export interface components {
             version: number;
         };
         /** @enum {string} */
-        ChangeHistoryAction: "created" | "edited" | "submitted" | "returned_to_draft" | "approved" | "rejected" | "implemented" | "implemented_without_approval" | "closed" | "imported" | "api_recorded";
+        ChangeHistoryAction: "created" | "edited" | "submitted" | "returned_to_draft" | "approved" | "rejected" | "implemented" | "implemented_without_approval" | "closed" | "closed_without_approval" | "imported" | "api_recorded";
         ChangeHistoryEvent: {
             action: components["schemas"]["ChangeHistoryAction"];
             actor: components["schemas"]["PersonRef"];
@@ -18909,6 +18909,7 @@ export interface components {
             areasCovered: string | null;
             /** Format: date */
             auditDate: string | null;
+            auditedControlIds: string[];
             auditor: null | components["schemas"]["PersonRef"];
             auditorAffiliation: string | null;
             auditorMemberId: string | null;
@@ -18941,6 +18942,7 @@ export interface components {
             /** Format: int32 */
             revision: number;
             scope: string;
+            scopeEntryIds: string[];
             status: components["schemas"]["InternalAuditStatus"];
             summary: string | null;
             testingGuardrails: string | null;
@@ -21134,6 +21136,8 @@ export interface components {
             decisions: components["schemas"]["ManagementReviewDecision"][];
             id: string;
             inputs: components["schemas"]["ReviewInputItem"][];
+            internalAuditIds: string[];
+            nonconformityIds: string[];
             /** Format: int32 */
             notApplicableCount: number;
             /** Format: int64 */

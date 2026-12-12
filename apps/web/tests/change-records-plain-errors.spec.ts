@@ -278,7 +278,7 @@ test("change record mutations show plain errors instead of HTTP codes or server 
 
   // 1. Create: bare HTTP 500 and HTTP 422 with raw SQL message keep typed input and show plain text.
   await page.goto("/changes");
-  await page.getByRole("button", { name: "New change", exact: true }).click();
+  await page.getByRole("button", { name: "New change", exact: true }).first().click();
   const createDrawer = page.getByRole("dialog", { name: "New change record" });
   const titleInput = createDrawer.getByRole("textbox", { name: /^Title/ });
   const descInput = createDrawer.getByRole("textbox", { name: /^Description/ });
@@ -404,7 +404,7 @@ test("non-record change mutations show plain non-record errors on bare HTTP 404 
 
   // 1. Create on bare 404.
   await page.goto("/changes");
-  await page.getByRole("button", { name: "New change", exact: true }).click();
+  await page.getByRole("button", { name: "New change", exact: true }).first().click();
   const createDrawer = page.getByRole("dialog", { name: "New change record" });
   const titleInput = createDrawer.getByRole("textbox", { name: /^Title/ });
   const descInput = createDrawer.getByRole("textbox", { name: /^Description/ });

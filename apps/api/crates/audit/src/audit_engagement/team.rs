@@ -22,6 +22,7 @@ use crate::{
         store,
         types::{AddMember, NewMember, OneTimeCode, SignInSetup},
     },
+    people::profile_display_name_sql,
     valid_id,
 };
 
@@ -245,8 +246,15 @@ pub(crate) async fn add_reviewer(
     Ok(changed)
 }
 
-const REVIEWER_FIELDS: &str = "r.member_id, person.display_name, r.lead, r.invited_at, r.invited_by_member_id,
-    inviter.display_name AS invited_by_display_name, r.removed_at, remover.display_name AS removed_by_display_name,
+const REVIEWER_FIELDS: &str = concat!(
+    "r.member_id, ",
+    profile_display_name_sql!("person"),
+    " AS display_name, r.lead, r.invited_at, r.invited_by_member_id,
+    ",
+    profile_display_name_sql!("inviter"),
+    " AS invited_by_display_name, r.removed_at, ",
+    profile_display_name_sql!("remover"),
+    " AS removed_by_display_name,
     (
         EXISTS (
             SELECT 1 FROM access_events a
@@ -273,7 +281,8 @@ const REVIEWER_FIELDS: &str = "r.member_id, person.display_name, r.lead, r.invit
     LEFT JOIN workspace_member_profiles inviter
       ON (inviter.workspace_id, inviter.member_id) = (r.workspace_id, r.invited_by_member_id)
     LEFT JOIN workspace_member_profiles remover
-      ON (remover.workspace_id, remover.member_id) = (r.workspace_id, r.removed_by_member_id)";
+      ON (remover.workspace_id, remover.member_id) = (r.workspace_id, r.removed_by_member_id)"
+);
 
 /// The audit team in reading order: current reviewers with the lead first, then removed ones.
 /// Reviewers see only the current team.
@@ -282,10 +291,11 @@ pub(crate) async fn reviewers(
     member: &Member,
     engagement: &str,
 ) -> Result<Vec<EngagementReviewer>, AppError> {
+    let person_name = profile_display_name_sql!("person");
     sqlx::query_as(&format!(
         "SELECT {REVIEWER_FIELDS}
          WHERE r.workspace_id = $1 AND r.engagement_id = $2 AND ($3 OR r.removed_at IS NULL)
-         ORDER BY r.removed_at IS NOT NULL, NOT r.lead, person.display_name NULLS LAST, r.member_id"
+         ORDER BY r.removed_at IS NOT NULL, NOT r.lead, {person_name} NULLS LAST, r.member_id"
     ))
     .bind(&member.workspace_id)
     .bind(engagement)

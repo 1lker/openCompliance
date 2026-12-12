@@ -366,7 +366,7 @@ export function ChangeImplementationDrawer({
 
       {isEmergencyAwaitingPostHoc && (
         <Text color="secondary">
-          This emergency change remains marked emergency permanently and requires independent post-hoc approval after implementation.
+          This emergency change remains marked emergency permanently and requires independent follow-up approval after implementation.
         </Text>
       )}
 

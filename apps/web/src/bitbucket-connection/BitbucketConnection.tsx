@@ -390,7 +390,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
             ]
             : []),
           ...(isConnected
-            ? [{ label: "Verify or update workspace", isDisabled: connectMutation.isPending, onClick: openConnect }]
+            ? [{ label: "Edit connection", isDisabled: connectMutation.isPending, onClick: openConnect }]
             : []),
           ...connectionHeaderLinks,
           ...(isConnected

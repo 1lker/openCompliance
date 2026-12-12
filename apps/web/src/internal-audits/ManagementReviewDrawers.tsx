@@ -14,6 +14,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { Actions, ContentStack, FormRow, TightStack } from "../ui/layout";
+import { formatMultiFilterValue } from "../ui/layout/FilterBar";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
@@ -22,9 +23,9 @@ import {
   GOVERNANCE_MAX_SELECTIONS,
   GOVERNANCE_TEXT_MAX,
   GOVERNANCE_TITLE_MAX,
+  MANAGEMENT_REVIEW_INPUT_BY_KEY,
   MANAGEMENT_REVIEW_INPUTS,
   REVIEW_INPUT_STATUS_LABELS,
-  SUGGESTED_ATTENDEE_ROLES,
   todayUtcDate,
 } from "./constants";
 import { governanceKeys, useEveryGovernanceRecord } from "./queries";
@@ -78,7 +79,7 @@ function initialAttendees(existing: ManagementReviewDetail | null): ManagementRe
   if (existing && existing.review.attendees.length > 0) {
     return existing.review.attendees.map((attendee) => ({ ...attendee }));
   }
-  return [{ name: "", roleTitle: SUGGESTED_ATTENDEE_ROLES[0] ?? "Executive sponsor" }];
+  return [{ name: "", roleTitle: "" }];
 }
 
 function serializeReviewSnapshot(snapshot: {
@@ -124,12 +125,14 @@ export function ManagementReviewFormDrawer({
   access,
   existing,
   onSaved,
+  onRefresh,
   onClose,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
   existing: ManagementReviewDetail | null;
   onSaved: (detail: ManagementReviewDetail, message: string) => void;
+  onRefresh?: () => void;
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
@@ -177,12 +180,14 @@ export function ManagementReviewFormDrawer({
   const auditsQuery = useEveryGovernanceRecord(
     governanceKeys.selectorAudits(access),
     readAudits,
+    existing !== null,
   );
   const nonconformitiesQuery = useEveryGovernanceRecord(
     governanceKeys.selectorNonconformities(access),
     readNonconformities,
+    existing !== null,
   );
-  const loadingLinks = auditsQuery.status === "loading" || nonconformitiesQuery.status === "loading";
+  const loadingLinks = existing !== null && (auditsQuery.status === "loading" || nonconformitiesQuery.status === "loading");
 
   const auditOptions = useMemo(() => {
     const map = new Map<string, { value: string; label: string }>();
@@ -254,10 +259,10 @@ export function ManagementReviewFormDrawer({
     }
     for (const item of inputs) {
       if (item.status === "addressed" && !(item.summary ?? "").trim()) {
-        return "Addressed inputs require a summary.";
+        return "Addressed review topics require a summary.";
       }
       if (item.status === "not_applicable" && !(item.notApplicableReason ?? "").trim()) {
-        return "Inputs marked not applicable require a reason.";
+        return "Review topics marked not applicable require a reason.";
       }
     }
     if (linkedAuditsError) return linkedAuditsError;
@@ -321,10 +326,12 @@ export function ManagementReviewFormDrawer({
       if (failure instanceof GovernanceApiError) {
         if (failure.code === "stale_revision") {
           setError("This management review changed since you opened it. Close this panel and refresh.");
+          onRefresh?.();
           return;
         }
         if (failure.code === "management_review_completed") {
           setError("This management review is already completed and cannot be edited.");
+          onRefresh?.();
           return;
         }
       }
@@ -339,7 +346,7 @@ export function ManagementReviewFormDrawer({
       title={existing ? "Edit management review" : "New management review"}
       subtitle={existing
         ? `Saves draft revision ${existing.review.revision + 1} of ${existing.review.title}`
-        : "Record meeting attendees, all 8 required clause 9.3.2 inputs, linked records, and decisions."}
+        : "Record meeting details and attendees. Add topics and decisions on the review page."}
       size="wide"
       isOpen
       onClose={onClose}
@@ -386,9 +393,6 @@ export function ManagementReviewFormDrawer({
         )}
       >
         <ContentStack>
-          <Text color="secondary">
-            Suggested roles: {SUGGESTED_ATTENDEE_ROLES.join(" · ")}.
-          </Text>
           {attendeesTooMany && (
             <Banner
               status="error"
@@ -414,6 +418,7 @@ export function ManagementReviewFormDrawer({
                   />
                   <TextInput
                     label={`Attendee ${index + 1} role`}
+                    placeholder="Executive sponsor, compliance lead…"
                     value={attendee.roleTitle}
                     onChange={(roleTitle) => updateAttendee(index, { roleTitle })}
                     status={roleTooLong
@@ -439,150 +444,449 @@ export function ManagementReviewFormDrawer({
         </ContentStack>
       </PeekBlock>
 
-      <Divider />
-      <PeekBlock title="Required inputs checklist (8 items)">
-        <ContentStack>
-          <Text color="secondary">
-            Every input must be addressed with a summary, or marked not applicable with a reason, before this review can be marked complete.
-          </Text>
-          {MANAGEMENT_REVIEW_INPUTS.map((canonical) => {
-            const current = inputs.find((item) => item.key === canonical.key) ?? {
-              key: canonical.key,
-              status: "pending" as const,
-              summary: "",
-              notApplicableReason: "",
-            };
-            return (
-              <TightStack key={canonical.key}>
-                <Text type="label">{canonical.order}. {canonical.topic}</Text>
-                <Text color="secondary">{canonical.guidance}</Text>
-                <Selector
-                  label={`Status for ${canonical.topic}`}
-                  isLabelHidden
-                  options={INPUT_STATUS_OPTIONS}
-                  value={current.status}
-                  onChange={(value) => {
-                    if (value === "pending" || value === "addressed" || value === "not_applicable") {
-                      updateInput(canonical.key, { status: value });
-                    }
-                  }}
-                  isDisabled={busy}
+      {existing !== null && (
+        <>
+          <Divider />
+          <PeekBlock title="Required review topics">
+            <ContentStack>
+              {MANAGEMENT_REVIEW_INPUTS.map((canonical) => {
+                const current = inputs.find((item) => item.key === canonical.key) ?? {
+                  key: canonical.key,
+                  status: "pending" as const,
+                  summary: "",
+                  notApplicableReason: "",
+                };
+                return (
+                  <TightStack key={canonical.key}>
+                    <Text type="label">{canonical.order}. {canonical.topic}</Text>
+                    <Text color="secondary">{canonical.guidance}</Text>
+                    <Selector
+                      label={`Status for ${canonical.topic}`}
+                      isLabelHidden
+                      options={INPUT_STATUS_OPTIONS}
+                      value={current.status}
+                      onChange={(value) => {
+                        if (value === "pending" || value === "addressed" || value === "not_applicable") {
+                          updateInput(canonical.key, { status: value });
+                        }
+                      }}
+                      isDisabled={busy}
+                    />
+                    {current.status === "addressed" && (
+                      <TextArea
+                        label={`Summary for ${canonical.topic}`}
+                        value={current.summary ?? ""}
+                        onChange={(value) => updateInput(canonical.key, { summary: value })}
+                        rows={2}
+                        maxLength={GOVERNANCE_TEXT_MAX}
+                        isDisabled={busy}
+                      />
+                    )}
+                    {current.status === "not_applicable" && (
+                      <TextArea
+                        label={`Reason not applicable for ${canonical.topic}`}
+                        value={current.notApplicableReason ?? ""}
+                        onChange={(value) => updateInput(canonical.key, { notApplicableReason: value })}
+                        rows={2}
+                        maxLength={GOVERNANCE_TEXT_MAX}
+                        isDisabled={busy}
+                      />
+                    )}
+                    <Divider />
+                  </TightStack>
+                );
+              })}
+            </ContentStack>
+          </PeekBlock>
+
+          <PeekBlock title="Linked audits and corrective actions">
+            <ContentStack>
+              <MultiSelector
+                label="Internal audits reviewed"
+                placeholder={loadingLinks ? "Loading internal audits" : "Choose internal audits"}
+                formatValue={formatMultiFilterValue}
+                options={auditOptions}
+                value={internalAuditIds}
+                onChange={setInternalAuditIds}
+                status={linkedAuditsError ? { type: "error", message: linkedAuditsError } : undefined}
+                isOptional
+                isLoading={loadingLinks}
+                isDisabled={busy}
+              />
+              <MultiSelector
+                label="Corrective actions reviewed"
+                placeholder={loadingLinks ? "Loading corrective actions" : "Choose corrective actions"}
+                formatValue={formatMultiFilterValue}
+                options={nonconformityOptions}
+                value={nonconformityIds}
+                onChange={setNonconformityIds}
+                status={linkedNonconformitiesError ? { type: "error", message: linkedNonconformitiesError } : undefined}
+                isOptional
+                isLoading={loadingLinks}
+                isDisabled={busy}
+              />
+            </ContentStack>
+          </PeekBlock>
+
+          <Divider />
+          <PeekBlock
+            title="Decisions"
+            actions={(
+              <Button
+                label="Add decision"
+                variant="secondary"
+                isDisabled={busy}
+                onClick={() => setDecisions((prev) => [...prev, { category: "continual_improvement", summary: "" }])}
+              />
+            )}
+          >
+            <ContentStack>
+              {decisionsTooMany && (
+                <Banner
+                  status="error"
+                  role="alert"
+                  title={`Record ${GOVERNANCE_MAX_SELECTIONS} or fewer decisions.`}
                 />
-                {current.status === "addressed" && (
+              )}
+              {decisions.map((decision, index) => (
+                <TightStack key={index}>
+                  <Selector
+                    label={`Decision ${index + 1} category`}
+                    options={DECISION_CATEGORY_OPTIONS}
+                    value={decision.category}
+                    onChange={(value) => {
+                      if (
+                        value === "continual_improvement"
+                        || value === "isms_changes"
+                        || value === "resource_allocation"
+                        || value === "general"
+                      ) {
+                        updateDecision(index, { category: value });
+                      }
+                    }}
+                    isDisabled={busy}
+                  />
                   <TextArea
-                    label={`Summary for ${canonical.topic}`}
-                    value={current.summary ?? ""}
-                    onChange={(value) => updateInput(canonical.key, { summary: value })}
+                    label={`Decision ${index + 1} summary`}
+                    value={decision.summary}
+                    onChange={(value) => updateDecision(index, { summary: value })}
                     rows={2}
                     maxLength={GOVERNANCE_TEXT_MAX}
                     isDisabled={busy}
                   />
-                )}
-                {current.status === "not_applicable" && (
-                  <TextArea
-                    label={`Reason not applicable for ${canonical.topic}`}
-                    value={current.notApplicableReason ?? ""}
-                    onChange={(value) => updateInput(canonical.key, { notApplicableReason: value })}
-                    rows={2}
-                    maxLength={GOVERNANCE_TEXT_MAX}
-                    isDisabled={busy}
-                  />
-                )}
-                <Divider />
-              </TightStack>
-            );
-          })}
-        </ContentStack>
-      </PeekBlock>
+                  <Actions align="end">
+                    <Button
+                      label="Remove decision"
+                      variant="ghost"
+                      isDisabled={busy}
+                      onClick={() => setDecisions((prev) => prev.filter((_, idx) => idx !== index))}
+                    />
+                  </Actions>
+                </TightStack>
+              ))}
+            </ContentStack>
+          </PeekBlock>
+        </>
+      )}
+    </FormDrawer>
+  );
+}
 
-      <PeekBlock title="Linked audits and corrective actions">
-        <ContentStack>
-          <MultiSelector
-            label="Internal audits reviewed"
-            placeholder={loadingLinks ? "Loading internal audits" : "Choose internal audits"}
-            options={auditOptions}
-            value={internalAuditIds}
-            onChange={setInternalAuditIds}
-            status={linkedAuditsError ? { type: "error", message: linkedAuditsError } : undefined}
-            isOptional
-            isLoading={loadingLinks}
-            isDisabled={busy}
-          />
-          <MultiSelector
-            label="Nonconformities and corrective actions reviewed"
-            placeholder={loadingLinks ? "Loading corrective actions" : "Choose corrective actions"}
-            options={nonconformityOptions}
-            value={nonconformityIds}
-            onChange={setNonconformityIds}
-            status={linkedNonconformitiesError ? { type: "error", message: linkedNonconformitiesError } : undefined}
-            isOptional
-            isLoading={loadingLinks}
-            isDisabled={busy}
-          />
-        </ContentStack>
-      </PeekBlock>
+function buildReviewRevisionPayload(
+  detail: ManagementReviewDetail,
+  patch: Partial<Pick<SaveManagementReviewInput, "inputs" | "decisions">>,
+): SaveManagementReviewInput {
+  const { review } = detail;
+  return {
+    title: review.title,
+    reviewDate: review.reviewDate,
+    attendees: review.attendees.map((entry) => ({
+      ...(entry.memberId ? { memberId: entry.memberId } : {}),
+      name: entry.name,
+      roleTitle: entry.roleTitle,
+    })),
+    inputs: patch.inputs ?? initialInputs(detail).map((item) => ({
+      key: item.key,
+      status: item.status,
+      ...(item.status === "addressed" ? { summary: (item.summary ?? "").trim() } : {}),
+      ...(item.status === "not_applicable" ? { notApplicableReason: (item.notApplicableReason ?? "").trim() } : {}),
+    })),
+    decisions: patch.decisions ?? review.decisions.map((item) => ({
+      category: item.category,
+      summary: item.summary,
+    })),
+    summary: review.summary ?? null,
+    internalAuditIds: detail.linkedAudits.map((audit) => audit.id),
+    nonconformityIds: detail.linkedNonconformities.map((nc) => nc.id),
+  };
+}
 
-      <Divider />
-      <PeekBlock
-        title="Decisions and outputs"
-        actions={(
-          <Button
-            label="Add decision"
-            variant="secondary"
-            isDisabled={busy}
-            onClick={() => setDecisions((prev) => [...prev, { category: "continual_improvement", summary: "" }])}
-          />
-        )}
-      >
-        <ContentStack>
-          <Text color="secondary">
-            Record continual improvement decisions, changes to scope, policies or SoA, and resource allocations. Follow-up actions with owners and due dates can be added on the review page.
-          </Text>
-          {decisionsTooMany && (
-            <Banner
-              status="error"
-              role="alert"
-              title={`Record ${GOVERNANCE_MAX_SELECTIONS} or fewer decisions.`}
-            />
-          )}
-          {decisions.map((decision, index) => (
-            <TightStack key={index}>
-              <Selector
-                label={`Decision ${index + 1} category`}
-                options={DECISION_CATEGORY_OPTIONS}
-                value={decision.category}
-                onChange={(value) => {
-                  if (
-                    value === "continual_improvement"
-                    || value === "isms_changes"
-                    || value === "resource_allocation"
-                    || value === "general"
-                  ) {
-                    updateDecision(index, { category: value });
-                  }
-                }}
-                isDisabled={busy}
-              />
-              <TextArea
-                label={`Decision ${index + 1} summary`}
-                value={decision.summary}
-                onChange={(value) => updateDecision(index, { summary: value })}
-                rows={2}
-                maxLength={GOVERNANCE_TEXT_MAX}
-                isDisabled={busy}
-              />
-              <Actions align="end">
-                <Button
-                  label="Remove decision"
-                  variant="ghost"
-                  isDisabled={busy}
-                  onClick={() => setDecisions((prev) => prev.filter((_, idx) => idx !== index))}
-                />
-              </Actions>
-            </TightStack>
-          ))}
-        </ContentStack>
-      </PeekBlock>
+/** Edits a single required review topic on a draft management review without opening the full draft form. */
+export function EditReviewInputDrawer({
+  access,
+  detail,
+  inputKey,
+  onSaved,
+  onRefresh,
+  onClose,
+  onAccessChange,
+}: {
+  access: WorkspaceAccess;
+  detail: ManagementReviewDetail;
+  inputKey: ManagementReviewInputKey;
+  onSaved: (updated: ManagementReviewDetail, message: string) => void;
+  onRefresh?: () => void;
+  onClose: () => void;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const canonical = MANAGEMENT_REVIEW_INPUT_BY_KEY[inputKey];
+  const existingEntry = detail.review.inputs.find((item) => item.key === inputKey);
+  const initialRef = useRef({
+    status: (existingEntry?.status ?? "pending") as ManagementReviewInputStatus,
+    summary: existingEntry?.summary ?? "",
+    notApplicableReason: existingEntry?.notApplicableReason ?? "",
+  });
+  const [status, setStatus] = useState<ManagementReviewInputStatus>(initialRef.current.status);
+  const [summary, setSummary] = useState(initialRef.current.summary);
+  const [notApplicableReason, setNotApplicableReason] = useState(initialRef.current.notApplicableReason);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const requestIdRef = useRef(createRequestId("mrev-in"));
+  const controllerRef = useRef<AbortController | null>(null);
+  useEffect(() => () => controllerRef.current?.abort(), []);
+
+  const missing = status === "addressed" && !summary.trim()
+    ? "Enter a summary for this topic."
+    : status === "not_applicable" && !notApplicableReason.trim()
+      ? "Enter a reason why this topic is not applicable."
+      : null;
+
+  const isDirty = status !== initialRef.current.status
+    || summary !== initialRef.current.summary
+    || notApplicableReason !== initialRef.current.notApplicableReason;
+
+  async function submit() {
+    if (missing || busy) return;
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    setBusy(true);
+    setError("");
+    const updatedInputs = initialInputs(detail).map((item) => {
+      if (item.key !== inputKey) {
+        return {
+          key: item.key,
+          status: item.status,
+          ...(item.status === "addressed" ? { summary: (item.summary ?? "").trim() } : {}),
+          ...(item.status === "not_applicable" ? { notApplicableReason: (item.notApplicableReason ?? "").trim() } : {}),
+        };
+      }
+      return {
+        key: item.key,
+        status,
+        ...(status === "addressed" ? { summary: summary.trim() } : {}),
+        ...(status === "not_applicable" ? { notApplicableReason: notApplicableReason.trim() } : {}),
+      };
+    });
+    try {
+      const saved = await reviseManagementReview(
+        access,
+        detail.review.id,
+        detail.review.revision,
+        buildReviewRevisionPayload(detail, { inputs: updatedInputs }),
+        requestIdRef.current,
+        withRequestTimeout(controller.signal),
+      );
+      if (controller.signal.aborted) return;
+      requestIdRef.current = createRequestId("mrev-in");
+      onSaved(saved, "Review topic updated.");
+    } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+        onAccessChange(failure);
+        return;
+      }
+      if (failure instanceof GovernanceApiError) {
+        if (failure.code === "management_review_completed") {
+          setError("This management review is already completed and cannot be edited.");
+          onRefresh?.();
+          return;
+        }
+        if (failure.code === "stale_revision") {
+          setError("This management review changed since you opened it. Close this panel and refresh.");
+          onRefresh?.();
+          return;
+        }
+      }
+      setError("Could not update this review topic. Try again.");
+    } finally {
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+
+  return (
+    <FormDrawer
+      title="Edit review topic"
+      subtitle={`${canonical.order}. ${canonical.topic}`}
+      size="wide"
+      isOpen
+      onClose={onClose}
+      onSubmit={() => void submit()}
+      submitLabel="Save topic"
+      isSubmitting={busy}
+      isDirty={isDirty}
+      disabledReason={missing ?? undefined}
+      error={error || undefined}
+    >
+      <Text color="secondary">{canonical.guidance}</Text>
+      <Selector
+        label="Topic status"
+        options={INPUT_STATUS_OPTIONS}
+        value={status}
+        onChange={(value) => {
+          if (value === "pending" || value === "addressed" || value === "not_applicable") setStatus(value);
+        }}
+        isDisabled={busy}
+      />
+      {status === "addressed" && (
+        <TextArea
+          label="Summary"
+          value={summary}
+          onChange={setSummary}
+          rows={4}
+          maxLength={GOVERNANCE_TEXT_MAX}
+          isDisabled={busy}
+        />
+      )}
+      {status === "not_applicable" && (
+        <TextArea
+          label="Reason not applicable"
+          value={notApplicableReason}
+          onChange={setNotApplicableReason}
+          rows={3}
+          maxLength={GOVERNANCE_TEXT_MAX}
+          isDisabled={busy}
+        />
+      )}
+    </FormDrawer>
+  );
+}
+
+/** Records a new leadership decision on a draft management review. */
+export function AddReviewDecisionDrawer({
+  access,
+  detail,
+  onSaved,
+  onRefresh,
+  onClose,
+  onAccessChange,
+}: {
+  access: WorkspaceAccess;
+  detail: ManagementReviewDetail;
+  onSaved: (updated: ManagementReviewDetail, message: string) => void;
+  onRefresh?: () => void;
+  onClose: () => void;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const [category, setCategory] = useState<ManagementReviewDecisionCategory>("continual_improvement");
+  const [summary, setSummary] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const requestIdRef = useRef(createRequestId("mrev-dec"));
+  const controllerRef = useRef<AbortController | null>(null);
+  useEffect(() => () => controllerRef.current?.abort(), []);
+
+  const atLimit = detail.review.decisions.length >= GOVERNANCE_MAX_SELECTIONS;
+  const missing = atLimit
+    ? `Record ${GOVERNANCE_MAX_SELECTIONS} or fewer decisions.`
+    : !summary.trim()
+      ? "Enter a decision summary."
+      : null;
+  const isDirty = category !== "continual_improvement" || summary !== "";
+
+  async function submit() {
+    if (missing || busy) return;
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    setBusy(true);
+    setError("");
+    const nextDecisions: ManagementReviewDecision[] = [
+      ...detail.review.decisions.map((item) => ({ category: item.category, summary: item.summary })),
+      { category, summary: summary.trim() },
+    ];
+    try {
+      const saved = await reviseManagementReview(
+        access,
+        detail.review.id,
+        detail.review.revision,
+        buildReviewRevisionPayload(detail, { decisions: nextDecisions }),
+        requestIdRef.current,
+        withRequestTimeout(controller.signal),
+      );
+      if (controller.signal.aborted) return;
+      requestIdRef.current = createRequestId("mrev-dec");
+      onSaved(saved, "Decision recorded.");
+    } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+        onAccessChange(failure);
+        return;
+      }
+      if (failure instanceof GovernanceApiError) {
+        if (failure.code === "management_review_completed") {
+          setError("This management review is already completed and cannot be edited.");
+          onRefresh?.();
+          return;
+        }
+        if (failure.code === "stale_revision") {
+          setError("This management review changed since you opened it. Close this panel and refresh.");
+          onRefresh?.();
+          return;
+        }
+      }
+      setError("Could not record the decision. Try again.");
+    } finally {
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+
+  return (
+    <FormDrawer
+      title="Add decision"
+      subtitle={detail.review.title}
+      size="wide"
+      isOpen
+      onClose={onClose}
+      onSubmit={() => void submit()}
+      submitLabel="Add decision"
+      isSubmitting={busy}
+      isDirty={isDirty}
+      disabledReason={missing ?? undefined}
+      error={error || undefined}
+    >
+      <Selector
+        label="Category"
+        options={DECISION_CATEGORY_OPTIONS}
+        value={category}
+        onChange={(value) => {
+          if (
+            value === "continual_improvement"
+            || value === "isms_changes"
+            || value === "resource_allocation"
+            || value === "general"
+          ) {
+            setCategory(value);
+          }
+        }}
+        isDisabled={busy}
+      />
+      <TextArea
+        label="Decision summary"
+        value={summary}
+        onChange={setSummary}
+        rows={4}
+        maxLength={GOVERNANCE_TEXT_MAX}
+        isDisabled={busy}
+      />
     </FormDrawer>
   );
 }
@@ -666,6 +970,7 @@ export function AddReviewActionDrawer({
     <FormDrawer
       title="Add review action"
       subtitle={review.review.title}
+      size="wide"
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}

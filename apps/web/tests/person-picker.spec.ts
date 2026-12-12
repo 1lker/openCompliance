@@ -115,17 +115,22 @@ for (const { form, role, field, open } of forms) {
       await page.getByRole("option", { name: /^Zoe Arden/ }).click();
       await expect(chosenPerson(scope, field)).toHaveText("Zoe Arden");
 
-      // 2. Folded: tells two people of one name apart by their contact email.
+      // 2. Folded: tells two people of one name apart by their contact email, without duplicating
+      // the address when displayName is already the same email.
       await page.unrouteAll({ behavior: "wait" });
       await routeWorkspace(page);
       await routeMembers(page, { [role]: [
         { memberId: `${role}-ar1`, displayName: "Alex Rivera", contactEmail: "alex.rivera@northwind.example" },
         { memberId: `${role}-ar2`, displayName: "Alex Rivera", contactEmail: "arivera@halden.example" },
+        { memberId: `${role}-email`, displayName: "email-only@northwind.example", contactEmail: "EMAIL-ONLY@northwind.example" },
         ...(role === "operator" ? [signedIn] : []),
       ] });
       scope = await open(page);
       input = scope.getByRole("combobox", { name: new RegExp(`^${field}`) });
       await input.click();
+      const emailOption = page.getByRole("option", { name: /email-only@northwind\.example/i });
+      await expect(emailOption).toHaveCount(1);
+      expect((await emailOption.innerText()).match(/email-only@northwind\.example/gi)).toHaveLength(1);
       await input.pressSequentially("Alex");
       const namesakes = page.getByRole("option", { name: /^Alex Rivera/ });
       await expect(namesakes).toHaveCount(2);

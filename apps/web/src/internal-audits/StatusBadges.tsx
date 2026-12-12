@@ -40,7 +40,7 @@ export function ReviewStatusText({ status }: { status: ManagementReviewStatus })
 }
 
 export function ReviewInputStatusText({ status }: { status: ManagementReviewInputStatus }) {
-  const form = status === "addressed" ? "done" : status === "not_applicable" ? "plain" : "attention";
+  const form = status === "addressed" ? "done" : "plain";
   return <StatusMark form={form} label={REVIEW_INPUT_STATUS_LABELS[status]} />;
 }
 

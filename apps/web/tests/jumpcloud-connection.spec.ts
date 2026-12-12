@@ -245,10 +245,15 @@ test("connects single-org and MSP JumpCloud tenants without sending an API key a
   await expect(drawer.locator('input[type="password"]')).toHaveCount(0);
   await expect(drawer.getByLabel(/api key/i)).toHaveCount(0);
 
-  // Invalid ID blocks submission before calling the API.
-  await drawer.getByLabel("Organization ID").fill("bad org id!");
-  await expect(drawer.getByRole("button", { name: "Connect JumpCloud" })).toBeDisabled();
-  await drawer.getByLabel("Organization ID").fill("");
+  // Invalid ID keeps submit clickable, marks the field invalid inline, and blocks the API call.
+  const orgIdInput = drawer.getByLabel("Organization ID");
+  const submitButton = drawer.getByRole("button", { name: "Connect JumpCloud" });
+  await orgIdInput.fill("bad org id!");
+  await expect(submitButton).toBeEnabled();
+  await submitButton.click();
+  await expect(orgIdInput).toHaveAttribute("aria-invalid", "true");
+  expect(payloads).toHaveLength(0);
+  await orgIdInput.fill("");
 
   // Single-org connect sends empty object; 409 jumpcloud_org_id_required shows an alert without raw code.
   const drawerAlert = drawer.locator('[role="alert"]:not([data-astryx-modal-live-region])');
@@ -760,8 +765,8 @@ test("verifies, updates preserving schedule, runs now, edits and disables schedu
 
   // Update connection preserves active schedule (intervalHours: 12, enabled: true) so ON CONFLICT does not wipe it.
   await openActionsMenu(page);
-  await page.getByRole("menuitem", { name: "Update connection" }).click();
-  const updateDrawer = page.getByRole("dialog", { name: "Update JumpCloud connection" });
+  await page.getByRole("menuitem", { name: "Edit connection" }).click();
+  const updateDrawer = page.getByRole("dialog", { name: "Edit JumpCloud connection" });
   await updateDrawer.getByLabel("Provider ID").fill("prov-updated");
   await updateDrawer.getByRole("button", { name: "Save connection" }).click();
   await expect(updateDrawer).toBeHidden();
@@ -917,8 +922,8 @@ test("handles 409 collection_paused across connect, verify, run, and disconnect,
 
   // Update connection shows paused alert inside the drawer and asks to discard dirty edits on cancel.
   await openActionsMenu(page);
-  await page.getByRole("menuitem", { name: "Update connection" }).click();
-  const drawer = page.getByRole("dialog", { name: "Update JumpCloud connection" });
+  await page.getByRole("menuitem", { name: "Edit connection" }).click();
+  const drawer = page.getByRole("dialog", { name: "Edit JumpCloud connection" });
   const drawerAlert = drawer.locator('[role="alert"]:not([data-astryx-modal-live-region])');
   await drawer.getByLabel("Provider ID").fill("prov-paused");
   await drawer.getByRole("button", { name: "Save connection" }).click();
@@ -978,8 +983,8 @@ test("preserves typed organization and provider IDs when Update connection hits 
 
   await page.goto("/jumpcloud");
   await openActionsMenu(page);
-  await page.getByRole("menuitem", { name: "Update connection" }).click();
-  const drawer = page.getByRole("dialog", { name: "Update JumpCloud connection" });
+  await page.getByRole("menuitem", { name: "Edit connection" }).click();
+  const drawer = page.getByRole("dialog", { name: "Edit JumpCloud connection" });
   await expect(drawer.getByLabel("Organization ID")).toHaveValue("org-1");
   await expect(drawer.getByLabel("Provider ID")).toHaveValue("prov-1");
 
@@ -1054,8 +1059,8 @@ test("omits server environment variable names across connected mode, update draw
   await expect(main).not.toContainText("key_unreadable");
 
   await openActionsMenu(page);
-  await page.getByRole("menuitem", { name: "Update connection" }).click();
-  const drawer = page.getByRole("dialog", { name: "Update JumpCloud connection" });
+  await page.getByRole("menuitem", { name: "Edit connection" }).click();
+  const drawer = page.getByRole("dialog", { name: "Edit JumpCloud connection" });
   await expect(drawer).toBeVisible();
   await expect(drawer).not.toContainText(/OPEN_COMPLIANCE_[A-Z0-9_]+/);
 

@@ -28,7 +28,7 @@ use crate::{
         types::{EvidenceRetentionClass, bind_actor, canonical_request_digest},
     },
     limits::TEXT_MAX,
-    people::{self, NamesPeople, PersonRef, person_sql},
+    people::{self, NamesPeople, PersonRef, person_sql, profile_display_name_sql},
     valid_id,
     validation::text,
 };
@@ -187,7 +187,9 @@ pub async fn withdraw_check(
 
     let replayed: Option<CheckWithdrawalReplayRow> = sqlx::query_as(concat!(
         "SELECT c.check_id, c.evidence_revision_digest,
-                c.withdrawn_by_member_id, p.display_name AS withdrawn_by_name, ",
+                c.withdrawn_by_member_id, ",
+        profile_display_name_sql!("p"),
+        " AS withdrawn_by_name, ",
         person_sql!("c.workspace_id", "c.withdrawn_by_member_id"),
         " AS withdrawn_by,
                 c.withdrawn_at, c.withdrawn_reason, c.withdrawn_request_digest
@@ -293,7 +295,9 @@ pub async fn withdraw_check(
     };
 
     let row: WithdrawalMetaRow = sqlx::query_as(concat!(
-        "SELECT c.withdrawn_by_member_id, p.display_name AS withdrawn_by_name, ",
+        "SELECT c.withdrawn_by_member_id, ",
+        profile_display_name_sql!("p"),
+        " AS withdrawn_by_name, ",
         person_sql!("c.workspace_id", "c.withdrawn_by_member_id"),
         " AS withdrawn_by,
                 c.withdrawn_at, c.withdrawn_reason
@@ -404,7 +408,9 @@ pub async fn withdraw_report(
 
     let replayed: Option<ReportWithdrawalReplayRow> = sqlx::query_as(concat!(
         "SELECT r.finding_id, r.report_id,
-                r.withdrawn_by_member_id, p.display_name AS withdrawn_by_name, ",
+                r.withdrawn_by_member_id, ",
+        profile_display_name_sql!("p"),
+        " AS withdrawn_by_name, ",
         person_sql!("r.workspace_id", "r.withdrawn_by_member_id"),
         " AS withdrawn_by,
                 r.withdrawn_at, r.withdrawn_reason, r.withdrawn_request_digest
@@ -510,7 +516,9 @@ pub async fn withdraw_report(
     };
 
     let row: WithdrawalMetaRow = sqlx::query_as(concat!(
-        "SELECT r.withdrawn_by_member_id, p.display_name AS withdrawn_by_name, ",
+        "SELECT r.withdrawn_by_member_id, ",
+        profile_display_name_sql!("p"),
+        " AS withdrawn_by_name, ",
         person_sql!("r.workspace_id", "r.withdrawn_by_member_id"),
         " AS withdrawn_by,
                 r.withdrawn_at, r.withdrawn_reason

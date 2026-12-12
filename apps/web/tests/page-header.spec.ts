@@ -332,7 +332,7 @@ const operatorViews: ViewCase[] = [
     name: "Changes",
     path: viewPaths.changes,
     primary: "New change",
-    actions: ["Import CSV", "New change", "More change register actions"],
+    actions: ["New change", "Import CSV", "More change register actions"],
   },
   { name: "Data subject requests", path: viewPaths["data-subject-requests"], title: "Privacy", primary: "Log request" },
   { name: "Notifications", path: viewPaths.notifications, actions: ["Refresh", "Send test"] },

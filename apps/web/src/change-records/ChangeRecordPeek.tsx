@@ -18,8 +18,10 @@ import {
   canApproveChangeIndependently,
   canApproveChanges,
   canCloseChange,
+  canCreateChange,
   canEditChange,
   canImplementChange,
+  canManageChanges,
   canRejectChange,
   canReturnToDraft,
   canSubmitChange,
@@ -36,7 +38,7 @@ import {
   CHANGE_TYPE_LABELS,
   effectiveChecklist,
 } from "./constants";
-import { useChangeRecordQuery } from "./queries";
+import { useChangeRecordQuery, useChangeSystemsQuery, useHasOtherChangeApprover } from "./queries";
 import { changeRecordHref, type ChangeRegisterRoute } from "./route";
 import type { ChangeRecord } from "./types";
 
@@ -71,8 +73,28 @@ export function ChangeRecordPeek({
     onAccessChange,
   );
   const record = detail?.change ?? listRecord ?? null;
+  const needsApproverCheck = Boolean(
+    isOpen
+    && record
+    && canManageChanges(access)
+    && (
+      isAwaitingOtherApprover(access, record)
+      || (record.changeType === "emergency" && record.state === "implemented" && record.approvedAt === null)
+    ),
+  );
+  const otherApprover = useHasOtherChangeApprover(
+    access,
+    record?.requesterMemberId ?? null,
+    needsApproverCheck,
+  );
+  const systemsQuery = useChangeSystemsQuery(
+    access,
+    Boolean(isOpen && record && !record.systemScopeEntryId && canCreateChange(access) && access.workspaceId !== "demo"),
+  );
+  const hasInScopeSystems = systemsQuery.data !== undefined ? systemsQuery.data.length > 0 : undefined;
+  const soloEmergencyClose = otherApprover === "none";
 
-  const primary = record ? resolveChangePrimaryAction(access, record) : null;
+  const primary = record ? resolveChangePrimaryAction(access, record, soloEmergencyClose) : null;
   const fullRecordHref = record ? changeRecordHref(record.id, "overview", registerFilters) : undefined;
 
   const menuItems: MoreMenuProps["items"] = [];
@@ -97,8 +119,13 @@ export function ChangeRecordPeek({
     if (canImplementChange(access, record) && primary?.kind !== "implement") {
       menuItems.push({ label: "Record implementation", onClick: () => onAction("implement", record) });
     }
-    if (canCloseChange(access, record) && primary?.kind !== "close") {
-      menuItems.push({ label: "Close change", onClick: () => onAction("close", record) });
+    if (canCloseChange(access, record, soloEmergencyClose) && primary?.kind !== "close") {
+      menuItems.push({
+        label: record.changeType === "emergency" && record.approvedAt === null
+          ? "Close without approval"
+          : "Close change",
+        onClick: () => onAction("close", record),
+      });
     }
     if (canRejectChange(access, record)) {
       if (menuItems.length > 0) menuItems.push({ type: "divider" });
@@ -123,7 +150,7 @@ export function ChangeRecordPeek({
     ? `Change #${record.id} · ${CHANGE_TYPE_LABELS[record.changeType]}`
     : "Change record";
 
-  const checklistDone = record ? effectiveChecklist(record).filter(Boolean).length : 0;
+  const checklistDone = record ? effectiveChecklist(record, hasInScopeSystems).filter(Boolean).length : 0;
   const evidenceCount = detail?.evidenceDocuments.length ?? record?.evidenceDocumentCount ?? 0;
   const historyCount = detail?.history.length ?? null;
   const historyHasMore = Boolean(detail?.nextHistoryBefore);
@@ -186,7 +213,17 @@ export function ChangeRecordPeek({
 
             {awaitingOtherApprover && (
               <Text color="secondary">
-                {canApprove ? "Waiting for another operator to approve." : "Waiting for an operator to approve."}
+                {record.state === "awaiting_approval"
+                  ? (soloEmergencyClose
+                    ? "No other operator with approval rights is in this workspace. Add another operator, return to draft, or record implementation from More actions."
+                    : canApprove
+                      ? "Waiting for another operator to approve."
+                      : "Waiting for an operator to approve.")
+                  : (soloEmergencyClose
+                    ? "No other operator with approval rights is in this workspace. Close without approval, or add another operator for follow-up approval."
+                    : canApprove
+                      ? "Waiting for another operator to record follow-up approval."
+                      : "Waiting for an operator to record follow-up approval.")}
               </Text>
             )}
 
@@ -202,7 +239,7 @@ export function ChangeRecordPeek({
               </MetadataListItem>
               <MetadataListItem label="System">
                 <Text color={record.systemName ? "primary" : "secondary"}>
-                  {record.systemName ?? "None specified"}
+                  {record.systemName ?? "Not recorded"}
                 </Text>
               </MetadataListItem>
               <MetadataListItem label="Requester">
@@ -250,7 +287,7 @@ export function ChangeRecordPeek({
             {record.description.trim() ? (
               <WrittenText>{record.description}</WrittenText>
             ) : (
-              <Text color="secondary">No description recorded.</Text>
+              <Text color="secondary">Not recorded</Text>
             )}
           </PeekBlock>
 

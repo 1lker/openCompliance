@@ -38,6 +38,9 @@ export function ConnectWorkspaceDrawer({
   const [accountEmail, setAccountEmail] = useState(initialEmail);
   const [scheduleEnabled, setScheduleEnabled] = useState(initialScheduleEnabled);
   const [intervalText, setIntervalText] = useState(initialInterval);
+  const [touchedWorkspace, setTouchedWorkspace] = useState(false);
+  const [touchedEmail, setTouchedEmail] = useState(false);
+  const [touchedInterval, setTouchedInterval] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
   const trimmedWorkspace = bbWorkspace.trim();
@@ -46,9 +49,9 @@ export function ConnectWorkspaceDrawer({
   const intervalValid = !scheduleEnabled || (/^[0-9]+$/.test(intervalText.trim()) && isInterval(parsedInterval));
 
   const workspaceError = trimmedWorkspace.length === 0
-    ? "Enter the Bitbucket Cloud workspace slug or braced UUID."
+    ? "Enter the Bitbucket Cloud workspace slug or UUID."
     : !isValidWorkspaceSlug(trimmedWorkspace)
-      ? "Use lowercase letters, digits, hyphens, underscores, or a braced UUID ({...})."
+      ? "Use lowercase letters, digits, hyphens, underscores, or a workspace UUID."
       : undefined;
 
   const emailError = trimmedEmail.length > 0 && !isValidEmail(trimmedEmail)
@@ -56,7 +59,7 @@ export function ConnectWorkspaceDrawer({
     : undefined;
 
   const intervalError = !intervalValid ? INTERVAL_RULE : undefined;
-  const disabledReason = workspaceError ?? emailError ?? intervalError;
+  const hasValidationError = Boolean(workspaceError || emailError || intervalError);
 
   const dirty = trimmedWorkspace !== initialWorkspace.trim()
     || trimmedEmail !== initialEmail.trim()
@@ -64,20 +67,20 @@ export function ConnectWorkspaceDrawer({
     || (scheduleEnabled && intervalText.trim() !== initialInterval.trim());
 
   const title = existing?.connected
-    ? "Verify or update Bitbucket Cloud workspace"
+    ? "Edit Bitbucket Cloud connection"
     : existing
       ? "Reconnect Bitbucket Cloud workspace"
       : "Connect Bitbucket Cloud workspace";
 
   const submitLabel = existing?.connected
-    ? "Verify workspace"
+    ? "Save connection"
     : existing
       ? "Reconnect workspace"
       : "Connect workspace";
 
   function handleSubmit() {
     setSubmitted(true);
-    if (busy || disabledReason) return;
+    if (busy || hasValidationError) return;
     const payload: BitbucketConnectRequest = {
       bbWorkspace: trimmedWorkspace,
       scheduleEnabled,
@@ -91,31 +94,32 @@ export function ConnectWorkspaceDrawer({
     <FormDrawer
       isOpen
       title={title}
-      subtitle="Reads the scoped API token from the server token file and seals it at rest. Tokens are never entered in the browser."
+      subtitle="Verifies your server credential and connects this Bitbucket Cloud workspace. Tokens are never entered in the browser."
       submitLabel={submitLabel}
       isSubmitting={busy}
       isDirty={dirty}
-      disabledReason={disabledReason}
       error={error || undefined}
       onSubmit={handleSubmit}
       onClose={onClose}
     >
       <TextInput
         label="Bitbucket workspace"
-        description="Workspace slug (lowercase letters, digits, hyphens, underscores) or braced workspace UUID."
+        description="Workspace slug (lowercase letters, digits, hyphens, or underscores) or workspace UUID."
         value={bbWorkspace}
         onChange={setBbWorkspace}
+        onBlur={() => setTouchedWorkspace(true)}
         isDisabled={busy}
-        status={submitted && workspaceError ? { type: "error", message: workspaceError } : undefined}
+        status={(submitted || touchedWorkspace) && workspaceError ? { type: "error", message: workspaceError } : undefined}
       />
       <TextInput
         label="Atlassian account email"
         isOptional
-        description="Optional email for Basic authentication with a scoped Atlassian API token."
+        description="Email for Basic authentication with a scoped Atlassian API token."
         value={accountEmail}
         onChange={setAccountEmail}
+        onBlur={() => setTouchedEmail(true)}
         isDisabled={busy}
-        status={submitted && emailError ? { type: "error", message: emailError } : undefined}
+        status={(submitted || touchedEmail) && emailError ? { type: "error", message: emailError } : undefined}
       />
       <CheckboxInput
         label="Enable scheduled collection"
@@ -132,8 +136,9 @@ export function ConnectWorkspaceDrawer({
           description={INTERVAL_RULE}
           value={intervalText}
           onChange={setIntervalText}
+          onBlur={() => setTouchedInterval(true)}
           isDisabled={busy}
-          status={submitted && intervalError ? { type: "error", message: intervalError } : undefined}
+          status={(submitted || touchedInterval) && intervalError ? { type: "error", message: intervalError } : undefined}
         />
       )}
     </FormDrawer>
