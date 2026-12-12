@@ -3147,3 +3147,169 @@ async fn reused_create_request_id_is_refused_on_subsequent_mutation() {
     assert_eq!(ok_state["incident"]["state"], "investigating");
     assert_eq!(ok_state["incident"]["timelineCount"], 2);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn update_incident_keeps_unchanged_departed_reporter_and_refuses_departed_change() {
+    let f = fixture().await;
+    let _sam = f
+        .add_member("sam", "Sam Patel", Role::Operator, &[Preset::ControlOwner])
+        .await;
+    let _erin = f
+        .add_member(
+            "erin",
+            "Erin O'Connor",
+            Role::Operator,
+            &[Preset::ControlOwner],
+        )
+        .await;
+    let control_id = f
+        .create_control("ctrl-rep-1", "Incident response control")
+        .await;
+
+    let (st, created) = send_json(
+        &f.app,
+        Method::POST,
+        INCIDENTS,
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "inc-580-2-create",
+            "title": "Historical reporter incident",
+            "description": "Reported by a member who later leaves the workspace.",
+            "kind": "security",
+            "severity": "medium",
+            "detectedAt": "2026-12-01T08:00:00Z",
+            "reportedAt": "2026-12-01T08:15:00Z",
+            "ownerMemberId": "priya",
+            "reporterMemberId": "sam"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    let inc_id = created["incident"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(created["incident"]["reporterMemberId"], "sam");
+    assert_eq!(created["incident"]["reporter"]["active"], true);
+
+    // Both Sam (original reporter) and Erin leave the workspace while their profiles stay for history.
+    sqlx::query(
+        "DELETE FROM workspace_members
+         WHERE workspace_id = $1 AND member_id IN ('sam', 'erin')",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    // Updating links and details while keeping the unchanged departed reporter succeeds.
+    let (st, kept) = send_json(
+        &f.app,
+        Method::PUT,
+        &format!("{INCIDENTS}/{inc_id}"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "inc-580-2-keep-departed",
+            "title": "Historical reporter incident",
+            "description": "Linked a control after the reporter left.",
+            "kind": "security",
+            "isExercise": false,
+            "severity": "medium",
+            "detectedAt": "2026-12-01T08:00:00Z",
+            "reportedAt": "2026-12-01T08:15:00Z",
+            "ownerMemberId": "priya",
+            "reporterMemberId": "sam",
+            "linkedControlIds": [control_id]
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{kept}");
+    assert_eq!(kept["incident"]["reporterMemberId"], "sam");
+    assert_eq!(kept["incident"]["reporter"]["displayName"], "Sam Patel");
+    assert_eq!(kept["incident"]["reporter"]["active"], false);
+    assert_eq!(
+        kept["incident"]["linkedControls"].as_array().unwrap().len(),
+        1
+    );
+    assert_eq!(kept["incident"]["linkedControls"][0]["id"], control_id);
+
+    // Changing the reporter to a departed member is refused.
+    let (st, refused_other) = send_json(
+        &f.app,
+        Method::PUT,
+        &format!("{INCIDENTS}/{inc_id}"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "inc-580-2-change-departed",
+            "title": "Historical reporter incident",
+            "description": "Attempt to reassign reporter to departed member.",
+            "kind": "security",
+            "isExercise": false,
+            "severity": "medium",
+            "detectedAt": "2026-12-01T08:00:00Z",
+            "reportedAt": "2026-12-01T08:15:00Z",
+            "ownerMemberId": "priya",
+            "reporterMemberId": "erin",
+            "linkedControlIds": [control_id]
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::NOT_FOUND, "{refused_other}");
+    assert_eq!(refused_other["error"], "not_found");
+
+    // Changing the reporter to an active member succeeds, and switching back to departed Sam is refused.
+    let (st, reassigned) = send_json(
+        &f.app,
+        Method::PUT,
+        &format!("{INCIDENTS}/{inc_id}"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "inc-580-2-change-active",
+            "title": "Historical reporter incident",
+            "description": "Reporter corrected to active member.",
+            "kind": "security",
+            "isExercise": false,
+            "severity": "medium",
+            "detectedAt": "2026-12-01T08:00:00Z",
+            "reportedAt": "2026-12-01T08:15:00Z",
+            "ownerMemberId": "priya",
+            "reporterMemberId": "priya",
+            "linkedControlIds": [control_id]
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{reassigned}");
+    assert_eq!(reassigned["incident"]["reporterMemberId"], "priya");
+    assert_eq!(reassigned["incident"]["reporter"]["active"], true);
+
+    let (st, refused_back) = send_json(
+        &f.app,
+        Method::PUT,
+        &format!("{INCIDENTS}/{inc_id}"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "inc-580-2-revert-departed",
+            "title": "Historical reporter incident",
+            "description": "Attempt to set reporter back to departed member.",
+            "kind": "security",
+            "isExercise": false,
+            "severity": "medium",
+            "detectedAt": "2026-12-01T08:00:00Z",
+            "reportedAt": "2026-12-01T08:15:00Z",
+            "ownerMemberId": "priya",
+            "reporterMemberId": "sam",
+            "linkedControlIds": [control_id]
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::NOT_FOUND, "{refused_back}");
+    assert_eq!(refused_back["error"], "not_found");
+}
