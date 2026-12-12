@@ -200,6 +200,8 @@ test("at 1440 px /tests returns to wide columns when active frameworks load and 
     mappedRequirementCount: 1,
     sourceNote: "Bundled starter pack",
     licenceNote: "Reference only",
+    activation: { active: true, recordedByMemberId: operator.memberId, recordedAt: "2026-12-01T00:00:00Z" },
+    recorded: { recordedByMemberId: operator.memberId, recordedAt: "2026-12-01T00:00:00Z" },
     readiness: null,
   };
   await page.route(/\/api\/framework-packs(?:\?|$)/, async (route) => {
