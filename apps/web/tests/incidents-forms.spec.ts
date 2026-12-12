@@ -422,7 +422,8 @@ test("creates a security incident without breach fields and closes it without re
   await expect(page.getByRole("heading", { name: "Compromised CI deploy token", level: 1 })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Breach assessment" })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Close incident", exact: true }).click();
+  await page.getByRole("button", { name: /^More actions for/ }).first().click();
+  await page.getByRole("menuitem", { name: "Close incident", exact: true }).click();
 
   const closeDrawer = page.getByRole("dialog", { name: "Close incident", exact: true });
   await expect(closeDrawer).toBeVisible();
@@ -614,7 +615,8 @@ test("requires a reason for delay on late authority notification and keeps the b
     dataSubjectsDecisionReasoning: "Low risk after key rotation.",
   });
   await page.goto("/incidents/202");
-  await page.getByRole("button", { name: "Close incident", exact: true }).click();
+  await page.getByRole("button", { name: /^More actions for/ }).first().click();
+  await page.getByRole("menuitem", { name: "Close incident", exact: true }).click();
 
   const closeDrawer = page.getByRole("dialog", { name: "Close incident", exact: true });
   await expect(closeDrawer).toBeVisible();
@@ -746,7 +748,8 @@ test("closing an incident with two follow-up actions submits and renders two own
   });
 
   await page.goto("/incidents/201?tab=details");
-  await page.getByRole("button", { name: "Close incident", exact: true }).click();
+  await page.getByRole("button", { name: /^More actions for/ }).first().click();
+  await page.getByRole("menuitem", { name: "Close incident", exact: true }).click();
 
   const drawer = page.getByRole("dialog", { name: "Close incident", exact: true });
   await drawer.getByRole("textbox", { name: /^Root cause/ }).fill("Unmasked build output.");
@@ -1562,7 +1565,8 @@ test("preserves saved custom or cleared response phase when changing status or r
     csfFunction: "protect",
   });
   await page.goto("/incidents/201");
-  await page.getByRole("button", { name: "Reopen incident", exact: true }).click();
+  await page.getByRole("button", { name: /^More actions for/ }).first().click();
+  await page.getByRole("menuitem", { name: "Reopen incident", exact: true }).click();
   const reopenDialog = page.getByRole("dialog", { name: "Reopen incident", exact: true });
   await reopenDialog.getByRole("textbox", { name: /^Reason/ }).fill("New forensic evidence found.");
   await reopenDialog.getByRole("button", { name: "Reopen incident", exact: true }).click();

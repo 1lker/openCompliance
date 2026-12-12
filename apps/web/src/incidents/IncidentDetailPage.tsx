@@ -249,11 +249,7 @@ function TimelineTab({
   }
 
   return (
-    <Region
-      title="Timeline"
-      meta={`${incident.timelineCount} ${incident.timelineCount === 1 ? "entry" : "entries"} · newest first`}
-      description="Append-only response log. Entries cannot be edited or deleted; record corrections as new entries."
-    >
+    <Region title="Timeline">
       <ContentStack>
         {cursors.length > 0 && pagedQuery.isError && (
           <PageFailure
@@ -496,7 +492,7 @@ function BreachAssessmentTab({
         <Facts placement="page" items={scopeFactItems} />
       </Region>
 
-      <Region title="Supervisory authority notification" description="GDPR Art. 33(1) and 33(5)">
+      <Region title="Supervisory authority notification" meta="GDPR Art. 33(1) and 33(5)">
         <ContentStack>
           <Facts placement="page" items={authoritySummaryItems} />
           {authorityProseItems.length > 0 && <Facts placement="stack" items={authorityProseItems} />}
@@ -504,7 +500,7 @@ function BreachAssessmentTab({
         </ContentStack>
       </Region>
 
-      <Region title="Data subject notification" description="GDPR Art. 34">
+      <Region title="Data subject notification" meta="GDPR Art. 34">
         <ContentStack>
           <Facts placement="page" items={dataSubjectSummaryItems} />
           {dataSubjectProseItems.length > 0 && <Facts placement="stack" items={dataSubjectProseItems} />}
@@ -516,15 +512,7 @@ function BreachAssessmentTab({
         {redacted ? (
           <Text color="secondary">Redacted for audit review.</Text>
         ) : !hasImpactDetails ? (
-          <EmptyState
-            isCompact
-            headingLevel={3}
-            title="No impact details recorded"
-            description={canManage
-              ? "Record affected people, data categories, consequences, and measures."
-              : "No affected people, data categories, consequences, or measures recorded."}
-            actions={canManage ? <Button label="Add details" variant="secondary" onClick={onUpdate} /> : undefined}
-          />
+          <Text color="secondary">No affected people, data categories, consequences, or measures recorded.</Text>
         ) : (
           <ContentStack>
             {impactShortItems.length > 0 && <Facts placement="page" items={impactShortItems} />}
@@ -535,9 +523,7 @@ function BreachAssessmentTab({
 
       <Region
         title="Authority notification checklist"
-        description="GDPR Art. 33"
-        meta={`${art33Checked.size} of ${art33Items.length} complete`}
-        actions={canManage ? <Button label="Update checklist" variant="secondary" onClick={onUpdate} /> : undefined}
+        meta={`GDPR Art. 33 · ${art33Checked.size} of ${art33Items.length} complete`}
       >
         <Rows aria-label="GDPR Article 33 checklist">
           {art33Items.map((item) => {
@@ -555,7 +541,7 @@ function BreachAssessmentTab({
         </Rows>
       </Region>
 
-      <Region title="Data subject notice checklist" description="GDPR Art. 34" meta={`${art34Checked.size} of ${art34Items.length} complete`}>
+      <Region title="Data subject notice checklist" meta={`GDPR Art. 34 · ${art34Checked.size} of ${art34Items.length} complete`}>
         <Rows aria-label="GDPR Article 34 checklist">
           {art34Items.map((item) => {
             const label = cleanChecklistLabel(item.label);
@@ -612,7 +598,7 @@ function DetailsTab({
               {canManage ? (
                 <Link
                   href={workspaceHref("program-scope", { entry: system.id })}
-                  hasUnderline
+                  color="inherit"
                   onClick={linkClickHandler({ kind: "scope", id: system.id, title: system.name })}
                 >
                   {system.name}
@@ -635,7 +621,7 @@ function DetailsTab({
               <Link
                 key={control.id}
                 href={workspaceHref("controls", { control: control.id })}
-                hasUnderline
+                color="inherit"
                 onClick={linkClickHandler({ kind: "control", id: control.id, title: control.title })}
               >
                 {control.title}
@@ -656,7 +642,7 @@ function DetailsTab({
               <Link
                 key={risk.id}
                 href={riskRecordHref(risk.id)}
-                hasUnderline
+                color="inherit"
                 onClick={linkClickHandler({ kind: "risk", id: risk.id, title: risk.title })}
               >
                 {risk.title}
@@ -677,7 +663,7 @@ function DetailsTab({
               <Link
                 key={doc.id}
                 href={workspaceHref("evidence", { section: "documents", document: doc.id })}
-                hasUnderline
+                color="inherit"
                 onClick={linkClickHandler({ kind: "document", id: doc.id, title: doc.title })}
               >
                 {doc.title}
@@ -721,25 +707,13 @@ function DetailsTab({
 
   return (
     <>
-      <Region
-        title="Affected systems and links"
-        actions={hasAnyLinks && canEditLinks
-          ? <Button label="Edit links" variant="secondary" onClick={onEditLinks} />
-          : undefined}
-      >
-        {!hasAnyLinks ? (
-          <EmptyState
-            isCompact
-            headingLevel={3}
-            title="No linked records yet"
-            description={canEditLinks
-              ? "Link affected systems, controls, risks, or evidence documents."
-              : "No affected systems, controls, risks, or evidence documents linked."}
-            actions={canEditLinks
-              ? <Button label="Link records" variant="secondary" onClick={onEditLinks} />
-              : undefined}
-          />
-        ) : (
+      {hasAnyLinks && (
+        <Region
+          title="Affected systems and links"
+          actions={canEditLinks
+            ? <Button label="Edit links" variant="secondary" onClick={onEditLinks} />
+            : undefined}
+        >
           <ContentStack>
             {recordLinkItems.length > 0 && <Facts placement="page" items={recordLinkItems} />}
             {incident.engagements.length > 0 && (
@@ -753,7 +727,7 @@ function DetailsTab({
                         {incident.engagements.map((pin) => (
                           <InlineRow key={pin.engagementId} justify="between">
                             <ItemLines>
-                              <Link href={workspaceHref("engagements", { engagement: pin.engagementId })} hasUnderline>
+                              <Link href={workspaceHref("engagements", { engagement: pin.engagementId })} color="inherit">
                                 {pin.title}
                               </Link>
                               <Text type="supporting" color="secondary">
@@ -784,10 +758,10 @@ function DetailsTab({
               />
             )}
           </ContentStack>
-        )}
-      </Region>
+        </Region>
+      )}
 
-      <Region title="Closing review and learning">
+      <Region title={hasClosingReview || closingProseItems.length > 0 ? "Closing review and learning" : "Reporter and dates"}>
         <ContentStack>
           {closingProseItems.length > 0 && <Facts placement="stack" items={closingProseItems} />}
           <Facts placement="page" items={closingMetadataItems} />
@@ -795,18 +769,11 @@ function DetailsTab({
       </Region>
 
       {/* DESIGN-GATE check 6: each nested follow-up item gets its own indented row with state, Person with relationship label, DueText, and row MoreMenu. */}
-      <Region
-        title="Follow-up items"
-        meta={`${incident.followUpItems.length} ${incident.followUpItems.length === 1 ? "item" : "items"}`}
-      >
-        {incident.followUpItems.length === 0 ? (
-          <EmptyState
-            isCompact
-            headingLevel={3}
-            title="No follow-up items"
-            description="Follow-up actions recorded when closing the incident appear here with their owners and due dates."
-          />
-        ) : (
+      {incident.followUpItems.length > 0 && (
+        <Region
+          title="Follow-up items"
+          meta={`${incident.followUpItems.length} ${incident.followUpItems.length === 1 ? "item" : "items"}`}
+        >
           <Rows aria-label="Follow-up items">
             {incident.followUpItems.map((item) => (
               <ListItem
@@ -864,8 +831,8 @@ function DetailsTab({
               />
             ))}
           </Rows>
-        )}
-      </Region>
+        </Region>
+      )}
     </>
   );
 }
@@ -1085,7 +1052,7 @@ export default function IncidentDetailPage({
           headingLevel={2}
           title="Incident not found"
           description="It may not exist, or it may not be shared with you."
-          actions={<Link href={backHref} hasUnderline>Back to incidents</Link>}
+          actions={<Link href={backHref} color="inherit">Back to incidents</Link>}
         />
       </Page>
     );
@@ -1136,8 +1103,20 @@ export default function IncidentDetailPage({
       : <Button label="Add timeline entry" variant="primary" onClick={() => openDrawer("timeline")} />
     : undefined;
 
+  const hasAnyLinks = incident.affectedSystems.length > 0
+    || incident.linkedControls.length > 0
+    || incident.linkedRisks.length > 0
+    || incident.linkedDocuments.length > 0
+    || incident.engagements.length > 0;
+
   const menuItems: MoreMenuProps["items"] = canManage
     ? [
+      ...(incident.state === "closed"
+        ? [{ id: "reopen", label: "Reopen incident", onClick: () => openSingleFact("state") }]
+        : []),
+      ...(incident.state === "resolved"
+        ? [{ id: "timeline", label: "Add timeline entry", onClick: () => openDrawer("timeline") }]
+        : []),
       ...(incident.state !== "closed"
         ? [
           { id: "edit", label: incident.isExercise ? "Edit exercise" : "Edit incident", onClick: () => openDrawer("edit") },
@@ -1149,31 +1128,28 @@ export default function IncidentDetailPage({
             label: hasBreach ? "Update breach assessment" : "Flag as personal data breach",
             onClick: () => openDrawer("breach"),
           },
+          ...(!hasAnyLinks
+            ? [{ id: "links", label: "Link records", onClick: () => openDrawer("links") }]
+            : []),
         ]
         : []),
       { id: "engagement", label: "Pin to engagement", onClick: () => openSingleFact("engagement") },
+      ...(incident.state !== "closed" && incident.state !== "resolved"
+        ? [
+          { type: "divider" as const },
+          { id: "close", label: "Close incident", onClick: () => openDrawer("close") },
+        ]
+        : []),
     ]
     : [];
 
-  const secondaryActions = canManage ? (
-    <>
-      {incident.state === "closed" ? (
-        <Button label="Reopen incident" variant="secondary" onClick={() => openSingleFact("state")} />
-      ) : incident.state === "resolved" ? (
-        <Button label="Add timeline entry" variant="secondary" onClick={() => openDrawer("timeline")} />
-      ) : (
-        <Button label="Close incident" variant="secondary" onClick={() => openDrawer("close")} />
-      )}
-      {menuItems.length > 0 && (
-        <PageHeaderMenu label={`More actions for ${incident.title}`} items={menuItems} />
-      )}
-    </>
+  const secondaryActions = menuItems.length > 0 ? (
+    <PageHeaderMenu label={`More actions for ${incident.title}`} items={menuItems} />
   ) : undefined;
 
-  const summaryLine = incident.description
-    || [incident.reference, INCIDENT_KIND_LABELS[incident.kind], incident.isExercise ? "Exercise" : null]
-      .filter(Boolean)
-      .join(" · ");
+  const summaryLine = [incident.reference, INCIDENT_KIND_LABELS[incident.kind], incident.isExercise ? "Exercise" : null]
+    .filter(Boolean)
+    .join(" · ");
 
   const recordRedacted = incident.breachAssessment?.restrictedFieldsRedacted === true
     || incident.breach?.restrictedFieldsRedacted === true
