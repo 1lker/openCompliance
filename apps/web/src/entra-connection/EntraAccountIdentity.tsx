@@ -1,5 +1,6 @@
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { TightStack } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { truncateMiddle } from "../ui/truncate";
@@ -55,6 +56,7 @@ export function formatEntraRoles(roles: readonly EntraRoleHolding[]): string {
  * was not read without rendering a fake person avatar. The object ID is plain, shortened secondary
  * text, never a copy chip in a list row. In `compact` mode (360 px stacked rows), the separate
  * `ID …` line is omitted whenever a trimmed display name or UPN is present so rows stay ≤ 3 layers.
+ * The sign-in name breaks only at its separators, whether it is the name or the line under it.
  */
 export function EntraAccountIdentity({
   objectId,
@@ -75,7 +77,7 @@ export function EntraAccountIdentity({
     return (
       <Person
         person={{ id: "", displayName: name }}
-        secondary={trimmedDisplay && trimmedUpn ? <bdi>{trimmedUpn}</bdi> : undefined}
+        secondary={trimmedDisplay && trimmedUpn ? <bdi><BreakAtSeparators value={trimmedUpn} /></bdi> : undefined}
       />
     );
   }
@@ -85,7 +87,7 @@ export function EntraAccountIdentity({
       {name ? (
         <Person
           person={{ id: "", displayName: name }}
-          secondary={trimmedDisplay && trimmedUpn ? <bdi>{trimmedUpn}</bdi> : undefined}
+          secondary={trimmedDisplay && trimmedUpn ? <bdi><BreakAtSeparators value={trimmedUpn} /></bdi> : undefined}
         />
       ) : (
         <Text color="secondary">{NAME_NOT_READ_LABEL}</Text>

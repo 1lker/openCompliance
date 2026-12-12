@@ -90,6 +90,35 @@ export function manifestReturn(search: string): {
   return { returned, rest: `?${params.toString()}` };
 }
 
+/** Validates that a GitHub App page URL uses the strict `https://github.com/apps/<slug>` origin and path. */
+export function validGitHubAppUrl(raw: string): string | null {
+  if (raw.includes("..")) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (
+    parsed.origin !== "https://github.com"
+    || parsed.username !== ""
+    || parsed.password !== ""
+    || parsed.search !== ""
+    || parsed.hash !== ""
+  ) {
+    return null;
+  }
+  const path = parsed.pathname.endsWith("/") ? parsed.pathname.slice(0, -1) : parsed.pathname;
+  if (!/^\/apps\/[A-Za-z0-9_-]+$/.test(path)) return null;
+  return `https://github.com${path}`;
+}
+
+/** Returns the validated GitHub App installation URL, or `undefined` if `htmlUrl` fails origin validation. */
+export function githubAppInstallUrl(htmlUrl: string): string | undefined {
+  const safe = validGitHubAppUrl(htmlUrl);
+  return safe ? `${safe}/installations/new` : undefined;
+}
+
 /** Exchanges GitHub's code for the App ID and private key. The server keeps neither. */
 export async function convertManifest(scope: RepositoryScope, code: string, signal: AbortSignal): Promise<CreatedApp> {
   const payload = await connectorRequest(`${MANIFEST_PATH}/conversions`, {
@@ -98,8 +127,9 @@ export async function convertManifest(scope: RepositoryScope, code: string, sign
     body: JSON.stringify({ workspaceId: scope.workspaceId, memberId: scope.memberId, code }),
     signal,
   });
+  const htmlUrl = isRecord(payload) && isNonEmptyString(payload.htmlUrl) ? validGitHubAppUrl(payload.htmlUrl) : null;
   if (!isRecord(payload) || !isNonEmptyString(payload.appId) || !isNonEmptyString(payload.slug) || !isNonEmptyString(payload.name)
-    || !isNonEmptyString(payload.htmlUrl) || !isNonEmptyString(payload.privateKey)
+    || htmlUrl === null || !isNonEmptyString(payload.privateKey)
     || (payload.owner !== null && !isNonEmptyString(payload.owner))) {
     throw new Error("Invalid created GitHub App");
   }
@@ -107,7 +137,7 @@ export async function convertManifest(scope: RepositoryScope, code: string, sign
     appId: payload.appId,
     slug: payload.slug,
     name: payload.name,
-    htmlUrl: payload.htmlUrl,
+    htmlUrl,
     owner: payload.owner,
     privateKey: payload.privateKey,
   };

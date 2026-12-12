@@ -1175,7 +1175,7 @@ test("link pickers auto-load subsequent pages so page-2 records are searchable a
   vendorReads = [];
   await page.goto("/processing-activities");
   await page.getByRole("button", { name: "New processing activity", exact: true }).first().click();
-  await expect(drawer.getByText("The vendors cannot be read.")).toBeVisible();
+  await expect(drawer.getByText("The vendors cannot be read", { exact: true })).toBeVisible();
   await expect(processors).toHaveCount(0);
   await expect(controls).toBeEnabled();
   await settleReads(page);

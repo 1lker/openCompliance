@@ -7,7 +7,7 @@ import { packHref } from "../framework-packs/pack-display";
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { workspaceHref } from "../routes/paths";
 import { DividerRow, DividerRows, InlineFacts, InlineRow, ItemLines, Region, RowWithAction } from "../ui/layout";
-import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
 import { SetupStageText, type SetupStageState } from "../ui/status/SetupStageText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { WorkspaceView } from "../workspace-session/types";
@@ -343,7 +343,7 @@ export default function SetupChecklist({ access, onAccessChange }: {
         failed ? (
           <Text color="secondary">Not available</Text>
         ) : (
-          <RegionSkeleton as="ol" label="Loading the setup checklist" rows={9} />
+          <DividerRowsSkeleton as="ol" label="Loading the setup checklist" rows={9} />
         )
       ) : (
         <DividerRows as="ol" aria-labelledby={HEADING_ID}>

@@ -405,6 +405,37 @@ pub struct CreatedAppOwner {
     pub login: String,
 }
 
+/// Validates that a GitHub App's `html_url` uses the strict `https://github.com` origin and
+/// points to a GitHub App page (`/apps/<slug>`), returning the canonical URL without a trailing
+/// slash.
+pub fn valid_github_app_html_url(raw: &str) -> Option<String> {
+    if raw.contains("..") {
+        return None;
+    }
+    let parsed = Url::parse(raw).ok()?;
+    if parsed.scheme() != "https"
+        || parsed.host_str() != Some("github.com")
+        || parsed.port().is_some()
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || parsed.query().is_some()
+        || parsed.fragment().is_some()
+    {
+        return None;
+    }
+    let path = parsed.path().strip_suffix('/').unwrap_or(parsed.path());
+    let slug = path.strip_prefix("/apps/")?;
+    if slug.is_empty()
+        || slug.contains('/')
+        || !slug
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+    {
+        return None;
+    }
+    Some(format!("https://github.com/apps/{slug}"))
+}
+
 impl GitHubTransport {
     /// Exchanges the temporary code GitHub returns after an App is registered from a
     /// manifest. The code is valid for one hour and one exchange; the call needs no token.
@@ -413,10 +444,14 @@ impl GitHubTransport {
         let request = self
             .client
             .post(self.url(&["app-manifests", code, "conversions"]));
-        let created: CreatedApp = decode(self.send(request, false).await?).await?;
+        let mut created: CreatedApp = decode(self.send(request, false).await?).await?;
+        let Some(html_url) = valid_github_app_html_url(&created.html_url) else {
+            return Err(SourceError::InvalidResponse);
+        };
         if created.pem.is_empty() || created.slug.is_empty() {
             return Err(SourceError::InvalidResponse);
         }
+        created.html_url = html_url;
         Ok(created)
     }
 }
@@ -927,5 +962,72 @@ mod tests {
                 "{status}"
             );
         }
+    }
+
+    #[test]
+    fn github_app_html_url_requires_strict_https_github_origin() {
+        assert_eq!(
+            valid_github_app_html_url("https://github.com/apps/open-compliance-northwind"),
+            Some("https://github.com/apps/open-compliance-northwind".to_owned())
+        );
+        assert_eq!(
+            valid_github_app_html_url("https://github.com/apps/open_compliance_1/"),
+            Some("https://github.com/apps/open_compliance_1".to_owned())
+        );
+        for bad in [
+            "http://github.com/apps/open-compliance",
+            "https://evil.example/apps/open-compliance",
+            "https://github.com.evil.example/apps/open-compliance",
+            "https://user@github.com/apps/open-compliance",
+            "https://github.com:8443/apps/open-compliance",
+            "https://github.com/apps/open-compliance?next=https://evil.example",
+            "https://github.com/apps/open-compliance#frag",
+            "https://github.com/apps/",
+            "https://github.com/apps/open-compliance/extra",
+            "https://github.com/apps/../other",
+            "https://github.com/other/open-compliance",
+            "javascript:alert(1)",
+            "",
+        ] {
+            assert_eq!(
+                valid_github_app_html_url(bad),
+                None,
+                "expected {bad:?} to be rejected"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn convert_manifest_rejects_non_github_html_url() {
+        use axum::routing::post;
+        use serde_json::json;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let api = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+        let routes = Router::new().route(
+            "/app-manifests/{code}/conversions",
+            post(|| async {
+                (
+                    StatusCode::CREATED,
+                    Json(json!({
+                        "id": 31337,
+                        "slug": "open-compliance-northwind",
+                        "name": "Open Compliance Northwind",
+                        "html_url": "https://evil.example/apps/open-compliance-northwind",
+                        "owner": { "login": "northwind" },
+                        "pem": "-----BEGIN RSA PRIVATE KEY-----\nsynthetic\n-----END RSA PRIVATE KEY-----\n"
+                    })),
+                )
+            }),
+        );
+        let server = tokio::spawn(async move {
+            axum::serve(listener, routes).await.unwrap();
+        });
+        let transport = GitHubTransport::with_api(api).unwrap();
+        assert!(matches!(
+            transport.convert_manifest("fresh").await,
+            Err(SourceError::InvalidResponse)
+        ));
+        server.abort();
     }
 }

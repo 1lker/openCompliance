@@ -174,6 +174,10 @@ pub(crate) enum WorkAction {
     DecideException,
     AcknowledgePolicy,
     RecordReport,
+    /// Record a retest of a finding that already has a report.
+    RecordRetest,
+    /// Open a remediation task for a confirmed finding that has none.
+    AssignRemediation,
     ReviewAudit,
     RecordVendorReview,
     ReviewPolicy,
@@ -208,6 +212,8 @@ impl WorkAction {
             Self::DecideException => "decide_exception",
             Self::AcknowledgePolicy => "acknowledge_policy",
             Self::RecordReport => "record_report",
+            Self::RecordRetest => "record_retest",
+            Self::AssignRemediation => "assign_remediation",
             Self::ReviewAudit => "review_audit",
             Self::RecordVendorReview => "record_vendor_review",
             Self::ReviewPolicy => "review_policy",
@@ -294,7 +300,7 @@ struct WorkItem {
     primary_action: WorkAction,
     /// Record ID, unique within its kind.
     id: String,
-    /// Control that holds an evidence request or whose review opened a remediation task; for a vendor finding's remediation task, its vendor; for an incident closing follow-up, its parent incident.
+    /// Control that holds an evidence request or whose review opened a remediation task; for a vendor finding's remediation task, its vendor; for an incident closing follow-up, its parent incident; for an auditor's follow-up on an engagement, its engagement.
     #[schema(required = true)]
     parent_id: Option<String>,
     /// Control or processing activity revision the link opens.

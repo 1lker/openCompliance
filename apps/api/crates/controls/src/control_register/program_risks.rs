@@ -12,7 +12,7 @@ use sqlx::{FromRow, PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
-    ControlQuery, PAGE_SIZE, invalid, not_found, positive_id,
+    PAGE_SIZE, invalid, not_found, positive_id,
     program_scope::{ScopeKind, lock_active_entries},
     text,
 };
@@ -352,12 +352,22 @@ pub struct ProgramRiskPage {
     next_before: Option<String>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RiskListQuery {
+    before: Option<String>,
+    q: Option<String>,
+}
+
 #[utoipa::path(
     get, path = "/api/program/risks", operation_id = "listProgramRisks",
-    params(("before" = Option<String>, Query, description = "Use nextBefore from the preceding page")),
+    params(
+        ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page"),
+        ("q" = Option<String>, Query, description = "Case-insensitive text search across risk title and risk statement")
+    ),
     responses(
         (status = 200, description = "Up to 30 retained risks readable by the active member, newest first (all workspace risks with program management; owned risks and risks with acceptance proposals with approval; owned risks for other internal members)", body = ProgramRiskPage),
-        (status = 400, description = "Invalid page cursor", body = ApiError),
+        (status = 400, description = "Invalid page cursor or search", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role not allowed", body = ApiError),
         (status = 404, description = "Program risks unavailable for this role", body = ApiError),
@@ -367,12 +377,21 @@ pub struct ProgramRiskPage {
 pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
-    query: Result<Query<ControlQuery>, QueryRejection>,
+    query: Result<Query<RiskListQuery>, QueryRejection>,
 ) -> Result<Json<ProgramRiskPage>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let scope = member.risk_read_scope()?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
+    let search = query
+        .q
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    if search.is_some_and(|value| value.contains('\0') || value.chars().count() > limits::TITLE_MAX)
+    {
+        return Err(invalid());
+    }
     let (owner_scope, include_acceptances) = match scope {
         RiskReadScope::Workspace => (None, false),
         RiskReadScope::OwnedOrAcceptance(owner) => (Some(owner), true),
@@ -383,7 +402,7 @@ pub async fn list(
              SELECT risk.id
              FROM program_risks risk
              JOIN LATERAL (
-                 SELECT owner_member_id FROM program_risk_snapshots
+                 SELECT owner_member_id, title, risk_statement FROM program_risk_snapshots
                  WHERE (workspace_id,risk_id)=(risk.workspace_id,risk.id)
                  ORDER BY revision DESC LIMIT 1
              ) head ON TRUE
@@ -397,6 +416,11 @@ pub async fn list(
                        WHERE (acceptance.workspace_id, acceptance.risk_id)
                            = (risk.workspace_id, risk.id)
                    ))
+               )
+               AND (
+                   $6::text IS NULL
+                   OR strpos(lower(head.title), lower($6)) > 0
+                   OR strpos(lower(head.risk_statement), lower($6)) > 0
                )
              ORDER BY risk.id DESC LIMIT $3
          ) page
@@ -413,6 +437,7 @@ pub async fn list(
     .bind((PAGE_SIZE + 1) as i64)
     .bind(owner_scope)
     .bind(include_acceptances)
+    .bind(search)
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;

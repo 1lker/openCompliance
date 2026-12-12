@@ -19,6 +19,7 @@ export const collectionRefusals = new Map([
 export function collectionBlock(connector: Connector | undefined): "disconnected" | "not_selected" | undefined {
   if (connector?.collection === "disconnected") return "disconnected";
   if (connector?.collectedResource?.selected === false) return "not_selected";
+  return undefined;
 }
 
 export function DisconnectedBy({ connector }: { connector: Connector }) {

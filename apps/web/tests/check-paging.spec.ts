@@ -213,7 +213,7 @@ test("reads only detail when switching checks, shows unavailable only on 404, an
 
   await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
 
-  // 3. Keeps the list and the last opened check when reading another check fails, and Retry reads it again.
+  // 3. Keeps the list and shows a localized detail error when reading another check fails, and Retry reads it again.
   await page.goto("/?view=evidence");
   await expect(page.getByRole("heading", { name: "Change approval 0001", level: 2, exact: true })).toBeVisible();
 
@@ -224,7 +224,8 @@ test("reads only detail when switching checks, shows unavailable only on 404, an
   await checkRows(page).nth(1).click();
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
   await expect(checkRows(page)).toHaveCount(3);
-  await expect(page.getByRole("heading", { name: "Change approval 0001", level: 2, exact: true })).toBeVisible();
+  await expect(checkRows(page).nth(1)).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("heading", { name: "Could not load check", level: 2, exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Check unavailable" })).toHaveCount(0);
 
   failing = false;

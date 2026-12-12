@@ -123,6 +123,7 @@ export function useChangeRegisterQuery(
     status: records.status,
     busy: records.busy,
     retry: () => records.load(null),
+    reinstate: records.reinstate,
     remember: records.remember,
   };
 }

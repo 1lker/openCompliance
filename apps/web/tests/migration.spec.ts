@@ -1192,7 +1192,7 @@ test("shows the unavailable state when a migration report returns 404", async ({
   await api.install();
 
   await page.goto("/migrations?import=999");
-  await expect(page.getByRole("heading", { name: "Migration report unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Import report unavailable" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to Import" })).toHaveAttribute("href", "/settings/import");
 });
 

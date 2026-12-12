@@ -749,7 +749,7 @@ test("disconnect confirms from the header menu, deletes the connection while kee
 
   const menu = page.getByRole("button", { name: "Heroku connection actions" });
   await menu.click();
-  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
+  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace");
   await page.getByRole("menuitem", { name: "Disconnect" }).click();
 
   const confirm = page.getByRole("alertdialog", { name: /Disconnect/ });

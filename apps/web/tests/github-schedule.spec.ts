@@ -499,6 +499,7 @@ test("shows sign-in or denied without looping when session revalidation confirms
   sessionStatus = 401;
   schedulePostStatus = 401;
   await enableSchedule(page, panel);
+  await page.getByRole("dialog", { name: "Enable schedule" }).getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Sign in to Open Compliance" })).toBeVisible();
 
   sessionStatus = 200;

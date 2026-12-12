@@ -11,12 +11,7 @@
 //! Private key material and minted bearer tokens live in memory only for the duration of one
 //! collection, are redacted in `Debug`, and are wiped with volatile writes on `Drop`.
 
-use std::{
-    collections::BTreeSet,
-    fmt, ptr,
-    sync::atomic::{Ordering, compiler_fence},
-    time::Duration,
-};
+use std::{collections::BTreeSet, fmt, time::Duration};
 
 use chrono::Utc;
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
@@ -24,6 +19,7 @@ use reqwest::{Client, header, redirect::Policy};
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 use url::Url;
+use zeroize::Zeroize;
 
 use super::{
     BACKOFF_DOUBLINGS, COLLECTION_TIMEOUT, HttpFailure, MAX_BODY, MAX_TOKEN_LENGTH,
@@ -64,25 +60,15 @@ const MAX_PAGE_BYTES: usize = 200 * MAX_BODY;
 const FIELDS: &str = "alerts(alertId,customerId,source,type,createTime,updateTime,deleted,metadata(status,severity,assignee,updateTime)),nextPageToken";
 
 fn wipe_bytes(bytes: &mut [u8]) {
-    for byte in bytes {
-        // SAFETY: `byte` is a valid, aligned, mutable reference to an initialized `u8`.
-        unsafe {
-            ptr::write_volatile(byte, 0);
-        }
-    }
-    compiler_fence(Ordering::SeqCst);
+    bytes.zeroize();
 }
 
 fn wipe_string(value: &mut String) {
-    // SAFETY: overwriting valid UTF-8 bytes with 0x00 (ASCII NUL) preserves UTF-8 validity.
-    unsafe {
-        wipe_bytes(value.as_bytes_mut());
-    }
-    value.clear();
+    value.zeroize();
 }
 
-/// String buffer whose bytes are overwritten with volatile zeroes on `Drop`, including when an
-/// async future holding it is cancelled in flight.
+/// String buffer whose bytes are overwritten with zeroes via `zeroize` on `Drop`, including when
+/// an async future holding it is cancelled in flight.
 struct WipedString(String);
 
 impl WipedString {
@@ -97,7 +83,7 @@ impl Drop for WipedString {
     }
 }
 
-/// Byte buffer overwritten with volatile zeroes on `Drop`.
+/// Byte buffer overwritten with zeroes via `zeroize` on `Drop`.
 struct WipedBytes(Vec<u8>);
 
 impl Drop for WipedBytes {

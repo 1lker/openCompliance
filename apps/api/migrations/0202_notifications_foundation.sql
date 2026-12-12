@@ -184,7 +184,7 @@ CREATE INDEX notification_deliveries_destination
 
 -- 8. Extend access_events with nullable change_record_id (for B3-21 record deep links) and
 --    restate access_events_kind_check with the exact union of every kind on main
---    (0200_email_domain_updated.sql) plus the eight workspace notification audit kinds.
+--    (0201_owner_change_activity.sql) plus the eight workspace notification audit kinds.
 ALTER TABLE access_events
     ADD COLUMN change_record_id bigint,
     ADD FOREIGN KEY (workspace_id, change_record_id)
@@ -321,6 +321,7 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'people_joins_training_imported',
     'people_joins_collected',
     'framework_requirement_mapped', 'framework_requirement_unmapped',
+    'policy_owner_changed', 'risk_revised',
     'notification_email_updated', 'notification_email_removed',
     'notification_destination_created', 'notification_destination_updated',
     'notification_destination_removed', 'notification_destination_secret_rotated',

@@ -80,7 +80,7 @@ const ALL_STATUSES = "all";
 // warning for Retrying, error for Delivery failed, clock for Queued, plain for Not sent.
 function DeliveryStatusMark({ delivery, size }: { delivery: Delivery; size?: "body" | "supporting" }) {
   const status = delivery.status as DeliveryStatus;
-  if (status === "sent") return <StatusMark form="on" label="Sent" size={size} />;
+  if (status === "sent") return <StatusMark form="done" label="Sent" size={size} />;
   if (status === "failed") return <StatusMark form="failure" label="Delivery failed" size={size} />;
   if (status === "suppressed") return <StatusMark form="plain" label="Not sent" size={size} />;
   if (delivery.attempts > 0) return <StatusMark form="attention" label="Retrying" size={size} />;

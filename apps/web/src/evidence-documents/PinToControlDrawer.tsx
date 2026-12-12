@@ -1,0 +1,127 @@
+import type { ISODateString } from "@astryxdesign/core/Calendar";
+import { useEffect, useState } from "react";
+import type { WorkspaceAccess } from "../api";
+import { DocumentVersionField } from "../controls/DocumentVersionPicker";
+import { isControlDate } from "../controls/transport";
+import { useDocumentPinAction } from "../controls/useDocumentPinAction";
+import type { ApiError } from "../shared/apiError";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { ControlPinFields, pinAccessError, todayUtcIso, usePinControlChoices } from "./controlPinning";
+import type { DocumentVersion } from "./transport";
+
+/**
+ * Wide form drawer opened from `DocumentPeek` to pin a document version directly to one or more
+ * controls the signed-in member can change.
+ */
+export function PinToControlDrawer({
+  isOpen,
+  access,
+  documentId,
+  documentTitle,
+  versions,
+  defaultVersion,
+  hasMoreVersions,
+  isLoadingMoreVersions,
+  onLoadMoreVersions,
+  onClose,
+  onPinned,
+  onAccessChange,
+}: {
+  isOpen: boolean;
+  access: WorkspaceAccess;
+  documentId: string;
+  documentTitle: string;
+  versions: readonly DocumentVersion[];
+  defaultVersion: DocumentVersion | null;
+  hasMoreVersions: boolean;
+  isLoadingMoreVersions: boolean;
+  onLoadMoreVersions: () => void;
+  onClose: () => void;
+  onPinned: () => void;
+  onAccessChange?: (error?: ApiError) => void;
+}) {
+  const defaultVersionNumber = defaultVersion?.version ?? null;
+  const [selectedVersion, setSelectedVersion] = useState<number | null>(defaultVersionNumber);
+  const [selectedControlIds, setSelectedControlIds] = useState<string[]>([]);
+  const [evidenceOn, setEvidenceOn] = useState<ISODateString | undefined>(() => todayUtcIso());
+  const [submitted, setSubmitted] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const controlChoices = usePinControlChoices(access, isOpen, onAccessChange);
+  const pinAction = useDocumentPinAction({ access, onAccessError: pinAccessError(onAccessChange), onPinned });
+  const { clear: clearPin } = pinAction;
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setSelectedVersion(defaultVersionNumber);
+    setSelectedControlIds([]);
+    setEvidenceOn(todayUtcIso());
+    setSubmitted(false);
+    setError(null);
+    clearPin();
+  }, [isOpen, documentId, defaultVersionNumber, clearPin]);
+
+  const activeVersion = versions.find((item) => item.version === selectedVersion) ?? defaultVersion;
+  const versionProblem = activeVersion === null ? "Choose a version." : null;
+  const controlsProblem = selectedControlIds.length === 0 ? "Choose at least one control." : null;
+  const dateProblem = !evidenceOn || !isControlDate(evidenceOn) ? "Enter the evidence date." : null;
+  const missing = versionProblem ?? controlsProblem ?? dateProblem;
+
+  function submit() {
+    setSubmitted(true);
+    if (pinAction.busy || missing || !activeVersion || !evidenceOn) return;
+    const targets = selectedControlIds
+      .map((id) => controlChoices.controls.find((control) => control.id === id))
+      .filter((control): control is NonNullable<typeof control> => control !== undefined);
+    if (targets.length === 0) {
+      setError("Reload the controls list and choose again.");
+      return;
+    }
+    setError(null);
+    void pinAction.pin({ documentId, version: activeVersion.version, evidenceOn }, { controls: targets });
+  }
+
+  return (
+    <FormDrawer
+      isOpen={isOpen && activeVersion !== null}
+      title="Pin to control"
+      subtitle={documentTitle}
+      size="wide"
+      onClose={onClose}
+      onSubmit={submit}
+      submitLabel="Pin to control"
+      isSubmitting={pinAction.busy}
+      isDirty={selectedControlIds.length > 0 || selectedVersion !== defaultVersionNumber}
+      disabledReason={submitted && missing ? missing : undefined}
+      error={error ?? (pinAction.error || undefined)}
+    >
+      <DocumentVersionField
+        versions={versions}
+        value={activeVersion?.version}
+        onChange={setSelectedVersion}
+        isLoading={isLoadingMoreVersions}
+        isDisabled={pinAction.busy}
+        onLoadOlder={hasMoreVersions ? onLoadMoreVersions : undefined}
+      />
+      <ControlPinFields
+        label="Controls"
+        controls={controlChoices.controls}
+        isLoading={controlChoices.isLoading}
+        isDenied={controlChoices.isDenied}
+        isLoadError={controlChoices.isLoadError}
+        hasNextPage={controlChoices.hasNextPage}
+        isFetchingNextPage={controlChoices.isFetchingNextPage}
+        onFetchNextPage={() => void controlChoices.fetchNextPage()}
+        onRetryLoad={() => void controlChoices.refetch()}
+        selectedIds={selectedControlIds}
+        onSelectIds={setSelectedControlIds}
+        evidenceOn={evidenceOn}
+        onEvidenceOnChange={setEvidenceOn}
+        controlsProblem={submitted ? controlsProblem : null}
+        evidenceOnProblem={submitted ? dateProblem : null}
+        showDateWhenEmpty
+        isDisabled={pinAction.busy}
+      />
+    </FormDrawer>
+  );
+}

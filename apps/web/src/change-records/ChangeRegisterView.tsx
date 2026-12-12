@@ -277,6 +277,7 @@ export default function ChangeRegisterView({
   function handleRecordSaved(saved: ChangeRecord, message: string) {
     setCreating(false);
     setActiveAction(null);
+    list.reinstate();
     list.remember(saved);
     markSaved(saved.id);
     invalidateListAndRecord(saved.id);
@@ -288,6 +289,7 @@ export default function ChangeRegisterView({
 
   function handleImported(result: CsvImportResult, message: string) {
     setImporting(false);
+    list.reinstate();
     invalidateListAndRecord();
     toast.done(message || `Imported ${result.createdCount} ${result.createdCount === 1 ? "change" : "changes"}.`);
   }
@@ -558,19 +560,6 @@ export default function ChangeRegisterView({
     </>
   );
 
-  if (list.status === "unavailable") {
-    return (
-      <Page type="register">
-        <PageFailure
-          kind="denied"
-          title="Changes unavailable"
-          description="Could not confirm your access to this workspace's change register."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
-      </Page>
-    );
-  }
-
   const headerActions = canCreate || canManage ? (
     <>
       {canManage && (
@@ -690,6 +679,21 @@ export default function ChangeRegisterView({
       />
     </>
   );
+
+  if (list.status === "unavailable") {
+    // An open form stays over the withdrawn register with what the member typed; the session decides whether the
+    // screen stays.
+    return (
+      <Page type="register" overlays={formDrawerOpen || activeAction !== null ? overlays : undefined}>
+        <PageFailure
+          kind="denied"
+          title="Changes unavailable"
+          description="Could not confirm your access to this workspace's change register."
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+        />
+      </Page>
+    );
+  }
 
   return (
     <Page type="register" actions={headerActions} overlays={overlays}>

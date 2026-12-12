@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQueryClient, type InfiniteData, type QueryKey } from "@tanstack/react-query";
-import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ScopePage } from "../program-scope/transport";
 import { isScopeFailure, merge } from "../program-scope/useScopeRecords";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -19,15 +19,18 @@ export function usePagedRecordsQuery<T extends { id: string }>(
   const queryClient = useQueryClient();
   const lifetime = useRef<AbortController | null>(null);
   const keyHash = JSON.stringify(queryKey);
+  /** Counts the times the list was reinstated: each one starts a new lifetime and lifts the withdrawal. */
+  const [reinstated, setReinstated] = useState(0);
 
   useLayoutEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller;
     return () => controller.abort();
-  }, [keyHash]);
+  }, [keyHash, reinstated]);
 
   const { withdrawn: outOfScope, withdraw, readByHand } = useScopeWithdrawal({
     queryKey,
+    scope: String(reinstated),
     onWithdraw: (failure) => {
       lifetime.current?.abort();
       onAccessError?.(failure);
@@ -72,6 +75,8 @@ export function usePagedRecordsQuery<T extends { id: string }>(
       readByHand(() => (before === null ? query.refetch() : query.fetchNextPage()));
     },
     rejectScope,
+    /** Reads the list again after a write the server accepted, which shows the member's access is back. */
+    reinstate: () => { if (outOfScope) setReinstated((count) => count + 1); },
     mutationSignal: () => busy ? undefined : lifetime.current?.signal,
     remember: (item: T) => queryClient.setQueryData<PagedData<T>>(queryKey, (current) => current && {
       ...current,

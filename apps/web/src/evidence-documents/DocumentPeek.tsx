@@ -23,7 +23,10 @@ import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { meets, reachesSection } from "../workspace-session/capabilities";
+import { canPinDocumentToControl } from "./controlPinning";
 import { CreateDocumentRedactionDrawer } from "./CreateDocumentRedactionDrawer";
+import { retentionHolderHref } from "./holderLinks";
+import { PinToControlDrawer } from "./PinToControlDrawer";
 import { ThroughApiToken } from "./ThroughApiToken";
 import {
   classificationLabels,
@@ -68,8 +71,18 @@ function DocumentVersionRow({
   const showRetentionLine = !isTombstoned && (
     retentionDueAt !== null || blockers.length > 0 || (canReadRetention && retentionStatus.isSuccess)
   );
+  const singleHolderHref = blockers.length === 1 ? retentionHolderHref(blockers[0]!, access) : null;
   const holderSummary = blockers.length === 1
-    ? `Held by ${blockers[0]!.label}`
+    ? (
+      <Fragment key="holder">
+        Held by{" "}
+        {singleHolderHref ? (
+          <Link href={singleHolderHref} hasUnderline>{blockers[0]!.label}</Link>
+        ) : (
+          blockers[0]!.label
+        )}
+      </Fragment>
+    )
     : blockers.length > 1
       ? `Held by ${blockers.length} active holders`
       : false;
@@ -151,12 +164,15 @@ function DocumentVersionHoldersFact({
   return (
     <MetadataListItem label={`Version ${version.version} active holders`}>
       <TightStack>
-        {blockers.map((blocker) => (
-          <Text key={`${blocker.kind}:${blocker.id}`} type="supporting" color="secondary">
-            {blocker.label}
-            {blocker.reason ? ` — ${blocker.reason}` : ""}
-          </Text>
-        ))}
+        {blockers.map((blocker) => {
+          const href = retentionHolderHref(blocker, access);
+          return (
+            <Text key={`${blocker.kind}:${blocker.id}`} type="supporting" color="secondary">
+              {href ? <Link href={href} hasUnderline>{blocker.label}</Link> : blocker.label}
+              {blocker.reason ? ` — ${blocker.reason}` : ""}
+            </Text>
+          );
+        })}
       </TightStack>
     </MetadataListItem>
   );
@@ -448,12 +464,14 @@ export function DocumentPeek({
   onAccessChange?: (error?: ApiError) => void;
 }) {
   const lastTitle = useRef("Document");
-  const lastChildActionRef = useRef<"redaction" | "hold" | null>(null);
+  const lastChildActionRef = useRef<"redaction" | "hold" | "pin" | null>(null);
   const createRedactionButtonRef = useRef<HTMLButtonElement | null>(null);
   const placeHoldButtonRef = useRef<HTMLButtonElement | null>(null);
+  const pinToControlButtonRef = useRef<HTMLButtonElement | null>(null);
   const hadChildOpenRef = useRef(false);
   const [redactingVersion, setRedactingVersion] = useState<DocumentVersion | null>(null);
   const [holdingRecordId, setHoldingRecordId] = useState<string | null>(null);
+  const [pinningToControl, setPinningToControl] = useState(false);
 
   if (detail.kind === "ready") lastTitle.current = detail.value.document.title;
   useRecordTitle(detail.kind === "ready" ? detail.value.document.title : undefined);
@@ -462,6 +480,7 @@ export function DocumentPeek({
   const readyDocumentId = readyDetail?.document.id ?? null;
   const notDemo = access !== undefined && access.workspaceId !== "demo";
   const canPlaceLegalHold = notDemo && reachesSection(access, "manageLegalHolds");
+  const canPinToControl = canPinDocumentToControl(access);
   const nonTombstonedVersions = readyDetail
     ? readyDetail.versions.filter((version) => !version.tombstonedAt && version.fileName !== "[deleted]")
     : [];
@@ -472,12 +491,13 @@ export function DocumentPeek({
         label: `Version ${version.version} (${readyDetail.document.id}:v${version.version}) — ${version.fileName}`,
       }))
     : undefined;
-  const hasChildOpen = redactingVersion !== null || holdingRecordId !== null;
+  const hasChildOpen = redactingVersion !== null || holdingRecordId !== null || pinningToControl;
 
   useEffect(() => {
     if (!isOpen) {
       setRedactingVersion(null);
       setHoldingRecordId(null);
+      setPinningToControl(false);
       lastChildActionRef.current = null;
     }
   }, [isOpen]);
@@ -485,6 +505,7 @@ export function DocumentPeek({
   useEffect(() => {
     setRedactingVersion(null);
     setHoldingRecordId(null);
+    setPinningToControl(false);
     lastChildActionRef.current = null;
   }, [readyDocumentId]);
 
@@ -499,7 +520,9 @@ export function DocumentPeek({
         ? createRedactionButtonRef.current
         : action === "hold"
           ? placeHoldButtonRef.current
-          : null
+          : action === "pin"
+            ? pinToControlButtonRef.current
+            : null
     ));
   }, [hasChildOpen, isOpen]);
 
@@ -522,15 +545,32 @@ export function DocumentPeek({
       ]}
     />
   ) : undefined;
-  const footer = readyDetail && isStorageSetUp ? (
-    <Button
-      label="Upload new version"
-      variant="primary"
-      onClick={(event) => {
-        event.currentTarget.focus();
-        onNewVersion(readyDetail.document.id, readyDetail.document.title);
-      }}
-    />
+  const showPinAction = canPinToControl && defaultHoldTarget !== null;
+  const footer = readyDetail && (showPinAction || isStorageSetUp) ? (
+    <Actions>
+      {showPinAction && (
+        <Button
+          ref={pinToControlButtonRef}
+          label="Pin to control"
+          variant="secondary"
+          onClick={(event) => {
+            event.currentTarget.focus();
+            lastChildActionRef.current = "pin";
+            setPinningToControl(true);
+          }}
+        />
+      )}
+      {isStorageSetUp && (
+        <Button
+          label="Upload new version"
+          variant="primary"
+          onClick={(event) => {
+            event.currentTarget.focus();
+            onNewVersion(readyDetail.document.id, readyDetail.document.title);
+          }}
+        />
+      )}
+    </Actions>
   ) : undefined;
 
   return (
@@ -548,6 +588,14 @@ export function DocumentPeek({
         footer={footer}
       >
         {detail.kind === "loading" && <PeekSkeleton label="Loading document" />}
+        {detail.kind === "denied" && (
+          <PageFailure
+            kind="denied"
+            headingLevel={3}
+            title="Document unavailable"
+            description="Your role in this workspace does not include this document."
+          />
+        )}
         {detail.kind === "error" && (
           <PageFailure
             kind="load"
@@ -600,6 +648,22 @@ export function DocumentPeek({
           defaultRecordId={holdingRecordId ?? undefined}
           recordOptions={holdVersionOptions}
           onPlaced={() => setHoldingRecordId(null)}
+          onAccessChange={onAccessChange}
+        />
+      )}
+      {access && readyDetail && canPinToControl && (
+        <PinToControlDrawer
+          isOpen={isOpen && pinningToControl}
+          access={access}
+          documentId={readyDetail.document.id}
+          documentTitle={readyDetail.document.title}
+          versions={nonTombstonedVersions}
+          defaultVersion={defaultHoldTarget}
+          hasMoreVersions={readyDetail.nextBefore !== null}
+          isLoadingMoreVersions={isLoadingMoreVersions}
+          onLoadMoreVersions={onLoadMoreVersions}
+          onClose={() => setPinningToControl(false)}
+          onPinned={() => setPinningToControl(false)}
           onAccessChange={onAccessChange}
         />
       )}

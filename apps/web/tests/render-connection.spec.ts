@@ -540,7 +540,7 @@ test("disconnects Render through the header menu confirmation and keeps recorded
   await page.goto("/render");
   const menu = page.getByRole("button", { name: "Render connection actions" });
   await menu.click();
-  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
+  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace");
   await page.getByRole("menuitem", { name: "Disconnect" }).click();
 
   const confirm = page.getByRole("alertdialog", { name: /Disconnect/ });
@@ -790,10 +790,13 @@ test("403 role_not_allowed during connect, schedule, and disconnect triggers ses
   await connectDrawer.getByLabel(/^Render organization ID/).fill("org-northwind");
   const readsBeforeConnect = sessionReads;
   await connectDrawer.getByRole("button", { name: "Connect Render" }).click();
-  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
   await expect.poll(() => sessionReads).toBeGreaterThan(readsBeforeConnect);
   await expect(page.getByText("role_not_allowed")).toHaveCount(0);
   await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(0);
+  await connectDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(connectDrawer).toBeHidden();
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
 
   // 2. Schedule dialog -> 403 role_not_allowed
   await page.unrouteAll();

@@ -1,7 +1,8 @@
 //! The Azure DevOps Services connector: Microsoft Entra service principal, managed identity,
-//! delegated token, or PAT authentication (never deprecated Azure DevOps OAuth), all 11 critical
-//! checks (IAN-216), repository selection with "not covered" tracking, retrospective emergency
-//! approvals, offline deterministic receipt replay, and scheduled collection.
+//! delegated token, or PAT authentication (never deprecated Azure DevOps OAuth), the compliance
+//! checks listed in `azure_devops::rules::RULES`, repository selection with "not covered"
+//! tracking, retrospective emergency approvals, offline deterministic receipt replay, and
+//! scheduled collection.
 
 pub mod azure_devops;
 mod routes;

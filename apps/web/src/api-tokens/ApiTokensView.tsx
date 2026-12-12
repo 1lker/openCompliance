@@ -4,12 +4,14 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { TITLE_MAX } from "../shared/limits";
 import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, InlineFacts, ItemLines, MachineText, Page, PageFailure, RegisterTable } from "../ui/layout";
+import { ContentStack, FilterBar, InlineFacts, ItemLines, MachineText, Page, PageFailure, RegisterTable } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person, personName } from "../ui/Person";
@@ -83,11 +85,25 @@ function TokenState({ token }: { token: ApiTokenRow }) {
   return <LifecycleText kind="api_token" state={token.state} date={token.revokedAt ?? token.expiresAt} detail={lastUse} />;
 }
 
+/** Matches a loaded token against a case-insensitive local search query. */
+function tokenMatchesSearch(token: ApiTokenRow, rawQuery: string): boolean {
+  const needle = rawQuery.replace(/\0/g, "").trim().toLowerCase();
+  if (!needle) return true;
+  return (
+    token.name.toLowerCase().includes(needle)
+    || token.hint.toLowerCase().includes(needle)
+    || scopeLabels(token).toLowerCase().includes(needle)
+    || personName(token.createdBy).toLowerCase().includes(needle)
+    || token.state.toLowerCase().includes(needle)
+  );
+}
+
 /**
  * The token's entry: its name, then one supporting line with the start of its value, its scopes and, stacked, who
  * created it; stacked, the state with its dates last.
  */
-function TokenIdentity({ token, stacked }: { token: ApiTokenRow; stacked: boolean }) {
+function TokenIdentity({ token, selfId, stacked }: { token: ApiTokenRow; selfId: string; stacked: boolean }) {
+  const isSelf = token.createdBy.id === selfId;
   return (
     <ItemLines>
       <WrittenText weight="semibold"><bdi>{token.name}</bdi></WrittenText>
@@ -95,7 +111,12 @@ function TokenIdentity({ token, stacked }: { token: ApiTokenRow; stacked: boolea
         items={[
           <MachineText key="hint" type="supporting" color="secondary">{token.hint}…</MachineText>,
           scopeLabels(token),
-          stacked && <>Created by <bdi>{personName(token.createdBy)}</bdi></>,
+          stacked && (
+            <>
+              Created by <bdi>{personName(token.createdBy)}</bdi>
+              {isSelf && "\u00a0· You"}
+            </>
+          ),
         ]}
       />
       {stacked && <TokenState token={token} />}
@@ -114,8 +135,9 @@ function sharedNames(tokens: readonly ApiTokenRow[]) {
   return shared;
 }
 
-function TokenTable({ tokens, isWide, isFetching, pagination, onRevoke }: {
+function TokenTable({ tokens, selfId, isWide, isFetching, pagination, onRevoke }: {
   tokens: ApiTokenRow[];
+  selfId: string;
   isWide: boolean;
   isFetching: boolean;
   pagination?: ReactNode;
@@ -126,21 +148,24 @@ function TokenTable({ tokens, isWide, isFetching, pagination, onRevoke }: {
     key: "token",
     header: "API token",
     width: proportional(2),
-    renderCell: (token) => <TokenIdentity token={token} stacked={false} />,
+    renderCell: (token) => <TokenIdentity token={token} selfId={selfId} stacked={false} />,
   };
   const stackedIdentity: TableColumn<ApiTokenRow> = {
     key: "token",
     header: "API token",
     width: proportional(2),
-    renderCell: (token) => <TokenIdentity token={token} stacked />,
+    renderCell: (token) => <TokenIdentity token={token} selfId={selfId} stacked />,
   };
   const createdBy: TableColumn<ApiTokenRow> = {
     key: "createdBy",
     header: "Created by",
-    width: proportional(1),
-    renderCell: (token) => isWide
-      ? <Person person={token.createdBy} secondary={<DateText value={token.createdAt} />} inline />
-      : <Person person={token.createdBy} inline />,
+    width: isWide ? proportional(1) : proportional(1.5),
+    renderCell: (token) => {
+      const markers = token.createdBy.id === selfId ? "You" : undefined;
+      return isWide
+        ? <Person person={token.createdBy} markers={markers} secondary={<DateText value={token.createdAt} />} inline />
+        : <Person person={token.createdBy} markers={markers} inline />;
+    },
   };
   const actions: TableColumn<ApiTokenRow> = {
     key: "actions",
@@ -184,7 +209,7 @@ function TokenTable({ tokens, isWide, isFetching, pagination, onRevoke }: {
   ] : [
     wideIdentity,
     createdBy,
-    { key: "state", header: "Status", width: proportional(2), renderCell: (token) => <TokenState token={token} /> },
+    { key: "state", header: "Status", width: proportional(1.5), renderCell: (token) => <TokenState token={token} /> },
     actions,
   ];
   const narrowColumns: TableColumn<ApiTokenRow>[] = [stackedIdentity, actions];
@@ -221,9 +246,18 @@ export default function ApiTokensView({ access, createRequest, onCreateReady, on
   const [createError, setCreateError] = useState<ApiTokenFailure>();
   const [task, setTask] = useState<Task>();
   const [focusTarget, setFocusTarget] = useState<FocusTarget>();
+  const [search, setSearch] = useState("");
   const seenRequest = useRef(createRequest);
   const closeFocusCleanupRef = useRef<(() => void) | null>(null);
   const tokens = vm.register?.tokens;
+  const searchInputRef = useCallback((input: HTMLInputElement | null) => {
+    if (input) input.maxLength = TITLE_MAX;
+  }, []);
+  const trimmedSearch = search.trim();
+  const visibleTokens = useMemo(
+    () => (tokens ? (trimmedSearch ? tokens.filter((token) => tokenMatchesSearch(token, trimmedSearch)) : tokens) : []),
+    [tokens, trimmedSearch],
+  );
 
   const canCreate = Boolean(vm.register) && vm.status !== "unavailable";
   useEffect(() => {
@@ -275,6 +309,9 @@ export default function ApiTokensView({ access, createRequest, onCreateReady, on
       return;
     }
     setCreating(false);
+    if (trimmedSearch && !tokenMatchesSearch(result.token, trimmedSearch)) {
+      setSearch("");
+    }
     toast.done("API token created");
     if (result.value) setTask({ kind: "value", token: result.token, value: result.value });
     else setFocusTarget({ kind: "menu", id: result.token.id });
@@ -324,6 +361,16 @@ export default function ApiTokensView({ access, createRequest, onCreateReady, on
   }
   const { register } = vm;
   const count = register.tokens.length;
+  const isPaged = vm.page > 1 || vm.hasMore;
+  const hasSearch = trimmedSearch.length > 0;
+  const visibleCount = visibleTokens.length;
+  const countText = hasSearch
+    ? visibleCount > 0
+      ? `${visibleCount} matching ${visibleCount === 1 ? "API token" : "API tokens"}${isPaged ? " on this page" : ""} · ${register.requestsPerMinute} requests a minute each`
+      : undefined
+    : `${vm.page > 1 || register.nextAfter
+      ? `Showing ${count === 1 ? "1 API token" : `${count} API tokens`}`
+      : count === 1 ? "1 API token" : `${count} API tokens`} · newest first · ${register.requestsPerMinute} requests a minute each`;
   const notice = vm.status === "error" ? (
     <PageFailure
       kind="refresh"
@@ -398,19 +445,41 @@ export default function ApiTokensView({ access, createRequest, onCreateReady, on
         <ContentStack as="section" aria-label="Workspace API tokens">
           {count > 0 ? (
             <>
-              <Text type="supporting" color="secondary" hasTabularNumbers>
-                {vm.page > 1 || register.nextAfter
-                  ? `Showing ${count === 1 ? "1 API token" : `${count} API tokens`}`
-                  : count === 1 ? "1 API token" : `${count} API tokens`} · newest first
-                · {register.requestsPerMinute} requests a minute each
-              </Text>
-              <TokenTable
-                tokens={register.tokens}
-                isWide={isWide}
-                isFetching={vm.isFetching}
-                pagination={pagination}
-                onRevoke={(token) => { toast.clearFailures(); setTask({ kind: "revoke", token }); }}
-              />
+              <FilterBar label="Filter API tokens" count={countText}>
+                <TextInput
+                  ref={searchInputRef}
+                  label="Search API tokens"
+                  isLabelHidden
+                  placeholder="Search API tokens"
+                  type="search"
+                  enterKeyHint="search"
+                  startIcon="search"
+                  hasClear
+                  value={search}
+                  onChange={(value) => setSearch(value.replace(/\0/g, "").slice(0, TITLE_MAX))}
+                />
+              </FilterBar>
+              {visibleCount > 0 ? (
+                <TokenTable
+                  tokens={visibleTokens}
+                  selfId={access.memberId}
+                  isWide={isWide}
+                  isFetching={vm.isFetching}
+                  pagination={pagination}
+                  onRevoke={(token) => { toast.clearFailures(); setTask({ kind: "revoke", token }); }}
+                />
+              ) : (
+                <>
+                  <EmptyState
+                    isCompact
+                    title={isPaged ? "No API tokens on this page match" : "No API tokens match"}
+                    description="Change or clear the search to see more API tokens."
+                    headingLevel={2}
+                    actions={<Button label="Clear search" variant="secondary" onClick={() => setSearch("")} />}
+                  />
+                  {pagination}
+                </>
+              )}
             </>
           ) : (
             <>

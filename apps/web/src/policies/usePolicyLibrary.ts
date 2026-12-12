@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
+import { myWorkKeys } from "../my-work/queries";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -14,7 +15,7 @@ function pinCreate(draft: PolicyDraft) {
   return JSON.stringify(["create", draft]);
 }
 
-export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
+export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void, query = "") {
   const queryClient = useQueryClient();
   const [creating, setCreating] = useState(false);
   const [writing, setWriting] = useState(false);
@@ -34,9 +35,20 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
     onAccessChange(isAuthError(failure) ? failure : undefined);
   }, [onAccessChange]);
 
-  const queryKey = useMemo(() => policyKeys.list(access), [access]);
-  const read = useCallback((before: string | null, signal: AbortSignal) => listPolicies(access, before, signal), [access]);
+  const trimmedQuery = query.trim();
+  const queryKey = useMemo(() => policyKeys.list(access, trimmedQuery), [access, trimmedQuery]);
+  const read = useCallback(
+    (before: string | null, signal: AbortSignal) => listPolicies(access, before, signal, trimmedQuery),
+    [access, trimmedQuery],
+  );
   const records = usePagedRecordsQuery(queryKey, read, onScopeError);
+  // Whether the workspace has any policy is a fact about the workspace, not about the search: a search that matches
+  // nothing, typed or already in the URL, is answered by the unsearched list (the same read while no search is set).
+  const readEvery = useCallback((before: string | null, signal: AbortSignal) => listPolicies(access, before, signal), [access]);
+  const every = usePagedRecordsQuery(policyKeys.list(access), readEvery);
+  const hasPolicies = every.page
+    ? every.page.items.length > 0
+    : (records.page?.items.length ?? 0) > 0 ? true : undefined;
   const canChoose = Boolean(records.page) && records.status !== "loading" && !writing;
 
   useLayoutEffect(() => () => active.current?.abort(), []);
@@ -78,13 +90,21 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
     });
   }
 
+  const refreshAfterBulk = useCallback(() => {
+    invalidatePolicyData(queryClient, access, { keepMountedList: true });
+    void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
+  }, [access, queryClient]);
+
   return {
     records,
+    /** Whether the workspace has any policy, whatever the search; undefined until that read is back. */
+    hasPolicies,
     creating,
     writing,
     canChoose,
     error,
     createDraft,
+    refreshAfterBulk,
     create: () => {
       if (!canChoose) return;
       active.current?.abort();

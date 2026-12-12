@@ -7,6 +7,7 @@ import { ApiError, apiErrorCode, isAuthError, isNotFoundError } from "../shared/
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
+import type { PersonRecord } from "../ui/Person";
 import {
   clearPolicyRecordHandoff,
   type PolicyReceipt,
@@ -301,6 +302,16 @@ export function usePolicyRecord(
     rejectScope,
     retry: () => {
       if (state.kind === "error" || state.kind === "stale") load(state);
+    },
+    /** Reads the shown policy again, after a change made elsewhere found it changed since it was loaded. */
+    reload: () => {
+      if (state.kind === "ready") load({ id: state.detail.policy.id, minimum: state.detail.policy.currentRevision });
+    },
+    /** Shows the owner a confirmed owner change returned, without reading the whole record again. */
+    showOwner: (owner: PersonRecord) => {
+      setState((current) => (current.kind === "ready"
+        ? { kind: "ready", detail: { ...current.detail, policy: { ...current.detail.policy, owner, ownerMemberId: owner.id } } }
+        : current));
     },
     start: (next: PolicyAction) => {
       if (state.kind !== "ready" || !canChoose || action) return;

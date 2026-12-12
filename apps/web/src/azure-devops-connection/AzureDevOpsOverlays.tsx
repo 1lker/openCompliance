@@ -301,7 +301,7 @@ export function RepositoryDecisionDrawer({
     <FormDrawer
       isOpen
       title="Decide repository"
-      subtitle={`Saves your scope decision for ${repoFullName(repository)}. It is recorded in Activity.`}
+      subtitle={`Saves your scope decision for ${repoFullName(repository)}. It is recorded in Activity log.`}
       size="wide"
       submitLabel={submitLabel}
       isSubmitting={busy}
@@ -466,7 +466,7 @@ export function RetrospectiveApprovalDrawer({
     <FormDrawer
       isOpen={isOpen}
       title="Record retrospective approval"
-      subtitle="Stamps an independent retrospective approval server-side in UTC and records it in Activity."
+      subtitle="Stamps an independent retrospective approval server-side in UTC and records it in Activity log."
       size="wide"
       submitLabel="Record approval"
       isSubmitting={busy}

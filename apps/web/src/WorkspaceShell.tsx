@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useCallback, useId, useMemo, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import AboutDialog from "./about/AboutDialog";
 import type { WorkspaceAccess } from "./api";
 import { AppearanceMenu, AppearanceMenuItems, useAppearance } from "./appearance";
@@ -101,6 +101,45 @@ function readCachedPrivacyRecords(queryClient: QueryClient, access: WorkspaceAcc
   return (lastGood?.summary?.totalActive ?? 0) > 0 || (lastGood?.items?.length ?? 0) > 0;
 }
 
+/** Rail facts this device last saw for one member, so a full load draws the rail it settles on before the reads answer. */
+type RememberedRail = {
+  /** The Privacy item showed once the framework packs and privacy records were read. */
+  privacy?: boolean;
+  /** The account row as the example roster settled it. */
+  account?: { isExampleWorkspace: boolean; displayName: string | null };
+};
+
+function railMemoryKey(access: WorkspaceAccess) {
+  return `open-compliance.rail:${sessionScopeKey(access).join("|")}`;
+}
+
+function readRememberedRail(access: WorkspaceAccess): RememberedRail {
+  try {
+    const value: unknown = JSON.parse(window.localStorage.getItem(railMemoryKey(access)) ?? "{}");
+    if (typeof value !== "object" || value === null) return {};
+    const { privacy, account } = value as Record<string, unknown>;
+    const remembered: RememberedRail = {};
+    if (typeof privacy === "boolean") remembered.privacy = privacy;
+    if (typeof account === "object" && account !== null) {
+      const { isExampleWorkspace, displayName } = account as Record<string, unknown>;
+      if (typeof isExampleWorkspace === "boolean" && (displayName === null || typeof displayName === "string")) {
+        remembered.account = { isExampleWorkspace, displayName };
+      }
+    }
+    return remembered;
+  } catch {
+    return {};
+  }
+}
+
+function rememberRail(access: WorkspaceAccess, change: RememberedRail) {
+  try {
+    window.localStorage.setItem(railMemoryKey(access), JSON.stringify({ ...readRememberedRail(access), ...change }));
+  } catch {
+    // Without storage, the rail waits for the reads on every full load.
+  }
+}
+
 function WorkspaceRailDock({
   access,
   roleLabel,
@@ -114,8 +153,21 @@ function WorkspaceRailDock({
   onSignOut: () => void;
   signOutBusy: boolean;
 }) {
-  const { isExampleWorkspace, displayName } = useExampleIdentity(access);
+  const identity = useExampleIdentity(access);
   const roles = useExampleRoster(false);
+  // Until the roster answers, the row keeps the shape this device last saw, so Settings above it does not move. A
+  // participant's shell may never read the roster, so it only ever shows what the roster said.
+  const rosterSettled = roles.state.kind !== "loading";
+  const { isExampleWorkspace, displayName } = rosterSettled || access.role === "participant"
+    ? identity
+    : readRememberedRail(access).account ?? identity;
+  useEffect(() => {
+    if (rosterSettled) {
+      rememberRail(access, {
+        account: { isExampleWorkspace: identity.isExampleWorkspace, displayName: identity.displayName },
+      });
+    }
+  }, [access, rosterSettled, identity.isExampleWorkspace, identity.displayName]);
   const { appearance, setAppearance } = useAppearance();
   const person = displayName ? { id: access.memberId, displayName } : null;
   const switchRole =
@@ -342,7 +394,19 @@ export default function WorkspaceShell({
   });
 
   const hasPrivacyRecords = cachedHasPrivacyRecords || bgPrivacyRecords.data === true;
-  const navGroups = access ? resolveWorkflowNavGroups(access, view, { privacyActive, hasPrivacyRecords }) : [];
+  // Whether Privacy belongs in the rail is known once a privacy framework or record is found, or once the packs and the
+  // records read both came back without one. Until then the rail keeps what this device last saw for the member.
+  const privacyShown = privacyActive || hasPrivacyRecords;
+  const privacyKnown = privacyShown || (activePacks !== undefined && bgPrivacyRecords.data === false);
+  useEffect(() => {
+    if (access && shouldCheckPrivacyPacks && privacyKnown) rememberRail(access, { privacy: privacyShown });
+  }, [access, shouldCheckPrivacyPacks, privacyKnown, privacyShown]);
+  const rememberedPrivacy = Boolean(
+    access && shouldCheckPrivacyPacks && !privacyKnown && readRememberedRail(access).privacy,
+  );
+  const navGroups = access
+    ? resolveWorkflowNavGroups(access, view, { privacyActive: privacyActive || rememberedPrivacy, hasPrivacyRecords })
+    : [];
   const pinnedFooterNav = access ? resolvePinnedSettingsItem(access, view) : undefined;
   const publicLinks = !access ? publicViewKeys.map((key) => ({
     key,

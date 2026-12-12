@@ -36,7 +36,7 @@ const VERIFICATION_MARKS: Record<DsrVerificationStatus, MarkEntry> = {
 
 const OUTCOME_MARKS: Record<DsrOutcome, MarkEntry> = {
   fulfilled: { form: "done", label: "Fulfilled" },
-  partially_fulfilled: { form: "done", label: "Partially fulfilled" },
+  partially_fulfilled: { form: "plain", label: "Partially fulfilled" },
   refused: { form: "plain", label: "Refused" },
   withdrawn: { form: "plain", label: "Withdrawn" },
 };

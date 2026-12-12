@@ -264,9 +264,9 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-    async fn migration_0201_enforces_notification_foundation_constraints() {
+    async fn migration_0202_enforces_notification_foundation_constraints() {
         let url = std::env::var(TEST_DB_ENV).unwrap();
-        ScratchDatabase::run(&url, "notif_0201", |pool| async move {
+        ScratchDatabase::run(&url, "notif_0202", |pool| async move {
             open_compliance_migrations::MIGRATOR
                 .run(&pool)
                 .await

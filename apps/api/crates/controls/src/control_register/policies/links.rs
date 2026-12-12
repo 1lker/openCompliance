@@ -359,6 +359,15 @@ pub struct UnlinkPolicyControl {
     request_id: String,
 }
 
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RestorePolicyControl {
+    workspace_id: String,
+    member_id: String,
+    /// The request ID of the caller's own unlink; only that unlink is undone.
+    unlink_request_id: String,
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct PolicyControlLinksResponse {
     access: Member,
@@ -845,6 +854,107 @@ pub async fn unlink(
     }))
 }
 
+#[utoipa::path(
+    post, path="/api/program/policies/{id}/controls/{link_id}/restore", operation_id="restoreProgramPolicyControl",
+    params(("id"=String,Path,description="Policy ID"),("link_id"=String,Path,description="Link ID")),request_body=RestorePolicyControl,
+    responses(
+        (status=200,description="The same link is current again, with its original date, linker and revisions; also the answer when it is already current",body=PolicyControlLinkResponse),
+        (status=400,description="Invalid input",body=ApiError),
+        (status=401,description="Sign-in required",body=ApiError),
+        (status=403,description="Origin or actor binding refused",body=ApiError),
+        (status=404,description="Policy, link or control unavailable in this scope",body=ApiError),
+        (status=409,description="Retired policy, the control linked again since (control_already_linked), or the link ended by another unlink since (link_changed)",body=ApiError),
+        (status=500,description="The link could not be restored",body=ApiError)
+    )
+)]
+pub async fn restore(
+    State(state): State<AppState>,
+    Path((id, link_id)): Path<(String, String)>,
+    headers: HeaderMap,
+    payload: Result<Json<RestorePolicyControl>, JsonRejection>,
+) -> Result<Json<PolicyControlLinkResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let id = positive_id(&id)?;
+    let link_id = positive_id(&link_id)?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    bind_actor(
+        &member,
+        &input.workspace_id,
+        &input.member_id,
+        &input.unlink_request_id,
+    )?;
+    // The policy row lock serialises this with linking, unlinking and retirement.
+    require_policy(&mut tx, &member, id, true).await?;
+    let (control, policy_revision, control_revision, ended_by, ended_request) =
+        sqlx::query_as::<_, (i64, i32, i32, Option<String>, Option<String>)>(
+            "SELECT control_id, policy_revision, control_revision, unlinked_by_member_id, unlink_request_id
+             FROM program_policy_control_links
+             WHERE workspace_id = $1 AND policy_id = $2 AND id = $3 FOR UPDATE",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(link_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(crate::control_register::not_found)?;
+    match (ended_by, ended_request) {
+        (None, _) => {}
+        (Some(by), Some(request))
+            if by == member.member_id && request == input.unlink_request_id =>
+        {
+            require_control(&mut tx, &member, control, true).await?;
+            let relinked = sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS (SELECT 1 FROM program_policy_control_links
+                 WHERE workspace_id = $1 AND policy_id = $2 AND control_id = $3 AND unlinked_at IS NULL)",
+            )
+            .bind(&member.workspace_id)
+            .bind(id)
+            .bind(control)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+            if relinked {
+                return Err(errors::conflict(ErrorCode::ControlAlreadyLinked));
+            }
+            sqlx::query(
+                "UPDATE program_policy_control_links
+                 SET unlinked_at = NULL, unlinked_by_member_id = NULL, unlink_request_id = NULL
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(&member.workspace_id)
+            .bind(link_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_input)?;
+            record_link_event(
+                &mut tx,
+                &member,
+                (id, policy_revision),
+                (control, control_revision),
+                "policy_control_linked",
+            )
+            .await?;
+        }
+        _ => return Err(errors::conflict(ErrorCode::LinkChanged)),
+    }
+    let row = sqlx::query_as::<_, LinkRow>(&format!("{LINK_SELECT} AND link.id = $2"))
+        .bind(&member.workspace_id)
+        .bind(link_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let link = assemble(&mut tx, &member, vec![row])
+        .await?
+        .pop()
+        .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(PolicyControlLinkResponse {
+        access: member,
+        link,
+    }))
+}
+
 /// Policies currently linked to each of `controls`, by control ID, each with where it stands
 /// today. An ended link or a retired policy is left out, as on the requirement view.
 pub(crate) async fn for_controls(
@@ -1215,7 +1325,7 @@ async fn acknowledgement_counts(
         .collect())
 }
 
-async fn head_revision(
+pub(super) async fn head_revision(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
