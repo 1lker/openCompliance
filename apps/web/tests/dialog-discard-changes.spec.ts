@@ -691,7 +691,7 @@ test(
 
     // 3b. Reverting a field edit and then paging must also stay clean.
     const pagedReverted = await openPinDialog();
-    const redactBox = pagedReverted.getByRole("checkbox", { name: /Redact restricted breach fields/ });
+    const redactBox = pagedReverted.getByRole("checkbox", { name: /Redact internal notes for reviewers/ });
     await redactBox.uncheck();
     await redactBox.check();
     await pagedReverted

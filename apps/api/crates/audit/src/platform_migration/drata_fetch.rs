@@ -30,20 +30,20 @@
 use std::{
     collections::{BTreeMap, HashSet},
     fmt, fs,
-    future::Future,
     io::Write,
-    net::{IpAddr, SocketAddr},
+    net::SocketAddr,
     path::{Path, PathBuf},
 };
 
 use chrono::Utc;
 use flate2::{Compression, write::GzEncoder};
 use open_compliance_connectors::test_settings::BODY_LIMIT as MAX_ERROR_BODY_BYTES;
+use open_compliance_core::net_guard;
 use open_compliance_core::oidc_provider::{CONNECT_TIMEOUT, REQUEST_TIMEOUT};
 use reqwest::{Client, Response, StatusCode, header, redirect::Policy};
 use ring::rand::{SecureRandom, SystemRandom};
 use serde::{Deserialize, de::DeserializeOwned};
-use url::{Host, Url};
+use url::Url;
 
 use crate::{evidence_documents::unsafe_file_name_char, evidence_store};
 
@@ -157,7 +157,7 @@ impl DrataFetchConfig {
         }
         match parsed.scheme() {
             "https" => {}
-            "http" if is_loopback_host(&parsed) => {}
+            "http" if net_guard::is_loopback_host(&parsed) => {}
             _ => {
                 return Err(DrataFetchError::InvalidConfig(
                     "base URL must use https (http is allowed only on loopback for local tests)",
@@ -460,149 +460,71 @@ struct RawPolicyDetail {
     groups: Vec<serde_json::Value>,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-struct ValidatedDownloadTarget {
-    url: Url,
-    pinned_addrs: Option<(String, Vec<SocketAddr>)>,
-}
-
 fn build_download_client(
     https_only: bool,
     pinned_addrs: Option<(&str, &[SocketAddr])>,
 ) -> Result<Client, DrataFetchError> {
-    let mut builder = Client::builder()
-        .https_only(https_only)
-        .redirect(Policy::none())
-        .connect_timeout(CONNECT_TIMEOUT)
-        .timeout(REQUEST_TIMEOUT)
-        .user_agent("Open Compliance");
-    if let Some((host, addrs)) = pinned_addrs {
-        builder = builder.resolve_to_addrs(host, addrs);
-    }
-    builder
-        .build()
+    net_guard::build_pinned_http_client(https_only, pinned_addrs)
         .map_err(|_| DrataFetchError::InvalidConfig("download client could not be created"))
 }
 
+fn map_download_guard_error(
+    error: net_guard::NetGuardError,
+    endpoint_label: &str,
+) -> DrataFetchError {
+    use net_guard::NetGuardError;
+
+    let endpoint = endpoint_label.to_owned();
+    let reason = match error {
+        NetGuardError::DnsLookupFailed | NetGuardError::NoResolvedAddresses => {
+            return DrataFetchError::Transport { endpoint };
+        }
+        NetGuardError::ClientBuildFailed => {
+            return DrataFetchError::InvalidConfig("download client could not be created");
+        }
+        NetGuardError::InvalidUrl => "invalid artifact download URL",
+        NetGuardError::EmbeddedCredentials => {
+            "artifact download URL must not contain embedded credentials"
+        }
+        NetGuardError::DisallowedScheme => "artifact download URL uses disallowed scheme",
+        NetGuardError::DisallowedFragment => "artifact download URL must not contain a fragment",
+        NetGuardError::MissingPort => "artifact download URL missing valid port",
+        NetGuardError::MissingHost | NetGuardError::InvalidHost => {
+            "artifact download URL missing host"
+        }
+        NetGuardError::NonPublicIp => "artifact download URL targets a non-public IP address",
+        NetGuardError::DisallowedHost
+        | NetGuardError::DisallowedDestinationHost(_)
+        | NetGuardError::RetiredTeamsWebhook => {
+            "artifact download URL targets a private or loopback host"
+        }
+        NetGuardError::ResolvedToNonPublicIp => {
+            "artifact download URL resolves to a non-public IP address"
+        }
+        NetGuardError::PlaintextSmtpDisallowed | NetGuardError::DisallowedSmtpPort(_) => {
+            "artifact download URL rejected by SSRF guard"
+        }
+    };
+    DrataFetchError::InvalidResponse { endpoint, reason }
+}
+
+#[cfg(test)]
 async fn resolve_and_validate_download_url<F, Fut>(
     source_url: &str,
     endpoint_label: &str,
     allow_loopback_downloads: bool,
     lookup: F,
-) -> Result<ValidatedDownloadTarget, DrataFetchError>
+) -> Result<net_guard::ValidatedHttpTarget, DrataFetchError>
 where
     F: FnOnce(String, u16) -> Fut,
     Fut: Future<Output = std::io::Result<Vec<SocketAddr>>>,
 {
-    let parsed = Url::parse(source_url.trim()).map_err(|_| DrataFetchError::InvalidResponse {
-        endpoint: endpoint_label.to_owned(),
-        reason: "invalid artifact download URL",
-    })?;
-    if !parsed.username().is_empty() || parsed.password().is_some() {
-        return Err(DrataFetchError::InvalidResponse {
-            endpoint: endpoint_label.to_owned(),
-            reason: "artifact download URL must not contain embedded credentials",
-        });
-    }
-    match parsed.scheme() {
-        "https" => {}
-        "http" if allow_loopback_downloads && is_loopback_host(&parsed) => {}
-        _ => {
-            return Err(DrataFetchError::InvalidResponse {
-                endpoint: endpoint_label.to_owned(),
-                reason: "artifact download URL uses disallowed scheme",
-            });
-        }
-    }
-    let Some(port) = parsed.port_or_known_default() else {
-        return Err(DrataFetchError::InvalidResponse {
-            endpoint: endpoint_label.to_owned(),
-            reason: "artifact download URL missing valid port",
-        });
+    let policy = net_guard::HttpGuardPolicy {
+        allow_loopback: allow_loopback_downloads,
     };
-    let Some(host) = parsed.host() else {
-        return Err(DrataFetchError::InvalidResponse {
-            endpoint: endpoint_label.to_owned(),
-            reason: "artifact download URL missing host",
-        });
-    };
-
-    match host {
-        Host::Ipv4(ip) => {
-            let addr = IpAddr::V4(ip);
-            let allowed = !is_non_public_ip(addr) || (allow_loopback_downloads && ip.is_loopback());
-            if !allowed {
-                return Err(DrataFetchError::InvalidResponse {
-                    endpoint: endpoint_label.to_owned(),
-                    reason: "artifact download URL targets a non-public IP address",
-                });
-            }
-            Ok(ValidatedDownloadTarget {
-                url: parsed,
-                pinned_addrs: None,
-            })
-        }
-        Host::Ipv6(ip) => {
-            let addr = IpAddr::V6(ip);
-            let allowed = !is_non_public_ip(addr) || (allow_loopback_downloads && ip.is_loopback());
-            if !allowed {
-                return Err(DrataFetchError::InvalidResponse {
-                    endpoint: endpoint_label.to_owned(),
-                    reason: "artifact download URL targets a non-public IP address",
-                });
-            }
-            Ok(ValidatedDownloadTarget {
-                url: parsed,
-                pinned_addrs: None,
-            })
-        }
-        Host::Domain(domain) => {
-            let domain_owned = domain.to_owned();
-            let trimmed = domain.trim_end_matches('.');
-            let is_localhost_domain = trimmed.eq_ignore_ascii_case("localhost");
-            let is_local_domain = trimmed.eq_ignore_ascii_case("local")
-                || trimmed
-                    .rsplit('.')
-                    .next()
-                    .is_some_and(|label| label.eq_ignore_ascii_case("local"));
-
-            if is_local_domain || (is_localhost_domain && !allow_loopback_downloads) {
-                return Err(DrataFetchError::InvalidResponse {
-                    endpoint: endpoint_label.to_owned(),
-                    reason: "artifact download URL targets a private or loopback host",
-                });
-            }
-
-            let resolved = lookup(domain_owned.clone(), port).await.map_err(|_| {
-                DrataFetchError::Transport {
-                    endpoint: endpoint_label.to_owned(),
-                }
-            })?;
-            if resolved.is_empty() {
-                return Err(DrataFetchError::Transport {
-                    endpoint: endpoint_label.to_owned(),
-                });
-            }
-
-            let allow_resolved_loopback = allow_loopback_downloads && is_localhost_domain;
-            for socket_addr in &resolved {
-                let ip = socket_addr.ip();
-                let allowed =
-                    !is_non_public_ip(ip) || (allow_resolved_loopback && ip.is_loopback());
-                if !allowed {
-                    return Err(DrataFetchError::InvalidResponse {
-                        endpoint: endpoint_label.to_owned(),
-                        reason: "artifact download URL resolves to a non-public IP address",
-                    });
-                }
-            }
-
-            Ok(ValidatedDownloadTarget {
-                url: parsed,
-                pinned_addrs: Some((domain_owned, resolved)),
-            })
-        }
-    }
+    net_guard::resolve_and_validate_http_url_with_lookup(source_url, policy, lookup)
+        .await
+        .map_err(|err| map_download_guard_error(err, endpoint_label))
 }
 
 struct DrataClient<'a> {
@@ -625,13 +547,14 @@ impl<'a> DrataClient<'a> {
             .user_agent("Open Compliance")
             .build()
             .map_err(|_| DrataFetchError::InvalidConfig("HTTP client could not be created"))?;
-        let download_client = build_download_client(!is_loopback_host(&config.base_url), None)?;
+        let allow_loopback_downloads = net_guard::is_loopback_host(&config.base_url);
+        let download_client = build_download_client(!allow_loopback_downloads, None)?;
 
         Ok(Self {
             api_client,
             download_client,
             base_url: &config.base_url,
-            allow_loopback_downloads: is_loopback_host(&config.base_url),
+            allow_loopback_downloads,
             token,
             page_size: config.page_size,
         })
@@ -765,17 +688,16 @@ impl<'a> DrataClient<'a> {
         source_url: &str,
         endpoint_label: &str,
     ) -> Result<DownloadOutcome, DrataFetchError> {
-        self.download_signed_artifact_with_lookup(
-            source_url,
-            endpoint_label,
-            |host, port| async move {
-                let addrs = tokio::net::lookup_host((host.as_str(), port)).await?;
-                Ok(addrs.collect())
-            },
-        )
-        .await
+        let policy = net_guard::HttpGuardPolicy {
+            allow_loopback: self.allow_loopback_downloads,
+        };
+        let target = net_guard::resolve_and_validate_http_url(source_url, policy)
+            .await
+            .map_err(|err| map_download_guard_error(err, endpoint_label))?;
+        self.download_validated_target(target, endpoint_label).await
     }
 
+    #[cfg(test)]
     async fn download_signed_artifact_with_lookup<F, Fut>(
         &self,
         source_url: &str,
@@ -793,16 +715,21 @@ impl<'a> DrataClient<'a> {
             lookup,
         )
         .await?;
+        self.download_validated_target(target, endpoint_label).await
+    }
 
-        let response = match target.pinned_addrs {
-            Some((ref host, ref addrs)) => {
-                let pinned_client = build_download_client(
-                    target.url.scheme() == "https",
-                    Some((host.as_str(), addrs.as_slice())),
-                )?;
-                pinned_client.get(target.url).send().await
-            }
-            None => self.download_client.get(target.url).send().await,
+    async fn download_validated_target(
+        &self,
+        target: net_guard::ValidatedHttpTarget,
+        endpoint_label: &str,
+    ) -> Result<DownloadOutcome, DrataFetchError> {
+        let response = if target.pinned_addrs().is_some() {
+            let pinned_client = target
+                .build_client()
+                .map_err(|err| map_download_guard_error(err, endpoint_label))?;
+            pinned_client.get(target.into_url()).send().await
+        } else {
+            self.download_client.get(target.into_url()).send().await
         }
         .map_err(|_| DrataFetchError::Transport {
             endpoint: endpoint_label.to_owned(),
@@ -1630,47 +1557,9 @@ fn write_owner_only_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     write_result
 }
 
-fn is_loopback_host(url: &Url) -> bool {
-    match url.host() {
-        Some(Host::Domain(domain)) => domain
-            .trim_end_matches('.')
-            .eq_ignore_ascii_case("localhost"),
-        Some(Host::Ipv4(ip)) => ip.is_loopback(),
-        Some(Host::Ipv6(ip)) => ip.is_loopback(),
-        None => false,
-    }
-}
-
-fn is_non_public_ip(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => {
-            let octets = v4.octets();
-            let is_cgnat = octets[0] == 100 && (octets[1] & 0b1100_0000) == 64;
-            let is_benchmarking = octets[0] == 198 && (octets[1] & 0b1111_1110) == 18;
-            v4.is_loopback()
-                || v4.is_private()
-                || v4.is_link_local()
-                || v4.is_unspecified()
-                || v4.is_broadcast()
-                || v4.is_multicast()
-                || is_cgnat
-                || is_benchmarking
-        }
-        IpAddr::V6(v6) => {
-            v6.is_loopback()
-                || v6.is_unspecified()
-                || v6.is_multicast()
-                || (v6.segments()[0] & 0xfe00) == 0xfc00
-                || (v6.segments()[0] & 0xffc0) == 0xfe80
-                || v6
-                    .to_ipv4_mapped()
-                    .is_some_and(|v4| is_non_public_ip(IpAddr::V4(v4)))
-        }
-    }
-}
-
 #[cfg(test)]
 mod ssrf_unit_tests {
+    use std::net::IpAddr;
     use std::sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -1682,6 +1571,7 @@ mod ssrf_unit_tests {
         http::{StatusCode as AxumStatusCode, header as axum_header},
         response::{IntoResponse, Response},
     };
+    use open_compliance_core::net_guard::is_non_public_ip;
     use tokio::net::TcpListener;
 
     use super::*;
@@ -1864,8 +1754,8 @@ mod ssrf_unit_tests {
         .await
         .unwrap();
         assert_eq!(
-            validated.pinned_addrs,
-            Some(("artifacts.storage.invalid".to_owned(), vec![public_addr]))
+            validated.pinned_addrs(),
+            Some(("artifacts.storage.invalid", [public_addr].as_slice()))
         );
 
         // Pinning proof: `.invalid` never exists in system DNS, so fetching it succeeds ONLY
