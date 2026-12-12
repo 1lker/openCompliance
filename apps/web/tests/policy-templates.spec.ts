@@ -265,10 +265,16 @@ test("unlinked rows offer templates, linked rows do not, and creating a template
   const { creates, links } = await fixture(page);
   await expect(moreActionsButton(page, "Incident response policy")).toHaveCount(1);
   const unadopted = row(page, "Risk management policy");
-  await expect(unadopted.getByRole("button", { name: "Add control", exact: true })).toHaveCount(1);
-  await expect(moreActionsButton(page, "Risk management policy")).toHaveCount(1);
+  await expect(unadopted.getByRole("button", { name: "Add control", exact: true })).toHaveCount(0);
+  await moreActionsButton(page, "Risk management policy").click();
+  await expect(page.getByRole("menuitem", { name: "Add control", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Use template", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(row(page, "Access control policy")).toContainText("Draft");
-  await expect(moreActionsButton(page, "Access control policy")).toHaveCount(0);
+  await moreActionsButton(page, "Access control policy").click();
+  await expect(page.getByRole("menuitem", { name: "Link policy", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Use template", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await expect(moreActionsButton(page, "Information security policy")).toHaveCount(0);
 
   await clickUseTemplateFor(page, "Incident response policy");
@@ -294,7 +300,9 @@ test("unlinked rows offer templates, linked rows do not, and creating a template
   await expect(page.getByText("[Security Contact]").first()).toBeVisible();
   await page.getByRole("navigation", { name: "Policy navigation" }).getByText("Policies", { exact: true }).click();
   await expect(row(page, "Incident response policy")).toContainText("Draft");
-  await expect(moreActionsButton(page, "Incident response policy")).toHaveCount(0);
+  await moreActionsButton(page, "Incident response policy").click();
+  await expect(page.getByRole("menuitem", { name: "Use template", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
 });
 
 test("closing with a template chosen asks before discarding, and an unadopted template creates a draft without linking", async ({ page }) => {
@@ -412,7 +420,9 @@ test("a member the server refuses the templates is shown no way to create a draf
 test("templates read for another workspace are not offered", async ({ page }) => {
   const { creates } = await fixture(page, { otherWorkspace: true });
   await expect(requiredTable(page)).toContainText("Incident response policy");
-  await expect(page.getByRole("button", { name: /^More actions for / })).toHaveCount(0);
+  await moreActionsButton(page, "Incident response policy").click();
+  await expect(page.getByRole("menuitem", { name: "Use template", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Start from template", exact: true }).click();
   const dialog = drawer(page);
   await expect(dialog.getByRole("alert")).toBeVisible();
@@ -424,7 +434,9 @@ test("templates read for another workspace are not offered", async ({ page }) =>
 test("a catalog that leaves out a field the server always sends is refused as a whole", async ({ page }) => {
   const { creates } = await fixture(page, { malformed: true });
   await expect(requiredTable(page)).toContainText("Incident response policy");
-  await expect(page.getByRole("button", { name: /^More actions for / })).toHaveCount(0);
+  await moreActionsButton(page, "Incident response policy").click();
+  await expect(page.getByRole("menuitem", { name: "Use template", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Start from template", exact: true }).click();
   await expect(drawer(page).getByRole("button", { name: "Create draft", exact: true })).toBeDisabled();
   expect(creates).toEqual([]);
@@ -480,7 +492,9 @@ test("an unavailable template catalog with a failed controls read asks to reload
   await expect(requiredTable(page)).toContainText("Incident response policy");
   await expect.poll(() => settled().templates).toBeGreaterThanOrEqual(1);
   await expect.poll(() => settled().library).toBeGreaterThanOrEqual(1);
-  await expect(page.getByRole("button", { name: /^More actions for / })).toHaveCount(0);
+  await moreActionsButton(page, "Incident response policy").click();
+  await expect(page.getByRole("menuitem", { name: "Use template", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Start from template", exact: true }).click();
   const dialog = drawer(page);
   const alert = dialog.getByRole("alert");

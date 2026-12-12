@@ -6,6 +6,7 @@ import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/Segme
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -62,7 +63,7 @@ const COLUMN_WIDTHS = {
   status: proportional(1.9, { minWidth: 0 }),
   readiness: proportional(1.1, { minWidth: 0 }),
   coverage: proportional(1.5, { minWidth: 0 }),
-  actions: pixel(104),
+  actions: pixel(56),
 } as const;
 
 export default function FrameworkPacks({ access, search, onNavigateSearch, onAccessChange, onAddStarter, additions }: Props) {
@@ -132,16 +133,10 @@ export default function FrameworkPacks({ access, search, onNavigateSearch, onAcc
   );
 }
 
-function resultCount(shown: number, total: number) {
+function resultCount(shown: number, total: number, active: number) {
   const noun = total === 1 ? "framework" : "frameworks";
-  return shown === total ? `${total} ${noun}` : `${shown} of ${total} ${noun}`;
-}
-
-/** The header's one line: how many frameworks are active, short enough to stay one line at every width. */
-export function frameworksSummary(all: readonly Pick<PackSummary, "active">[]) {
-  const active = all.filter((pack) => pack.active).length;
-  if (active === 0) return "No framework is active.";
-  return `${active} of ${all.length} ${all.length === 1 ? "framework" : "frameworks"} active.`;
+  const base = shown === total ? `${total} ${noun}` : `${shown} of ${total} ${noun}`;
+  return `${base} · ${active} active`;
 }
 
 /** An active framework's readiness as the list shows it: the percentage, always with its count. */
@@ -284,34 +279,28 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
     />
   );
   /**
-   * Routine activation is a ghost in-row action; deactivation is destructive and sits in a MoreMenu
-   * behind confirmation (DESIGN.md 1.8 and pattern 11). Both reveal on row hover and focus (R5).
+   * Row activation and deactivation both live in one hover/focus-revealed "⋯" menu (R5);
+   * deactivation stays destructive behind confirmation (DESIGN.md 1.8 and pattern 11).
    */
   const rowAction = (pack: PackSummary) => (
     <RowHoverActions>
-      {pack.active ? (
-        <MoreMenu
-          label={`Actions for ${pack.name}`}
-          alignment="end"
-          isDisabled={busyKey !== undefined}
-          items={[
-            {
-              label: "Deactivate",
-              variant: "destructive",
-              onClick: () => { toast.clearFailures(); setActive.reset(); setDeactivating(pack); },
-            },
-          ]}
-        />
-      ) : (
-        <Button
-          label="Activate"
-          aria-label={`Activate ${pack.name}`}
-          variant="ghost"
-          isLoading={busyKey === packKey(pack)}
-          isDisabled={busyKey !== undefined}
-          onClick={() => { toast.clearFailures(); setActive.reset(); setActivating(pack); }}
-        />
-      )}
+      <MoreMenu
+        label={`Actions for ${pack.name}`}
+        alignment="end"
+        isDisabled={busyKey !== undefined}
+        items={pack.active ? [
+          {
+            label: "Deactivate",
+            variant: "destructive",
+            onClick: () => { toast.clearFailures(); setActive.reset(); setDeactivating(pack); },
+          },
+        ] : [
+          {
+            label: "Activate",
+            onClick: () => { toast.clearFailures(); setActive.reset(); setActivating(pack); },
+          },
+        ]}
+      />
     </RowHoverActions>
   );
   /**
@@ -356,7 +345,7 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
     renderCell: (pack) => <FrameworkCoverage pack={pack} />,
   };
   const actions: TableColumn<PackRow> = {
-    key: "action", header: "Actions", width: COLUMN_WIDTHS.actions, align: "end",
+    key: "action", header: <VisuallyHidden>Actions</VisuallyHidden>, width: COLUMN_WIDTHS.actions, align: "end",
     renderCell: (pack) => rowAction(pack),
   };
   const narrowColumns: TableColumn<PackRow>[] = [
@@ -406,13 +395,10 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
       <ContentStack as="section" aria-label="All frameworks">
         <FilterBar
           label="Filter frameworks"
-          count={resultCount(rows.length, all.length)}
-          endContent={(
-            <>
-              <Text type="supporting" color="secondary">{frameworksSummary(all)}</Text>
-              <Link href={workspaceHref("connector-coverage")} color="secondary">What each connector would test</Link>
-            </>
-          )}
+          count={resultCount(rows.length, all.length, all.filter((pack) => pack.active).length)}
+          endContent={
+            <Link href={workspaceHref("connector-coverage")} color="secondary">What each connector would test</Link>
+          }
         >
           <TextInput
             label="Search frameworks"

@@ -4,6 +4,7 @@ import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { fieldError } from "./support/fields";
+import { revealFilterCombobox } from "./support/filterBar";
 import { dismissToasts, expectToastsClearedByForm, notifications } from "./support/toast";
 import { chosenPerson, memberPage } from "./support/personPicker";
 
@@ -153,7 +154,7 @@ test("filters the register by evidence type in the URL and keeps the filter on r
   await page.goto("/?view=controls");
   await expect(page.getByText(`${all.length} controls`, { exact: true })).toBeVisible();
 
-  const filter = page.getByRole("combobox", { name: "Evidence type" });
+  const filter = await revealFilterCombobox(page, "Evidence type");
   await filter.click();
   for (const label of ["Automated test", "Recurring evidence", "Record kept as work happens", "Policy", "Design evidence", "Not set"]) {
     await expect(page.getByRole("option", { name: label, exact: true })).toBeVisible();
@@ -178,6 +179,7 @@ test("filters the register by evidence type in the URL and keeps the filter on r
 
   await page.goBack();
   await expect(page.getByRole("link", { name: policy.title })).toBeVisible();
+  await revealFilterCombobox(page, "Evidence type");
   await page.getByRole("button", { name: "Clear Evidence type" }).click();
   await expect(page).not.toHaveURL(/evidence=/);
   await expect(page.getByText(`${all.length} controls`, { exact: true })).toBeVisible();
@@ -296,7 +298,7 @@ test("filters the register by evidence state across every page and keeps the fil
   await expect(page.getByRole("link", { name: stale.title })).toBeVisible();
   expect(requests.at(-1)).toBeNull();
 
-  await page.getByRole("combobox", { name: "Evidence state" }).click();
+  await (await revealFilterCombobox(page, "Evidence state")).click();
   await expect(page.getByRole("option")).toHaveText(["Current", "Due soon", "Stale", "Never provided"]);
   await page.getByRole("option", { name: "Stale", exact: true }).click();
   await expect(page).toHaveURL(/\/controls\?freshness=stale$/);
@@ -315,6 +317,7 @@ test("filters the register by evidence state across every page and keeps the fil
     .toHaveAttribute("href", "/controls?freshness=stale");
 
   await page.goto("/controls?freshness=stale");
+  await revealFilterCombobox(page, "Evidence state");
   await page.getByRole("button", { name: "Clear Evidence state" }).click();
   await expect(page).toHaveURL(/\/controls$/);
   await expect(page.getByRole("link", { name: newer[0]!.title, exact: true })).toBeVisible();
@@ -506,7 +509,7 @@ test("keeps the review filter from My work through a revision, an evidence type 
   // Choosing an evidence type keeps the review filter.
   await page.goto("/controls?owner=priya-shah&review=overdue");
   await expect(page.getByText("1 control", { exact: true })).toBeVisible();
-  await page.getByRole("combobox", { name: "Evidence type" }).click();
+  await (await revealFilterCombobox(page, "Evidence type")).click();
   await page.getByRole("option", { name: "Recurring evidence", exact: true }).click();
   await expect(page).toHaveURL(/[?&]evidence=periodic_manual(?:&|$)/);
   await expect(page).toHaveURL(/[?&]owner=priya-shah(?:&|$)/);

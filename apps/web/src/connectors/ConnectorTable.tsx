@@ -3,6 +3,7 @@ import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { Fragment, type ReactNode } from "react";
 import { connectorPeekHref } from "../connector-coverage/display";
 import {
@@ -494,8 +495,9 @@ export default function ConnectorTable({
   };
   const actions: TableColumn<ConnectorRow> = {
     key: "actions",
-    header: "Actions",
-    width: pixel(80),
+    header: <VisuallyHidden>Actions</VisuallyHidden>,
+    width: pixel(layout === "narrow" ? 80 : 56),
+    align: "end",
     renderCell: (row) => {
       if (row.kind !== "inventory") return false;
       const items = actionsFor(row.connector, (action) => onAction(row.connector, action));

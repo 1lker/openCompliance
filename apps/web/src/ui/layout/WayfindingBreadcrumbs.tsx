@@ -191,8 +191,9 @@ export function WayfindingBreadcrumbs({
     }
   }
 
-  // R3: No breadcrumb on a top-level page; breadcrumbs only on pages below one (a record, a
-  // connector page, or a settings/audit section with a navigable ancestor).
+  // R3: No breadcrumb on a top-level page or top-level section page (audits sections included);
+  // breadcrumbs appear only on pages below one (a record, a connector page, or a settings section
+  // with a navigable ancestor).
   const hasNavigableAncestor = segments.slice(0, -1).some((segment) => Boolean(segment.href));
   if (segments.length < 2 || !hasNavigableAncestor) return null;
   if (hasAreaTabs && trimmedSuffix.length === 0 && segments.length < 3) return null;

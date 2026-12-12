@@ -986,11 +986,36 @@ test(
     const feedbackRegion = page.getByRole("region", { name: "Reviewer feedback" });
     await expect(feedbackRegion).toBeVisible();
     const feedbackRow = feedbackRegion.getByRole("listitem").first();
-    // IAN-857 Addendum 1: feedback list rows keep the meta line on one truncated line with the full text on hover.
-    await expect(feedbackRow.getByText("Priya Shah")).toBeVisible();
-    const feedbackMeta = feedbackRow.locator(".oc-list-row-meta");
-    await expect(feedbackMeta).toHaveAttribute(
-      "title",
+    // IAN-857 Addendum 1: feedback list rows keep the meta line on one truncated line with intact
+    // "·" separators between author name and role, and full metadata exposed via hover title.
+    const feedbackAuthor = feedbackRow.getByText("Priya Shah");
+    await expect(feedbackAuthor).toBeVisible();
+    const feedbackMetaLayout = await feedbackRow.evaluate((row) => {
+      const secondarySpan = [...row.querySelectorAll("span")].find(
+        (el) => el.textContent?.trim().startsWith("Reviewer ·") && el.querySelector("time") !== null,
+      );
+      const lineBox = secondarySpan?.parentElement ?? null;
+      const metaContainer = lineBox?.closest<HTMLElement>("[title]") ?? null;
+      const secondaryBefore = secondarySpan ? getComputedStyle(secondarySpan, "::before").content : "";
+      const lineRect = lineBox?.getBoundingClientRect() ?? null;
+      return {
+        foundSecondary: Boolean(secondarySpan),
+        secondaryBefore,
+        lineHeight: lineRect ? Math.round(lineRect.height) : 0,
+        whiteSpace: lineBox ? getComputedStyle(lineBox).whiteSpace : "",
+        textOverflow: lineBox ? getComputedStyle(lineBox).textOverflow : "",
+        overflowX: lineBox ? getComputedStyle(lineBox).overflowX : "",
+        title: metaContainer?.getAttribute("title") ?? "",
+      };
+    });
+    expect(feedbackMetaLayout.foundSecondary).toBe(true);
+    expect(feedbackMetaLayout.secondaryBefore).toContain("·");
+    expect(feedbackMetaLayout.lineHeight).toBeGreaterThan(0);
+    expect(feedbackMetaLayout.lineHeight).toBeLessThanOrEqual(28);
+    expect(feedbackMetaLayout.whiteSpace).toBe("nowrap");
+    expect(feedbackMetaLayout.textOverflow).toBe("ellipsis");
+    expect(feedbackMetaLayout.overflowX).toBe("hidden");
+    expect(feedbackMetaLayout.title).toMatch(
       /Priya Shah · Reviewer · 10 Dec 2026, 22:35 UTC · Production change approval/,
     );
     await expectNoHorizontalOverflow();

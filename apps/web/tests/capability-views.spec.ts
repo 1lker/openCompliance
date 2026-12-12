@@ -1279,10 +1279,12 @@ test("an Approver opens each approval queue item from My work and approves polic
   await expect(page.getByRole("button", { name: "New policy" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Start from template" })).toHaveCount(0);
 
-  // 3. Check exception decision from My work -> Evidence -> decide without proposing or editing.
+  // 3. Check exception decision from My work -> CheckPeek -> Evidence -> decide without proposing or editing.
   await page.goto("/my-work");
-  await page.getByRole("row").filter({ hasText: failedCheck.title }).getByRole("button", { name: `Actions for ${failedCheck.title}`, exact: true }).click();
-  await page.getByRole("menuitem", { name: "Decide", exact: true }).click();
+  await page.getByRole("row").filter({ hasText: failedCheck.title }).getByRole("link", { name: failedCheck.title, exact: true }).click();
+  const checkPeek = page.getByRole("dialog", { name: failedCheck.title });
+  await expect(checkPeek).toBeVisible();
+  await checkPeek.getByRole("link", { name: "Open full record", exact: true }).click();
   await expect(page).toHaveURL(/\/evidence\?check=chk-exc-1/);
   await expect(page.getByRole("button", { name: "Record exception decision", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Propose exception" })).toHaveCount(0);

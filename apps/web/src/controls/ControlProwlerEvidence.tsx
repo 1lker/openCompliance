@@ -7,7 +7,6 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -23,6 +22,7 @@ import {
   DividerRows,
   Facts,
   FilterBar,
+  FilterSelector,
   InlineFacts,
   InlineRow,
   ItemLines,
@@ -415,13 +415,14 @@ export default function ControlProwlerEvidence({
                       : undefined
                   }
                 >
-                  <Selector
+                  <FilterSelector
                     label="Finding history"
                     options={[
                       { value: "current", label: "Current findings" },
                       { value: "all", label: "Include superseded scans" },
                     ]}
                     value={vm.includeSuperseded ? "all" : "current"}
+                    defaultValue="current"
                     onChange={(value) => vm.changeIncludeSuperseded(value === "all")}
                     isDisabled={findingsBusy}
                   />
@@ -644,10 +645,11 @@ export default function ControlProwlerEvidence({
 
           {showRevisionFilter && (
             <FilterBar>
-              <Selector
+              <FilterSelector
                 label="Filter retained revisions"
                 options={filterOptions}
                 value={serializeFilter(vm.revisionFilter)}
+                defaultValue="all"
                 onChange={(value) => vm.changeRevisionFilter(parseFilter(value))}
                 isDisabled={legacyBusy || (vm.uploadState.kind === "open" && vm.uploadState.submitting)}
               />
