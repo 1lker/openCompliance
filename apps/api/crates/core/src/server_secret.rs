@@ -473,7 +473,7 @@ mod tests {
         // Panic inside the caller's reader closure must still wipe the plaintext buffer on unwind.
         let mut unwind_buf = Vec::new();
         let res = catch_unwind(AssertUnwindSafe(|| {
-            let _ = open_with_buffer(&key, aad, &sealed, &mut unwind_buf, |plain| {
+            let _ = open_with_buffer::<()>(&key, aad, &sealed, &mut unwind_buf, |plain| {
                 assert_eq!(plain, plaintext);
                 panic!("simulated reader panic");
             });
