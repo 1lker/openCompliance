@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type { MyWork, WorkGroup } from "../src/my-work/transport";
@@ -892,3 +892,159 @@ test("a second operator can reschedule a scheduled publication while initial pub
   await expect(page.getByRole("heading", { name: firstPublishTitle, level: 1 })).toBeVisible();
   await expect(page.getByRole("region", { name: "Current revision" })).toContainText("Scheduled by Priya Shah");
 });
+
+/** The text inside `locator` is fully shown: no line sticks out of a clipping ancestor or the viewport. */
+async function expectTextShown(locator: Locator) {
+  await expect(locator).toBeVisible();
+  const clipped = await locator.evaluate((root) => {
+    const view = root.ownerDocument.defaultView!;
+    const found = new Set<string>();
+    const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.textContent?.trim();
+      if (!text) continue;
+      const range = root.ownerDocument.createRange();
+      range.selectNodeContents(node);
+      const lines = [...range.getClientRects()].filter((line) => line.width > 0);
+      if (lines.some((line) => line.right > view.innerWidth + 1)) found.add(text);
+      for (let el = node.parentElement; el; el = el.parentElement) {
+        const style = view.getComputedStyle(el);
+        if (style.overflowX === "visible") continue;
+        const box = el.getBoundingClientRect();
+        if (lines.some((line) => line.left < box.left - 1 || line.right > box.right + 1)) found.add(text);
+        if (style.textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth + 1) found.add(text);
+      }
+    }
+    return [...found];
+  });
+  expect(clipped).toEqual([]);
+}
+
+test(
+  "History and Controls rows wrap a long name and every date at a narrow width instead of cutting them off",
+  { tag: "@narrow" },
+  async ({ page }) => {
+    const longName = "Alexandria Montgomery-Featherstonehaugh de la Cruz Villanueva";
+    const author = person("dana-okafor", longName);
+    const policyRecord = basePolicy();
+    const rev1 = baseRevision();
+    const approval: Schemas["PolicyApprovalRecord"] = {
+      approvalRecorded: true,
+      decision: "approved",
+      publishedAt: "2026-01-10T09:00:00Z",
+      publishedBy: author,
+      publishedByMemberId: author.id,
+      reason: "Approved for production operations.",
+      reviewedAt: "2026-01-10T09:00:00Z",
+      reviewedBy: author,
+      reviewedByMemberId: author.id,
+      singleOperator: false,
+    };
+    const link = {
+      id: "88",
+      policy: {
+        policyId: POLICY_ID,
+        title: POLICY_TITLE,
+        state: "in_force",
+        currentRevision: 1,
+        inForceRevision: 1,
+        nextReviewOn: null,
+        reviewDue: false,
+      },
+      controlId: "901",
+      controlTitle: "Access review control",
+      policyRevision: 1,
+      controlRevision: 1,
+      linkedAt: "2026-01-10T09:00:00Z",
+      linkedByMemberId: author.id,
+      linkedBy: author,
+      unlinkedAt: null,
+      unlinkedByMemberId: null,
+      unlinkedBy: null,
+      requirements: [],
+      current: true,
+    };
+    const endedLink = {
+      ...link,
+      id: "89",
+      controlId: "902",
+      controlTitle: "Vendor review control",
+      unlinkedAt: "2026-03-14T09:00:00Z",
+      unlinkedByMemberId: author.id,
+      unlinkedBy: author,
+      current: false,
+    };
+
+    await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+    await page.route("**/api/session", (route) => route.fulfill({ json: admin }));
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+    await page.route(`**/api/program/policies/${POLICY_ID}`, (route) =>
+      route.fulfill({
+        json: {
+          access: admin,
+          policy: policyRecord,
+          currentRevision: rev1,
+          lastPublishedRevision: rev1,
+          inForceRevision: rev1,
+        },
+      }),
+    );
+    await page.route(new RegExp(`/api/program/policies/${POLICY_ID}/revisions(?:\\?|$)`), (route) =>
+      route.fulfill({ json: { access: admin, revisions: [rev1], nextBefore: null } }),
+    );
+    await page.route(new RegExp(`/api/program/policies/${POLICY_ID}/timeline(?:\\?|$)`), (route) =>
+      route.fulfill({
+        json: {
+          access: admin,
+          policyId: POLICY_ID,
+          query: { asOf: null, from: "2026-01-10", to: "2027-03-14" },
+          inForceRevisions: [1, 2],
+          versions: [
+            {
+              revision: 1,
+              title: POLICY_TITLE,
+              state: "superseded",
+              change: { class: "minor", reason: "Fix typo" },
+              createdAt: rev1.createdAt,
+              effectiveFrom: "2026-01-10",
+              supersededOn: "2027-03-14",
+              inForceForQuery: true,
+              approval,
+              revisionDigest: REVISION_DIGEST,
+            },
+            {
+              revision: 2,
+              title: POLICY_TITLE,
+              state: "in_force",
+              change: { class: "material", reason: null },
+              createdAt: rev1.createdAt,
+              effectiveFrom: "2027-03-14",
+              supersededOn: null,
+              inForceForQuery: true,
+              approval,
+              revisionDigest: REVISION_DIGEST,
+            },
+          ],
+        },
+      }),
+    );
+    await page.route(new RegExp(`/api/program/policies/${POLICY_ID}/controls(?:\\?|$)`), (route) =>
+      route.fulfill({ json: { access: admin, links: [link, endedLink], nextBefore: null } }),
+    );
+
+    await page.goto(`/policies/${POLICY_ID}?tab=history`);
+    await page.getByRole("radio", { name: "In period" }).click();
+    const versions = page.getByRole("list", { name: "Policy versions in force" });
+    const superseded = versions.getByRole("listitem").filter({ hasText: "Superseded 14 Mar 2027" });
+    await expectTextShown(superseded.getByText("Superseded 14 Mar 2027"));
+    await expectTextShown(superseded.getByText(longName));
+
+    await page.goto(`/policies/${POLICY_ID}?tab=controls`);
+    const linked = page.getByRole("list", { name: "Linked controls" }).getByRole("listitem");
+    await expectTextShown(linked.getByText(/^Linked 10 Jan 2026 by /));
+    await expectTextShown(linked.getByText(longName));
+    const earlier = page.getByRole("list", { name: "Earlier links" }).getByRole("listitem");
+    await expectTextShown(earlier.getByText(/^Unlinked 14 Mar 2026 by /));
+    await expectTextShown(earlier.getByText(longName));
+  },
+);
