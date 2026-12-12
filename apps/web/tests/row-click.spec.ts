@@ -91,8 +91,8 @@ test("RegisterTable whole-row click opens peek, respects text selection and popu
   await page.goto("/controls");
   const row = page.getByRole("row").filter({ hasText: sampleControl.title });
   await expect(row).toBeVisible();
-  const ownerCell = row.getByRole("cell").filter({ hasText: "Priya Shah" });
-  await expect(ownerCell).toBeVisible();
+  const evidenceCell = row.getByRole("cell").filter({ hasText: "Current" });
+  await expect(evidenceCell).toBeVisible();
 
   // 0. Clicking the row's selection checkbox toggles selection without opening the peek.
   const peekDialog = page.getByRole("dialog", { name: sampleControl.title });
@@ -104,7 +104,7 @@ test("RegisterTable whole-row click opens peek, respects text selection and popu
   await expect(checkbox).not.toBeChecked();
 
   // 1. Plain click on row whitespace activates the row's primary link (opens ControlPeek).
-  const cellBox = await ownerCell.boundingBox();
+  const cellBox = await evidenceCell.boundingBox();
   expect(cellBox).not.toBeNull();
   await page.mouse.click(cellBox!.x + cellBox!.width - 6, cellBox!.y + cellBox!.height / 2);
   await expect(peekDialog).toBeVisible();
@@ -113,7 +113,7 @@ test("RegisterTable whole-row click opens peek, respects text selection and popu
   await expect(peekDialog).toHaveCount(0);
 
   // 2. Dragging across cell text to select it must not trigger row activation.
-  const ownerTextRect = await ownerCell.evaluate((cell) => {
+  const evidenceTextRect = await evidenceCell.evaluate((cell) => {
     const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
     const node = walker.nextNode();
     if (!node) return null;
@@ -122,10 +122,10 @@ test("RegisterTable whole-row click opens peek, respects text selection and popu
     const rect = range.getBoundingClientRect();
     return { x: rect.x, y: rect.y + rect.height / 2, endX: rect.x + rect.width };
   });
-  expect(ownerTextRect).not.toBeNull();
-  await page.mouse.move(ownerTextRect!.x + 2, ownerTextRect!.y);
+  expect(evidenceTextRect).not.toBeNull();
+  await page.mouse.move(evidenceTextRect!.x + 2, evidenceTextRect!.y);
   await page.mouse.down();
-  await page.mouse.move(ownerTextRect!.endX - 2, ownerTextRect!.y, { steps: 6 });
+  await page.mouse.move(evidenceTextRect!.endX - 2, evidenceTextRect!.y, { steps: 6 });
   await page.mouse.up();
   const selected = await page.evaluate(() => window.getSelection()?.toString() ?? "");
   expect(selected.length).toBeGreaterThan(0);
@@ -133,7 +133,7 @@ test("RegisterTable whole-row click opens peek, respects text selection and popu
   await page.evaluate(() => window.getSelection()?.removeAllRanges());
 
   // 3. Inline popup/listbox/dialog descendants inside a row must not trigger row activation.
-  await ownerCell.evaluate((cell) => {
+  await evidenceCell.evaluate((cell) => {
     const listbox = document.createElement("div");
     listbox.setAttribute("role", "listbox");
     const option = document.createElement("div");
@@ -143,19 +143,19 @@ test("RegisterTable whole-row click opens peek, respects text selection and popu
     listbox.appendChild(option);
     cell.appendChild(listbox);
   });
-  await ownerCell.locator('[data-test-inline-option="true"]').click();
+  await evidenceCell.locator('[data-test-inline-option="true"]').click();
   await expect(peekDialog).toHaveCount(0);
-  await ownerCell.evaluate((cell) => {
+  await evidenceCell.evaluate((cell) => {
     cell.querySelector('[role="listbox"]')?.remove();
   });
 
   // 4. Cmd (Meta), Ctrl, and Shift clicks on row whitespace open the title link in a new tab/window.
   for (const modifier of ["Meta", "Control", "Shift"] as const) {
-    const box = await ownerCell.boundingBox();
+    const box = await evidenceCell.boundingBox();
     expect(box).not.toBeNull();
     const [openedPage] = await Promise.all([
       context.waitForEvent("page", { timeout: 5000 }),
-      ownerCell.click({
+      evidenceCell.click({
         modifiers: [modifier],
         position: { x: Math.max(4, Math.floor(box!.width - 6)), y: Math.floor(box!.height / 2) },
       }),

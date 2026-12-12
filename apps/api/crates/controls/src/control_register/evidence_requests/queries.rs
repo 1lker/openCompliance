@@ -78,7 +78,7 @@ fn review_json(review: &str, submission: &str) -> String {
     )
 }
 
-pub(super) fn request_select() -> String {
+pub(super) fn request_select_workspace() -> String {
     format!("SELECT {fields},
     CASE WHEN submission.evidence_request_id IS NULL THEN 'open'
          WHEN review.decision='returned' THEN 'returned'
@@ -130,7 +130,7 @@ pub(super) fn request_select() -> String {
         =(submission.workspace_id,submission.control_id,submission.evidence_request_id,submission.attempt)
     LEFT JOIN control_evidence_request_reviews parent
       ON (parent.workspace_id,parent.control_id,parent.follow_up_request_id)=(request.workspace_id,request.control_id,request.id)
-    WHERE request.workspace_id=$1 AND request.control_id=$2",
+    WHERE request.workspace_id=$1",
         fields = pinned_request_fields(),
         overdue = date_overdue("request.due_on"),
         assignee = person("request.assignee_member_id"),
@@ -144,6 +144,10 @@ pub(super) fn request_select() -> String {
         moved_by = person("moved.reassigned_by_member_id"),
         changed_by = person("changed.changed_by_member_id"),
     )
+}
+
+pub(super) fn request_select() -> String {
+    format!("{} AND request.control_id=$2", request_select_workspace())
 }
 
 /// The request as the member may open it: an operator opens any request of the workspace; any
@@ -271,6 +275,23 @@ pub(super) async fn issued_request(
     .bind(&member.member_id)
     .bind(request_id)
     .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
+pub(super) async fn issued_requests_by_request_id(
+    connection: &mut PgConnection,
+    member: &Member,
+    request_id: &str,
+) -> Result<Vec<EvidenceRequest>, AppError> {
+    sqlx::query_as(&format!(
+        "{} AND request.requested_by_member_id=$2 AND request.request_id=$3",
+        request_select_workspace()
+    ))
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(request_id)
+    .fetch_all(connection)
     .await
     .map_err(errors::database_unavailable)
 }

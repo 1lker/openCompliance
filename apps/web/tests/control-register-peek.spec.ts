@@ -2,8 +2,10 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import { TITLE_MAX } from "../src/vendors/catalog";
+import { waitForFiniteAnimations } from "./support/animations";
 import { revealFilterCombobox } from "./support/filterBar";
 import { person } from "./support/people";
+import { widePanelCap } from "./support/widePanelCap";
 
 const controlsPath = /\/api\/controls(?:\?|$)/;
 const operator: WorkspaceAccess = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" };
@@ -150,25 +152,31 @@ test("keeps search, applicability, owner, review and sort filters in the URL acr
   await expect(page).toHaveURL(/[?&]owner=omar-haddad(?:&|$)/);
   await expect(page.getByText("2 controls", { exact: true })).toBeVisible();
 
-  await page.getByRole("combobox", { name: "Review" }).click();
+  await (await revealFilterCombobox(page, "Review")).click();
   await page.getByRole("option", { name: "Due soon", exact: true }).click();
   await expect(page).toHaveURL(/[?&]review=due_soon(?:&|$)/);
+  await page.keyboard.press("Escape");
   await expect(page.getByText("1 control", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: dueSoonControl.title })).toBeVisible();
 
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
   await page.getByRole("combobox", { name: "Sort" }).click();
-  await page.getByRole("option", { name: "Title (A–Z)", exact: true }).click();
+  await page.getByRole("option", { name: "Title A–Z", exact: true }).click();
   await expect(page).toHaveURL(/[?&]sort=title_asc(?:&|$)/);
   expect(requests.at(-1)?.get("sort")).toBe("title_asc");
 
   await page.getByRole("combobox", { name: "Sort" }).click();
-  await page.getByRole("option", { name: "Next review (earliest first)", exact: true }).click();
-  await expect(page).toHaveURL(/[?&]sort=next_review_asc(?:&|$)/);
-  expect(requests.at(-1)?.get("sort")).toBe("next_review_asc");
+  await page.getByRole("option", { name: "Newest", exact: true }).click();
+  await expect(page).toHaveURL(/[?&]sort=newest(?:&|$)/);
+  expect(requests.at(-1)?.get("sort")).toBeNull();
 
   await page.reload();
-  await expect(page).toHaveURL(/[?&]sort=next_review_asc(?:&|$)/);
+  await expect(page).toHaveURL(/[?&]sort=newest(?:&|$)/);
+  expect(requests.at(-1)?.get("sort")).toBeNull();
+
+  await page.getByRole("combobox", { name: "Sort" }).click();
+  await page.getByRole("option", { name: "Due first", exact: true }).click();
+  await expect(page).not.toHaveURL(/[?&]sort=/);
   expect(requests.at(-1)?.get("sort")).toBe("next_review_asc");
 });
 
@@ -272,22 +280,12 @@ test("opens a control peek from the title link, steps with replace, keeps it acr
   const peek = page.getByRole("dialog", { name: baseControl.title });
   await expect(peek).toBeVisible();
   await expect(peek).toContainText("Priya Shah");
-  await expect(peek).toContainText("Applicable");
+  await expect(peek).not.toContainText("No check");
   await expect(peek).toContainText("Overdue");
   await expect(peek).toContainText("Current");
   await expect(peek).toContainText(baseControl.objective);
+  await expect(peek.getByRole("heading", { name: "Record sections" })).toHaveCount(0);
 
-  // Every record tab is linked from the peek with the register filter context preserved.
-  for (const [label, tab] of [
-    ["Evidence", "evidence"],
-    ["Details", "details"],
-    ["Mappings", "mappings"],
-    ["History", "history"],
-    ["Activity", "activity"],
-  ] as const) {
-    await expect(peek.getByRole("link", { name: label, exact: true }))
-      .toHaveAttribute("href", `/controls/12?tab=${tab}&from=applicability%3Dapplicable`);
-  }
   const fullRecord = peek.getByRole("link", { name: "Open full record", exact: true });
   await expect(fullRecord).toHaveAttribute("href", "/controls/12?from=applicability%3Dapplicable");
 
@@ -302,8 +300,9 @@ test("opens a control peek from the title link, steps with replace, keeps it acr
   await page.getByRole("dialog", { name: dueSoonControl.title }).getByRole("button", { name: "Previous", exact: true }).click();
   await expect(page).toHaveURL("/controls?applicability=applicable&peek=control%3A12");
 
-  // Opening Request evidence hides the peek while the form drawer is open, then restores it on Cancel.
-  await page.getByRole("dialog", { name: baseControl.title }).getByRole("button", { name: "Request evidence", exact: true }).click();
+  // Opening Request evidence from the peek header menu hides the peek while the form drawer is open, then restores it on Cancel.
+  await page.getByRole("dialog", { name: baseControl.title }).getByRole("button", { name: `Actions for ${baseControl.title}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Request evidence", exact: true }).click();
   const requestDrawer = page.getByRole("dialog", { name: "Request evidence" });
   await expect(requestDrawer).toBeVisible();
   await expect(page.getByRole("dialog", { name: baseControl.title })).toHaveCount(0);
@@ -358,4 +357,24 @@ test("caps Search controls input and query parameter at TITLE_MAX characters", a
 
   await expect(search).toHaveValue(expected);
   await expect.poll(() => requests.at(-1)?.get("q")).toBe(expected);
+});
+
+test("a control peek stops growing with the window at the wide-panel cap", async ({ page }) => {
+  await mockSession(page);
+  await mockRegister(page);
+  await page.route("**/api/controls/*/revisions*", (route) =>
+    route.fulfill({ json: { access: operator, revisions: [baseControl], nextBefore: null } }));
+
+  const widths: number[] = [];
+  for (const width of [1728, 2560]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto("/controls?peek=control%3A12");
+    const peek = page.getByRole("dialog", { name: baseControl.title });
+    await expect(peek).toBeVisible();
+    await waitForFiniteAnimations(page);
+    widths.push((await peek.boundingBox())?.width ?? 0);
+  }
+  const cap = await widePanelCap(page);
+  expect(widths[0]).toBeCloseTo(cap, 0);
+  expect(widths[1]).toBeCloseTo(cap, 0);
 });
