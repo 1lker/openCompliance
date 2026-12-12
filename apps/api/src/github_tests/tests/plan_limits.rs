@@ -3,10 +3,18 @@
 
 use super::*;
 use crate::github_tests::rules::{
-    APPROVING_REVIEWS, BRANCH_PROTECTED, CODE_OWNER_REVIEW, CODE_SCANNING,
-    CODE_SCANNING_CRITICAL_HIGH, DEPENDABOT_ALERTS, DEPENDABOT_CRITICAL, DEPENDABOT_HIGH,
-    DEPENDABOT_MEDIUM_LOW, FORCE_PUSH_AND_DELETION, STALE_APPROVALS, STATUS_CHECKS,
+    BRANCH_PROTECTED, CODE_SCANNING, CODE_SCANNING_CRITICAL_HIGH, DEPENDABOT_ALERTS,
+    DEPENDABOT_CRITICAL, DEPENDABOT_HIGH, DEPENDABOT_MEDIUM_LOW, REPOSITORY_RULES,
 };
+
+const BRANCH_RULE_IDS: [&str; 6] = [
+    REPOSITORY_RULES[0].id,
+    REPOSITORY_RULES[1].id,
+    REPOSITORY_RULES[2].id,
+    REPOSITORY_RULES[3].id,
+    REPOSITORY_RULES[4].id,
+    REPOSITORY_RULES[5].id,
+];
 
 const PROTECTION_PATH: &str = "/repos/northwind/payments-api/branches/main/protection";
 const RULES_PATH: &str = "/repos/northwind/payments-api/rules/branches/main?page=1";
@@ -99,7 +107,7 @@ fn observation_detail<'a>(observations: &'a [(String, String)], key: &str) -> &'
 
 #[tokio::test]
 #[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
-async fn plan_limit_403_fails_branch_tests_records_upgrade_reason_and_keeps_connection_healthy() {
+async fn plan_limit_403_fails_branch_tests_and_keeps_connection_healthy() {
     for plan in ["GitHub Pro", "GitHub Team"] {
         let source = Synthetic::new(&EVERY);
         source.with(|github| {
@@ -134,14 +142,7 @@ async fn plan_limit_403_fails_branch_tests_records_upgrade_reason_and_keeps_conn
             "{plan}"
         );
 
-        for rule_id in [
-            BRANCH_PROTECTED.id,
-            APPROVING_REVIEWS.id,
-            STALE_APPROVALS.id,
-            FORCE_PUSH_AND_DELETION.id,
-            STATUS_CHECKS.id,
-            CODE_OWNER_REVIEW.id,
-        ] {
+        for rule_id in BRANCH_RULE_IDS {
             let entry = repository_test(&report, rule_id);
             assert_eq!(entry["outcome"], "failed", "{plan} {rule_id}: {entry}");
             assert_eq!(entry["coverage"], "complete", "{plan} {rule_id}: {entry}");
@@ -179,8 +180,7 @@ async fn plan_limit_403_fails_branch_tests_records_upgrade_reason_and_keeps_conn
 
 #[tokio::test]
 #[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
-async fn code_scanning_not_enabled_403_fails_with_code_scanning_is_off_and_keeps_connection_healthy()
- {
+async fn code_scanning_not_enabled_403_fails_as_off_and_keeps_connection_healthy() {
     for body in [
         code_scanning_disabled_body(
             "https://docs.github.com/rest/code-scanning/code-scanning#get-a-code-scanning-default-setup-configuration",
@@ -302,7 +302,7 @@ async fn dependabot_alerts_off_fails_enabled_test_and_explains_the_three_sla_tes
 
 #[tokio::test]
 #[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
-async fn real_permission_refusal_403_records_missing_permission_and_degrades_connection_health() {
+async fn real_permission_refusal_403_marks_missing_permission_and_degrades_health() {
     let source = Synthetic::new(&EVERY);
     source.with(|github| {
         refuse_with_body(
@@ -377,8 +377,7 @@ async fn real_permission_refusal_403_records_missing_permission_and_degrades_con
 
 #[tokio::test]
 #[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
-async fn github_free_private_repository_records_plan_and_disabled_results_without_missing_permission()
- {
+async fn github_free_private_repo_records_plan_and_disabled_without_permission_error() {
     let source = Synthetic::new(&EVERY);
     source.with(|github| {
         github.account = json!({"id": 9001, "login": "northwind", "type": "User"});
@@ -449,16 +448,10 @@ async fn github_free_private_repository_records_plan_and_disabled_results_withou
         );
     }
 
-    for failed_rule in [
-        BRANCH_PROTECTED.id,
-        APPROVING_REVIEWS.id,
-        STALE_APPROVALS.id,
-        FORCE_PUSH_AND_DELETION.id,
-        STATUS_CHECKS.id,
-        CODE_OWNER_REVIEW.id,
-        DEPENDABOT_ALERTS.id,
-        CODE_SCANNING.id,
-    ] {
+    for failed_rule in BRANCH_RULE_IDS
+        .into_iter()
+        .chain([DEPENDABOT_ALERTS.id, CODE_SCANNING.id])
+    {
         assert_eq!(
             repository_test(&report, failed_rule)["outcome"],
             "failed",
