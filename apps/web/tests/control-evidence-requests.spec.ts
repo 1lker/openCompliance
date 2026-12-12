@@ -981,7 +981,8 @@ test("focused evidence request keeps the reassign dialog on 404 when the request
 
 test("control Evidence tab places Reassign and Change due date inside a row MoreMenu, and Change due date works from both the tab and focused request", async ({ page }) => {
   const priya = { id: requester.memberId, displayName: "Priya Shah", active: true };
-  let current: EvidenceRequest = { ...open, assignee: priya, requestedBy: priya, dueDateChanges: [] };
+  const daniel = { id: assignee.memberId, displayName: "Daniel Okafor", active: true };
+  let current: EvidenceRequest = { ...open, assignee: daniel, requestedBy: priya, dueDateChanges: [] };
   await mockWorkspace(page, () => requester);
   await page.route(requests, (route) => route.fulfill({ json: { access: requester, requests: [current], nextBefore: null } }));
   await page.route(parentPath, (route) => route.fulfill({ json: { access: requester, request: current } }));

@@ -1321,8 +1321,8 @@ async fn audit_feedback_pins_manual_evidence_with_or_without_checksum() {
         },
         artifact_dir.path(),
     );
-    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
-    let auditor = sign_in(&pool, &app, &workspace, "auditor", Role::Reviewer).await;
+    let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    let auditor = sign_in(&app, &pool, &workspace, "auditor", Role::Reviewer, None).await;
 
     let (status, created_control) = call(
         &app,

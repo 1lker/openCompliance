@@ -647,13 +647,15 @@ test("creates a request directly from Evidence › Requests and filters operator
   await expect(table(page).getByRole("row")).toHaveCount(3);
 });
 
-test("row menu and bulk toolbar changes refresh an open request peek, and peek MoreMenu changes due date", async ({ page }) => {
+test("bulk toolbar mutations refresh an open request peek, and peek and row MoreMenus change due date", async ({ page }) => {
   const jonas = person("jonas-weber", "Jonas Weber");
   const dana = person(operator.memberId, "Dana Lee");
   let backupRow = row("12", {
     controlId: "42",
     controlTitle: "Database backups",
     prompt: "Attach backup restore timing worksheet",
+    assigneeMemberId: priya.id,
+    assignee: priya,
     dueOn: "2026-12-12",
     state: "stale",
   });
@@ -734,20 +736,20 @@ test("row menu and bulk toolbar changes refresh an open request peek, and peek M
   await expect(peek).toBeVisible();
   await expect(peek).toContainText(priya.displayName);
 
-  // 1. Reassign from the row's MoreMenu while the peek stays open -> open peek refreshes immediately.
-  await list.getByRole("button", { name: `More actions for ${backupRow.prompt}`, exact: true }).click();
-  await page.getByRole("menuitem", { name: "Reassign", exact: true }).click();
+  // 1. Reassign from the bulk toolbar while the peek stays open -> open peek refreshes immediately.
+  await list.getByRole("checkbox", { name: backupRow.prompt }).check();
+  await page.getByRole("toolbar", { name: "Selected requests" }).getByRole("button", { name: "Reassign", exact: true }).click();
   const reassignDialog = page.getByRole("dialog", { name: "Reassign evidence request", exact: true });
   await reassignDialog.getByRole("combobox", { name: /^New assignee\b/ }).click();
   await page.getByRole("option", { name: /^Jonas Weber/ }).click();
-  await reassignDialog.getByLabel("Reason").fill("Row menu reassignment.");
+  await reassignDialog.getByLabel("Reason").fill("Bulk toolbar reassignment.");
   await reassignDialog.getByRole("button", { name: "Reassign request", exact: true }).click();
   await expect(reassignDialog).toHaveCount(0);
   await expect(peek).toContainText(jonas.displayName);
-  await expect(peek).toContainText("Row menu reassignment.");
+  await expect(peek).toContainText("Bulk toolbar reassignment.");
 
   // 2. Change due date from the bulk toolbar while the peek stays open -> open peek refreshes immediately.
-  await list.getByRole("checkbox", { name: `Select ${backupRow.prompt}` }).check();
+  await list.getByRole("checkbox", { name: backupRow.prompt }).check();
   await page.getByRole("toolbar", { name: "Selected requests" }).getByRole("button", { name: "Change due date", exact: true }).click();
   const bulkDueDialog = page.getByRole("dialog", { name: "Change due date", exact: true });
   await bulkDueDialog.getByLabel("New due date (UTC)").fill("2027-01-10");
@@ -767,5 +769,20 @@ test("row menu and bulk toolbar changes refresh an open request peek, and peek M
   await expect(peekDueDialog).toHaveCount(0);
   await expect(peek).toContainText("14 Feb 2027");
   await expect(peek).toContainText("Peek menu extension.");
-  expect(dueWrites.map((write) => write.dueOn)).toEqual(["2027-01-10", "2027-02-14"]);
+
+  // 4. Close peek and change due date from the row's MoreMenu; reopening the peek shows the updated due date.
+  await peek.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(peek).toHaveCount(0);
+  await list.getByRole("button", { name: `More actions for ${backupRow.prompt}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Change due date", exact: true }).click();
+  const rowDueDialog = page.getByRole("dialog", { name: "Change due date", exact: true });
+  await rowDueDialog.getByLabel("New due date (UTC)").fill("2027-02-28");
+  await rowDueDialog.getByLabel("Reason").fill("Row menu extension.");
+  await rowDueDialog.getByRole("button", { name: "Change due date", exact: true }).click();
+  await expect(rowDueDialog).toHaveCount(0);
+  await list.getByRole("link", { name: backupRow.prompt, exact: true }).click();
+  await expect(peek).toBeVisible();
+  await expect(peek).toContainText("28 Feb 2027");
+  await expect(peek).toContainText("Row menu extension.");
+  expect(dueWrites.map((write) => write.dueOn)).toEqual(["2027-01-10", "2027-02-14", "2027-02-28"]);
 });
