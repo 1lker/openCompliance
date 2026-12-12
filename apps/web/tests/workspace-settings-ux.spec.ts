@@ -60,6 +60,8 @@ test("operator places a record-level legal hold via the searchable picker and se
     classification: "confidential",
     ownerMemberId: priya.id,
     owner: priya,
+    createdByMemberId: priya.id,
+    createdBy: priya,
     createdAt: "2026-11-15T10:00:00Z",
     versionCount: 2,
     currentVersion: {
@@ -81,6 +83,8 @@ test("operator places a record-level legal hold via the searchable picker and se
     classification: "internal",
     ownerMemberId: priya.id,
     owner: priya,
+    createdByMemberId: priya.id,
+    createdBy: priya,
     createdAt: "2026-11-20T10:00:00Z",
     versionCount: 1,
     currentVersion: {
@@ -96,6 +100,7 @@ test("operator places a record-level legal hold via the searchable picker and se
       tombstonedAt: null,
     },
   };
+  const docLimits = { maxBytes: 8 * 1024 * 1024, contentTypes: ["application/pdf", "text/csv"] };
 
   const holds: LegalHold[] = [];
   const placedPayloads: Array<Record<string, unknown>> = [];
@@ -132,7 +137,8 @@ test("operator places a record-level legal hold via the searchable picker and se
     return route.fulfill({
       json: {
         access: fullOperator,
-        limits: { maxBytes: 8 * 1024 * 1024, contentTypes: ["application/pdf", "text/csv"] },
+        limits: docLimits,
+        total: docs.length,
         documents: docs,
         nextBefore: null,
       } satisfies DocumentPage,
@@ -142,6 +148,7 @@ test("operator places a record-level legal hold via the searchable picker and se
     route.fulfill({
       json: {
         access: fullOperator,
+        limits: docLimits,
         document: docA,
         versions: [
           docA.currentVersion,
@@ -217,13 +224,14 @@ test("New import moves keyboard focus to the first invalid field on failed submi
   await page.goto("/settings/import?new=1");
   await expect(page.getByRole("heading", { level: 1, name: "New import", exact: true })).toBeVisible();
 
-  // 1. Submitting without a file moves focus from Preview import directly to the invalid FileInput button.
+  // 1. Submitting without a file moves focus from Preview import directly to the invalid FileInput trigger.
   const previewButton = page.getByRole("button", { name: "Preview import", exact: true });
   await previewButton.click();
-  const invalidFileControl = page.locator('form [aria-invalid="true"]').first();
-  await expect(invalidFileControl).toBeVisible();
+  const invalidFileControl = page.getByRole("button", { name: "Backup archive", exact: true });
+  await expect(invalidFileControl).toHaveAttribute("aria-invalid", "true");
   await expect(invalidFileControl).toBeFocused();
   await expect(previewButton).not.toBeFocused();
+  await expect(page.getByText(/Choose a CISO Assistant/)).toBeVisible();
 
   // 2. With a file attached and reversed Date range (UTC), submitting moves focus directly to Period end (UTC).
   await page.locator('input[type="file"]').setInputFiles({

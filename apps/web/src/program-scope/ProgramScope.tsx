@@ -378,7 +378,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   const hasSearch = committedSearch.length > 0;
   const isPaged = records.pageNumber > 1 || records.hasMore;
   const countText = items.length > 0
-    ? `${isPaged ? "Showing " : ""}${items.length} ${hasSearch ? "matching " : ""}${items.length === 1 ? "entry" : "entries"}`
+    ? `Showing ${items.length} ${hasSearch ? "matching " : ""}${items.length === 1 ? "entry" : "entries"}`
     : undefined;
 
   const toolbar = (

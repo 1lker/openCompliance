@@ -107,6 +107,8 @@ export function useMigrationReport(
   const [unresolvedFailedTarget, setUnresolvedFailedTarget] = useState<{ page: number; cursor: string } | null>(null);
   const [loadingLinks, setLoadingLinks] = useState(false);
   const [loadingUnresolved, setLoadingUnresolved] = useState(false);
+  const [completeLinks, setCompleteLinks] = useState<MigrationSourceLink[] | null>(null);
+  const [completeUnresolved, setCompleteUnresolved] = useState<MigrationUnresolvedItem[] | null>(null);
   const [pagingError, setPagingError] = useState<"links" | "unresolved" | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState(false);
@@ -126,6 +128,8 @@ export function useMigrationReport(
     setUnresolvedFailedTarget(null);
     setLoadingLinks(false);
     setLoadingUnresolved(false);
+    setCompleteLinks(null);
+    setCompleteUnresolved(null);
     setPagingError(null);
     setExporting(false);
     setExportError(false);
@@ -349,11 +353,15 @@ export function useMigrationReport(
       }
 
       setPagingError(null);
+      const allLinks = [...linksById.values()];
+      const allUnresolved = [...unresolvedById.values()];
+      setCompleteLinks(allLinks);
+      setCompleteUnresolved(allUnresolved);
 
       return {
         import: base.import,
-        sourceLinks: [...linksById.values()],
-        unresolvedItems: [...unresolvedById.values()],
+        sourceLinks: allLinks,
+        unresolvedItems: allUnresolved,
       };
     } catch (error) {
       if (signal.aborted) return null;
@@ -395,6 +403,10 @@ export function useMigrationReport(
     hasMoreLinks,
     unresolvedPage,
     hasMoreUnresolved,
+    detailSourceLinks: completeLinks ?? sourceLinks,
+    detailUnresolvedItems: completeUnresolved ?? unresolvedItems,
+    hasMoreDetailLinks: completeLinks === null && hasMoreLinks,
+    hasMoreDetailUnresolved: completeUnresolved === null && hasMoreUnresolved,
     loadingLinks,
     loadingUnresolved,
     pagingError,
@@ -491,8 +503,7 @@ export function useMigrationRehearsal(
         maxStagedArchiveBytes: current.maxStagedArchiveBytes,
       };
     }
-    const cached = queryClient.getQueryData<InfiniteData<MigrationListPage>>(migrationKeys.list(access));
-    const cachedPage = cached?.pages[0];
+    const cachedPage = queryClient.getQueryData<MigrationListPage>([...migrationKeys.list(access), "first"]);
     if (cachedPage) {
       return {
         maxChunkBytes: cachedPage.maxChunkBytes,

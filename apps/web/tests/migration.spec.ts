@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Download, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import { formatBytes } from "../src/evidence-documents/transport";
+import { formatMegabytes } from "../src/migrations/labels";
 import { formatDetailText, formatFrameworkText } from "../src/migrations/labels";
 import type {
   MigrationCounts,
@@ -2011,7 +2012,7 @@ test("refuses an archive exceeding server-configured maxStagedArchiveBytes witho
   await mockSession(page, operator);
   const maxStagedArchiveBytes = Math.floor(syntheticArchive.bytes.length / 2);
   const maxChunkBytes = Math.floor(maxStagedArchiveBytes / 2);
-  const limitLabel = formatBytes(maxStagedArchiveBytes);
+  const limitLabel = formatMegabytes(maxStagedArchiveBytes);
   const api = installStatefulMigrationApi(page, {
     maxChunkBytes,
     maxStagedArchiveBytes,

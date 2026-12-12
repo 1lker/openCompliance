@@ -840,7 +840,7 @@ async fn preview_sign_in_and_plain_http_hints_are_distinct_and_use_workspace_wor
     );
 
     let tls_probe =
-        tls::certificate_trusting("http://example.test", Threshold::Default, RootCertStore::empty())
+        tls::certificate_trusting("http://example.test", Threshold::Unset, RootCertStore::empty())
             .await;
     assert_probe(
         &tls_probe,

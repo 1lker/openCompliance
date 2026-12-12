@@ -484,7 +484,7 @@ export default function SetupCheck({
   leading,
   children,
 }: {
-  access?: WorkspaceAccess;
+  access: WorkspaceAccess;
   state: SetupCheckState;
   onRerun: () => void;
   leading?: ReactNode;

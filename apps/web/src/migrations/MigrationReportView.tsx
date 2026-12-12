@@ -214,14 +214,14 @@ export default function MigrationReportView({
         <Facts placement="peek" items={detailFacts} />
       </PeekBlock>
 
-      {report.sourceLinks.length > 0 && (
+      {vm.detailSourceLinks.length > 0 && (
         <Region
           title="Migrated record identifiers"
           level={3}
-          meta={`${report.sourceLinks.length}${report.nextAfterLinkId ? " shown" : ""}`}
+          meta={`${vm.detailSourceLinks.length}${vm.hasMoreDetailLinks ? " shown" : ""}`}
         >
           <ContentStack>
-            {report.sourceLinks.map((link) => {
+            {vm.detailSourceLinks.map((link) => {
               const label = formatFrameworkText(
                 link.sourceLabel.trim() || `${entityTypeLabel(link.targetEntityType)} #${link.targetId}`,
               );
@@ -251,14 +251,14 @@ export default function MigrationReportView({
         </Region>
       )}
 
-      {report.unresolvedItems.length > 0 && (
+      {vm.detailUnresolvedItems.length > 0 && (
         <Region
           title="Unresolved item identifiers"
           level={3}
-          meta={`${report.unresolvedItems.length}${report.nextAfterUnresolvedId ? " shown" : ""}`}
+          meta={`${vm.detailUnresolvedItems.length}${vm.hasMoreDetailUnresolved ? " shown" : ""}`}
         >
           <ContentStack>
-            {report.unresolvedItems.map((item) => {
+            {vm.detailUnresolvedItems.map((item) => {
               const label = formatFrameworkText(
                 item.sourceLabel.trim() || entityTypeLabel(item.sourceEntityType),
               );
