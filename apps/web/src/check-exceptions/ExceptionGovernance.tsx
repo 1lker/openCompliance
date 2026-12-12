@@ -1,8 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
@@ -11,8 +9,9 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { MemberPerson } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
+import { formatDate } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineFacts, InlineRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineRow, ListRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -80,7 +79,6 @@ function ExceptionRecord({ proposal, placement }: { proposal: CheckException; pl
       </TightStack>
       {decision && (
         <>
-          <Divider />
           <Facts placement={placement}>
             {proposal.state !== decision.decision && (
               <MetadataListItem label="Recorded decision">{decisionLabels[decision.decision]}</MetadataListItem>
@@ -127,18 +125,28 @@ function RenewalChain({ checkId, earlier, nextBefore, proposeTarget, onAccessErr
       <Rows aria-labelledby={headingId}>
         {items.map((item) => {
           const expiry = item.state === "expired" ? null : expiryLabel(item.state);
+          const metaTitle = [
+            `Proposed ${formatDate(item.proposedAt)}`,
+            expiry ? `${expiry} ${formatDate(item.expiresAt)}` : null,
+            item.withdrawal ? `Withdrawn ${formatDate(item.withdrawal.withdrawnAt)}` : null,
+            item.riskTitle ? `Risk ${item.riskTitle}` : null,
+          ].filter(Boolean).join(" · ");
+          const hasBody = Boolean(item.reasonCode || item.decision?.singleOperator || item.state === "undecidable");
           return (
-            <ListItem key={item.id} label={<ExceptionStateText state={item.state} proposedAt={item.proposedAt} expiresAt={item.expiresAt} />}
-              description={(
+            <ListRow
+              key={item.id}
+              title={<ExceptionStateText state={item.state} proposedAt={item.proposedAt} expiresAt={item.expiresAt} />}
+              meta={(
+                <Text type="supporting" color="secondary" maxLines={1}>
+                  Proposed <DateText value={item.proposedAt} />
+                  {expiry && <>{" · "}{expiry} <DateText value={item.expiresAt} /></>}
+                  {item.withdrawal && <>{" · "}Withdrawn <DateText value={item.withdrawal.withdrawnAt} /></>}
+                  {item.riskTitle && <>{" · "}Risk {item.riskTitle}</>}
+                </Text>
+              )}
+              metaTitle={metaTitle}
+              body={hasBody ? (
                 <TightStack>
-                  <InlineFacts
-                    items={[
-                      <>Proposed <DateText value={item.proposedAt} /></>,
-                      expiry && <>{expiry} <DateText value={item.expiresAt} /></>,
-                      item.withdrawal && <>Withdrawn <DateText value={item.withdrawal.withdrawnAt} /></>,
-                      item.riskTitle && <>Risk {item.riskTitle}</>,
-                    ]}
-                  />
                   {item.reasonCode && <Text type="supporting" color="secondary">{exceptionReasons[item.reasonCode].label}</Text>}
                   {item.decision?.singleOperator && <Text type="supporting" color="secondary">{NO_INDEPENDENT_APPROVER}</Text>}
                   {item.state === "undecidable" && (
@@ -147,7 +155,8 @@ function RenewalChain({ checkId, earlier, nextBefore, proposeTarget, onAccessErr
                     </Text>
                   )}
                 </TightStack>
-              )} />
+              ) : undefined}
+            />
           );
         })}
       </Rows>
@@ -185,7 +194,7 @@ function PendingElsewhere({ pending, canProposeLater }: { pending: CheckExceptio
           <Text as="p">{exceptionReasons[pending.reasonCode].label}</Text>
         </TightStack>
       )}
-      {pending.checkId && <Link href={evidenceHref(pending.checkId)} hasUnderline>Open the exception</Link>}
+      {pending.checkId && <Link href={evidenceHref(pending.checkId)} color="inherit">Open the exception</Link>}
     </ContentStack>
   );
 }

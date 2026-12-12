@@ -1,7 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
-import { Divider } from "@astryxdesign/core/Divider";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -12,7 +11,7 @@ import { observationDetail } from "../evidence/observationDetail";
 import { observationIdentifierItems } from "../evidence/observationIdentifiers";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, InlineFacts, InlineRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { DispositionText } from "../ui/status/DispositionText";
@@ -69,12 +68,10 @@ export function HistoricalSnapshotBody({
                 label={<Text as="span" type="label" weight="semibold">{observation.label}</Text>}
                 description={
                   <TightStack as="span">
-                    <InlineFacts
-                      items={[
-                        <bdi key="source">{observation.source}</bdi>,
-                        <CheckTimestamp key="recorded" value={observation.recordedAt} />,
-                      ]}
-                    />
+                    <Text type="supporting" color="secondary"><bdi>{observation.source}</bdi></Text>
+                    <Text type="supporting" color="secondary" hasTabularNumbers>
+                      <CheckTimestamp value={observation.recordedAt} />
+                    </Text>
                     <WrittenText as="span">
                       {observationDetail(observation.detail)}
                     </WrittenText>
@@ -108,7 +105,7 @@ export function HistoricalSnapshotBody({
   );
 }
 
-/** `supplement` is a section of its own: it follows the snapshot after a `Divider`, never inside it. */
+/** `supplement` is a section of its own, following the snapshot inside the same layout stack. */
 export function HistoricalSnapshotPanel({
   snapshot,
   supplement,
@@ -144,12 +141,7 @@ export function HistoricalSnapshotPanel({
 
         {snapshot.kind === "ready" && <HistoricalSnapshotBody receipt={snapshot.receipt} />}
       </Region>
-      {snapshot.kind === "ready" && supplement && (
-        <>
-          <Divider />
-          {supplement}
-        </>
-      )}
+      {snapshot.kind === "ready" && supplement}
     </>
   );
 }

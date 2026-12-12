@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -29,7 +28,7 @@ function Closure({ task }: { task: RemediationTask }) {
   if (task.closedBy === "run" && task.proofCheckId) {
     return (
       <TightStack>
-        <Link href={evidenceHref(task.proofCheckId)} hasUnderline>Later complete run passed</Link>
+        <Link href={evidenceHref(task.proofCheckId)} color="inherit">Later complete run passed</Link>
         {task.proofCheckedAt && <Text type="supporting" color="secondary"><DateText value={task.proofCheckedAt} withTime /></Text>}
       </TightStack>
     );
@@ -152,7 +151,6 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
   if (access.role !== "operator") {
     return (
       <ContentStack as="section" aria-labelledby="connector-remediation-heading">
-        <Divider />
         <InlineRow>
           <Heading level={3} id="connector-remediation-heading">Remediation</Heading>
           <Text type="supporting" color="secondary">Read-only</Text>
@@ -164,7 +162,6 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
 
   return (
     <ContentStack as="section" aria-labelledby="connector-remediation-heading">
-      <Divider />
       <InlineRow justify="between">
         <Heading level={3} id="connector-remediation-heading" tabIndex={-1} ref={headingRef}>Remediation</Heading>
         {hasActions && (

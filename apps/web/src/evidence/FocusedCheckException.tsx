@@ -1,6 +1,6 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
+import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { HistoricalSnapshotBody } from "../auditor-review/RevisionHistorySection";
@@ -88,7 +88,7 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
           title="Exception evidence unavailable"
           description={unavailableDescription}
           headingLevel={2}
-          actions={<Link href={views.evidence.href} hasUnderline>Back to checks</Link>}
+          actions={<Button label="Back to checks" href={views.evidence.href} variant="secondary" />}
         />
       </Page>
     );

@@ -12,7 +12,7 @@ import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineFacts, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -219,12 +219,10 @@ export default function CheckPeek({
                     label={<Text type="label" weight="semibold">{observation.label}</Text>}
                     description={(
                       <TightStack as="span">
-                        <InlineFacts
-                          items={[
-                            <bdi key="source">{observation.source}</bdi>,
-                            <DateText key="recorded" value={observation.recordedAt} withTime />,
-                          ]}
-                        />
+                        <Text type="supporting" color="secondary"><bdi>{observation.source}</bdi></Text>
+                        <Text type="supporting" color="secondary" hasTabularNumbers>
+                          <DateText value={observation.recordedAt} withTime />
+                        </Text>
                         <WrittenText>{observationDetail(observation.detail)}</WrittenText>
                       </TightStack>
                     )}

@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
 import { ContentStack, MachineText, TightStack } from "../ui/layout";
@@ -32,8 +31,9 @@ export default function ResultDrawer({ domain, result, onClose }: {
               <Text type="supporting" color="secondary">Checked <DateText value={result.checkedAt} withTime /></Text>
             </TightStack>
             {result.outcome === "insufficient_evidence" && (
-              <Banner status="warning" title="This is not a pass"
-                description="A lookup failed or timed out, or the records could not be decided. The result stays insufficient evidence until a run reads every record it needs." />
+              <Text as="p" color="secondary">
+                This is not a pass. A lookup failed or timed out, or the records could not be decided until a later run reads every record.
+              </Text>
             )}
           </ContentStack>
           <PeekBlock title="Records as read">
@@ -46,8 +46,9 @@ export default function ResultDrawer({ domain, result, onClose }: {
                   ) : (
                     <Text as="p">{observation.detail}</Text>
                   )}
-                  <Text type="supporting" color="secondary">
-                    {observation.source} · <DateText value={observation.observedAt} withTime />
+                  <Text type="supporting" color="secondary">{observation.source}</Text>
+                  <Text type="supporting" color="secondary" hasTabularNumbers>
+                    <DateText value={observation.observedAt} withTime />
                   </Text>
                 </TightStack>
               ))}

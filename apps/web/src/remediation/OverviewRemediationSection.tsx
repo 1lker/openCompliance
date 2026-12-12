@@ -1,6 +1,4 @@
-import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
@@ -8,13 +6,15 @@ import { isConnectorProvider, type ApiError, type WorkspaceAccess } from "../api
 import { providerDisplay } from "../connectors/providerDisplay";
 import { HOME_PREVIEW_LIMIT, LoadedAt, metaLine, useHomeRead } from "../home/homeReads";
 import { nonconformityHref } from "../internal-audits/route";
+import { personInSentence } from "../program-scope/ScopeRecords";
 import { workspaceHref } from "../routes/paths";
 import { scopedControlHref } from "../scoped-control-evidence/transport";
 import { sessionScopeKey } from "../shared/access";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
-import { InlineFacts, InlineRow, Region, Rows, TightStack } from "../ui/layout";
+import { formatDate } from "../ui/format";
+import { InlineRow, ListRow, Region, Rows } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { Mark } from "../ui/marks/Mark";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -104,7 +104,7 @@ export function OverviewRemediationSection({
         openCountLabel,
         failed && loadedAt && <LoadedAt value={loadedAt} />,
       ])}
-      actions={viewAllHref ? <Link href={viewAllHref} hasUnderline>View all</Link> : undefined}
+      actions={viewAllHref ? <Link href={viewAllHref} color="secondary">View all</Link> : undefined}
     >
       {tasks === undefined ? (
         failed ? (
@@ -114,72 +114,59 @@ export function OverviewRemediationSection({
         )
       ) : preview.length === 0 ? (
         <Text as="p" color="secondary">
-          No open remediation tasks. Assigned fixes for failed checks and findings appear here.
+          No open remediation tasks.
         </Text>
       ) : (
-        <Rows kind="records" aria-labelledby={HEADING_ID}>
-          {preview.map((task) => {
-            const source = providerLabel(task.provider);
-            const directHref = task.sourceKind === "nonconformity"
-              && task.sourceId
-              && !isRoleRestricted(access, "internal-audits")
-              ? { href: nonconformityHref(task.sourceId), label: "Open nonconformity" }
-              : task.sourceKind === "control_review"
-                && task.controlReview
-                && !isRoleRestricted(access, "controls")
-                ? {
-                  href: scopedControlHref(task.controlReview.controlId, task.controlReview.controlRevision),
-                  label: "Open control",
-                }
-                : null;
-            return (
-              <ListItem
-                key={task.id}
-                align="first-line"
-                label={(
-                  <InlineRow>
-                    {task.provider ? (
-                      <Mark kind="connector" id={task.provider}>
-                        <Text weight="semibold">{task.title}</Text>
-                      </Mark>
-                    ) : (
+        <OriginScope origin="Home">
+          <Rows kind="records" aria-labelledby={HEADING_ID}>
+            {preview.map((task) => {
+              const source = providerLabel(task.provider);
+              const ownerLabel = task.unowned || !task.owner ? "No owner" : personInSentence(task.owner);
+              const dueLabel = task.dueOn
+                ? (task.overdue ? `Overdue, due ${formatDate(task.dueOn)}` : formatDate(task.dueOn))
+                : undefined;
+              const metaTitle = [ownerLabel, dueLabel, source].filter(Boolean).join(" · ");
+              const directHref = task.sourceKind === "nonconformity"
+                && task.sourceId
+                && !isRoleRestricted(access, "internal-audits")
+                ? { href: nonconformityHref(task.sourceId), label: "Open nonconformity" }
+                : task.sourceKind === "control_review"
+                  && task.controlReview
+                  && !isRoleRestricted(access, "controls")
+                  ? {
+                    href: scopedControlHref(task.controlReview.controlId, task.controlReview.controlRevision),
+                    label: "Open control",
+                  }
+                  : null;
+              return (
+                <ListRow
+                  key={task.id}
+                  title={task.provider ? (
+                    <Mark kind="connector" id={task.provider} inline>
                       <Text weight="semibold">{task.title}</Text>
-                    )}
-                    <RemediationStatusText status={task.status} />
-                  </InlineRow>
-                )}
-                description={(
-                  <TightStack as="span">
-                    <InlineFacts
-                      items={[
-                        <Person key="owner" person={task.unowned ? null : task.owner} inline size="supporting" />,
-                        task.dueOn && <DueText key="due" date={task.dueOn} state={task.overdue ? "overdue" : "none"} />,
-                        source,
-                      ]}
-                    />
-                  </TightStack>
-                )}
-                endContent={directHref ? (
-                  <OriginScope origin="Home">
-                    <Button
-                      label={directHref.label}
-                      aria-label={`${directHref.label} ${task.title}`}
-                      variant="secondary"
-                      href={directHref.href}
-                    />
-                  </OriginScope>
-                ) : (
-                  <Button
-                    label="Open task"
-                    aria-label={`Open task ${task.title}`}
-                    variant="secondary"
-                    onClick={() => setOpenedTaskId(task.id)}
-                  />
-                )}
-              />
-            );
-          })}
-        </Rows>
+                    </Mark>
+                  ) : (
+                    <Text weight="semibold">{task.title}</Text>
+                  )}
+                  status={<RemediationStatusText status={task.status} />}
+                  href={directHref?.href}
+                  onActivate={directHref ? undefined : () => setOpenedTaskId(task.id)}
+                  activateHint={directHref ? directHref.label : "Open task"}
+                  meta={(
+                    <InlineRow wrap="nowrap">
+                      <Person person={task.unowned ? null : task.owner} inline size="supporting" />
+                      {task.dueOn && (
+                        <DueText date={task.dueOn} state={task.overdue ? "overdue" : "none"} size="supporting" />
+                      )}
+                      {source && <Text type="supporting" color="secondary">{source}</Text>}
+                    </InlineRow>
+                  )}
+                  metaTitle={metaTitle}
+                />
+              );
+            })}
+          </Rows>
+        </OriginScope>
       )}
       <OverlayPresence value={openedTaskId}>
         {(taskId) => (

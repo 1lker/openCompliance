@@ -6,6 +6,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useCallback, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
@@ -17,16 +18,19 @@ import { useActionToast } from "../ui/feedback";
 import {
   Facts,
   InlineRow,
+  ItemLines,
   Page,
   PageFailure,
   PageHeaderMenu,
   Region,
   RegisterTable,
+  RowHoverActions,
   TightStack,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -68,16 +72,22 @@ function domainOutcomeSummary(results: readonly EmailDomainResult[]): string | u
   if (failed > 0) parts.push(`${failed} failed`);
   if (insufficient > 0) parts.push(`${insufficient} insufficient`);
   if (passed > 0) parts.push(`${passed} passed`);
-  return parts.join(" · ");
+  return parts.join(", ");
 }
 
-function domainSupporting(domain: EmailDomain): string {
-  const parts = [
-    domain.sendsMail ? "Sends mail" : "Does not send mail (parked)",
-    domain.sendsMail ? `Signing keys (DKIM): ${domain.selectors.length > 0 ? domain.selectors.join(", ") : "None set"}` : null,
-    domain.dnssec ? `DNSSEC: ${dnssecText(domain.dnssec)}` : null,
-  ];
-  return parts.filter(Boolean).join(" · ");
+function DomainDetails({ domain }: { domain: EmailDomain }) {
+  const mailSummary = domain.sendsMail ? "Sends mail" : "Does not send mail (parked)";
+  const dnssecSummary = domain.dnssec ? `, DNSSEC: ${dnssecText(domain.dnssec)}` : "";
+  return (
+    <>
+      <Text type="supporting" color="secondary">{`${mailSummary}${dnssecSummary}`}</Text>
+      {domain.sendsMail && (
+        <Text type="supporting" color="secondary">
+          Signing keys (DKIM): {domain.selectors.length > 0 ? domain.selectors.join(", ") : "None set"}
+        </Text>
+      )}
+    </>
+  );
 }
 
 function DomainState({ domain }: { domain: EmailDomain }) {
@@ -92,12 +102,8 @@ function DomainState({ domain }: { domain: EmailDomain }) {
 }
 
 function emailDomainsHeaderStatus(state: EmailDomainsState) {
-  const count = state.domains.length === 1 ? "1 domain" : `${state.domains.length} domains`;
-  if (!state.lastRun) return <Text color="secondary">{count} · Not checked yet</Text>;
-  if (!state.lastRun.complete) return <ConnectorHealthText state="degraded" />;
-  const results = state.domains.flatMap((domain) => domain.results);
-  const summary = domainOutcomeSummary(results);
-  return <Text color="secondary">{summary ? `${count} · ${summary}` : count}</Text>;
+  if (!state.lastRun) return undefined;
+  return <ConnectorHealthText state={state.lastRun.complete ? "verified" : "degraded"} />;
 }
 
 /** The one notice the page shows (DESIGN.md pattern 18), most pressing first. */
@@ -128,12 +134,9 @@ function PageNotice({
   }
   if (lastRun && !lastRun.complete) {
     return (
-      <Banner
-        status="warning"
-        role="status"
-        title="Some lookups of the last run failed or timed out."
-        description="A result that rests on a failed lookup reads as insufficient evidence, never as a pass. Run again to retry."
-      />
+      <Text as="p" color="secondary" role="status">
+        Some lookups of the last run failed or timed out. Affected checks read as insufficient evidence until a later run reads every record.
+      </Text>
     );
   }
   return null;
@@ -148,26 +151,51 @@ function TestsTable({
   multipleDomains: boolean;
   onOpen: (domain: string, result: EmailDomainResult) => void;
 }) {
+  const titleLink = (row: TestRow) => (
+    <Link
+      href={testHref(row.result.ruleId)}
+      color="inherit"
+      weight="semibold"
+      onClick={(event) => {
+        if (!isPlainLinkClick(event)) return;
+        event.preventDefault();
+        onOpen(row.domain, row.result);
+      }}
+    >
+      {row.result.title}
+    </Link>
+  );
+  const rowMenu = (row: TestRow) => (
+    <RowHoverActions>
+      <MoreMenu
+        label={`Actions for ${row.result.title} on ${row.domain}`}
+        alignment="end"
+        items={[
+          { label: "View records", onClick: () => onOpen(row.domain, row.result) },
+          { label: "Open test in catalog", href: testHref(row.result.ruleId) },
+        ]}
+      />
+    </RowHoverActions>
+  );
   const narrowColumns: TableColumn<TestRow>[] = [{
     key: "test",
     header: "Test",
     width: proportional(1),
     renderCell: (row) => (
       <TightStack>
-        <Link href={testHref(row.result.ruleId)} hasUnderline>{row.result.title}</Link>
-        <Text type="supporting" color="secondary">
-          {multipleDomains && <>{row.domain} · </>}
-          <DateText value={row.result.checkedAt} withTime />
-        </Text>
+        <InlineRow justify="between" vAlign="start">
+          <TightStack>
+            {titleLink(row)}
+            {multipleDomains && <Text type="supporting" color="secondary">{row.domain}</Text>}
+          </TightStack>
+          {rowMenu(row)}
+        </InlineRow>
         {row.result.description && <Text type="supporting" color="secondary">{row.result.description}</Text>}
         <InlineRow justify="between">
           <CheckResultBadge result={row.result.outcome as CheckResult} />
-          <Button
-            label="Records"
-            aria-label={`Records for ${row.result.title} on ${row.domain}`}
-            variant="ghost"
-            onClick={() => onOpen(row.domain, row.result)}
-          />
+          <Text type="supporting" color="secondary" hasTabularNumbers>
+            <DateText value={row.result.checkedAt} withTime />
+          </Text>
         </InlineRow>
       </TightStack>
     ),
@@ -176,15 +204,13 @@ function TestsTable({
     {
       key: "test",
       header: "Test",
-      width: proportional(2, { minWidth: 0 }),
+      width: proportional(2.4, { minWidth: 0 }),
       renderCell: (row) => (
-        <TightStack>
-          <InlineRow>
-            <Link href={testHref(row.result.ruleId)} hasUnderline>{row.result.title}</Link>
-            {multipleDomains && <Text type="supporting" color="secondary">{row.domain}</Text>}
-          </InlineRow>
-          {row.result.description && <Text type="supporting" color="secondary">{row.result.description}</Text>}
-        </TightStack>
+        <ItemLines
+          lead={titleLink(row)}
+          supporting={multipleDomains ? row.domain : undefined}
+          body={row.result.description ? <Text type="supporting" color="secondary">{row.result.description}</Text> : undefined}
+        />
       ),
     },
     {
@@ -200,17 +226,11 @@ function TestsTable({
       renderCell: (row) => <DateText value={row.result.checkedAt} withTime />,
     },
     {
-      key: "records",
-      header: "Records",
-      width: proportional(1, { minWidth: 0 }),
-      renderCell: (row) => (
-        <Button
-          label="Records"
-          aria-label={`Records for ${row.result.title} on ${row.domain}`}
-          variant="ghost"
-          onClick={() => onOpen(row.domain, row.result)}
-        />
-      ),
+      key: "actions",
+      header: <VisuallyHidden>Actions</VisuallyHidden>,
+      width: pixel(56),
+      align: "end",
+      renderCell: rowMenu,
     },
   ];
   return (
@@ -241,16 +261,18 @@ function DomainsTable({
   onRecentlySavedEnd?: () => void;
 }) {
   const menu = (domain: EmailDomain) => (
-    <MoreMenu
-      label={`Actions for ${domain.name}`}
-      alignment="end"
-      isDisabled={busy}
-      items={[
-        { label: "Edit domain", onClick: () => onEdit(domain) },
-        { type: "divider" as const },
-        { label: "Remove domain", variant: "destructive" as const, onClick: () => onRemove(domain.name) },
-      ]}
-    />
+    <RowHoverActions>
+      <MoreMenu
+        label={`Actions for ${domain.name}`}
+        alignment="end"
+        isDisabled={busy}
+        items={[
+          { label: "Edit domain", onClick: () => onEdit(domain) },
+          { type: "divider" as const },
+          { label: "Remove domain", variant: "destructive" as const, onClick: () => onRemove(domain.name) },
+        ]}
+      />
+    </RowHoverActions>
   );
   const narrowColumns: TableColumn<EmailDomain>[] = [{
     key: "name",
@@ -261,7 +283,7 @@ function DomainsTable({
         <InlineRow justify="between" vAlign="start">
           <TightStack>
             <Text weight="semibold">{domain.name}</Text>
-            <Text type="supporting" color="secondary">{domainSupporting(domain)}</Text>
+            <DomainDetails domain={domain} />
           </TightStack>
           {menu(domain)}
         </InlineRow>
@@ -280,14 +302,14 @@ function DomainsTable({
       renderCell: (domain) => (
         <TightStack>
           <Text weight="semibold">{domain.name}</Text>
-          <Text type="supporting" color="secondary">{domainSupporting(domain)}</Text>
+          <DomainDetails domain={domain} />
         </TightStack>
       ),
     },
     {
       key: "state",
       header: "Latest state",
-      width: proportional(1.2, { minWidth: 0 }),
+      width: proportional(1.3, { minWidth: 0 }),
       renderCell: (domain) => <DomainState domain={domain} />,
     },
     {
@@ -300,8 +322,9 @@ function DomainsTable({
     },
     {
       key: "actions",
-      header: "Actions",
-      width: pixel(96),
+      header: <VisuallyHidden>Actions</VisuallyHidden>,
+      width: pixel(56),
+      align: "end",
       renderCell: menu,
     },
   ];
@@ -489,7 +512,6 @@ export default function EmailDomains({ access, onAccessChange }: {
       <Page
         type="connection"
         mark={EMAIL_MARK}
-        status={<Text color="secondary">No domains yet</Text>}
         overlays={drawers}
       >
         <Region title="Domains">

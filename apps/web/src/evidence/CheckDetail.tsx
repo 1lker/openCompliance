@@ -1,7 +1,6 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
-import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
@@ -28,11 +27,10 @@ import type { RedactionRecord } from "../evidence-retention/redactionCodec";
 import { EvidenceRemediationWorkflow } from "../remediation";
 import { sessionScopeKey } from "../shared/access";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
-import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineFacts, InlineRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineRow, ListRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -69,118 +67,94 @@ function CheckRedactionsRegion({
   onView: (redaction: RedactionRecord) => void;
   onDownload: (redaction: RedactionRecord) => void;
 }) {
-  const narrow = useIsNarrow();
   const redactions = query.data?.pages.flatMap((page) => page.redactions) ?? [];
 
   return (
-    <>
-      <Divider />
-      <Region
-        title="Redacted copies"
-        level={3}
-        headingId="check-redactions-heading"
-        actions={canCreate ? (
-          <Button
-            label="Create redacted copy"
-            variant="secondary"
-            onClick={(event) => {
-              event.currentTarget.focus();
-              onOpenCreate();
-            }}
-          />
-        ) : undefined}
-      >
-        {query.isPending ? (
-          <RegionSkeleton label="Loading redacted copies" rows={2} />
-        ) : query.isError && redactions.length === 0 ? (
-          <PageFailure
-            kind="load"
-            title="Could not load redacted copies"
-            description="Try loading redacted copies again."
-            onRetry={() => void query.refetch()}
-          />
-        ) : redactions.length > 0 ? (
-          <ContentStack>
-            <Rows aria-label="Check redacted copies">
-              {redactions.map((redaction) => (
-                <ListItem
+    <Region
+      title="Redacted copies"
+      level={3}
+      headingId="check-redactions-heading"
+      actions={canCreate ? (
+        <Button
+          label="Create redacted copy"
+          variant="secondary"
+          onClick={(event) => {
+            event.currentTarget.focus();
+            onOpenCreate();
+          }}
+        />
+      ) : undefined}
+    >
+      {query.isPending ? (
+        <RegionSkeleton label="Loading redacted copies" rows={2} />
+      ) : query.isError && redactions.length === 0 ? (
+        <PageFailure
+          kind="load"
+          title="Could not load redacted copies"
+          description="Try loading redacted copies again."
+          onRetry={() => void query.refetch()}
+        />
+      ) : redactions.length > 0 ? (
+        <ContentStack>
+          <Rows aria-label="Check redacted copies">
+            {redactions.map((redaction) => {
+              const hiddenLabel = `Hidden: ${formatRedactedFieldList(redaction.redactedFields)}`;
+              return (
+                <ListRow
                   key={redaction.id}
-                  align="first-line"
-                  label={(
+                  title={(
                     <Text weight="semibold" hasTabularNumbers>
                       <DateText value={redaction.createdAt} withTime />
                     </Text>
                   )}
-                  description={(
-                    <TightStack as="span">
-                      <InlineFacts
-                        items={[
-                          <Text key="fields" type="supporting" color="secondary">
-                            Hidden: {formatRedactedFieldList(redaction.redactedFields)}
-                          </Text>,
-                          <Identifier key="fingerprint" value={redaction.redactedDigest} label="redacted copy fingerprint" />,
-                        ]}
-                      />
-                      <Text color="secondary">{redaction.reason}</Text>
-                    </TightStack>
-                  )}
-                  endContent={narrow ? (
+                  onActivate={() => onView(redaction)}
+                  activateHint={`View redacted copy ${redaction.id}`}
+                  meta={<Text type="supporting" color="secondary" maxLines={1}>{hiddenLabel}</Text>}
+                  metaTitle={hiddenLabel}
+                  menu={(
                     <MoreMenu
                       label={`Actions for redacted copy ${redaction.id}`}
                       alignment="end"
                       isDisabled={downloadingId !== null}
                       items={[
-                        { id: "view", label: "View", onClick: () => onView(redaction) },
+                        { id: "view", label: "View redacted copy", onClick: () => onView(redaction) },
                         { id: "download", label: "Download", onClick: () => onDownload(redaction) },
                       ]}
                     />
-                  ) : (
-                    <Actions>
-                      <Button
-                        label="View"
-                        aria-label={`View redacted copy ${redaction.id}`}
-                        variant="ghost"
-                        onClick={() => onView(redaction)}
-                      />
-                      <Button
-                        label="Download"
-                        aria-label={`Download redacted copy ${redaction.id}`}
-                        variant="ghost"
-                        isLoading={downloadingId === redaction.id}
-                        isDisabled={downloadingId !== null}
-                        onClick={() => onDownload(redaction)}
-                      />
-                    </Actions>
+                  )}
+                  body={(
+                    <TightStack>
+                      <Text color="secondary">{redaction.reason}</Text>
+                      <Identifier value={redaction.redactedDigest} label="redacted copy fingerprint" />
+                    </TightStack>
                   )}
                 />
-              ))}
-            </Rows>
-            {query.isFetchNextPageError && (
-              <PageFailure
-                kind="load"
-                title="Could not load more redacted copies"
-                description="Try loading older redacted copies again."
-                onRetry={() => void query.fetchNextPage()}
+              );
+            })}
+          </Rows>
+          {query.isFetchNextPageError && (
+            <PageFailure
+              kind="load"
+              title="Could not load more redacted copies"
+              description="Try loading older redacted copies again."
+              onRetry={() => void query.fetchNextPage()}
+            />
+          )}
+          {query.hasNextPage && (
+            <Actions stretchBelow="narrow">
+              <Button
+                label="Load more redacted copies"
+                variant="secondary"
+                isLoading={query.isFetchingNextPage}
+                onClick={() => void query.fetchNextPage()}
               />
-            )}
-            {query.hasNextPage && (
-              <Actions stretchBelow="narrow">
-                <Button
-                  label="Load more redacted copies"
-                  variant="secondary"
-                  isLoading={query.isFetchingNextPage}
-                  onClick={() => void query.fetchNextPage()}
-                />
-              </Actions>
-            )}
-          </ContentStack>
-        ) : (
-          <Text color="secondary">
-            No redacted copies created for this revision yet. Redacted copies hide selected fields while keeping the original evidence unchanged.
-          </Text>
-        )}
-      </Region>
-    </>
+            </Actions>
+          )}
+        </ContentStack>
+      ) : (
+        <Text color="secondary">No redacted copies for this revision yet.</Text>
+      )}
+    </Region>
   );
 }
 
@@ -451,7 +425,7 @@ export function CheckDetail({
                   const href = retentionHolderHref(blocker, access);
                   return (
                     <Text key={`${blocker.kind}:${blocker.id}`}>
-                      {href ? <Link href={href} hasUnderline>{blocker.label}</Link> : blocker.label}
+                      {href ? <Link href={href} color="inherit">{blocker.label}</Link> : blocker.label}
                       {blocker.reason ? ` — ${blocker.reason}` : ""}
                     </Text>
                   );
@@ -483,23 +457,18 @@ export function CheckDetail({
         )}
 
         {showPromotedException && access && onAccessChange && review.state.kind === "ready" && (
-          <>
-            <Divider />
-            <ExceptionGovernance
-              key={JSON.stringify([...sessionScopeKey(access), check.id, review.state.review.evidenceRevisionDigest])}
-              access={access}
-              checkId={check.id}
-              checkTitle={check.title}
-              digest={review.state.review.evidenceRevisionDigest}
-              factsPlacement="peek"
-              revalidateSession={review.revalidateSession}
-              onCheckUnavailable={onAccessChange}
-              reloadEvidence={() => review.reloadReview(false)}
-            />
-          </>
+          <ExceptionGovernance
+            key={JSON.stringify([...sessionScopeKey(access), check.id, review.state.review.evidenceRevisionDigest])}
+            access={access}
+            checkId={check.id}
+            checkTitle={check.title}
+            digest={review.state.review.evidenceRevisionDigest}
+            factsPlacement="peek"
+            revalidateSession={review.revalidateSession}
+            onCheckUnavailable={onAccessChange}
+            reloadEvidence={() => review.reloadReview(false)}
+          />
         )}
-
-        <Divider />
 
         <Region title="Rule" level={3} headingId="rule-heading">
           <Text as="p">{check.rule}</Text>
@@ -514,12 +483,10 @@ export function CheckDetail({
                   label={<Text type="label" weight="semibold">{observation.label}</Text>}
                   description={(
                     <TightStack as="span">
-                      <InlineFacts
-                        items={[
-                          <bdi key="source">{observation.source}</bdi>,
-                          <DateText key="recorded" value={observation.recordedAt} withTime />,
-                        ]}
-                      />
+                      <Text type="supporting" color="secondary"><bdi>{observation.source}</bdi></Text>
+                      <Text type="supporting" color="secondary" hasTabularNumbers>
+                        <DateText value={observation.recordedAt} withTime />
+                      </Text>
                       <WrittenText>
                         {observationDetail(observation.detail)}
                       </WrittenText>
@@ -560,36 +527,30 @@ export function CheckDetail({
         )}
 
         {showFollowUpDraft && !hideUnconfiguredDraft && access && onAccessChange && (
-          <>
-            <Divider />
-            <FollowUpDraft
-              key={`${access.workspaceId}:${access.memberId}:${check.id}`}
-              access={access}
-              checkId={check.id}
-              evidenceRevisionDigest={revisionDigest}
-              controller={draft}
-              onAccessChange={onAccessChange}
-            />
-          </>
+          <FollowUpDraft
+            key={`${access.workspaceId}:${access.memberId}:${check.id}`}
+            access={access}
+            checkId={check.id}
+            evidenceRevisionDigest={revisionDigest}
+            controller={draft}
+            onAccessChange={onAccessChange}
+          />
         )}
 
         {showAuditorReview && !hideEmptyOperatorReview && access && onAccessChange && onEvidenceSynced && onReviewNotFound && (
-          <>
-            <Divider />
-            <AuditorReview
-              key={JSON.stringify([...sessionScopeKey(access), check.id])}
-              checkId={check.id}
-              access={access}
-              followUpId={followUpId}
-              confirmed404={confirmedReview404}
-              controller={review}
-              resetDraftsRef={resetDraftsRef}
-              omitCurrentException={showPromotedException}
-              onEvidenceSynced={onEvidenceSynced}
-              onReviewNotFound={onReviewNotFound}
-              onAccessChange={onAccessChange}
-            />
-          </>
+          <AuditorReview
+            key={JSON.stringify([...sessionScopeKey(access), check.id])}
+            checkId={check.id}
+            access={access}
+            followUpId={followUpId}
+            confirmed404={confirmedReview404}
+            controller={review}
+            resetDraftsRef={resetDraftsRef}
+            omitCurrentException={showPromotedException}
+            onEvidenceSynced={onEvidenceSynced}
+            onReviewNotFound={onReviewNotFound}
+            onAccessChange={onAccessChange}
+          />
         )}
       </ContentStack>
 

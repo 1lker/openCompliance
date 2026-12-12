@@ -2,7 +2,6 @@
 // External security review finding/report/retest tracking is separate from this surface.
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import type { Check, WorkspaceAccess } from "../api";
@@ -279,22 +278,17 @@ export default function AuditorReview({
               onRetrySnapshot={retrySnapshot}
             />
 
-            {((showException && !omitCurrentException) || showFollowUps) && <Divider />}
-
             {showException && !omitCurrentException && (
-              <>
-                <ExceptionGovernance
-                  key={JSON.stringify([...sessionScopeKey(access), checkId, state.review.evidenceRevisionDigest])}
-                  access={access}
-                  checkId={checkId}
-                  checkTitle={state.review.evidence.title}
-                  digest={state.review.evidenceRevisionDigest}
-                  revalidateSession={revalidateSession}
-                  onCheckUnavailable={onAccessChange}
-                  reloadEvidence={() => reloadReview(false)}
-                />
-                {showFollowUps && <Divider />}
-              </>
+              <ExceptionGovernance
+                key={JSON.stringify([...sessionScopeKey(access), checkId, state.review.evidenceRevisionDigest])}
+                access={access}
+                checkId={checkId}
+                checkTitle={state.review.evidence.title}
+                digest={state.review.evidenceRevisionDigest}
+                revalidateSession={revalidateSession}
+                onCheckUnavailable={onAccessChange}
+                reloadEvidence={() => reloadReview(false)}
+              />
             )}
 
             {showFollowUps && (

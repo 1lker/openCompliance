@@ -13,7 +13,7 @@ import { isRecord } from "../shared/decoders";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, InlineFacts, PageFailure, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, PageFailure, Rows, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
@@ -196,7 +196,7 @@ export function ViewCheckRedactionDrawer({
               />
             ) : parsed ? (
               <Facts placement="peek">
-                {stringField(parsed, "title") && (
+                {stringField(parsed, "title") && stringField(parsed, "title") !== checkTitle && (
                   <MetadataListItem label="Title">
                     <Text>{stringField(parsed, "title")}</Text>
                   </MetadataListItem>
@@ -229,15 +229,13 @@ export function ViewCheckRedactionDrawer({
                     label={<Text type="label" weight="semibold">{observation.label}</Text>}
                     description={(
                       <TightStack as="span">
-                        {(observation.source || observation.recordedAt) && (
-                          <InlineFacts
-                            items={[
-                              observation.source && <bdi key="source">{observation.source}</bdi>,
-                              observation.recordedAt && (
-                                <DateText key="recorded" value={observation.recordedAt} withTime />
-                              ),
-                            ]}
-                          />
+                        {observation.source && (
+                          <Text type="supporting" color="secondary"><bdi>{observation.source}</bdi></Text>
+                        )}
+                        {observation.recordedAt && (
+                          <Text type="supporting" color="secondary" hasTabularNumbers>
+                            <DateText value={observation.recordedAt} withTime />
+                          </Text>
                         )}
                         <WrittenText>{observation.detail}</WrittenText>
                       </TightStack>

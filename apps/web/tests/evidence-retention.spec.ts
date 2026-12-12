@@ -1365,8 +1365,12 @@ test("CheckDetail displays retention due date and active holders and creates a c
   await expect(checkRedactionsList).not.toContainText(DIGEST_CHECK_REDACTED);
   await expect(checkRedactionsList).not.toContainText(DIGEST_CHECK_ORIG);
   await expect(checkRedactionsList.getByRole("button", { name: "Copy redacted copy fingerprint" })).toHaveCount(1);
-  await expect(checkRedactionsList.getByRole("button", { name: "View redacted copy red-chk-1" })).toBeVisible();
-  await expect(checkRedactionsList.getByRole("button", { name: "Download redacted copy red-chk-1" })).toBeVisible();
+  await expect(checkRedactionsList.getByRole("button", { name: /View redacted copy red-chk-1/ })).toBeVisible();
+  await expect(checkRedactionsList.getByRole("button", { name: "Download redacted copy red-chk-1" })).toHaveCount(0);
+  await checkRedactionsList.getByRole("button", { name: "Actions for redacted copy red-chk-1", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "View redacted copy", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Download", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(checkRedactionsList).toContainText("Hidden: Observation details, Observation sources");
 });
 

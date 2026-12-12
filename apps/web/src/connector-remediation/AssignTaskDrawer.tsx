@@ -9,7 +9,7 @@ import type { ApiError } from "../shared/apiError";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
-import { Facts, PageFailure } from "../ui/layout";
+import { Facts, PageFailure, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { severities, type DueDateDefaults, type RemediationTask, type Severity } from "./transport";
@@ -138,7 +138,11 @@ export default function AssignTaskDrawer({
   }
 
   const itemNoun = copy.itemNoun ?? "task";
-  const fixedNote = `fixed when the ${itemNoun} was recorded`;
+  const fixedNote = task?.severity && fixedDue
+    ? `Severity and due date were fixed when the ${itemNoun} was recorded.`
+    : task?.severity
+      ? `Severity was fixed when the ${itemNoun} was recorded.`
+      : `Due date was fixed when the ${itemNoun} was recorded.`;
   const dueDescription = copy.dueDescription ?? "UTC, today or later. Fixed once the task is recorded.";
   const isDirty = owner !== (task?.owner && !task.unowned ? task.owner.id : "") || severity !== (task?.severity ?? undefined)
     || due !== undefined || reason !== "";
@@ -152,18 +156,21 @@ export default function AssignTaskDrawer({
         knownPeople={task?.owner ? [task.owner] : undefined} />
       {existingTask ? (
         (task?.severity || fixedDue) && (
-          <Facts placement="stack">
-            {task?.severity && (
-              <MetadataListItem label="Severity">
-                <Text>{SEVERITY_LABEL[task.severity]} · {fixedNote}</Text>
-              </MetadataListItem>
-            )}
-            {fixedDue && (
-              <MetadataListItem label="Due date">
-                <Text><DateText value={fixedDue} /> · {fixedNote}</Text>
-              </MetadataListItem>
-            )}
-          </Facts>
+          <TightStack>
+            <Facts placement="stack">
+              {task?.severity && (
+                <MetadataListItem label="Severity">
+                  <Text>{SEVERITY_LABEL[task.severity]}</Text>
+                </MetadataListItem>
+              )}
+              {fixedDue && (
+                <MetadataListItem label="Due date">
+                  <Text><DateText value={fixedDue} /></Text>
+                </MetadataListItem>
+              )}
+            </Facts>
+            <Text type="supporting" color="secondary">{fixedNote}</Text>
+          </TightStack>
         )
       ) : (
         <>

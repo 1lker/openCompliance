@@ -112,7 +112,7 @@ function resolvePersonName(
 
 function renderTarget(target: NamedTarget, access: WorkspaceAccess): ReactNode {
   if (target.link && canOpenTarget(access, target.link.recordType)) {
-    return <Link href={target.link.href} hasUnderline><bdi>{target.value}</bdi></Link>;
+    return <Link href={target.link.href} color="inherit"><bdi>{target.value}</bdi></Link>;
   }
   return <bdi>{target.value}</bdi>;
 }
@@ -307,7 +307,7 @@ function ActivitySentence({
   if (event.kind === "test_setting_changed" && event.testTitle !== null) {
     const link = event.testRuleId ? recordLinkFor("test", event.testRuleId, event) : null;
     const testNode = link && canOpenTarget(access, "test")
-      ? <Link href={link.href} hasUnderline><bdi>{event.testTitle}</bdi></Link>
+      ? <Link href={link.href} color="inherit"><bdi>{event.testTitle}</bdi></Link>
       : <bdi>{event.testTitle}</bdi>;
     return <>{actorNode} updated test settings for {testNode}</>;
   }

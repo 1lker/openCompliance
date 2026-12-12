@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
@@ -136,7 +135,7 @@ function TaskSourceFacts({ provider, selfReported, access }: {
         <MetadataListItem label="Rule">
           <TightStack>
             {ruleLink ? (
-              <Link href={ruleLink} hasUnderline>{selfReported.ruleTitle}</Link>
+              <Link href={ruleLink} color="inherit">{selfReported.ruleTitle}</Link>
             ) : (
               <Text>{selfReported.ruleTitle}</Text>
             )}
@@ -615,79 +614,61 @@ export default function RemediationTaskDrawer({
           )}
         </Facts>
         {task.checkDetail && (
-          <>
-            <Divider />
-            <TaskCheck check={task.checkDetail} href={isInteractive ? checkLink : undefined} />
-          </>
+          <TaskCheck check={task.checkDetail} href={isInteractive ? checkLink : undefined} />
         )}
         {!task.checkDetail && findingLink && isInteractive && (
-          <>
-            <Divider />
-            <TaskFinding href={findingLink} />
-          </>
+          <TaskFinding href={findingLink} />
         )}
         {!task.checkDetail && task.sourceKind === "vendor_finding" && task.vendor && (
-          <>
-            <Divider />
-            <TaskVendor vendor={task.vendor} href={isInteractive ? vendorLink : undefined} />
-          </>
+          <TaskVendor vendor={task.vendor} href={isInteractive ? vendorLink : undefined} />
         )}
         {!task.checkDetail && task.sourceKind === "data_subject_request" && task.dataSubjectRequest && (
-          <>
-            <Divider />
-            <TaskDataSubjectRequest dsr={task.dataSubjectRequest} href={isInteractive ? dsrLink : undefined} />
-          </>
+          <TaskDataSubjectRequest dsr={task.dataSubjectRequest} href={isInteractive ? dsrLink : undefined} />
         )}
         {task.history.length > 0 && (
-          <>
-            <Divider />
-            <ContentStack as="section" aria-labelledby="remediation-task-history-heading">
-              <Heading level={3} id="remediation-task-history-heading">Task history</Heading>
-              <RemediationHistoryList history={task.history} access={access} ariaLabel="Task history" />
-            </ContentStack>
-          </>
+          <ContentStack as="section" aria-labelledby="remediation-task-history-heading">
+            <Heading level={3} id="remediation-task-history-heading">Task history</Heading>
+            <RemediationHistoryList history={task.history} access={access} ariaLabel="Task history" />
+          </ContentStack>
         )}
         {showFixForm && (
-          <>
-            <Divider />
-            <ContentStack as="section" aria-labelledby="remediation-task-fix-heading">
-              <Heading level={3} id="remediation-task-fix-heading">
-                {replacing ? "Replace the fix" : "Record the fix"}
-              </Heading>
-              <FileInput
-                label="Fix document"
-                value={file}
-                isDisabled={busy}
-                onChange={(next) => {
-                  const chosen = Array.isArray(next) ? next[0] ?? null : next;
-                  setFile(chosen);
+          <ContentStack as="section" aria-labelledby="remediation-task-fix-heading">
+            <Heading level={3} id="remediation-task-fix-heading">
+              {replacing ? "Replace the fix" : "Record the fix"}
+            </Heading>
+            <FileInput
+              label="Fix document"
+              value={file}
+              isDisabled={busy}
+              onChange={(next) => {
+                const chosen = Array.isArray(next) ? next[0] ?? null : next;
+                setFile(chosen);
+                requestId.current = undefined;
+                if (chosen && !title.trim()) setTitle(chosen.name.replace(/\.[^.]+$/, ""));
+              }}
+            />
+            <TextInput
+              label="Document title"
+              value={title}
+              isDisabled={busy}
+              onChange={(next) => { setTitle(next); requestId.current = undefined; }}
+            />
+            <Selector
+              label="Classification"
+              value={classification}
+              isDisabled={busy}
+              onChange={(value) => {
+                if (value) {
+                  setClassification(value as Classification);
                   requestId.current = undefined;
-                  if (chosen && !title.trim()) setTitle(chosen.name.replace(/\.[^.]+$/, ""));
-                }}
-              />
-              <TextInput
-                label="Document title"
-                value={title}
-                isDisabled={busy}
-                onChange={(next) => { setTitle(next); requestId.current = undefined; }}
-              />
-              <Selector
-                label="Classification"
-                value={classification}
-                isDisabled={busy}
-                onChange={(value) => {
-                  if (value) {
-                    setClassification(value as Classification);
-                    requestId.current = undefined;
-                  }
-                }}
-                options={(Object.keys(classificationLabels) as Classification[]).map((value) => ({
-                  value,
-                  label: classificationLabels[value],
-                }))}
-              />
-            </ContentStack>
-          </>
+                }
+              }}
+              options={(Object.keys(classificationLabels) as Classification[]).map((value) => ({
+                value,
+                label: classificationLabels[value],
+              }))}
+            />
+          </ContentStack>
         )}
       </ContentStack>
     </OriginScope>

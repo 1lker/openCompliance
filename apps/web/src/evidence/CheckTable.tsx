@@ -209,6 +209,7 @@ export function CheckTable({
       <Link
         ref={selected ? attachSelectedRef : undefined}
         href={href}
+        color="inherit"
         aria-label={label}
         weight="semibold"
         aria-current={selected ? "true" : undefined}
@@ -358,7 +359,7 @@ export function CheckTable({
             ? "The checks changed since this page was read; they start again on the newest page."
             : "Try another search or clear the active filters."}
           actions={newestHref ? (
-            <Link href={newestHref} hasUnderline>Newest checks</Link>
+            <Button label="Newest checks" href={newestHref} variant="secondary" />
           ) : onFiltersChange && hasFilters ? (
             <Button
               label="Clear filters"

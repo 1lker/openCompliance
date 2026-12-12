@@ -131,7 +131,13 @@ test("shows the facts strip, tests table, domains table with Add domain, and Run
 
 test("opens a result to show where its records were read and how to fix it", async ({ page }) => {
   await open(page, listed);
-  await page.getByRole("button", { name: "Records for DKIM key published on northwind.example" }).click();
+  const testsTable = page.getByRole("table", { name: "Email domain tests" });
+  await expect(testsTable.getByRole("button", { name: /^Records/ })).toHaveCount(0);
+  await testsTable.getByRole("button", { name: "Actions for DKIM key published on northwind.example" }).click();
+  await expect(page.getByRole("menuitem", { name: "View records" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Open test in catalog" }))
+    .toHaveAttribute("href", /\/tests\?rule=email-domain-dkim-key-published/);
+  await page.getByRole("menuitem", { name: "View records" }).click();
   const drawer = page.getByRole("dialog", { name: "DKIM key published" });
   await expect(drawer.getByText("This is not a pass")).toBeVisible();
   await expect(drawer.getByText("DNS TXT northwind.example through the system resolver", { exact: false })).toBeVisible();
@@ -419,7 +425,7 @@ test("lists every record a result read, also two that read alike", async ({ page
     ],
   };
   await open(page, { ...listed, domains: [{ ...domain, results: [twice] }] });
-  await page.getByRole("button", { name: "Records for DKIM key published on northwind.example" }).click();
+  await page.getByRole("table", { name: "Email domain tests" }).getByRole("link", { name: "DKIM key published" }).click();
   const records = page.getByRole("dialog", { name: "DKIM key published" }).getByRole("region", { name: "Records as read" });
   await expect(records.getByText("The name has no TXT record.")).toHaveCount(2);
   await expect(records.getByText("google._domainkey.northwind.example", { exact: false })).toBeVisible();

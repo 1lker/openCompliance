@@ -169,7 +169,7 @@ export function CreateCheckRedactionDrawer({
     <FormDrawer
       isOpen={isOpen}
       title="Create redacted copy"
-      subtitle={`${checkTitle}. Hides selected fields with [REDACTED] while keeping the original evidence unchanged.`}
+      subtitle={checkTitle}
       onClose={onClose}
       onSubmit={() => void submit()}
       submitLabel="Create redacted copy"
@@ -179,7 +179,7 @@ export function CreateCheckRedactionDrawer({
     >
       <CheckboxList
         label="Fields to hide"
-        description="Selected fields are replaced with [REDACTED] in the copy."
+        description="Replaced with [REDACTED] in the copy; the original evidence stays unchanged."
         value={selectedPresets}
         onChange={setSelectedPresets}
         status={submitted && fieldsProblem ? { type: "error", message: fieldsProblem } : undefined}
@@ -196,6 +196,7 @@ export function CreateCheckRedactionDrawer({
       >
         <TextInput
           label="Additional field paths"
+          isLabelHidden
           isOptional
           description="Comma-separated field paths to hide, such as observations.actor or accountEmail."
           value={customFields}

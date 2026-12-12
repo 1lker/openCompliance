@@ -697,11 +697,15 @@ test("created redacted copy can be viewed in side panel, downloaded, and its fin
   await expect(createDrawer).toBeHidden();
 
   await expect(region.getByRole("button", { name: /Copy redacted copy fingerprint/ })).toBeVisible();
-  await expect(region.getByRole("button", { name: "View redacted copy 77" })).toBeVisible();
-  await expect(region.getByRole("button", { name: "Download redacted copy 77" })).toBeVisible();
+  await expect(region.getByRole("button", { name: /View redacted copy 77/ })).toBeVisible();
+  await expect(region.getByRole("button", { name: "Download redacted copy 77" })).toHaveCount(0);
+  await region.getByRole("button", { name: "Actions for redacted copy 77", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "View redacted copy", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Download", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
 
-  // View redacted copy in non-modal side panel.
-  await region.getByRole("button", { name: "View redacted copy 77" }).click();
+  // View redacted copy in non-modal side panel by clicking the row.
+  await region.getByRole("button", { name: /View redacted copy 77/ }).click();
   const viewPanel = page.getByRole("dialog", { name: "Redacted copy", exact: true });
   await expect(viewPanel).toBeVisible();
   await expect(viewPanel).not.toHaveAttribute("aria-modal", "true");
@@ -1075,9 +1079,10 @@ test("Home Fixes in progress requests status=open, links nonconformity and contr
   const fixes = page.getByRole("region", { name: "Fixes in progress", exact: true });
   await expect(fixes).toBeVisible();
   expect(remediationQueries).toContain("?status=open");
-  await expect(fixes.getByRole("link", { name: `Open nonconformity ${ncTask.title}` }))
+  await expect(fixes.getByRole("button", { name: /Open task|Open nonconformity|Open control/ })).toHaveCount(0);
+  await expect(fixes.getByRole("link", { name: new RegExp(`${ncTask.title}.*Open nonconformity`) }))
     .toHaveAttribute("href", "/audits/internal?nonconformity=44");
-  await expect(fixes.getByRole("link", { name: `Open control ${crTask.title}` }))
+  await expect(fixes.getByRole("link", { name: new RegExp(`${crTask.title}.*Open control`) }))
     .toHaveAttribute("href", "/controls?control=15&revision=2");
 
   // Opening the nonconformity task in RemediationTaskDrawer from My work shows the effectiveness-review

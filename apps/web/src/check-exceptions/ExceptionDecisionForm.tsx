@@ -1,5 +1,4 @@
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { Divider } from "@astryxdesign/core/Divider";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
@@ -83,7 +82,6 @@ export default function ExceptionDecisionForm({ proposal, checkTitle, notIndepen
         <Text type="label">Proposal rationale</Text>
         <WrittenText as="p" color="secondary">{proposal.reason}</WrittenText>
       </TightStack>
-      <Divider />
       <RadioList label="Decision" value={decision ?? ""} isRequired isDisabled={busy}
         status={fieldStatus(problem, "decision") ?? (decision === "rejected" ? refusalStatus : undefined)}
         onChange={(value) => {
