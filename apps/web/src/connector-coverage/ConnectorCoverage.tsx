@@ -1,9 +1,13 @@
 import { Button } from "@astryxdesign/core/Button";
+import { Link } from "@astryxdesign/core/Link";
+import { Text } from "@astryxdesign/core/Text";
 import { useCallback } from "react";
 import type { WorkspaceAccess } from "../api";
+import { workspaceHref } from "../routes/paths";
 import { ApiError } from "../shared/apiError";
 import { Page, PageFailure } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { lacksViewCapability } from "../workspace-session/capabilities";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import ConnectorList from "./ConnectorList";
@@ -13,7 +17,8 @@ import FrameworkCounts from "./FrameworkCounts";
 import { useConnectorCoverage } from "./useConnectorCoverage";
 
 const LIST_SEARCH = "?view=connector-coverage";
-const PAGE_DESCRIPTION = "What each connector would test and which of your framework requirements that covers.";
+const ADMIN_PAGE_DESCRIPTION = "How your active framework requirements map to automated connector tests.";
+const PROGRAM_PAGE_DESCRIPTION = "What each connector tests and which of your framework requirements that supports.";
 
 export default function ConnectorCoverage({ access, search, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
@@ -25,10 +30,14 @@ export default function ConnectorCoverage({ access, search, onNavigateSearch, on
     onAccessChange(failure instanceof ApiError ? failure : undefined);
   }, [onAccessChange]);
   const { coverage, loadedAt, status, reload } = useConnectorCoverage(access, accessFailure);
+  // Administrators already have the unified 37-tool directory on All connectors; roles without
+  // workspace administration (e.g. Compliance Manager) inspect connectors once here.
+  const canOpenConnectors = !lacksViewCapability(access, "connectors");
+  const pageDescription = canOpenConnectors ? ADMIN_PAGE_DESCRIPTION : PROGRAM_PAGE_DESCRIPTION;
 
   if (status === "unavailable") {
     return (
-      <Page type="overview" description={PAGE_DESCRIPTION}>
+      <Page type="overview" description={pageDescription}>
         <PageFailure
           kind="denied"
           headingLevel={2}
@@ -40,7 +49,7 @@ export default function ConnectorCoverage({ access, search, onNavigateSearch, on
   }
   if (!coverage) {
     return status === "error" ? (
-      <Page type="overview" description={PAGE_DESCRIPTION}>
+      <Page type="overview" description={pageDescription}>
         <PageFailure
           kind="load"
           headingLevel={2}
@@ -56,7 +65,7 @@ export default function ConnectorCoverage({ access, search, onNavigateSearch, on
   return (
     <Page
       type="overview"
-      description={PAGE_DESCRIPTION}
+      description={pageDescription}
       notice={status === "error" ? (
         <PageFailure
           kind="refresh"
@@ -89,11 +98,19 @@ export default function ConnectorCoverage({ access, search, onNavigateSearch, on
       )}
     >
       <FrameworkCounts frameworks={coverage.frameworks} />
-      <ConnectorList
-        connectors={coverage.connectors}
-        opened={selected?.provider}
-        onOpen={(provider) => onNavigateSearch(connectorPeekSearch(provider), { replace: selected !== undefined, settled: true })}
-      />
+      {canOpenConnectors ? (
+        <Text color="secondary">
+          Browse automated tests and active-framework requirements for each connector in{" "}
+          <Link href={workspaceHref("connectors")} type="inherit" hasUnderline>All connectors</Link>.
+        </Text>
+      ) : (
+        <ConnectorList
+          connectors={coverage.connectors}
+          hasFrameworks={coverage.frameworks.length > 0}
+          opened={selected?.provider}
+          onOpen={(provider) => onNavigateSearch(connectorPeekSearch(provider), { replace: selected !== undefined, settled: true })}
+        />
+      )}
     </Page>
   );
 }

@@ -120,7 +120,7 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
   const { label, resources, setup } = providerDisplay[connector.provider];
   const { health, detail } = CONNECTOR_STATES[connector.state];
   // Program management reads coverage too; only workspace administration opens a connector's
-  // screen and Setup check, so only it is offered them.
+  // screen and Workspace settings, so only it is offered them.
   const administers = !lacksViewCapability(access, "connectors");
   return (
     <PeekPanel
@@ -151,7 +151,7 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
           <InlineRow>
             <Link href={setupGuideHref(connector.provider)} isExternalLink hasUnderline>Setup guide</Link>
             {!lacksViewCapability(access, "setup-check") && (
-              <Link href={workspaceHref("setup-check")} hasUnderline>Open Setup check</Link>
+              <Link href={workspaceHref("setup-check")} hasUnderline>Open Workspace settings</Link>
             )}
           </InlineRow>
         </MetadataListItem>

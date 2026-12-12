@@ -379,6 +379,9 @@ export default function ConnectorsShell({
           id: item.view,
           label: item.label,
           href: workspaceHref(item.view),
+          ...(item.view === "prowler-scans"
+            ? { startContent: <Mark kind="scanner" id="prowler" inline>{null}</Mark> }
+            : {}),
         })),
       });
     }
@@ -409,10 +412,6 @@ export default function ConnectorsShell({
     return result;
   }, [allowedOverview, canReadConnectors, connectedProviders]);
 
-  // Below 1024 px a connector's page offers the picker only while another connector is connected.
-  const hasConnectedSibling =
-    activeProvider === undefined || connectedProviders.some((provider) => provider !== activeProvider);
-
   const selectInner = useCallback(
     (id: string) => {
       if (CONNECTOR_TAB_VIEWS.has(id)) {
@@ -438,8 +437,6 @@ export default function ConnectorsShell({
           groups={groups}
           activeId={activeInnerId}
           onSelect={selectInner}
-          hideCompactPicker={!hasConnectedSibling}
-          hideCompactPickerLabel
         >
           {children}
         </InnerNavLayout>
