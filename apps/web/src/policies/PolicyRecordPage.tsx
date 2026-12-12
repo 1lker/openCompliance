@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
@@ -10,7 +9,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { hrefForViewSearch, viewForPath } from "../routes/paths";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { useRecordTitle } from "../ui/documentTitle";
-import { ContentStack, Page, PageFailure, Rows, TightStack } from "../ui/layout";
+import { ContentStack, NotFound, Page, PageFailure, Rows, TightStack } from "../ui/layout";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -90,12 +89,13 @@ export default function PolicyRecordPage({
   if (state.kind === "missing") {
     return (
       <Page type="record" title="Policy" breadcrumbs={crumbs("Not found")}>
-        <EmptyState
+        <NotFound
           headingLevel={2}
-          title="Policy not found"
-          description="It may not exist in this workspace, or you may not have access to it."
-          actions={<Link href={backHref} hasUnderline>Back to policies</Link>}
-        />
+          hint="It may not exist in this workspace, or you may not have access to it."
+          action={<Link href={backHref} hasUnderline>Back to policies</Link>}
+        >
+          Policy not found
+        </NotFound>
       </Page>
     );
   }

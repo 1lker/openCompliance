@@ -26,6 +26,7 @@ import {
   InlineFacts,
   ItemLines,
   MachineText,
+  NotFound,
   Page,
   PageFailure,
   Region,
@@ -481,12 +482,13 @@ export default function ChangeRecordPage({
   if (!validId || notFound) {
     return (
       <Page type="record" title="Change record" breadcrumbs={breadcrumbs("Not found")}>
-        <EmptyState
+        <NotFound
           headingLevel={2}
-          title="Change record not found"
-          description="It may not exist, or it may not be shared with you."
-          actions={<Link href={registerHref} color="inherit">Back to changes</Link>}
-        />
+          hint="It may not exist, or it may not be shared with you."
+          action={<Link href={registerHref} color="inherit">Back to changes</Link>}
+        >
+          Change record not found
+        </NotFound>
       </Page>
     );
   }

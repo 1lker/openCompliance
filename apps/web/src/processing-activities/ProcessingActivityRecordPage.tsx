@@ -29,6 +29,7 @@ import {
   Facts,
   InlineFacts,
   ItemLines,
+  NotFound,
   Page,
   PageFailure,
   Region,
@@ -967,12 +968,13 @@ export default function ProcessingActivityRecordPage({
   if (notFound) {
     return (
       <Page type="record" title="Processing activity" breadcrumbs={breadcrumbs("Not found")}>
-        <EmptyState
+        <NotFound
           headingLevel={2}
-          title="Processing activity not found"
-          description="It may not exist in this workspace, or you may not have access to it."
-          actions={<Link href={backHref}>Back to processing activities</Link>}
-        />
+          hint="It may not exist in this workspace, or you may not have access to it."
+          action={<Link href={backHref}>Back to processing activities</Link>}
+        >
+          Processing activity not found
+        </NotFound>
       </Page>
     );
   }

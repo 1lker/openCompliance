@@ -23,6 +23,7 @@ import {
   InlineRow,
   ItemLines,
   MachineText,
+  NotFound,
   Page,
   PageFailure,
   PageHeaderMenu,
@@ -558,12 +559,12 @@ export default function IncidentsRegister({
       <OverlayPresence value={canManage && drawer?.kind === "close" && !closeIncidentTarget}>
         <InfoDrawer title="Close incident" isOpen onClose={() => setDrawer(null)}>
           {detailQuery.notFound ? (
-            <EmptyState
-              isCompact
-              headingLevel={2}
-              title="Incident not found"
-              description="It may not exist, or it may not be shared with you."
-            />
+            <NotFound
+              headingLevel={3}
+              hint="It may not exist, or it may not be shared with you."
+            >
+              Incident not found
+            </NotFound>
           ) : detailQuery.isError ? (
             <PageFailure
               kind="load"

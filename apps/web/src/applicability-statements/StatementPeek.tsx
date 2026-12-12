@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -9,7 +8,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { controlRecordHref } from "../controls/links";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
-import { Facts, InlineFact, InlineFacts, PageFailure, Rows } from "../ui/layout";
+import { Facts, InlineFact, InlineFacts, NotFound, PageFailure, Rows } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -107,12 +106,7 @@ export default function StatementPeek({
       ) : undefined}
     >
       {detail.notFound ? (
-        <EmptyState
-          isCompact
-          headingLevel={3}
-          title="Statement not found"
-          description="It may not exist in this workspace."
-        />
+        <NotFound headingLevel={3} hint="It may not exist in this workspace.">Statement not found</NotFound>
       ) : detail.unavailable ? (
         <PageFailure
           kind="denied"

@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -8,7 +7,7 @@ import { formatBytes } from "../../evidence-documents/transport";
 import { workspaceHref } from "../../routes/paths";
 import { DateText } from "../../ui/DateText";
 import { Identifier } from "../../ui/Identifier";
-import { ContentStack, Facts, InlineFact, InlineFacts, TightStack } from "../../ui/layout";
+import { ContentStack, Facts, InlineFact, InlineFacts, NotFound, TightStack } from "../../ui/layout";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../../ui/overlay/PeekBlock";
 import { PeekPanel } from "../../ui/overlay/PeekPanel";
@@ -155,12 +154,12 @@ function PublishedDocumentPeekBody({
     >
       {!activeDocument ? (
         <ContentStack id={TRUST_CENTER_PEEK_ID}>
-          <EmptyState
-            isCompact
+          <NotFound
             headingLevel={3}
-            title="Document not found"
-            description="This Trust Center publication could not be found in this workspace."
-          />
+            hint="This Trust Center publication could not be found in this workspace."
+          >
+            Document not found
+          </NotFound>
         </ContentStack>
       ) : (
         <>

@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -20,7 +19,7 @@ import { sessionScopeKey } from "../shared/access";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineFact, InlineFacts, PageFailure, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineFact, InlineFacts, NotFound, PageFailure, Rows, TightStack } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -211,12 +210,7 @@ function LinkedScopePeek({
       footer={<Button label="Open in Program scope" variant="secondary" href={href} />}
     >
       {missing ? (
-        <EmptyState
-          isCompact
-          headingLevel={3}
-          title="Scope entry not found"
-          description="It may not exist in this workspace."
-        />
+        <NotFound headingLevel={3} hint="It may not exist in this workspace.">Scope entry not found</NotFound>
       ) : !detail && query.isError ? (
         <PageFailure
           kind="load"
@@ -304,12 +298,12 @@ function LinkedDocumentPeek({
       footer={<Button label="Open in Evidence" variant="secondary" href={href} />}
     >
       {missing ? (
-        <EmptyState
-          isCompact
+        <NotFound
           headingLevel={3}
-          title="Evidence document not found"
-          description="It may not exist in this workspace, or you may not have access to it."
-        />
+          hint="It may not exist in this workspace, or you may not have access to it."
+        >
+          Evidence document not found
+        </NotFound>
       ) : !detail && query.isError ? (
         <PageFailure
           kind="load"

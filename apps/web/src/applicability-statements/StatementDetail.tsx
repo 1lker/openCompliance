@@ -1,6 +1,5 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Text } from "@astryxdesign/core/Text";
@@ -11,7 +10,7 @@ import { controlRecordHref } from "../controls/links";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
-import { ContentStack, Facts, Page, PageFailure, Region } from "../ui/layout";
+import { ContentStack, Facts, NotFound, Page, PageFailure, Region } from "../ui/layout";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -96,12 +95,13 @@ export default function StatementDetail({
   if (detail.notFound) {
     return (
       <Page type="record" title="Statement" breadcrumbs={crumbs("Statement")}>
-        <EmptyState
-          title="Statement not found"
+        <NotFound
           headingLevel={2}
-          description={`It may not exist in this workspace. Choose a statement from ${resolvedListLabel}.`}
-          actions={<Button label="Back to statements" variant="secondary" href={resolvedListHref} />}
-        />
+          hint={`It may not exist in this workspace. Choose a statement from ${resolvedListLabel}.`}
+          action={<Button label="Back to statements" variant="secondary" href={resolvedListHref} />}
+        >
+          Statement not found
+        </NotFound>
       </Page>
     );
   }

@@ -1,10 +1,9 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
-import { ContentStack, Facts, InlineFacts, PageFailure } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, NotFound, PageFailure } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { OwnerField } from "../ui/people/OwnerField";
@@ -139,12 +138,12 @@ export default function ProcessingActivityPeek({
       focusKey={activityId}
     >
       {notFound ? (
-        <EmptyState
-          isCompact
-          headingLevel={2}
-          title="Processing activity not found"
-          description="It may not exist in this workspace or may have been removed from view."
-        />
+        <NotFound
+          headingLevel={3}
+          hint="It may not exist in this workspace or may have been removed from view."
+        >
+          Processing activity not found
+        </NotFound>
       ) : !activity && isLoading ? (
         <PeekSkeleton label="Loading processing activity" />
       ) : !activity && isError ? (

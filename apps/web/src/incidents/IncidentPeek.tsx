@@ -1,9 +1,8 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, PageFailure } from "../ui/layout";
+import { ContentStack, Facts, NotFound, PageFailure } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
@@ -163,12 +162,12 @@ export default function IncidentPeek({
         )}
 
         {notFound ? (
-          <EmptyState
-            isCompact
-            headingLevel={2}
-            title="Incident not found"
-            description="It may not exist, or it may not be shared with you."
-          />
+          <NotFound
+            headingLevel={3}
+            hint="It may not exist, or it may not be shared with you."
+          >
+            Incident not found
+          </NotFound>
         ) : !record && isLoading ? (
           <PeekSkeleton label="Loading incident preview" />
         ) : record && (

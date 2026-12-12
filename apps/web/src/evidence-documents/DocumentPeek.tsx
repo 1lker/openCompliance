@@ -16,7 +16,7 @@ import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineFacts, ListRow, PageFailure, Rows, TruncatedMachineValue } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, ListRow, NotFound, PageFailure, Rows, TruncatedMachineValue } from "../ui/layout";
 import { focusAfterClosingModals } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -537,12 +537,7 @@ export function DocumentPeek({
           />
         )}
         {detail.kind === "missing" && (
-          <PageFailure
-            kind="denied"
-            headingLevel={3}
-            title="Document not found"
-            description="This document may have been removed or is no longer available."
-          />
+          <NotFound headingLevel={3} hint="It may have been removed.">Document not found</NotFound>
         )}
         {detail.kind === "error" && (
           <PageFailure

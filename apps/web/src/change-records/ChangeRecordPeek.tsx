@@ -1,11 +1,10 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, ItemLines, PageFailure } from "../ui/layout";
+import { ContentStack, Facts, ItemLines, NotFound, PageFailure } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
@@ -173,12 +172,12 @@ export function ChangeRecordPeek({
       focusKey={changeId}
     >
       {notFound ? (
-        <EmptyState
-          isCompact
-          headingLevel={2}
-          title="Change record not found"
-          description="It may not exist, or it may not be shared with you."
-        />
+        <NotFound
+          headingLevel={3}
+          hint="It may not exist, or it may not be shared with you."
+        >
+          Change record not found
+        </NotFound>
       ) : !record && loading ? (
         <PeekSkeleton label="Loading change record" />
       ) : !record && error ? (

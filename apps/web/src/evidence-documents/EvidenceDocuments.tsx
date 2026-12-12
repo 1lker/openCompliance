@@ -12,7 +12,7 @@ import { personInSentence } from "../program-scope/ScopeRecords";
 import { hrefForViewSearch } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Actions, ContentStack, FilterBar, Page, PageFailure, RegisterTable, TightStack } from "../ui/layout";
+import { Actions, ContentStack, FilterBar, NotFound, Page, PageFailure, RegisterTable, TightStack } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { NotSetUp } from "../ui/NotSetUp";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -165,12 +165,13 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   let body;
   if (documentUnavailable) {
     body = (
-      <EmptyState
-        title="Document unavailable"
-        description="This document could not be found in the current workspace."
+      <NotFound
         headingLevel={2}
-        actions={<Link href={hrefForViewSearch(documentsListSearch(vm.filters.search, null))} hasUnderline>Back to documents</Link>}
-      />
+        hint="It may not exist in this workspace."
+        action={<Link href={hrefForViewSearch(documentsListSearch(vm.filters.search, null))}>Back to documents</Link>}
+      >
+        Document not found
+      </NotFound>
     );
   } else if (list.kind === "loading") {
     body = <PageSkeleton kind="register" label="Loading documents" rows={3} />;

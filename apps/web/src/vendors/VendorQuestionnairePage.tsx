@@ -863,12 +863,13 @@ function LoadedQuestionnairePage({
             : undefined}
         />
       ) : effectivePhase === "missing" ? (
-        <EmptyState
+        <NotFound
           headingLevel={2}
-          title="Vendor not found"
-          description="It may not exist, or it may not be shared with you."
-          actions={<Link href={listHref} hasUnderline>Back to vendors</Link>}
-        />
+          hint="It may not exist, or it may not be shared with you."
+          action={<Link href={listHref} hasUnderline>Back to vendors</Link>}
+        >
+          Vendor not found
+        </NotFound>
       ) : effectivePhase === "failed" || !vm.data ? (
         <PageFailure
           kind="load"

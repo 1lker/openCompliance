@@ -1,12 +1,11 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, ItemLines, PageFailure } from "../ui/layout";
+import { ContentStack, Facts, ItemLines, NotFound, PageFailure } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { OwnerField } from "../ui/people/OwnerField";
@@ -111,16 +110,16 @@ export function DsrPeekDrawer({
       footer={footer}
     >
       {notFound ? (
-        <EmptyState
-          headingLevel={2}
-          isCompact
-          title="Request not found"
-          description={
+        <NotFound
+          headingLevel={3}
+          hint={
             access.role === "reviewer"
               ? "It may not exist, or it may not be shared with your engagement."
               : "It may not exist in this workspace."
           }
-        />
+        >
+          Request not found
+        </NotFound>
       ) : !record && detailQuery.isPending ? (
         <PeekSkeleton label="Loading request preview" />
       ) : !record ? (

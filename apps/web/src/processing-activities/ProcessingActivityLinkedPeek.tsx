@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -28,7 +27,7 @@ import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineRow, PageFailure } from "../ui/layout";
+import { ContentStack, Facts, InlineRow, NotFound, PageFailure } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
@@ -275,12 +274,7 @@ function LinkedScopeEntryPeek({
       ) : undefined}
     >
       {missing ? (
-        <EmptyState
-          isCompact
-          headingLevel={2}
-          title="Scope entry not found"
-          description="It may not exist in this workspace."
-        />
+        <NotFound headingLevel={3} hint="It may not exist in this workspace.">Scope entry not found</NotFound>
       ) : !detail && query.isError ? (
         <PageFailure
           kind="load"

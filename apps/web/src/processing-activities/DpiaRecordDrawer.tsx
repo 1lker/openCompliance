@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
@@ -11,7 +10,7 @@ import { workspaceHref } from "../routes/paths";
 import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { useActionToast } from "../ui/feedback";
-import { PageFailure } from "../ui/layout";
+import { NotFound, PageFailure } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { lacksViewCapability } from "../workspace-session/capabilities";
@@ -405,12 +404,12 @@ export function DpiaRecordDrawer({
     >
       {!detailReady ? (
         detailQuery.notFound ? (
-          <EmptyState
-            isCompact
-            headingLevel={2}
-            title="Processing activity not found"
-            description="It may not exist in this workspace or may have been removed from view."
-          />
+          <NotFound
+            headingLevel={3}
+            hint="It may not exist in this workspace or may have been removed from view."
+          >
+            Processing activity not found
+          </NotFound>
         ) : detailQuery.isError ? (
           <PageFailure
             kind="load"

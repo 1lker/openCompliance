@@ -21,11 +21,11 @@ import { fieldStatus, useActionToast, type FieldProblem } from "../ui/feedback";
 import {
   ContentStack,
   Facts,
-  type FactItem,
   IndentedRow,
   InlineRow,
   ItemLines,
   MachineText,
+  NotFound,
   Page,
   PageFailure,
   PageHeaderMenu,
@@ -34,6 +34,7 @@ import {
   Rows,
   TabPanel,
   TightStack,
+  type FactItem,
 } from "../ui/layout";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
@@ -1051,12 +1052,13 @@ export default function IncidentDetailPage({
   if (detail.notFound) {
     return (
       <Page type="record" title="Incident" breadcrumbs={crumbs("Not found")}>
-        <EmptyState
+        <NotFound
           headingLevel={2}
-          title="Incident not found"
-          description="It may not exist, or it may not be shared with you."
-          actions={<Link href={backHref} color="inherit">Back to incidents</Link>}
-        />
+          hint="It may not exist, or it may not be shared with you."
+          action={<Link href={backHref} color="inherit">Back to incidents</Link>}
+        >
+          Incident not found
+        </NotFound>
       </Page>
     );
   }

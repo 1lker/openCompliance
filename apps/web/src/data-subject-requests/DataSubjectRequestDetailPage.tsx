@@ -1,6 +1,5 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -14,7 +13,7 @@ import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
-import { ContentStack, Facts, Page, PageFailure, PageHeaderMenu } from "../ui/layout";
+import { ContentStack, Facts, NotFound, Page, PageFailure, PageHeaderMenu } from "../ui/layout";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -152,15 +151,14 @@ export function DataSubjectRequestDetailPage({
   if (isMissing) {
     return (
       <Page type="record" title="Data subject request" breadcrumbs={crumbs("Not found")}>
-        <EmptyState
+        <NotFound
           headingLevel={2}
-          title="Request not found"
-          description={
+          hint={
             access.role === "reviewer"
               ? "It may not exist in this workspace, or it may not be shared with your engagement."
               : "It may not exist in this workspace."
           }
-          actions={(
+          action={(
             <Button
               label="Back to data subject requests"
               variant="secondary"
@@ -172,7 +170,9 @@ export function DataSubjectRequestDetailPage({
               }}
             />
           )}
-        />
+        >
+          Request not found
+        </NotFound>
       </Page>
     );
   }
