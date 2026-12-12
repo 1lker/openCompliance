@@ -61758,7 +61758,7 @@
               },
               {
                 "$ref": "#/components/schemas/ActivityDisclosureAcknowledgement",
-                "description": "Explicit operator disclosure acknowledgement recorded on `trust_center_document_published`\nwhen publishing a non-public evidence document."
+                "description": "Explicit operator disclosure acknowledgement recorded on `trust_center_document_published`\nor a version-switching `trust_center_document_updated` for a non-public evidence document."
               }
             ]
           },
@@ -62258,6 +62258,17 @@
             ],
             "description": "The test's title, from the catalog."
           },
+          "trustCenterDocumentUpdate": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ActivityTrustCenterDocumentUpdate",
+                "description": "What changed in an in-place `trust_center_document_updated` event (title, summary, or version)."
+              }
+            ]
+          },
           "vendorName": {
             "type": [
               "string",
@@ -62411,6 +62422,29 @@
           "windowSeconds": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "ActivityTrustCenterDocumentUpdate": {
+        "type": "object",
+        "required": [
+          "changedFields"
+        ],
+        "properties": {
+          "changedFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrustCenterDocumentChangedField"
+            },
+            "description": "Which fields changed in the in-place update (`title`, `summary`, or `version`)."
+          },
+          "previousDocumentVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The previously published evidence document version when `version` changed."
           }
         }
       },
@@ -137491,6 +137525,23 @@
           "status": {
             "$ref": "#/components/schemas/TrustCenterDocumentStatus"
           },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
           "withdrawnAt": {
             "type": [
               "string",
@@ -137509,6 +137560,14 @@
             ]
           }
         }
+      },
+      "TrustCenterDocumentChangedField": {
+        "type": "string",
+        "enum": [
+          "title",
+          "summary",
+          "version"
+        ]
       },
       "TrustCenterDocumentResponse": {
         "type": "object",

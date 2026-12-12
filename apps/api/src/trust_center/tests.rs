@@ -2356,8 +2356,15 @@ async fn update_published_document_edits_metadata_and_bumps_version_in_place_wit
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn update_published_document_preserves_publisher_and_post_idempotency_across_operators() {
     let fx = fixture().await;
-    let omar_cookie =
-        sign_in_as(&fx.pool, &fx.app, &fx.workspace, "omar", Role::Operator, &[]).await;
+    let omar_cookie = sign_in_as(
+        &fx.pool,
+        &fx.app,
+        &fx.workspace,
+        "omar",
+        Role::Operator,
+        &[],
+    )
+    .await;
     sqlx::query(
         "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
          VALUES ($1, 'omar', 'Omar Haddad')
@@ -2520,7 +2527,10 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
     .await;
     assert_eq!(
         (status, priya_retry_a),
-        (StatusCode::CONFLICT, json!({ "error": "request_id_reused" }))
+        (
+            StatusCode::CONFLICT,
+            json!({ "error": "request_id_reused" })
+        )
     );
 
     // Even when Omar has not used the same requestId, bumping Priya's Doc C keeps Priya's
@@ -2578,7 +2588,10 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
     .await;
     assert_eq!(
         (status, priya_retry_c),
-        (StatusCode::CONFLICT, json!({ "error": "request_id_reused" }))
+        (
+            StatusCode::CONFLICT,
+            json!({ "error": "request_id_reused" })
+        )
     );
 
     let (status, overview) = call_json(
@@ -2625,8 +2638,7 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn update_published_document_refuses_conflicts_invalid_versions_missing_targets_and_actor_mismatch()
-{
+async fn update_published_document_refuses_conflicts_invalid_versions_and_actor_mismatch() {
     let fx = fixture().await;
     let priya = UploadActor {
         app: &fx.app,

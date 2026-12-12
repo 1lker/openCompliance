@@ -9304,6 +9304,7 @@ export interface components {
             testSettingLabel?: string | null;
             /** @description The test's title, from the catalog. */
             testTitle?: string | null;
+            trustCenterDocumentUpdate?: null | components["schemas"]["ActivityTrustCenterDocumentUpdate"];
             /** @description Name of the vendor an audit reviewer's vendor read is about. */
             vendorName?: string | null;
             /** @description Vulnerability ID and title when the event concerns a vulnerability. */
@@ -9351,6 +9352,15 @@ export interface components {
             source?: string | null;
             /** Format: int32 */
             windowSeconds: number;
+        };
+        ActivityTrustCenterDocumentUpdate: {
+            /** @description Which fields changed in the in-place update (`title`, `summary`, or `version`). */
+            changedFields: components["schemas"]["TrustCenterDocumentChangedField"][];
+            /**
+             * Format: int32
+             * @description The previously published evidence document version when `version` changed.
+             */
+            previousDocumentVersion?: number | null;
         };
         AddEmailDomain: {
             /** @description The domain, such as example.com. */
@@ -30133,9 +30143,14 @@ export interface components {
             sizeBytes: number;
             status: components["schemas"]["TrustCenterDocumentStatus"];
             /** Format: date-time */
+            updatedAt?: string | null;
+            updatedBy?: null | components["schemas"]["PersonRef"];
+            /** Format: date-time */
             withdrawnAt: string | null;
             withdrawnBy: null | components["schemas"]["PersonRef"];
         };
+        /** @enum {string} */
+        TrustCenterDocumentChangedField: "title" | "summary" | "version";
         /** @description Response after publishing or withdrawing a Trust Center document. */
         TrustCenterDocumentResponse: {
             access: components["schemas"]["Member"];
