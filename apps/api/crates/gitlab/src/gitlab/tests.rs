@@ -1853,6 +1853,7 @@ async fn token_never_appears_in_debug_receipts_observations_or_logs() {
     // Verify wipe_string zeroes heap bytes used by AccessToken::drop.
     let mut raw = secret.to_owned();
     secret_file::wipe_string(&mut raw);
+    assert_eq!(raw.len(), secret.len());
     assert!(raw.bytes().all(|b| b == 0));
     assert!(!raw.contains(secret));
 

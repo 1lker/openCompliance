@@ -87,11 +87,13 @@ export function normalizePolicyDraft(title: string, content: string): PolicyDraf
   const name = trimProgramText(title);
   const literal = content.replaceAll("\r\n", "\n");
   if (validTitle(name) && validContent(literal)) return { title: name, content: literal };
+  return undefined;
 }
 
 export function normalizePolicyReason(value: string): string | undefined {
   const reason = trimProgramText(value);
   if (isValidText(reason, TEXT_MAX)) return reason;
+  return undefined;
 }
 
 export function stateOfRevision(revision: PolicyRevision): PolicyState {
@@ -276,6 +278,7 @@ export function listPolicyRevisions(access: WorkspaceAccess, id: string, before:
 
 export function knownPublication(revision: PolicyRevision | null): KnownPublication | undefined {
   if (revision?.publication) return { revision: revision.revision, publishedAt: revision.publication.publishedAt, exact: revision };
+  return undefined;
 }
 
 function retainsPublication(anchored: KnownPublication, latest: PolicyRevision | null) {
