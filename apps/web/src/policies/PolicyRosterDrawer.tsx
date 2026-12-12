@@ -307,7 +307,6 @@ export default function PolicyRosterDrawer({
         <ContentStack>
           <DateField
             label="As of date (UTC)"
-            description="Shows only people in the audience by this date and acknowledgements recorded on or before it."
             presentation="popover"
             min={effectiveFrom as ISODateString}
             value={asOfOn}
@@ -328,44 +327,28 @@ export default function PolicyRosterDrawer({
           )}
 
           {roster && status === "ready" && (
-            <Facts
-              placement="stack"
-              aria-label="Point-in-time roster summary"
-              items={[
-                {
-                  label: "Acknowledged",
-                  value: (
-                    <Text as="span" hasTabularNumbers>
-                      {roster.counts.acknowledged} of {roster.counts.requiredTotal}
-                    </Text>
-                  ),
-                },
-                {
-                  label: "Overdue",
-                  value: (
-                    <Text as="span" hasTabularNumbers>
-                      {roster.counts.overdue}
-                    </Text>
-                  ),
-                },
-                {
-                  label: "Excluded / Not required",
-                  value: (
-                    <Text as="span" hasTabularNumbers>
-                      {roster.counts.excluded} excluded · {roster.counts.notRequired} not required
-                    </Text>
-                  ),
-                },
-                {
-                  label: "Roster fingerprint",
-                  value: <Identifier value={roster.rosterDigest} label="roster fingerprint" />,
-                },
-                {
-                  label: "Revision fingerprint",
-                  value: <Identifier value={roster.revisionDigest} label="policy revision fingerprint" />,
-                },
-              ]}
-            />
+            <>
+              <InlineFacts
+                tone="body"
+                aria-label="Point-in-time roster summary"
+                items={[
+                  <Text key="acknowledged" as="span" hasTabularNumbers>
+                    {roster.counts.acknowledged} of {roster.counts.requiredTotal} acknowledged
+                  </Text>,
+                  `${roster.counts.overdue} overdue`,
+                  `${roster.counts.excluded} excluded`,
+                  `${roster.counts.notRequired} not required`,
+                ]}
+              />
+              <Facts
+                placement="stack"
+                aria-label="Roster fingerprints"
+                items={[
+                  { label: "Roster fingerprint", value: <Identifier value={roster.rosterDigest} label="roster fingerprint" /> },
+                  { label: "Revision fingerprint", value: <Identifier value={roster.revisionDigest} label="policy revision fingerprint" /> },
+                ]}
+              />
+            </>
           )}
         </ContentStack>
       </PeekBlock>

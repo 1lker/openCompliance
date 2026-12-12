@@ -878,17 +878,17 @@ test("a second operator can reschedule a scheduled publication while initial pub
   await page.goto(`/policies/${firstPublishPolicyId}`);
   await expect(page.getByRole("heading", { name: firstPublishTitle, level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "Schedule revision", exact: true }).click();
-  const firstDrawer = page.getByRole("dialog", { name: "Schedule revision" });
-  await firstDrawer.getByRole("button", { name: "Put in force", exact: true }).click();
+  const firstConfirm = page.getByRole("dialog", { name: /^Put revision \d+ in force\?$/ });
+  await firstConfirm.getByRole("button", { name: "Put in force", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Policy not found" })).toBeVisible();
 
   // When the server returns the current member as publisher, first publication succeeds normally.
   await page.goto(`/policies/${firstPublishPolicyId}`);
   await expect(page.getByRole("heading", { name: firstPublishTitle, level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "Schedule revision", exact: true }).click();
-  const secondDrawer = page.getByRole("dialog", { name: "Schedule revision" });
-  await secondDrawer.getByRole("button", { name: "Put in force", exact: true }).click();
-  await expect(secondDrawer).toBeHidden();
+  const secondConfirm = page.getByRole("dialog", { name: /^Put revision \d+ in force\?$/ });
+  await secondConfirm.getByRole("button", { name: "Put in force", exact: true }).click();
+  await expect(secondConfirm).toBeHidden();
   await expect(page.getByRole("heading", { name: firstPublishTitle, level: 1 })).toBeVisible();
   await expect(page.getByRole("region", { name: "Current revision" })).toContainText("Scheduled by Priya Shah");
 });

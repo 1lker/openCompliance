@@ -89,8 +89,7 @@ export default function LinkControlsDrawer({ access, start, isOpen, onClose, onL
   }
 
   return (
-    <FormDrawer isOpen={isOpen} title="Link policy" size="wide" isDirty={dirty}
-      subtitle="The policy counts for the requirements these controls are mapped to."
+    <FormDrawer isOpen={isOpen} title="Link policy" isDirty={dirty}
       onClose={onClose} onSubmit={() => void submit()} submitLabel="Link policy" isSubmitting={busy}
       disabledReason={missing || undefined} error={error || undefined}>
       {policies.status === "error" && (

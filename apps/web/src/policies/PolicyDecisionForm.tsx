@@ -1,6 +1,5 @@
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
-import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState } from "react";
 import { DateField } from "../ui/DateField";
@@ -106,7 +105,7 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
 
   return (
     <>
-      <FormDrawer title="Review revision" subtitle={`Records a decision on revision ${revision.revision}`} size="wide"
+      <FormDrawer title="Review revision"
         submitLabel="Record review" isSubmitting={busy} error={confirmOpen ? "" : error} disabledReason={disabledReason} onSubmit={submit} onClose={onCancel}
         isDirty={decision !== undefined || reason !== "" || effectiveFrom !== defaultEffectiveFrom || nextReviewOn !== undefined}>
         {refusal && (
@@ -128,8 +127,8 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
               ...(next !== "approved" ? { effectiveFrom: undefined, nextReviewOn: undefined } : {}),
             }));
           }}>
-          <RadioListItem value="approved" label="Approve" description="The revision can take effect on a date you choose." align="first-line" />
-          <RadioListItem value="changes_requested" label="Request changes" description="The author writes a new revision." align="first-line" />
+          <RadioListItem value="approved" label="Approve" align="first-line" />
+          <RadioListItem value="changes_requested" label="Request changes" align="first-line" />
         </RadioList>
         <TextArea label="Review reason" value={reason} isDisabled={busy}
           onChange={(value) => { setReason(value); setErrors((current) => ({ ...current, reason: undefined })); }}
@@ -137,12 +136,12 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
           status={errors.reason ? { type: "error", message: errors.reason } : undefined} />
         {decision === "approved" && (
           <>
-            <DateField label="Effective from" description="Today or later. The earlier revision stays in force until this date."
+            <DateField label="Effective from" description="Today or later. The current revision stays in force until then."
               value={effectiveFrom} isDisabled={busy}
               onChange={(value) => { setEffectiveFrom(value); setErrors((current) => ({ ...current, effectiveFrom: undefined, nextReviewOn: undefined })); }}
               onEntryErrorChange={(entry) => setEffectiveRejected(entry !== null)}
               status={errors.effectiveFrom ? { type: "error", message: errors.effectiveFrom } : undefined} />
-            <DateField label="Next review" isOptional description="Leave empty to use the policy review interval, if one is set."
+            <DateField label="Next review" isOptional description="Empty uses the policy's review interval."
               value={nextReviewOn}
               onChange={(value) => { setNextReviewOn(value); setErrors((current) => ({ ...current, nextReviewOn: undefined })); }}
               onEntryErrorChange={(entry) => setNextReviewRejected(entry !== null)} isDisabled={busy}
@@ -192,11 +191,15 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
 
 export function PolicyPublishConfirmation({ revision, busy, error, onPublish, onCancel }: DecisionProps & { onPublish: () => void }) {
   return (
-    <FormDrawer title="Schedule revision" subtitle={`Puts revision ${revision.revision} in force`}
-      submitLabel="Put in force" isSubmitting={busy} isDirty={false} error={error} onSubmit={onPublish} onClose={onCancel}>
-      <Text as="p">
-        Revision {revision.revision} takes effect today and replaces the revision in force.
-      </Text>
-    </FormDrawer>
+    <ConfirmDialog
+      title={`Put revision ${revision.revision} in force?`}
+      description={`Revision ${revision.revision} takes effect today and replaces the revision in force.`}
+      actionLabel="Put in force"
+      actionVariant="primary"
+      isBusy={busy}
+      error={error || undefined}
+      onClose={onCancel}
+      onConfirm={onPublish}
+    />
   );
 }
