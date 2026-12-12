@@ -58,7 +58,8 @@ export default function EvidenceScreen() {
   const loadedPageKey = session.state.kind === "ready" ? session.state.evidence.pageKey : undefined;
   const waitingForClearedFilters = loadedPageKey !== undefined && loadedPageKey !== currentPageKey;
   const hasLegacyChecksView = Boolean(
-    session.selected
+    session.checks.length > 0
+    || session.selected
     || session.openingId !== null
     || session.detailFailed
     || hasActiveEvidenceFilters(filters)

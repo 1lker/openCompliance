@@ -1,6 +1,7 @@
 import { ApiError, loadCheckDetail, loadCheckPage, type Check, type CheckPage } from "../api";
 import { hasActiveEvidenceFilters, pageKey, type EvidenceRoute } from "../evidence/route";
 import { sameAccess } from "../shared/access";
+import { COMPACT_MEDIA_QUERY } from "../ui/breakpoints";
 import type { Evidence } from "./types";
 
 export type EvidenceRead =
@@ -45,7 +46,12 @@ export async function readEvidence(
       provider: route.provider,
       repository: route.repository,
     });
-  const openedId = engagementScopedReviewer ? null : (route.checkId ?? page.checks[0]?.id ?? null);
+  // Beside the list the newest check opens by itself; on a narrow screen the check replaces the list, so the list
+  // shows first and no check is read until one is chosen.
+  const opensFirstCheck = typeof window === "undefined" || !window.matchMedia(COMPACT_MEDIA_QUERY).matches;
+  const openedId = engagementScopedReviewer
+    ? null
+    : (route.checkId ?? (opensFirstCheck ? page.checks[0]?.id : undefined) ?? null);
   let selected: Check | undefined;
   let selectedRetentionDueAt: string | null | undefined;
   let detailFailed = false;

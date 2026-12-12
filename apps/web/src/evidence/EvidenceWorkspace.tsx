@@ -79,6 +79,7 @@ export default function EvidenceWorkspace({
   const selectedLinkRef = useRef<HTMLAnchorElement>(null);
   const focusDetailRef = useRef(false);
   const detailId = check?.id;
+  const [listCollapsed, setListCollapsed] = useState(false);
   useRecordTitle(openDetail ? check?.title : undefined);
 
   const detailData = useCheckDetailData({
@@ -176,7 +177,7 @@ export default function EvidenceWorkspace({
               confirmedReview404={confirmedReview404}
               detailData={detailData}
               headingRef={headingRef}
-              onBack={() => (selectedLinkRef.current ?? document.getElementById("checks-heading"))?.focus()}
+              showBack={listCollapsed}
               onEvidenceSynced={onEvidenceSynced}
               onReviewNotFound={onReviewNotFound}
               onAccessChange={onAccessChange}
@@ -194,13 +195,15 @@ export default function EvidenceWorkspace({
               onRetry={onRetryDetail}
             />
           </ContentStack>
-        ) : hasActiveEvidenceFilters(filters) && checks.length === 0 ? (
+        ) : hasActiveEvidenceFilters(filters) && checks.length === 0 && !listCollapsed ? (
           <ContentStack as="section" aria-label="No check selected">
             <Text color="secondary">Adjust or clear the filters to inspect a check.</Text>
           </ContentStack>
         ) : undefined}
         detailKey={openingId ?? check?.id ?? failedCheckId}
         detailLabel="Selected check"
+        compactLayout="replace"
+        onCollapsedChange={setListCollapsed}
       />
     </Page>
   );

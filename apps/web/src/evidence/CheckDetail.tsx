@@ -2,7 +2,6 @@ import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Heading } from "@astryxdesign/core/Heading";
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -32,7 +31,6 @@ import { useActionToast } from "../ui/feedback";
 import { formatDateTime } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
 import { Actions, ContentStack, Facts, InlineFacts, InlineRow, ListRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
-import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -179,7 +177,7 @@ export function CheckDetail({
   confirmedReview404,
   detailData,
   headingRef,
-  onBack,
+  showBack = true,
   onEvidenceSynced,
   onReviewNotFound,
   onAccessChange,
@@ -193,7 +191,8 @@ export function CheckDetail({
   confirmedReview404?: ConfirmedReview404;
   detailData: CheckDetailData;
   headingRef: Ref<HTMLHeadingElement>;
-  onBack: () => void;
+  /** Shows the "Checks" way back above the title; the split hides it while the list is on screen beside the check. */
+  showBack?: boolean;
   onEvidenceSynced?: (evidence: Check) => void;
   onReviewNotFound?: (checkId: string, scope: ReviewNotFoundScope) => void;
   onAccessChange?: (error?: ApiError) => void;
@@ -365,18 +364,11 @@ export function CheckDetail({
     <>
       <ContentStack as="article" id="check-detail" aria-labelledby="selected-check">
         <TightStack as="header">
-          <Breadcrumbs label="Check navigation">
-            <BreadcrumbItem
-              href={checksHref}
-              onClick={(event) => {
-                if (!isPlainLinkClick(event)) return;
-                event.preventDefault();
-                onBack();
-              }}
-            >
-              Checks
-            </BreadcrumbItem>
-          </Breadcrumbs>
+          {showBack && (
+            <Breadcrumbs label="Check navigation">
+              <BreadcrumbItem href={checksHref}>Checks</BreadcrumbItem>
+            </Breadcrumbs>
+          )}
           {canExport || checkMenuItems.length > 0 ? (
             <InlineRow justify="between" vAlign="start">
               <Heading level={2} id="selected-check" tabIndex={-1} ref={headingRef}>
@@ -417,7 +409,7 @@ export function CheckDetail({
           </WrittenText>
         </TightStack>
 
-        <Facts placement="peek">
+        <Facts placement="pane">
           <CheckSourceFacts check={check} access={access} />
           <MetadataListItem label="Checked"><DateText value={check.checkedAt} withTime /></MetadataListItem>
           {notDemo && (
@@ -427,23 +419,6 @@ export function CheckDetail({
               ) : (
                 <LifecycleText kind="retention" state="not_set" />
               )}
-            </MetadataListItem>
-          )}
-          {blockers.length > 0 && (
-            <MetadataListItem label="Active holders">
-              <TightStack>
-                {blockers.map((blocker) => {
-                  const href = retentionHolderHref(blocker, access);
-                  return (
-                    <TightStack key={`${blocker.kind}:${blocker.id}`}>
-                      <Text>
-                        {href ? <Link href={href} color="inherit">{blocker.label}</Link> : blocker.label}
-                      </Text>
-                      {blocker.reason && <Text type="supporting" color="secondary">{blocker.reason}</Text>}
-                    </TightStack>
-                  );
-                })}
-              </TightStack>
             </MetadataListItem>
           )}
         </Facts>
@@ -527,6 +502,21 @@ export function CheckDetail({
             )}
           </Facts>
         </Collapsible>
+
+        {blockers.length > 0 && (
+          <Region title="Active holders" level={3} headingId="check-holders-heading">
+            <Rows aria-label="Active holders">
+              {blockers.map((blocker) => (
+                <ListRow
+                  key={`${blocker.kind}:${blocker.id}`}
+                  title={blocker.label}
+                  href={retentionHolderHref(blocker, access) ?? undefined}
+                  meta={blocker.reason ? <InlineFacts items={[blocker.reason]} /> : undefined}
+                />
+              ))}
+            </Rows>
+          </Region>
+        )}
 
         {access && canReadRedactions && revisionDigest !== undefined && (
           <CheckRedactionsRegion
