@@ -1,3 +1,4 @@
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { TabList, type TabListOverflow } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
@@ -38,14 +39,7 @@ const FOCUSABLE_SELECTOR = [
   "[tabindex]:not([tabindex='-1'])",
 ].join(", ");
 
-const CAPPED_CLASS_BY_WIDTH = {
-  960: "oc-page-capped-960",
-  640: "oc-page-capped-640",
-} as const;
-
-type CappedContentWidth = keyof typeof CAPPED_CLASS_BY_WIDTH;
-
-const CONTENT_WIDTH_BY_TYPE: Record<PageType, CappedContentWidth | undefined> = {
+const CONTENT_WIDTH_BY_TYPE: Record<PageType, number | undefined> = {
   register: undefined,
   overview: undefined,
   split: undefined,
@@ -54,6 +48,8 @@ const CONTENT_WIDTH_BY_TYPE: Record<PageType, CappedContentWidth | undefined> = 
   settings: 960,
   form: 640,
 };
+
+const START_ALIGNED_TYPES = new Set<PageType>(["record", "connection", "settings"]);
 
 const TAB_SELECTOR = '[role="tab"], [data-tab-value]';
 const TAB_STOP_SELECTOR = '[role="tab"], [data-tab-value], [data-tab-menu]';
@@ -283,7 +279,7 @@ export type PageProps = Partial<PageHeaderProps> & {
  * - Page header pinning: >=40rem wide and >=40rem tall pinned | <40rem wide or <40rem tall scrolls with content (`useIsAutoHeightViewport` in `Page`, `InnerNavLayout`, `SplitView`, `SelectionToolbarSlot`, `SelectionToolbarFrame`)
  * - Page header actions: >=1024 on title row | 640-1023 on title row | <640 stack full width (`useIsNarrow` in `PageHeader`)
  * - Register table: >=1024 columns | 640-1023 columns | <640 stacked rows (`useIsNarrow` in `RegisterTable`)
- * - Capped column (record/connection/settings=960, form=640): >=1024 start-aligned at the content line while keeping the width cap (PO-13) | 640-1023 fills | <640 fills
+ * - Capped column (record/connection/settings=960; form=640): >=1024 record/connection/settings start-aligned at the content line while keeping the 960 px cap (PO-13a), except standalone headerless EmptyState screens and form pages which stay centred via Layout contentWidth | 640-1023 fills | <640 fills
  * - Record header pinning: pins only breadcrumb, title, actions and tabs; description scrolls with the content (IAN-772)
  * - Facts, TileGrid, SettingsGroup: reflow automatically (`MetadataList columns="multi"`, `Grid columns={{minWidth, max}}`)
  * - Split reading pane: >=1024 side by side resizable (`useResizable`) while the split holds both 320 px pane floors | otherwise stacked with Divider, or detail in place of the list (`useIsCompact` and the measured split width in `SplitView`)
@@ -434,7 +430,18 @@ export function Page({
     aliasedHeadingId,
   );
   const contentWidth = CONTENT_WIDTH_BY_TYPE[effectiveType];
-  const cappedClass = contentWidth !== undefined ? CAPPED_CLASS_BY_WIDTH[contentWidth] : undefined;
+  const isStandaloneEmptyPage =
+    !showHeader
+    && !facts
+    && !notice
+    && isValidElement(children)
+    && children.type === EmptyState;
+  const isStartAligned =
+    contentWidth !== undefined
+    && START_ALIGNED_TYPES.has(effectiveType)
+    && !isStandaloneEmptyPage;
+  const cappedClass = isStartAligned ? "oc-page-capped-960" : undefined;
+  const layoutContentWidth = isStartAligned ? undefined : contentWidth;
   const hasAnyTabs = Boolean(resolvedAreaTabs || resolvedTabs);
   const recordDescription = showHeader && isRecord && resolvedDescription ? (
     <Text color="secondary" className="oc-header-description">{resolvedDescription}</Text>
@@ -447,7 +454,12 @@ export function Page({
   ) : (recordDescription ?? facts);
 
   const headerSlot = showHeader ? (
-    <LayoutHeader hasDivider padding={6} paddingBlockEnd={hasAnyTabs && !toolbar ? 0 : undefined}>
+    <LayoutHeader
+      hasDivider
+      padding={6}
+      paddingBlockEnd={hasAnyTabs && !toolbar ? 0 : undefined}
+      className={isFullBleedTabs ? "oc-page-header-bleed" : undefined}
+    >
       <VStack gap={4} className={cappedClass}>
         <PageHeader
           title={resolvedTitle}
@@ -501,6 +513,7 @@ export function Page({
   const layout = (
     <Layout
       height={isAutoHeight ? "auto" : "fill"}
+      contentWidth={layoutContentWidth}
       defaultHasDividers={isRecord || undefined}
       header={headerSlot}
       content={contentSlot}

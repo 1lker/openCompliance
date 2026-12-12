@@ -721,7 +721,7 @@ test("omits stepping controls when a deep-linked test is not on the visible cata
   await expect(peek.getByRole("button", { name: "Next", exact: true })).toHaveCount(0);
 });
 
-test("keeps the active tab in the URL across reload, shows a one-sentence header description with full text in Details, and preserves catalog filters in the breadcrumb", async ({ page }) => {
+test("keeps the active tab in the URL across reload, shows a one-sentence description in the record body with full text in Details, and preserves catalog filters in the breadcrumb", async ({ page }) => {
   const twoSentenceGithub: Entry = {
     ...github,
     versions: [{
