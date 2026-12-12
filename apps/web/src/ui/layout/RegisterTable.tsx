@@ -479,8 +479,9 @@ export function RegisterTable<T extends Record<string, unknown>>({
   // Its cells are checked again only when its text or its box changed, not on renders that leave
   // both alone. On stacking, the register keeps the box width and stacked text, and tries the wide
   // table again in a wider box, with new columns, or when its content changes (such as shrinking
-  // once secondary queries settle). A try that does not fit keeps the width that prompted it and
-  // snapshots the new stacked text, so neither scrollbars nor unchanged content prompt a loop.
+  // once secondary queries settle) while focus is outside it. A try that does not fit keeps the
+  // width that prompted it and snapshots the new stacked text, so neither scrollbars nor unchanged
+  // content prompt a loop.
   // A try commits and is checked before the browser paints.
   useLayoutEffect(() => {
     relayoutRef.current = () => {
@@ -494,8 +495,12 @@ export function RegisterTable<T extends Record<string, unknown>>({
         if (stackedContentRef.current === null) {
           stackedContentRef.current = stackedText;
         }
+        // A try renders the wide columns in place of the stacked ones, so the control that holds focus
+        // unmounts with its row. A content change made from inside the register, such as a new owner
+        // picked in a row, is tried once focus is elsewhere; until then the rows stay as they are.
         const contentChanged = stackedText !== stackedContentRef.current;
-        if (width >= NARROW_BREAKPOINT_PX && (width > stackedAt || contentChanged)) {
+        const holdsFocus = container.contains(document.activeElement);
+        if (width >= NARROW_BREAKPOINT_PX && (width > stackedAt || (contentChanged && !holdsFocus))) {
           retryWidthRef.current = Math.max(width, stackedAt);
           stackedContentRef.current = null;
           setStackedAt(null);
