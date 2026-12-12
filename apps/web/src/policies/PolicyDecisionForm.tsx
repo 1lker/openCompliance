@@ -193,7 +193,7 @@ export function PolicyPublishConfirmation({ revision, busy, error, onPublish, on
   return (
     <ConfirmDialog
       title={`Put revision ${revision.revision} in force?`}
-      description={`Revision ${revision.revision} takes effect today and replaces the revision in force.`}
+      description={`Revision ${revision.revision} takes effect today. Any earlier revision stops being in force.`}
       actionLabel="Put in force"
       actionVariant="primary"
       isBusy={busy}
