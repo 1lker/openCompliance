@@ -134,6 +134,7 @@ function ChangeCsvImportDrawerContent({
   onAccessChange,
 }: ActiveChangeCsvImportDrawerProps) {
   const [sourceName, setSourceName] = useState("");
+  const [sourceNameTouched, setSourceNameTouched] = useState(false);
   const [mode, setMode] = useState<InputMode>("upload");
   const [file, setFile] = useState<File | null>(null);
   const [csvText, setCsvText] = useState("");
@@ -358,7 +359,7 @@ function ChangeCsvImportDrawerContent({
   }
 
   async function runImport() {
-    if (busy || !preview || preview.summary.invalidCount > 0) return;
+    if (busy || !preview || preview.summary.invalidCount > 0 || preview.summary.newCount === 0) return;
     setErrorText("");
     serverError.submitted();
     setBusy(true);
@@ -412,6 +413,14 @@ function ChangeCsvImportDrawerContent({
   const allDuplicates = Boolean(
     preview && preview.summary.invalidCount === 0 && preview.summary.newCount === 0 && preview.summary.duplicateCount > 0,
   );
+  const hasNoNewRows = Boolean(preview && preview.summary.newCount === 0);
+  const importDisabledReason = hasInvalidRows
+    ? "Fix invalid rows before importing."
+    : allDuplicates
+      ? "All rows have already been imported."
+      : hasNoNewRows
+        ? "No new rows to import."
+        : undefined;
 
   return (
     <FormDrawer
@@ -427,8 +436,8 @@ function ChangeCsvImportDrawerContent({
       }}
       submitLabel={preview ? "Import changes" : "Preview import"}
       isSubmitting={busy}
-      isSubmitDisabled={busy || readingFile || hasInvalidRows}
-      disabledReason={hasInvalidRows ? "Fix invalid rows before importing." : undefined}
+      isSubmitDisabled={busy || readingFile || hasInvalidRows || hasNoNewRows}
+      disabledReason={importDisabledReason}
       isDirty={isDirty}
       error={serverError.shown || undefined}
       onFormChange={serverError.edited}
@@ -457,10 +466,12 @@ function ChangeCsvImportDrawerContent({
             isDisabled={busy}
             onChange={(next) => {
               setSourceName(next);
+              setSourceNameTouched(true);
               setProblem((current) => (current?.field === "sourceName" ? null : current));
               requestIdRef.current = createRequestId();
             }}
             onBlur={() => {
+              if (!sourceNameTouched && problem?.field !== "sourceName") return;
               const next = validateSourceName(sourceName);
               if (next) setProblem((current) => current ?? next);
             }}
@@ -558,7 +569,7 @@ function ChangeCsvImportDrawerContent({
             />
           )}
 
-          <Facts placement="stack">
+          <Facts placement="page">
             <MetadataListItem label="Source">{preview.sourceName}</MetadataListItem>
             <MetadataListItem label="Total rows">{preview.summary.totalRows}</MetadataListItem>
             <MetadataListItem label="New">{preview.summary.newCount}</MetadataListItem>

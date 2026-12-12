@@ -247,6 +247,13 @@ export interface ChangeActionDialogProps {
   onAccessChange: (error?: ApiError) => void;
 }
 
+export interface CloseChangeDialogProps extends ChangeActionDialogProps {
+  /** True when confirmed that no other active approver exists in the workspace for this requester. */
+  allowSoloEmergencyClose?: boolean;
+  /** Called if closing receives `emergency_approval_required` so cached approver presence is rechecked. */
+  onApproverChange?: () => void;
+}
+
 export interface EmergencyWindowSettingDialogProps {
   isOpen: boolean;
   access: WorkspaceAccess;

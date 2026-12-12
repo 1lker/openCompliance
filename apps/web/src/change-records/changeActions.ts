@@ -88,11 +88,15 @@ export function canImplementChange(access: WorkspaceAccess, record: ChangeRecord
   return false;
 }
 
-export function canCloseChange(access: WorkspaceAccess, record: ChangeRecord): boolean {
+export function canCloseChange(
+  access: WorkspaceAccess,
+  record: ChangeRecord,
+  allowSoloEmergencyClose = false,
+): boolean {
   if (!canManageChanges(access)) return false;
   if (record.state === "implemented_without_approval") return true;
   if (record.state === "implemented") {
-    return record.changeType !== "emergency" || record.approvedAt !== null;
+    return record.changeType !== "emergency" || record.approvedAt !== null || allowSoloEmergencyClose;
   }
   return false;
 }
@@ -101,6 +105,7 @@ export function canCloseChange(access: WorkspaceAccess, record: ChangeRecord): b
 export function resolveChangePrimaryAction(
   access: WorkspaceAccess,
   record: ChangeRecord,
+  allowSoloEmergencyClose = false,
 ): ChangePrimaryAction | null {
   if (record.state === "draft") {
     if (record.changeType === "emergency" && canImplementChange(access, record)) {
@@ -127,16 +132,19 @@ export function resolveChangePrimaryAction(
   }
   if (record.state === "implemented") {
     if (record.changeType === "emergency" && record.approvedAt === null) {
-      return canApproveChangeIndependently(access, record)
-        ? { kind: "approve", label: "Approve emergency change" }
+      if (canApproveChangeIndependently(access, record)) {
+        return { kind: "approve", label: "Approve emergency change" };
+      }
+      return canCloseChange(access, record, allowSoloEmergencyClose)
+        ? { kind: "close", label: "Close without approval" }
         : null;
     }
-    return canCloseChange(access, record)
+    return canCloseChange(access, record, allowSoloEmergencyClose)
       ? { kind: "close", label: "Close change" }
       : null;
   }
   if (record.state === "implemented_without_approval") {
-    return canCloseChange(access, record)
+    return canCloseChange(access, record, allowSoloEmergencyClose)
       ? { kind: "close", label: "Close change" }
       : null;
   }

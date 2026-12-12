@@ -153,6 +153,7 @@ interface WorkflowApiOptions {
   initialSettings?: ChangeSettings;
   failFirstApproveAsSelfApproval?: boolean;
   documentPages?: Record<string, { documents: EvidenceDocument[]; nextBefore: string | null }>;
+  approverMemberIds?: string[];
 }
 
 /** Stateful mock backend covering all change-record lifecycle, CSV import, system, and document routes. */
@@ -567,12 +568,18 @@ async function installWorkflowApi(page: Page, options: WorkflowApiOptions) {
     }
 
     const closeNote = typeof body.note === "string" ? body.note : null;
-    if (existing.changeType === "emergency" && existing.approvedAt === null) {
+    const isUnapprovedEmergency = existing.changeType === "emergency" && existing.approvedAt === null;
+    const hasOtherApprover = options.approverMemberIds
+      ? options.approverMemberIds.some((memberId) => memberId !== existing.requesterMemberId)
+      : true;
+    if (isUnapprovedEmergency && hasOtherApprover) {
       return route.fulfill({ status: 409, json: { error: "emergency_approval_required" } });
     }
     const updated: ChangeRecord = {
       ...existing,
       state: "closed",
+      implementedWithoutApproval: existing.implementedWithoutApproval || isUnapprovedEmergency,
+      emergencyApprovalStatus: isUnapprovedEmergency ? "not_applicable" : existing.emergencyApprovalStatus,
       closedAt: "2026-12-06T14:00:00Z",
       closedBy: actor,
       closureNote: closeNote,
@@ -582,6 +589,18 @@ async function installWorkflowApi(page: Page, options: WorkflowApiOptions) {
     pushHistory(id, "closed", existing.state, "closed", closeNote, updated.updatedAt);
     return route.fulfill({ json: { access: currentAccess, change: updated } });
   });
+
+  if (options.approverMemberIds) {
+    const approverIds = options.approverMemberIds;
+    await page.route(/\/api\/workspace\/members(?:\?|$)/, (route) => route.fulfill({
+      json: {
+        access: currentAccess,
+        memberIds: approverIds,
+        members: approverIds.map((memberId) => ({ memberId, displayName: displayNameFor(memberId) })),
+        nextAfter: null,
+      },
+    }));
+  }
 
   await page.route(/\/api\/changes\/(\d+)(?:\?|$)/, (route) => {
     const id = /\/api\/changes\/(\d+)/.exec(route.request().url())![1]!;
@@ -753,10 +772,8 @@ test("full normal change workflow: request, submit, refuse self-approval, indepe
   await createDrawer.getByRole("textbox", { name: /^Testing note/ }).fill("Verified chain on staging edge.");
   await createDrawer.getByRole("textbox", { name: /^Rollback plan/ }).fill("Re-enable previous cert binding.");
   await createDrawer.getByRole("textbox", { name: /^Linked ticket reference/ }).fill("OPS-882");
-  // Only steps 1 to 3 are manual draft checkboxes; steps 4 to 6 come from lifecycle state.
-  await expect(createDrawer.getByRole("checkbox")).toHaveCount(3);
-  await createDrawer.getByRole("checkbox").nth(0).check();
-  await createDrawer.getByRole("checkbox").nth(1).check();
+  // Steps 1 to 3 derive from filled fields automatically, so no manual draft checkboxes appear.
+  await expect(createDrawer.getByRole("checkbox")).toHaveCount(0);
 
   await createDrawer.getByRole("button", { name: "Save change", exact: true }).click();
   await expect(createDrawer).toBeHidden();
@@ -799,6 +816,7 @@ test("full normal change workflow: request, submit, refuse self-approval, indepe
   await expect(checklistList.getByRole("listitem")).toHaveCount(6);
   await expect(checklistList.getByRole("listitem").nth(0).getByText("Completed", { exact: true })).toBeVisible();
   await expect(checklistList.getByRole("listitem").nth(1).getByText("Completed", { exact: true })).toBeVisible();
+  await expect(checklistList.getByRole("listitem").nth(2).getByText("Completed", { exact: true })).toBeVisible();
   await expect(checklistList.getByRole("listitem").nth(3).getByText("Not completed", { exact: true })).toBeVisible();
   await expect(checklistList.getByRole("listitem").nth(4).getByText("Not completed", { exact: true })).toBeVisible();
   await expect(checklistList.getByRole("listitem").nth(5).getByText("Not completed", { exact: true })).toBeVisible();
@@ -1006,6 +1024,7 @@ test("CSV import previews invalid/new/duplicate rows, imports records, and re-im
   await page.getByRole("button", { name: "Import CSV", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Import changes from CSV" });
   await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole("textbox", { name: /^Source name/ })).not.toHaveAttribute("aria-invalid", "true");
 
   await drawer.getByRole("textbox", { name: /^Source name/ }).fill("Jira");
   await drawer.getByRole("radio", { name: "Paste CSV text" }).click();
@@ -1046,9 +1065,10 @@ test("CSV import previews invalid/new/duplicate rows, imports records, and re-im
   await drawer.getByRole("button", { name: "Preview import", exact: true }).click();
 
   await expect(previewTable.getByText("Duplicate", { exact: true })).toHaveCount(2);
-  await drawer.getByRole("button", { name: "Import changes", exact: true }).click();
+  await expect(drawer.getByText("All rows have already been imported", { exact: true })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Import changes", exact: true })).toBeDisabled();
+  await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(drawer).toBeHidden();
-  await expect(notifications(page).getByText(/No new changes imported/i)).toBeVisible();
   expect(api.changes.size).toBe(2);
 });
 
@@ -1127,7 +1147,7 @@ test("shows a top self-approval notice with Return to draft, unlocks editing, an
   const api = await installWorkflowApi(page, { initialAccess: operatorPriya });
 
   await page.goto("/changes");
-  await page.getByRole("button", { name: "New change", exact: true }).click();
+  await page.getByRole("button", { name: "New change", exact: true }).first().click();
   const drawer = page.getByRole("dialog", { name: "New change record" });
   await drawer.getByRole("textbox", { name: /^Title/ }).fill("Update production KMS key policy");
   await drawer.getByRole("textbox", { name: /^Description/ }).fill("Remove unused IAM principal from key policy.");
@@ -1219,7 +1239,7 @@ test("independent approver can reject an implemented unapproved emergency change
 
   await expect(page.getByText("Rejected", { exact: true }).first()).toBeVisible();
   await page.getByRole("tab", { name: /Implementation/ }).click();
-  await expect(page.getByText("Post-hoc review rejected", { exact: true })).toBeVisible();
+  await expect(page.getByText("Follow-up review rejected", { exact: true })).toBeVisible();
 });
 
 test("implementation drawer paginates evidence documents with Pagination and retains selections across pages", async ({ page }) => {
@@ -1344,4 +1364,71 @@ test("offers Edit on a Draft change, hides Edit on an Awaiting approval change, 
   await expect(editDrawer).toBeVisible();
   await expect(editDrawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   expect(api.writes.some((entry) => entry.method === "PUT" && entry.path === "/api/changes/108")).toBe(true);
+});
+
+test("sole operator can close an implemented unapproved emergency change while a second approver blocks early close", async ({ page }) => {
+  const emergencyRecord = makeChange({
+    id: "110",
+    title: "Emergency WAF rule isolation",
+    category: "cloud-console-and-iam",
+    changeType: "emergency",
+    state: "implemented",
+    requesterMemberId: "priya-shah",
+    requester: person("priya-shah", "Priya Shah"),
+    actualAt: "2026-12-06T09:00:00Z",
+    implementedAt: "2026-12-06T09:05:00Z",
+    implementedBy: person("priya-shah", "Priya Shah"),
+    outcome: "successful",
+    approvedAt: null,
+    approvedBy: null,
+    emergencyApprovalWindowHours: null,
+    emergencyApprovalDueAt: null,
+    emergencyApprovalStatus: "pending",
+  });
+
+  // 1. When another approver exists, the requester cannot close an unapproved emergency change early.
+  await installWorkflowApi(page, {
+    initialAccess: operatorPriya,
+    initialChanges: [emergencyRecord],
+    approverMemberIds: ["priya-shah", "alex-kim"],
+  });
+  await page.goto("/changes/110");
+  await expect(page.getByRole("heading", { level: 1, name: emergencyRecord.title })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Close without approval", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Close change", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: /Waiting for another operator to approve/i })).toBeVisible();
+
+  // 2. When Priya is the sole approver in the workspace, she can close the implemented emergency change without approval.
+  await page.unrouteAll();
+  const soloApi = await installWorkflowApi(page, {
+    initialAccess: operatorPriya,
+    initialChanges: [emergencyRecord],
+    approverMemberIds: ["priya-shah"],
+  });
+  await page.goto("/changes/110");
+  await expect(page.getByRole("heading", { level: 1, name: emergencyRecord.title })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /No other operator available for follow-up approval/i })).toBeVisible();
+
+  const closeButton = page.getByRole("button", { name: "Close without approval", exact: true });
+  await expect(closeButton).toBeVisible();
+  await closeButton.click();
+
+  const closeDialog = page.getByRole("dialog", { name: "Close emergency change without approval" });
+  await expect(closeDialog).toBeVisible();
+  await expect(closeDialog.getByRole("alert").filter({ hasText: /Closing without follow-up approval/i })).toBeVisible();
+  await closeDialog.getByRole("textbox", { name: /^Closure note/ }).fill("Confirmed isolation remained stable after incident.");
+  await closeDialog.getByRole("button", { name: "Close without approval", exact: true }).click();
+  await expect(closeDialog).toBeHidden();
+
+  expect(soloApi.writes.some((entry) => entry.method === "POST" && entry.path === "/api/changes/110/close")).toBe(true);
+  await expect(page.getByText("Closed", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Implemented without approval", { exact: true }).first()).toBeVisible();
+
+  // Implementation tab drops the misleading 0 count and reports actual approval outcome instead of "Closed".
+  const implTab = page.getByRole("tab", { name: "Implementation", exact: true });
+  await expect(implTab).toBeVisible();
+  await implTab.click();
+  const implRegion = page.getByRole("region", { name: "Implementation record" });
+  await expect(implRegion.getByText("Implemented without approval", { exact: true })).toBeVisible();
+  await expect(implRegion.getByText("Closed", { exact: true })).toHaveCount(0);
 });

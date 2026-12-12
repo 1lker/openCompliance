@@ -460,7 +460,7 @@ export function DocumentPeek({
   hasNavigation?: boolean;
   onRetry: () => void;
   onLoadMoreVersions: () => void;
-  onNewVersion: (documentId: string, title: string) => void;
+  onNewVersion?: (documentId: string, title: string) => void;
   onAccessChange?: (error?: ApiError) => void;
 }) {
   const lastTitle = useRef("Document");
@@ -546,7 +546,8 @@ export function DocumentPeek({
     />
   ) : undefined;
   const showPinAction = canPinToControl && defaultHoldTarget !== null;
-  const footer = readyDetail && (showPinAction || isStorageSetUp) ? (
+  const showUploadAction = isStorageSetUp && Boolean(onNewVersion);
+  const footer = readyDetail && (showPinAction || showUploadAction) ? (
     <Actions>
       {showPinAction && (
         <Button
@@ -560,7 +561,7 @@ export function DocumentPeek({
           }}
         />
       )}
-      {isStorageSetUp && (
+      {showUploadAction && onNewVersion && (
         <Button
           label="Upload new version"
           variant="primary"
@@ -594,6 +595,14 @@ export function DocumentPeek({
             headingLevel={3}
             title="Document unavailable"
             description="Your role in this workspace does not include this document."
+          />
+        )}
+        {detail.kind === "missing" && (
+          <PageFailure
+            kind="denied"
+            headingLevel={3}
+            title="Document not found"
+            description="This document may have been removed or is no longer available."
           />
         )}
         {detail.kind === "error" && (
