@@ -748,7 +748,7 @@ test("arrival back link stays on the arrival page only and clears on the next in
   // 1. Settings › Workspace -> Manage connectors (/connectors) -> AWS (/aws): clears on second click.
   await page.goto("/settings/workspace");
   await expect(page.getByRole("heading", { level: 1, name: "Workspace", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Show all", exact: true }).click();
+  await page.getByRole("button", { name: "Show full check", exact: true }).click();
   await page.getByRole("link", { name: "Manage connectors", exact: true }).click();
   await expect.poll(() => new URL(page.url()).pathname).toBe("/connectors");
   await expect(arrivalNav).toBeVisible();

@@ -365,7 +365,7 @@ test("evidence retention page starts unset, saves rules, previews held vs eligib
   await page.getByRole("button", { name: "Configure Connector receipts" }).click();
   const configDrawer = page.getByRole("dialog", { name: "Configure connector receipts" });
   await expect(configDrawer).toBeVisible();
-  await configDrawer.getByRole("checkbox", { name: "No retention rule (keep indefinitely)" }).uncheck();
+  await configDrawer.getByRole("radio", { name: "Delete after a set number of days" }).click();
   await configDrawer.getByLabel("Retention period (days)").fill("30");
   await configDrawer.getByLabel("Reason").fill("GDPR storage limitation for connector receipts");
   await configDrawer.getByRole("button", { name: "Save retention rule" }).click();
@@ -393,7 +393,7 @@ test("evidence retention page starts unset, saves rules, previews held vs eligib
   await expect(eligibleTable).toContainText("check-old-1");
   await expect(eligibleTable).toContainText(truncateMiddle(DIGEST_OLD_CHECK));
 
-  const heldTable = page.getByRole("table", { name: "Held records skipped on next run" });
+  const heldTable = page.getByRole("table", { name: "Held records" });
   await expect(heldTable).toContainText("Access review register");
   await expect(heldTable).toContainText("Litigation hold 2026-Q4");
   await expect(heldTable).toContainText("Counsel preservation order");
@@ -417,9 +417,9 @@ test("evidence retention page starts unset, saves rules, previews held vs eligib
   ]);
   await expect(page.getByRole("heading", { name: "No records eligible for deletion" })).toBeVisible();
 
-  await page.getByRole("tab", { name: "Tombstones", exact: true }).click();
+  await page.getByRole("tab", { name: "Deletion log", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/evidence-retention\?tab=tombstones/);
-  const tombstonesTable = page.getByRole("table", { name: "Retention tombstones" });
+  const tombstonesTable = page.getByRole("table", { name: "Deletion log" });
   const tombstoneRow = tombstonesTable.getByRole("row").filter({ hasText: "check-old-1" });
   await expect(tombstoneRow).toContainText("Connector receipts");
   await expect(tombstoneRow).toContainText(truncateMiddle(DIGEST_OLD_CHECK));
@@ -829,10 +829,10 @@ test("evidence retention refuses reviewer and participant with zero retention AP
   await releaseDialog.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes", exact: true }).click();
 
-  // Initial 500 on Tombstones suppresses false "No tombstones recorded yet" empty state.
-  await page.getByRole("tab", { name: "Tombstones", exact: true }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Could not load tombstones" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "No tombstones recorded yet" })).toHaveCount(0);
+  // Initial 500 on Deletion log suppresses false "No deletions recorded yet" empty state.
+  await page.getByRole("tab", { name: "Deletion log", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Could not load deletion log" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No deletions recorded yet" })).toHaveCount(0);
   failTombstonesLoad = false;
 
   // 403 on overview routes through the workspace refusal path
@@ -3415,7 +3415,7 @@ test("in-screen evidence-retention tab and filter changes keep page mounted with
   await page.getByRole("combobox", { name: "Evidence class" }).click();
   await page.getByRole("option", { name: "Uploaded documents" }).click();
   await expect(page).toHaveURL(/evidenceClass=uploaded_documents/);
-  await page.getByRole("tab", { name: "Tombstones", exact: true }).click();
+  await page.getByRole("tab", { name: "Deletion log", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/evidence-retention\?tab=tombstones/);
   await page.getByRole("tab", { name: "Rules", exact: true }).click();
 

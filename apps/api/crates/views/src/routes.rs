@@ -132,6 +132,59 @@ pub fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
+            "/notifications/deliveries/{id}",
+            route_guard::get(Members(ADMINISTER), notifications::routes::get_delivery),
+        )
+        .route(
+            "/notifications/deliveries/{id}/retry",
+            route_guard::post_collecting(
+                Members(ADMINISTER),
+                notifications::routes::retry_delivery,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/notifications/settings",
+            route_guard::put(Members(ADMINISTER), notifications::routes::put_settings)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/notifications/destinations",
+            route_guard::post(
+                Members(ADMINISTER),
+                notifications::routes::create_destination,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
+            "/notifications/destinations/{id}",
+            route_guard::patch(
+                Members(ADMINISTER),
+                notifications::routes::update_destination,
+            )
+            .delete(
+                Members(ADMINISTER),
+                notifications::routes::delete_destination,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
+            "/notifications/destinations/{id}/rotate-secret",
+            route_guard::post(
+                Members(ADMINISTER),
+                notifications::routes::rotate_destination_secret,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/notifications/destinations/{id}/test",
+            route_guard::post_collecting(
+                Members(ADMINISTER),
+                notifications::routes::send_destination_test,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
             "/iso-27001/readiness",
             route_guard::get(Members(MANAGE_PROGRAM), iso27001_isms::read),
         )
