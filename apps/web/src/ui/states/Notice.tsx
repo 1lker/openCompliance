@@ -48,7 +48,7 @@ export function Notice({ status, title, description, action, children, announcem
       title={title}
       description={stacksAction ? (
         <VStack gap={2} hAlign="start">
-          {description}
+          <span>{description}</span>
           {action}
         </VStack>
       ) : description}
