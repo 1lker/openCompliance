@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { Field, type FieldStatusInput } from "@astryxdesign/core/Field";
 import { Text } from "@astryxdesign/core/Text";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
@@ -60,11 +61,25 @@ export function DocumentField({ id, label, description, isOptional = true, value
           summary={<DocumentVersionText value={value} />}
           action={(
             <>
-              <Button id={id} label={value ? "Change" : "Choose document"} aria-label={`${value ? "Change" : "Choose"} ${label.toLowerCase()}`}
-                variant="secondary" onClick={onChoose} isDisabled={isDisabled} />
-              {onUpload && (
-                <Button label="Upload file" aria-label={`Upload ${label.toLowerCase()}`}
-                  variant="secondary" onClick={onUpload} isDisabled={isDisabled} />
+              {onUpload ? (
+                <DropdownMenu
+                  button={{
+                    id,
+                    label: value ? "Change document" : "Add document",
+                    "aria-label": `${value ? "Change" : "Add"} document for ${label.toLowerCase()}`,
+                    variant: "secondary",
+                    isDisabled,
+                  }}
+                  alignment="end"
+                  items={[
+                    { label: "Choose document", onClick: onChoose },
+                    { label: "Upload file", onClick: onUpload },
+                  ]}
+                />
+              ) : (
+                <Button id={id} label={value ? "Change document" : "Choose document"}
+                  aria-label={`${value ? "Change" : "Choose"} document for ${label.toLowerCase()}`}
+                  variant="secondary" onClick={onChoose} isDisabled={isDisabled} />
               )}
               {value && <Button label="Clear" aria-label={`Clear ${label.toLowerCase()}`} variant="ghost" onClick={onClear} isDisabled={isDisabled} />}
             </>

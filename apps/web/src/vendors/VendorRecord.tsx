@@ -355,7 +355,7 @@ function ReviewItem({ review, access, item, onSaved, onAccessChange }: {
   const examinedDocument = (document: NonNullable<VendorReview["report"]>) => (
     <Text dir="auto">
       {opensDocuments ? (
-        <Link href={hrefForViewSearch(documentSearch(document.documentId))} type="inherit">
+        <Link href={hrefForViewSearch(documentSearch(document.documentId))} type="inherit" hasUnderline>
           {document.title}, version {document.version}
         </Link>
       ) : (

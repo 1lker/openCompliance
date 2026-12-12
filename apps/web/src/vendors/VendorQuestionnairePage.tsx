@@ -4,7 +4,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
-import { Divider } from "@astryxdesign/core/Divider";
+import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
@@ -134,6 +134,9 @@ function QuestionField({
   const [guidanceOpen, setGuidanceOpen] = useState(false);
   const label = question.text;
   const conditionNote = question.conditionalOn?.note.trim() || undefined;
+  const evidenceExpected = question.evidenceExpected.trim() || undefined;
+  const findingTrigger = question.findingTrigger.trim() || undefined;
+  const hasGuidance = Boolean(conditionNote || evidenceExpected || findingTrigger);
   const scalarValue = typeof value === "string" ? value : "";
   const listValue = Array.isArray(value) ? value : [];
   const tooLong = (question.answerType === "short_text" || question.answerType === "document_or_url")
@@ -273,26 +276,29 @@ function QuestionField({
           detail={[triggeredRule.suggestedTitle, triggeredRule.findingTrigger]}
         />
       )}
-      <Collapsible
-        isOpen={guidanceOpen}
-        onOpenChange={setGuidanceOpen}
-        trigger={(
-          <Text as="span" type="supporting" color="secondary">
-            {guidanceOpen ? "Hide guidance" : "Guidance"}<VisuallyHidden> for {question.text}</VisuallyHidden>
-          </Text>
-        )}
-      >
-        <ContentStack>
-          <Facts
-            placement="stack"
-            items={[
-              ...(conditionNote ? [{ label: "Applies when", value: <Text>{conditionNote}</Text> }] : []),
-              { label: "Evidence expected", value: <Text>{question.evidenceExpected}</Text> },
-              { label: "Finding rule", value: <Text>{question.findingTrigger}</Text> },
-            ]}
-          />
-        </ContentStack>
-      </Collapsible>
+      {hasGuidance && (
+        <Collapsible
+          isOpen={guidanceOpen}
+          onOpenChange={setGuidanceOpen}
+          chevronPosition="start"
+          trigger={(
+            <Text as="span" type="supporting" color="secondary">
+              {guidanceOpen ? "Hide guidance" : "Guidance"}<VisuallyHidden> for {question.text}</VisuallyHidden>
+            </Text>
+          )}
+        >
+          <ContentStack>
+            <Facts
+              placement="stack"
+              items={[
+                ...(conditionNote ? [{ label: "Applies when", value: <Text>{conditionNote}</Text> }] : []),
+                ...(evidenceExpected ? [{ label: "Evidence expected", value: <Text>{evidenceExpected}</Text> }] : []),
+                ...(findingTrigger ? [{ label: "Finding rule", value: <Text>{findingTrigger}</Text> }] : []),
+              ]}
+            />
+          </ContentStack>
+        </Collapsible>
+      )}
     </TightStack>
   );
 }
@@ -647,15 +653,8 @@ function LoadedQuestionnairePage({
 
   const domainOptions = vm.data
     ? [
-      ...vm.data.domains.map((domain) => {
-        const total = (vm.questionsByDomain.get(domain.id) ?? []).length;
-        const done = vm.answeredByDomain.get(domain.id) ?? 0;
-        return {
-          value: domain.id,
-          label: `${domain.title} (${done}/${total} answered)`,
-        };
-      }),
-      { value: "all", label: `All domains (${vm.data.questions.length} questions)` },
+      ...vm.data.domains.map((domain) => ({ value: domain.id, label: domain.title })),
+      { value: "all", label: "All domains" },
     ]
     : [];
 
@@ -752,14 +751,14 @@ function LoadedQuestionnairePage({
     />
   ) : undefined;
 
-  const secondaryActions = effectivePhase === "ready" && !readOnly && vm.hasDraftContent ? (
+  const secondaryActions = effectivePhase === "ready" && !readOnly ? (
     <PageHeaderMenu
       label={`More actions for ${vendor.name} review questionnaire`}
       items={[
         {
           label: "Clear draft",
           variant: "destructive",
-          isDisabled: vm.isClearingDraft,
+          isDisabled: vm.isClearingDraft || !vm.hasDraftContent,
           onClick: () => setConfirmClear(true),
         },
       ]}
@@ -899,46 +898,45 @@ function LoadedQuestionnairePage({
               meta="Optional"
               actions={(
                 <>
-                  <Button
-                    id={QUESTIONNAIRE_DOCUMENT_FIELD_ID}
-                    label={vm.attachedDocument ? "Change" : "Choose document"}
-                    aria-label={`${vm.attachedDocument ? "Change" : "Choose"} completed questionnaire`}
-                    variant="secondary"
-                    onClick={() => {
-                      documentTriggerRef.current = document.getElementById(QUESTIONNAIRE_DOCUMENT_FIELD_ID);
-                      setOverlay({ kind: "document", mode: "existing" });
+                  <DropdownMenu
+                    button={{
+                      id: QUESTIONNAIRE_DOCUMENT_FIELD_ID,
+                      label: vm.attachedDocument ? "Change document" : "Add document",
+                      "aria-label": `${vm.attachedDocument ? "Change" : "Add"} document for completed questionnaire`,
+                      variant: "secondary",
                     }}
+                    alignment="end"
+                    items={[
+                      {
+                        label: "Choose document",
+                        onClick: () => {
+                          documentTriggerRef.current = document.getElementById(QUESTIONNAIRE_DOCUMENT_FIELD_ID);
+                          setOverlay({ kind: "document", mode: "existing" });
+                        },
+                      },
+                      ...(canUpload
+                        ? [{
+                          label: "Upload file",
+                          onClick: () => {
+                            documentTriggerRef.current = document.getElementById(QUESTIONNAIRE_DOCUMENT_FIELD_ID);
+                            setOverlay({ kind: "document", mode: "upload" });
+                          },
+                        }]
+                        : []),
+                    ]}
                   />
-                  {canUpload && (
-                    <Button
-                      label="Upload file"
-                      aria-label="Upload completed questionnaire"
-                      variant="secondary"
-                      onClick={() => {
-                        documentTriggerRef.current = document.getElementById(QUESTIONNAIRE_DOCUMENT_FIELD_ID);
-                        setOverlay({ kind: "document", mode: "upload" });
-                      }}
-                    />
-                  )}
                   {vm.attachedDocument && (
                     <Button
                       label="Clear"
                       aria-label="Clear completed questionnaire"
-                      variant="secondary"
+                      variant="ghost"
                       onClick={() => vm.setAttachedDocument(null)}
                     />
                   )}
                 </>
               )}
             >
-              <TightStack>
-                <DocumentVersionText value={vm.attachedDocument} />
-                {vm.answeredCount > 0 && vm.data.reviewMustExamineOneOf.includes("questionnaire") && (
-                  <Text type="supporting" color="secondary">
-                    Your in-app answers satisfy the questionnaire requirement for this tier. Attach a vendor-completed file only if you also received one.
-                  </Text>
-                )}
-              </TightStack>
+              <DocumentVersionText value={vm.attachedDocument} />
             </Region>
           )}
           {vm.triggeredRules.length > 0 && (
@@ -974,11 +972,15 @@ function LoadedQuestionnairePage({
             title="Questions"
             headingId={questionsHeadingId}
             actions={(
-              <>
-                <Button label="Print" variant="secondary" isDisabled={actionsBlocked} onClick={handlePrint} />
-                <Button label="Export CSV" variant="secondary" isDisabled={actionsBlocked} onClick={handleExportCsv} />
-                <Button label="Export JSON" variant="secondary" isDisabled={actionsBlocked} onClick={handleExportJson} />
-              </>
+              <DropdownMenu
+                button={{ label: "Export", variant: "secondary", isDisabled: actionsBlocked }}
+                alignment="end"
+                items={[
+                  { label: "Print", onClick: handlePrint },
+                  { label: "Export CSV", onClick: handleExportCsv },
+                  { label: "Export JSON", onClick: handleExportJson },
+                ]}
+              />
             )}
           >
             <ContentStack aria-busy={vm.isUpdating}>
@@ -996,7 +998,6 @@ function LoadedQuestionnairePage({
                 const doneInDomain = vm.answeredByDomain.get(domain.id) ?? 0;
                 return (
                   <ContentStack key={domain.id} as="section" aria-label={domain.title}>
-                    <Divider />
                     <InlineRow justify="between">
                       <Heading level={3}>{domain.title}</Heading>
                       <Text type="supporting" color="secondary" hasTabularNumbers>
@@ -1041,9 +1042,9 @@ function LoadedQuestionnairePage({
                   </Actions>
                 </InlineRow>
               )}
-              <Divider />
               <Collapsible
                 defaultIsOpen={false}
+                chevronPosition="start"
                 trigger={<Text as="span" type="supporting" color="secondary">Sources and license</Text>}
               >
                 <ContentStack>
