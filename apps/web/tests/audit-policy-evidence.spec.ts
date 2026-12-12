@@ -374,28 +374,48 @@ test("operator queries policy timeline on a date and during a period and inspect
       },
     }),
   );
+  await page.route(new RegExp(`/api/program/policies/${POLICY_ID}/revisions(?:\\?|$)`), (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        revisions: [
+          { ...revision2, revision: 3, state: "draft", publication: null, review: null, submission: null },
+          revision2,
+          {
+            ...revision2,
+            revision: 1,
+            state: "superseded",
+            change: null,
+            publication: { ...revision2.publication!, effectiveFrom: "2026-01-01", supersedesRevision: null },
+          },
+        ],
+        nextBefore: null,
+      },
+    }),
+  );
   await routeTimelineAndRoster(page, timelineQueries, exportFormats, true);
 
   await page.goto(`/policies?policy=${POLICY_ID}`);
-  await page.getByRole("button", { name: "Timeline", exact: true }).click();
+  await page.getByRole("button", { name: "History", exact: true }).click();
 
-  const timelineTable = page.getByRole("table", { name: "Policy timeline" });
-  await expect(timelineTable).toContainText("Revision 1");
-  await expect(timelineTable).toContainText("Revision 2");
-  await expect(timelineTable).toContainText("Revision 3");
+  const historyRegion = page.getByRole("region", { name: "Revision history" });
+  await expect(historyRegion).toContainText("Revision 1");
+  await expect(historyRegion).toContainText("Revision 2");
+  await expect(historyRegion).toContainText("Revision 3");
 
   await page.getByRole("radio", { name: "On date", exact: true }).click();
-  await page.getByLabel("As of date (UTC)").fill("2026-03-15");
-  await page.getByLabel("As of date (UTC)").press("Enter");
+  await page.getByLabel("In force on").fill("2026-03-15");
+  await page.getByLabel("In force on").press("Enter");
   await expect.poll(() => timelineQueries.some((q) => q.includes("asOf=2026-03-15"))).toBe(true);
+  const timelineTable = page.getByRole("table", { name: "Policy versions in force" });
   await expect(timelineTable).toContainText("Revision 1");
   await expect(timelineTable).not.toContainText("Revision 2");
 
-  await page.getByRole("radio", { name: "Period", exact: true }).click();
-  await page.getByLabel("From (UTC)").fill("2026-01-01");
-  await page.getByLabel("From (UTC)").press("Enter");
-  await page.getByLabel("To (UTC)").fill("2026-06-30");
-  await page.getByLabel("To (UTC)").press("Enter");
+  await page.getByRole("radio", { name: "In period", exact: true }).click();
+  await page.getByLabel("From").fill("2026-01-01");
+  await page.getByLabel("From").press("Enter");
+  await page.getByLabel("To").fill("2026-06-30");
+  await page.getByLabel("To").press("Enter");
   await expect
     .poll(() => timelineQueries.some((q) => q.includes("from=2026-01-01") && q.includes("to=2026-06-30")))
     .toBe(true);
