@@ -98,7 +98,7 @@ export default function PolicyDraftForm({
             setChangeClass(value as PolicyChange["changeClass"]);
             setErrors((current) => ({ ...current, changeClass: undefined, reason: undefined }));
           }}>
-          <RadioListItem value="material" label="Material" description="People must acknowledge the new revision." align="first-line" />
+          <RadioListItem value="material" label="Material" align="first-line" />
           <RadioListItem value="minor" label="Minor" description="Wording or formatting only; a reason is required." align="first-line" />
         </RadioList>
       )}
