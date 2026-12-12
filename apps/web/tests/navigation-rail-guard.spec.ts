@@ -325,13 +325,12 @@ test("live operator rail renders 16 items with Settings pinned above the account
 
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  await expect(nav.getByRole("link", { name: "Settings", exact: true })).toBeVisible();
 
   const initialLabels = await readRailLinkLabels(page);
   expect(initialLabels).toEqual([...EXPECTED_OPERATOR_SCROLLABLE_LABELS_NO_PRIVACY, "Settings"]);
   expect(initialLabels).toHaveLength(16);
-
-  const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  await expect(nav.getByRole("link", { name: "Settings", exact: true })).toBeVisible();
 
   // Activate GDPR on /frameworks -> Privacy immediately appears in the rail (17 items) without reload.
   await nav.getByRole("link", { name: "Frameworks", exact: true }).click();

@@ -387,7 +387,7 @@ test("switching to an uncached role removes stale rail overflow attributes while
   await expect(railItem(page, "Privacy")).toBeVisible();
 });
 
-test("cold-loading Home, Frameworks, or Tests issues one GET /api/framework-packs and custom pack import refreshes the list", async ({ context }) => {
+test("cold-loading Home, Frameworks, or Tests issues one GET /api/framework-packs and custom pack import refreshes the list", async ({ browser }) => {
   const customPack: PackSummary = {
     origin: "custom",
     framework: "northwind-security",
@@ -403,23 +403,45 @@ test("cold-loading Home, Frameworks, or Tests issues one GET /api/framework-pack
     sourceNote: "Northwind security baseline",
   };
 
-  async function openColdRoute(path: string, expectReady: (page: Page) => Promise<void>) {
+  async function openColdRoute(
+    path: string,
+    screenChunkPattern: RegExp,
+    expectReady: (page: Page) => Promise<void>,
+  ) {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
-    await page.setViewportSize({ width: 1440, height: 900 });
     await mockOperatorWorkspace(page);
     let currentPacks: PackSummary[] = [gdpr];
     let packRequests = 0;
+
+    // Never hold /api/framework-packs: let the shell's first request answer immediately while the
+    // lazy screen chunk finishes right after the shell settles, exercising the real cold-load
+    // ordering where a separate staleTime: 0 screen observer would fire a duplicate request.
+    let releaseScreenChunk = () => {};
+    const screenChunkGate = new Promise<void>((resolve) => {
+      releaseScreenChunk = resolve;
+    });
+    await page.route(screenChunkPattern, async (route) => {
+      await screenChunkGate;
+      await route.continue();
+    });
     await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => {
       packRequests += 1;
       return route.fulfill({ json: { access: northwindOperator, packs: currentPacks, nextBefore: null } });
     });
 
-    await page.goto(path);
+    const navigation = page.goto(path);
+    try {
+      await expect(railItem(page, "Privacy")).toBeVisible();
+    } finally {
+      releaseScreenChunk();
+    }
+    await navigation;
     await expectReady(page);
-    await expect(railItem(page, "Privacy")).toBeVisible();
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     expect(packRequests, `GET /api/framework-packs count on cold load of ${path}`).toBe(1);
     return {
+      context,
       page,
       getPackRequests: () => packRequests,
       addPack: (pack: PackSummary) => {
@@ -429,20 +451,20 @@ test("cold-loading Home, Frameworks, or Tests issues one GET /api/framework-pack
   }
 
   // Cold load of Home (/) makes exactly one /api/framework-packs request.
-  const home = await openColdRoute("/", async (page) => {
+  const home = await openColdRoute("/", /OverviewScreen(?:-[^/]+)?\.(?:js|tsx)(?:\?|$)/, async (page) => {
     await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: "Coverage", exact: true }).getByText("GDPR", { exact: true })).toBeVisible();
   });
-  await home.page.close();
+  await home.context.close();
 
   // Cold load of Tests (/tests) makes exactly one /api/framework-packs request.
-  const testsRoute = await openColdRoute("/tests", async (page) => {
+  const testsRoute = await openColdRoute("/tests", /TestsScreen(?:-[^/]+)?\.(?:js|tsx)(?:\?|$)/, async (page) => {
     await expect(page.getByRole("heading", { level: 1, name: "Tests", exact: true })).toBeVisible();
   });
-  await testsRoute.page.close();
+  await testsRoute.context.close();
 
   // Cold load of Frameworks (/frameworks) makes exactly one /api/framework-packs request.
-  const frameworks = await openColdRoute("/frameworks", async (page) => {
+  const frameworks = await openColdRoute("/frameworks", /FrameworksScreen(?:-[^/]+)?\.(?:js|tsx)(?:\?|$)/, async (page) => {
     await expect(page.getByRole("heading", { level: 1, name: "Frameworks", exact: true })).toBeVisible();
     await expect(page.getByRole("table", { name: "Frameworks", exact: true }).getByRole("link", { name: "GDPR", exact: true })).toBeVisible();
   });
@@ -509,12 +531,15 @@ test("cold-loading Home, Frameworks, or Tests issues one GET /api/framework-pack
   await expect(
     frameworks.page.getByRole("table", { name: "Frameworks", exact: true }).getByRole("link", { name: "Northwind security", exact: true }),
   ).toBeVisible();
-  await frameworks.page.close();
+  await frameworks.context.close();
 });
 
 test("innerSidebarRoutes stays in lockstep with every InnerNavLayout host, shell route, detail route, and role", () => {
   const webRoot = fileURLToPath(new URL("..", import.meta.url));
   const srcRoot = join(webRoot, "src");
+
+  const stripComments = (source: string) =>
+    source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 
   const findInnerNavHosts = (dir: string, found: string[] = []): string[] => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -522,8 +547,8 @@ test("innerSidebarRoutes stays in lockstep with every InnerNavLayout host, shell
       const rel = `src/${relative(srcRoot, full).replaceAll("\\", "/")}`;
       if (entry.isDirectory()) {
         findInnerNavHosts(full, found);
-      } else if (entry.isFile() && /\.(ts|tsx)$/.test(entry.name) && rel !== "src/ui/layout/InnerNavLayout.tsx") {
-        const source = readFileSync(full, "utf8");
+      } else if (entry.isFile() && entry.name.endsWith(".tsx") && rel !== "src/ui/layout/InnerNavLayout.tsx") {
+        const source = stripComments(readFileSync(full, "utf8"));
         if (/<InnerNavLayout\b/.test(source)) found.push(rel);
       }
     }

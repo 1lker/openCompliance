@@ -10,7 +10,6 @@ import type { DataSubjectRequestDetailResponse, DataSubjectRequestPage } from ".
 import ExampleWorkspaceTag from "./example-roles/ExampleWorkspaceTag";
 import { useExampleIdentity, useExampleRoster, type ExampleIdentity } from "./example-roles/useExampleRoster";
 import { PACKS_STALE_TIME_MS, packsQuery } from "./framework-packs/queries";
-import type { PackSummary } from "./framework-packs/transport";
 import { presetLabels } from "./members/transport";
 import { processingActivityKeys } from "./processing-activities/queries";
 import { listProcessingActivities } from "./processing-activities/transport";
@@ -271,13 +270,8 @@ export default function WorkspaceShell({
   // Share `packsQuery(access)` (same key and options) so a cold load of any screen that also reads
   // `/api/framework-packs` issues one request even when the lazy screen chunk mounts after the shell
   // fetch completes, and never suppress it so non-packs routes cannot stall the fresh-device skeleton.
-  const packs = useQuery<PackSummary[]>({
-    ...(access
-      ? packsQuery(access)
-      : {
-          queryKey: ["shell-privacy-packs", "signed-out"] as const,
-          queryFn: () => Promise.resolve([]),
-        }),
+  const packs = useQuery({
+    ...packsQuery(access),
     enabled: shouldCheckPrivacyPacks,
     meta: { shellBackground: true },
   });

@@ -2,7 +2,7 @@ import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
-import { listPacks, packKey, readGaps, readReadiness, type PackKey, type ReadinessReading } from "./transport";
+import { listPacks, packKey, readGaps, readReadiness, type PackKey, type PackSummary, type ReadinessReading } from "./transport";
 
 /** Query keys of the framework packs, all scoped to the signed-in session. */
 export const packKeys = {
@@ -21,15 +21,19 @@ export const packKeys = {
 
 export const PACKS_STALE_TIME_MS = 60_000;
 
+const SIGNED_OUT_PACKS_KEY = ["framework-packs", "signed-out", "list"] as const;
+type PacksListKey = ReturnType<typeof packKeys.list> | typeof SIGNED_OUT_PACKS_KEY;
+
 /**
  * Every pack the workspace can activate, with its activation and how many of its requirements have a control.
  * Shared between the shell's privacy check and pack-reading screens so a cold load whose lazy route chunk mounts
  * after the shell's request completes still issues one fetch, while returning to the tab always refreshes.
  */
-export function packsQuery(access: WorkspaceAccess) {
-  return queryOptions({
-    queryKey: packKeys.list(access),
-    queryFn: ({ signal }) => listPacks(access, withRequestTimeout(signal)),
+export function packsQuery(access: WorkspaceAccess | undefined) {
+  return queryOptions<PackSummary[], Error, PackSummary[], PacksListKey>({
+    queryKey: access ? packKeys.list(access) : SIGNED_OUT_PACKS_KEY,
+    queryFn: ({ signal }) => (access ? listPacks(access, withRequestTimeout(signal)) : Promise.resolve([])),
+    enabled: Boolean(access),
     staleTime: PACKS_STALE_TIME_MS,
     refetchOnWindowFocus: "always",
   });
