@@ -29,17 +29,21 @@ function formatMilestone(milestone: NextAuditMilestone): string {
   }
 }
 
-/**
- * Live audit milestone line shown on Home when an open audit engagement has an upcoming date
- * (never printed in demo workspaces and never printing a generic page-description sentence per R3).
- */
-export function homeAuditMilestone({ access, overview, workspaceName }: HomeDescriptionInput): string | undefined {
-  if (access.workspaceId === "demo") return undefined;
-  const milestone = overview?.nextAuditMilestone;
-  if (!milestone) return undefined;
-  const trimmedWorkspace = workspaceName?.trim();
-  const prefix = trimmedWorkspace ? `${trimmedWorkspace} · ` : "";
-  return `${prefix}Next audit milestone: ${formatMilestone(milestone)}.`;
+/** The milestone's kind and date on their own, for the Next audit tile: "Period ends 31 Dec 2026". */
+export function milestoneDate(milestone: NextAuditMilestone): string {
+  const date = formatDate(milestone.date);
+  switch (milestone.kind) {
+    case "as_of":
+      return `As of ${date}`;
+    case "period_starts":
+      return `Period starts ${date}`;
+    case "period_ends":
+      return `Period ends ${formatDate(dayBefore(milestone.date))}`;
+    case "access_starts":
+      return `Audit access starts ${date}`;
+    case "access_ends":
+      return `Audit access ends ${date}`;
+  }
 }
 
 /**
