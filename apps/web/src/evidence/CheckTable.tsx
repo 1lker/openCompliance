@@ -19,6 +19,7 @@ import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { Actions, ContentStack, FilterBar, InlineFacts, InlineRow, ListRow, Rows } from "../ui/layout";
 import { CHECK_RESULT_FORMS, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { SELF_REPORTED } from "./CheckSourceFacts";
+import { clearReturnFocus, pendingReturnFocus } from "./returnFocus";
 import {
   EMPTY_EVIDENCE_FILTERS,
   evidencePageSearch,
@@ -49,8 +50,6 @@ export function CheckTable({
   newestHref,
   olderHref,
   selectedLinkRef,
-  returnFocusId,
-  onReturnFocus,
   onSelect,
   onFiltersChange,
 }: {
@@ -64,10 +63,6 @@ export function CheckTable({
   /** The page after this one, shown only while one exists. */
   olderHref?: string;
   selectedLinkRef: Ref<HTMLAnchorElement>;
-  /** The check whose row takes focus once it renders: the check just left by the way back on a narrow screen. */
-  returnFocusId?: string;
-  /** Called once that row has taken focus. */
-  onReturnFocus?: () => void;
   onSelect: (check: CheckSummary) => void;
   onFiltersChange?: (filters: EvidenceFilters, options?: { replace?: boolean }) => void;
 }) {
@@ -203,10 +198,12 @@ export function CheckTable({
     onFiltersChange?.(EMPTY_EVIDENCE_FILTERS);
   }
 
+  const returnFocusId = pendingReturnFocus();
+
   function focusReturnRow(node: HTMLAnchorElement | null) {
-    if (!node) return;
+    if (!node || pendingReturnFocus() === undefined) return;
+    clearReturnFocus();
     node.focus();
-    onReturnFocus?.();
   }
 
   function renderRow(check: CheckSummary) {

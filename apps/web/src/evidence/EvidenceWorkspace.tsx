@@ -80,16 +80,6 @@ export default function EvidenceWorkspace({
   const focusDetailRef = useRef(false);
   const detailId = check?.id;
   const [listCollapsed, setListCollapsed] = useState(false);
-  // On a narrow screen the check replaces the list; the way back returns focus to the row of the check just left.
-  const shownCheckId = openingId ?? check?.id ?? failedCheckId;
-  const lastShownCheckRef = useRef<string | undefined>(shownCheckId);
-  const [returnFocusId, setReturnFocusId] = useState<string>();
-  if (shownCheckId !== undefined) {
-    lastShownCheckRef.current = shownCheckId;
-  } else if (listCollapsed && lastShownCheckRef.current !== undefined) {
-    setReturnFocusId(lastShownCheckRef.current);
-    lastShownCheckRef.current = undefined;
-  }
   useRecordTitle(openDetail ? check?.title : undefined);
 
   const detailData = useCheckDetailData({
@@ -160,8 +150,6 @@ export default function EvidenceWorkspace({
             newestHref={cursor ? hrefForViewSearch(evidencePageSearch(null, filters)) : undefined}
             olderHref={nextCursor ? hrefForViewSearch(evidencePageSearch(nextCursor, filters)) : undefined}
             selectedLinkRef={selectedLinkRef}
-            returnFocusId={returnFocusId}
-            onReturnFocus={() => setReturnFocusId(undefined)}
             onSelect={(selected) => {
               onSelect(selected);
               focusDetailRef.current = true;

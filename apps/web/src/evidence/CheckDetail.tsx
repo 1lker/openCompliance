@@ -31,6 +31,7 @@ import { useActionToast } from "../ui/feedback";
 import { formatDateTime } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
 import { Actions, ContentStack, Facts, InlineFacts, InlineRow, ListRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -38,6 +39,7 @@ import { WrittenText } from "../ui/WrittenText";
 import { reachesSection } from "../workspace-session/capabilities";
 import { CheckSourceFacts } from "./CheckSourceFacts";
 import { CreateCheckRedactionDrawer } from "./CreateCheckRedactionDrawer";
+import { rememberReturnFocus } from "./returnFocus";
 import { observationDetail } from "./observationDetail";
 import { observationIdentifierItems } from "./observationIdentifiers";
 import { downloadCheckRedactionFile, formatRedactedFieldList } from "./redactionTransport";
@@ -366,7 +368,9 @@ export function CheckDetail({
         <TightStack as="header">
           {showBack && (
             <Breadcrumbs label="Check navigation">
-              <BreadcrumbItem href={checksHref}>Checks</BreadcrumbItem>
+              <BreadcrumbItem href={checksHref} onClick={(event) => {
+                if (isPlainLinkClick(event)) rememberReturnFocus(check.id);
+              }}>Checks</BreadcrumbItem>
             </Breadcrumbs>
           )}
           {canExport || checkMenuItems.length > 0 ? (
