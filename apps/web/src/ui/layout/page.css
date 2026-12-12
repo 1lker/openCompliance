@@ -328,8 +328,8 @@ ol.oc-rows:has(> .oc-list-row-item) {
   white-space: nowrap;
 }
 
-/* The title is plain ink at the body weight; rows rank by ink, not weight. */
-.oc-list-row-head > .oc-list-row-title * {
+/* The title is plain ink at the body weight; rows rank by ink, not weight. A status shown as the title keeps its own look. */
+.oc-list-row-head > .oc-list-row-title *:not(:is(.oc-status-text, .oc-status-badge, .oc-status-text *, .oc-status-badge *)) {
   font-weight: inherit;
 }
 
