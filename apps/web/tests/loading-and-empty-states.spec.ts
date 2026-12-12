@@ -308,6 +308,8 @@ function emptyStateViolationsInSourceFile(
   checker?: ts.TypeChecker,
 ): { count: number; violations: string[] } {
   const refs = importedCoreComponent(ast, "EmptyState", "@astryxdesign/core/EmptyState");
+  // The shared EmptyState in src/ui/states takes its line as children, not a description.
+  for (const local of sharedEmptyStateNames(ast)) refs.names.delete(local);
   const violations: string[] = [];
   let count = 0;
   walk(ast, (node) => {
@@ -333,6 +335,20 @@ function emptyStateViolationsInSourceFile(
     }
   });
   return { count, violations };
+}
+
+function sharedEmptyStateNames(ast: ts.SourceFile): string[] {
+  const names: string[] = [];
+  for (const statement of ast.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    if (!statement.moduleSpecifier.text.startsWith(".")) continue;
+    const bindings = statement.importClause?.namedBindings;
+    if (!bindings || !ts.isNamedImports(bindings)) continue;
+    for (const spec of bindings.elements) {
+      if ((spec.propertyName ?? spec.name).text === "EmptyState") names.push(spec.name.text);
+    }
+  }
+  return names;
 }
 
 function emptyStateViolations(
@@ -959,6 +975,18 @@ test("the EmptyState guard flags an aliased tag and a description that can resol
   );
   expect(count).toBe(15);
   expect(violations.map((violation) => Number(violation.split(":")[1]))).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21, 22]);
+});
+
+test("the EmptyState guard leaves the shared EmptyState alone and still checks the Astryx one", () => {
+  const sample = [
+    'import { EmptyState } from "../states/EmptyState";',
+    'import { EmptyState as CoreEmpty } from "@astryxdesign/core/EmptyState";',
+    'export const shared = <EmptyState variant="no-results" />;',
+    'export const core = <CoreEmpty title="A" />;',
+  ].join("\n");
+  const { count, violations } = emptyStateViolations({ "src/sample.tsx": sample }, "src/sample.tsx");
+  expect(count).toBe(1);
+  expect(violations.map((violation) => Number(violation.split(":")[1]))).toEqual([4]);
 });
 
 test("askedDescription falls back to a non-empty description when no work kinds apply", () => {
