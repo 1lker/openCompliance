@@ -639,7 +639,7 @@ async fn questionnaire_draft_and_review_validate_answers_against_vendor_scope() 
     let med_id = med["id"].as_str().unwrap();
     let med_draft_path = format!("{VENDORS}/{med_id}/review-questions/draft");
 
-    // Out-of-scope personal-data question is rejected on draft save (400 invalid_input).
+    // Out-of-scope personal-data question is rejected on draft save (400 invalid_request).
     let (status, body) = put_draft(
         &fx.app,
         &med_draft_path,
@@ -654,7 +654,7 @@ async fn questionnaire_draft_and_review_validate_answers_against_vendor_scope() 
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-    assert_eq!(body["error"], "invalid_input");
+    assert_eq!(body["error"], "invalid_request");
 
     // Tier-answer-gated question (VRQ-BCR-04 requires service_dependency=yes) is rejected.
     let (status, body) = put_draft(
@@ -671,7 +671,7 @@ async fn questionnaire_draft_and_review_validate_answers_against_vendor_scope() 
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-    assert_eq!(body["error"], "invalid_input");
+    assert_eq!(body["error"], "invalid_request");
 
     // Gated-off follow-up question (VRQ-AI-02 when VRQ-AI-01 is "no") is rejected on draft save.
     let (status, body) = put_draft(
@@ -688,7 +688,7 @@ async fn questionnaire_draft_and_review_validate_answers_against_vendor_scope() 
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-    assert_eq!(body["error"], "invalid_input");
+    assert_eq!(body["error"], "invalid_request");
 
     // High-only question (even with system_access=yes) is rejected on a Medium-tier vendor.
     let (status, body) = put_draft(
@@ -705,7 +705,7 @@ async fn questionnaire_draft_and_review_validate_answers_against_vendor_scope() 
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-    assert_eq!(body["error"], "invalid_input");
+    assert_eq!(body["error"], "invalid_request");
 
     // Invalid answer value on an in-scope question is rejected.
     let (status, body) = put_draft(
@@ -722,7 +722,7 @@ async fn questionnaire_draft_and_review_validate_answers_against_vendor_scope() 
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-    assert_eq!(body["error"], "invalid_input");
+    assert_eq!(body["error"], "invalid_request");
 
     // 2. Vendor edited from personal/High down to internal/Medium after saving VRQ-PRI-03:
     // POST /reviews with useQuestionnaireDraft must refuse the stale out-of-scope draft answer.
@@ -769,7 +769,7 @@ async fn questionnaire_draft_and_review_validate_answers_against_vendor_scope() 
         )
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{refused_review}");
-    assert_eq!(refused_review["error"], "invalid_input");
+    assert_eq!(refused_review["error"], "invalid_request");
 
     // 3. One valid applicable answer on the internal/Medium vendor succeeds.
     let (status, ok_draft) = put_draft(

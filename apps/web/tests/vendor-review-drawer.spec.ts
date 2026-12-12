@@ -522,15 +522,16 @@ test("finding risk picker renders all returned page items without a 10-item cap,
   await expect(page.getByText(/More risks match/i)).toBeVisible();
 
   // Server 500 surfaces a retryable failure instead of hiding behind "No matching risks".
+  const riskAlert = reviewDrawer.getByRole("alert").filter({ hasText: "Could not load risks" });
   mode = "error";
   await riskInput.fill("outage");
-  await expect(reviewDrawer.getByRole("alert")).toBeVisible();
-  const retryButton = reviewDrawer.getByRole("button", { name: "Retry", exact: true });
+  await expect(riskAlert).toBeVisible();
+  const retryButton = riskAlert.getByRole("button", { name: "Retry", exact: true });
   await expect(retryButton).toBeVisible();
 
   mode = "page";
   await retryButton.click();
-  await expect(reviewDrawer.getByRole("alert")).toHaveCount(0);
+  await expect(riskAlert).toHaveCount(0);
   await expect(page.getByRole("option", { name: "Vendor exposure risk 1", exact: true })).toBeVisible();
 
   // Scope mismatch (ControlScopeError) forwards to access revalidation instead of swallowing it.
