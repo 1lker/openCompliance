@@ -39,7 +39,9 @@ pub fn secret_file_wiped(lookup: Lookup<'_>, key: &str) -> io::Result<WipedStrin
         .filter(|meta| meta.is_file())
         .and_then(|meta| usize::try_from(meta.len()).ok())
         .filter(|&len| len > 0)
-        .map_or(BODY_LIMIT_1K, |len| len.saturating_add(1).min(BODY_LIMIT_64K));
+        .map_or(BODY_LIMIT_1K, |len| {
+            len.saturating_add(1).min(BODY_LIMIT_64K)
+        });
     let mut buffer = Vec::new();
     read_secret_wiped_with_buffer(&mut file, &mut buffer, initial_capacity, key, |_| {})
 }
@@ -216,7 +218,10 @@ mod tests {
         .unwrap_err();
         assert_eq!(err.to_string(), "TEST_SECRET_FILE is invalid");
         assert!(retired.is_empty());
-        assert_eq!(buffer.len(), b"binary-secret-prefix-\xff\xfe-secret-suffix".len());
+        assert_eq!(
+            buffer.len(),
+            b"binary-secret-prefix-\xff\xfe-secret-suffix".len()
+        );
         assert!(
             buffer.iter().all(|&b| b == 0),
             "invalid UTF-8 secret buffer must be wiped before returning"
@@ -294,7 +299,9 @@ mod tests {
         assert_eq!(err.to_string(), "TEST_SECRET_FILE is invalid");
         assert!(!invalid_retired.is_empty());
         assert!(
-            invalid_retired.iter().all(|old| old.iter().all(|&b| b == 0)),
+            invalid_retired
+                .iter()
+                .all(|old| old.iter().all(|&b| b == 0)),
             "retired allocations must be wiped even when UTF-8 validation later fails"
         );
         assert_eq!(invalid_buf.len(), invalid_payload.len());
