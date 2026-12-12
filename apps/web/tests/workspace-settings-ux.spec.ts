@@ -11,6 +11,7 @@ import type { components } from "../src/generated/schema";
 import type { ScopeRegisterEntry } from "../src/program-scope/transport";
 import { person } from "./support/people";
 import { chosenPerson, memberPage } from "./support/personPicker";
+import { mockEmptyScopeEvidence } from "./support/scopeEvidence";
 
 type RetentionOverviewResponse = components["schemas"]["RetentionOverviewResponse"];
 type LegalHold = components["schemas"]["LegalHold"];
@@ -671,6 +672,7 @@ test("creating a scope entry from page 2 resets to page 1 instead of merging int
       },
     });
   });
+  await mockEmptyScopeEvidence(page, fullOperator);
   await page.route("**/api/program/scope/30", (route) =>
     route.fulfill({
       json: {

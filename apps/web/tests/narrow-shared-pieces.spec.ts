@@ -11,6 +11,7 @@ import { routeContinuity } from "./support/engagementAssurance";
 import { mockOperatorWorkspace } from "./support/headerViews";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
+import { mockEmptyScopeEvidence } from "./support/scopeEvidence";
 
 type EmailDomainsState = components["schemas"]["EmailDomains"];
 type EmailDomainResult = components["schemas"]["EmailDomainResult"];
@@ -234,6 +235,7 @@ async function mockControlRoutes(page: Page) {
 async function mockScopeRoutes(page: Page) {
   await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, entries: [scopeEntry], nextBefore: null } }));
+  await mockEmptyScopeEvidence(page, operator);
   await page.route("**/api/program/scope/22", (route) =>
     route.fulfill({
       json: {

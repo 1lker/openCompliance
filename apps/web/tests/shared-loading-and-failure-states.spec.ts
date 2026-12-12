@@ -4,6 +4,7 @@ import type { components } from "../src/generated/schema";
 import { memberRow, mockOperatorWorld, northwindWorld, operator } from "./support/auditTeamMocks";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
+import { mockEmptyScopeEvidence } from "./support/scopeEvidence";
 
 type PolicySummary = components["schemas"]["PolicySummary"];
 type Assignment = components["schemas"]["PolicyAcknowledgementAssignment"];
@@ -429,6 +430,7 @@ test("RetireScopeDialog shows PageFailure with Retry on open-work load failure, 
     listReads += 1;
     return route.fulfill({ json: { access: operator, entries: [entry], nextBefore: null } });
   });
+  await mockEmptyScopeEvidence(page, operator);
   await page.route("**/api/program/scope/22", (route) => {
     detailReads += 1;
     return route.fulfill({

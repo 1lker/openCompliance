@@ -6,6 +6,7 @@ import type { ScopeRegisterEntry } from "../src/program-scope/transport";
 import { person } from "./support/people";
 import { chosenPerson, memberPage } from "./support/personPicker";
 import { notifications } from "./support/toast";
+import { mockEmptyScopeEvidence } from "./support/scopeEvidence";
 
 type CreateScopeEntry = components["schemas"]["CreateScopeEntry"];
 type CreateControl = components["schemas"]["CreateControl"];
@@ -120,6 +121,7 @@ async function mockProgramScope(page: Page) {
     return route.fulfill({ json: { access: operator, entries, nextBefore: existingEntry.id } });
   });
 
+  await mockEmptyScopeEvidence(page, operator);
   await page.route("**/api/program/scope/24", (route) => {
     const entry = createdEntry ?? existingEntry;
     return route.fulfill({
