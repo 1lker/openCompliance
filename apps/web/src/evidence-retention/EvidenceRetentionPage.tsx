@@ -76,9 +76,6 @@ function buildRetentionSearch(route: RetentionRouteState): string {
   return `?${params.toString()}`;
 }
 
-export const EVIDENCE_RETENTION_DESCRIPTION =
-  "Manage retention schedules, legal holds, and deletion receipts.";
-
 /**
  * Evidence retention register (`/evidence-retention`): built on `<Page type="register">`
  * (`table-filter` template) with URL-synced tabs (`rules`, `preview`, `holds`, `tombstones`).
@@ -113,7 +110,6 @@ export default function EvidenceRetentionPage({
   const { getRequestId: getRunRequestId, rotateRequestId: rotateRunRequestId } = useStableRequestId(
     JSON.stringify([route.evidenceClass, runReason.trim()]),
   );
-  const savedRule = useRecentlySavedRow(route.tab);
   const savedHoldScopeKey = JSON.stringify([route.tab, route.status, route.evidenceClass]);
   const savedHold = useRecentlySavedRow(savedHoldScopeKey);
 
@@ -227,7 +223,6 @@ export default function EvidenceRetentionPage({
       <Page
         type="register"
         title="Evidence retention"
-        description={EVIDENCE_RETENTION_DESCRIPTION}
       >
         <PageFailure
           kind="denied"
@@ -339,7 +334,6 @@ export default function EvidenceRetentionPage({
         rule={configuringRule}
         access={access}
         onClose={() => setConfiguringRule(null)}
-        onSaved={(response) => savedRule.markSaved(response.rule.evidenceClass)}
         onAccessChange={handleChildAccessChange}
       />
 
@@ -390,7 +384,6 @@ export default function EvidenceRetentionPage({
     <Page
       type="register"
       title="Evidence retention"
-      description={EVIDENCE_RETENTION_DESCRIPTION}
       primaryAction={primaryAction}
       tabs={tabs}
       toolbar={toolbar}
@@ -406,8 +399,6 @@ export default function EvidenceRetentionPage({
               access={access}
               overview={overview}
               isFetching={overviewQuery.isFetching}
-              recentlySavedRowId={savedRule.recentlySavedRowId}
-              onRecentlySavedEnd={savedRule.clearSaved}
               onConfigure={(rule) => setConfiguringRule(rule)}
             />
           ) : null

@@ -324,7 +324,6 @@ export function TombstonesTab({
           isCompact
           headingLevel={2}
           title="No deletions recorded yet"
-          description="Verifiable deletion receipts appear here after scheduled retention, manual runs, or erasure requests remove stored files and personal details."
         />
       ) : (
         <RegisterTable

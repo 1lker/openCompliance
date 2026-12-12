@@ -384,9 +384,6 @@ export function LegalHoldsTab({
           isCompact
           headingLevel={2}
           title={status === "released" ? "No released legal holds" : "No legal holds"}
-          description={status === "released"
-            ? "Released legal holds and their recorded reasons appear here."
-            : "Active legal holds preserve covered records across scheduled deletions and erasure requests."}
         />
       ) : (
         <RegisterTable
