@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -15,11 +14,13 @@ import { useActionToast, useServerError } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { firstProblem } from "./formProblems";
-import { ASSIGNABLE_ROLES, type AssignableRole } from "./evidenceRequestRoles";
+import {
+  ASSIGNABLE_OPERATOR_CAPABILITY,
+  ASSIGNABLE_OPERATOR_REACH,
+  ASSIGNABLE_ROLES,
+} from "./evidenceRequestRoles";
 import { createEvidenceRequest, type EvidenceRequest, type RequestDraft } from "./evidenceRequestTransport";
 import { ControlScopeError, isControlDate, type Control } from "./transport";
-
-const ROLE_LABELS: Record<AssignableRole, string> = { operator: "An operator", participant: "A participant" };
 
 /**
  * Self-contained `Request evidence` form drawer usable from a control peek or record page
@@ -177,7 +178,6 @@ export default function EvidenceRequestForm({
   onSend: (draft: RequestDraft) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
-  const [role, setRole] = useState<AssignableRole>("operator");
   const [assigneeMemberId, setAssignee] = useState("");
   const [returned, setReturned] = useState<ReadonlySet<string>>(() => new Set());
   const [prompt, setPrompt] = useState("");
@@ -191,7 +191,7 @@ export default function EvidenceRequestForm({
     if (stale || reloading) return;
     const text = trimProgramText(prompt);
     const next: typeof problems = {};
-    if (!returned.has(assigneeMemberId)) next.assignee = `Select an active ${role}.`;
+    if (!returned.has(assigneeMemberId)) next.assignee = "Select an active operator or participant.";
     if (!isValidText(text, TEXT_MAX)) next.prompt = "Enter a request of up to 2,000 characters.";
     if (!isControlDate(dueOn)) next.dueOn = "Enter a valid UTC due date.";
     setProblems(next);
@@ -202,7 +202,7 @@ export default function EvidenceRequestForm({
 
   const status = (key: keyof typeof problems) => problems[key] ? { type: "error" as const, message: problems[key] } : undefined;
   return (
-    <FormDrawer title="Request evidence" subtitle={`${control.title} · Revision ${control.revision}`} size="wide" onClose={onCancel}
+    <FormDrawer title="Request evidence" subtitle={`${control.title} (Revision ${control.revision})`} size="wide" onClose={onCancel}
       onSubmit={submit} submitLabel="Send request" isSubmitting={busy} isSubmitDisabled={stale || reloading}
       isDirty={Boolean(assigneeMemberId || prompt || dueOn)}
       error={showStaleBanner ? undefined : serverError.shown} onFormChange={serverError.edited}>
@@ -223,11 +223,8 @@ export default function EvidenceRequestForm({
           }
         />
       )}
-      <RadioList label="Ask" value={role} isDisabled={locked} orientation="horizontal"
-        onChange={(value) => { setRole(value as AssignableRole); setAssignee(""); setReturned(new Set()); }}>
-        {ASSIGNABLE_ROLES.map((option) => <RadioListItem key={option} value={option} label={ROLE_LABELS[option]} />)}
-      </RadioList>
-      <PersonPicker key={role} access={access} role={role} label="Assignee" value={assigneeMemberId}
+      <PersonPicker access={access} roles={ASSIGNABLE_ROLES} capability={ASSIGNABLE_OPERATOR_CAPABILITY}
+        reach={ASSIGNABLE_OPERATOR_REACH} label="Assignee" value={assigneeMemberId}
         onChange={setAssignee} onReturnedIdsChange={setReturned} onAuthFailure={onAuthFailure} status={status("assignee")}
         isDisabled={locked} />
       <TextArea label="Evidence requested" value={prompt} onChange={setPrompt} status={status("prompt")} isDisabled={locked} />

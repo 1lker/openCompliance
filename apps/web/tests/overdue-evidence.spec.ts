@@ -61,7 +61,7 @@ function panel(page: Page) {
 }
 
 function focused(page: Page) {
-  return page.getByRole("region", { name: "Evidence request", exact: true });
+  return page.getByRole("region", { name: request.prompt, exact: true });
 }
 
 function deferred() {
@@ -114,10 +114,13 @@ test("opens an exact overdue request by keyboard and submits evidence to its pin
   await expect(link).toHaveAttribute("href", focusPath);
   await link.press("Enter");
   const entry = focused(page);
-  await expect(entry.getByRole("heading", { name: "Evidence request", exact: true })).toBeFocused();
-  await expect(entry).toContainText(`Current control · ${current.title} · Revision 3`);
+  await expect(entry.getByRole("heading", { name: request.prompt, exact: true })).toBeFocused();
+  await expect(entry).toContainText("Current control");
+  await expect(entry).toContainText(current.title);
+  await expect(entry).toContainText("Revision 3");
   await expect(page).toHaveTitle(/^Current deployment control · /);
-  await expect(entry).toContainText(`${old.controlTitle} · Revision 1`);
+  await expect(entry).toContainText(old.controlTitle);
+  await expect(entry).toContainText("Revision 1");
   await expect(entry.getByRole("button", { name: "Request evidence", exact: true })).toHaveCount(0);
   await entry.getByRole("button", { name: "Submit evidence", exact: true }).press("Enter");
   const form = page.getByRole("dialog", { name: "Submit evidence", exact: true });
@@ -128,7 +131,8 @@ test("opens an exact overdue request by keyboard and submits evidence to its pin
   await form.getByLabel("File checksum").fill("a".repeat(64));
   await form.getByRole("button", { name: "Submit evidence", exact: true }).press("Enter");
   await expect(notifications(page).getByText("Evidence submitted.", { exact: true })).toBeVisible();
-  await expect(entry).toContainText("Control revision 1");
+  await expect(entry).toContainText("Revision 1");
+  await expect(entry).not.toContainText("Control revision 1");
   await expect(entry).toContainText(truncateMiddle(digest));
   await expect(entry).not.toContainText(digest);
   await entry.getByRole("button", { name: "Copy SHA-256 hash", exact: true }).click();
@@ -364,7 +368,7 @@ test("a mismatched exact request never reveals another request or falls back to 
     holdRequest = undefined;
     retryHold.resolve();
   }
-  await expect(focused(page).getByRole("heading", { name: "Evidence request", exact: true })).toBeVisible();
+  await expect(focused(page).getByRole("heading", { name: request.prompt, exact: true })).toBeVisible();
   await expect(page).toHaveTitle(focusedControlTitle);
 
   // Control detail with no request focused still sets the control record title without clashing.

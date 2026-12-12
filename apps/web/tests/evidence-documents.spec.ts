@@ -485,7 +485,7 @@ test("a 403 on Documents isolates the refusal to the tab and leaves Checks and R
 
   await page.getByRole("link", { name: "Requests", exact: true }).click();
   await expect(page).toHaveURL(/[?&]section=requests/);
-  await expect(page.getByRole("heading", { name: "No evidence requests yet" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "No evidence requests yet." })).toBeVisible();
 });
 
 test("a Load more answer for a search that is no longer current is dropped, and its refusal leaves the current list", async ({ page }) => {

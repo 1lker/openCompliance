@@ -266,3 +266,76 @@ test("the pinned record names its stored file, and only an operator downloads it
     }
   }
 });
+
+test("pinned manual evidence with no checksum omits the fingerprint row and supports reviewer feedback", async ({ page }) => {
+  await mockWorkspace(page, reviewer);
+  const unhashedEvidence: components["schemas"]["ManualEvidence"] = {
+    ...evidence,
+    id: "25",
+    title: "Cloud access sheet",
+    documentReference: "https://drive.example.com/Shared Drive/access sheet.pdf",
+    documentDigest: null,
+  };
+  const unhashedPinned = pinnedEvidence(unhashedEvidence.id, unhashedEvidence.title);
+  const unhashedLabel = manualLabel(unhashedEvidence.title);
+  const target = {
+    kind: "manual_evidence" as const,
+    controlId: control.id,
+    manualEvidenceId: unhashedEvidence.id,
+    controlRevision: 1,
+    documentDigest: null,
+  };
+  const followUp = {
+    id: "88",
+    selection: target,
+    kind: "follow_up" as const,
+    message: "Please confirm folder permissions.",
+    authorMemberId: reviewer.memberId,
+    authorRole: "reviewer" as const,
+    recordedAt: engagement.createdAt,
+  };
+  const feedbackWrites: Array<Record<string, unknown>> = [];
+  let recordedEntries: Array<typeof followUp> = [];
+
+  await page.route("**/api/audit-engagements", (route) =>
+    route.fulfill({ json: { access: reviewer, engagements: [engagement], nextAfter: null } }));
+  await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
+    json: { access: reviewer, engagement, selections: [], manualEvidenceSelections: [unhashedPinned] },
+  }));
+  await page.route("**/api/audit-engagements/audit-1/controls/12/manual-evidence/25", (route) =>
+    route.fulfill({ json: { access: reviewer, evidence: unhashedEvidence } }));
+  await page.route("**/api/audit-engagements/audit-1/feedback*", (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      feedbackWrites.push(body);
+      recordedEntries = [followUp];
+      return route.fulfill({ status: 201, json: followUp });
+    }
+    return route.fulfill({ json: { access: reviewer, entries: recordedEntries, nextBefore: null } });
+  });
+
+  await page.goto("/?view=engagements&engagement=audit-1&section=evidence");
+  const pinned = page.getByRole("region", { name: "Pinned manual evidence" });
+  await pinned.getByRole("button", { name: `Inspect ${unhashedLabel}` }).click();
+  await expect(pinned.getByText(unhashedEvidence.documentReference, { exact: true })).toBeVisible();
+  await expect(pinned.getByText("Fingerprint", { exact: true })).toHaveCount(0);
+
+  await pinned.getByRole("button", { name: `Review actions for ${unhashedLabel}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Open follow-up", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Open follow-up question", exact: true });
+  await drawer.getByLabel("Follow-up prompt").fill("Please confirm folder permissions.");
+  await drawer.getByRole("button", { name: "Open follow-up", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  expect(feedbackWrites).toHaveLength(1);
+  expect(feedbackWrites[0]?.selection).toEqual(target);
+
+  await page.getByRole("navigation", { name: "Audit engagement sections", exact: true })
+    .getByRole("link", { name: /^Reviewer feedback/ })
+    .click();
+  const ledger = page.getByRole("region", { name: "Reviewer feedback" });
+  await expect(ledger.getByText(followUp.message)).toBeVisible();
+  await ledger.getByRole("button", { name: `Actions for Follow-up question on ${unhashedLabel}` }).click();
+  await page.getByRole("menuitem", { name: `Inspect ${unhashedLabel}` }).click();
+  await expect(pinned.getByText(unhashedEvidence.documentReference, { exact: true })).toBeVisible();
+  await expect(pinned.getByRole("alert")).toHaveCount(0);
+});
