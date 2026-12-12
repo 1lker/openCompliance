@@ -2,7 +2,8 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Region, RegisterTable, Rows, TightStack } from "../ui/layout";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -93,6 +94,20 @@ function RolesCell({ account }: { account: EntraAccount }) {
 const registeredLabel = (registered: boolean | null) =>
   registered === null ? "Not observed" : registered ? "Registered" : "Not registered";
 
+/** Microsoft Graph names authentication methods in camelCase (`microsoftAuthenticatorPush`); allow wrapping between words. */
+function MethodList({ methods }: { methods: readonly string[] }) {
+  return (
+    <bdi>
+      {methods.map((method, index) => (
+        <Fragment key={`${method}-${index}`}>
+          {index > 0 && ", "}
+          <BreakAtSeparators value={method} atCamelCase />
+        </Fragment>
+      ))}
+    </bdi>
+  );
+}
+
 /**
  * MFA capable decides the outcome. In the table, MFA registered, which is weaker, is the line under it,
  * with the methods Microsoft lists, so the six facts of an account fit five columns. Where capability
@@ -108,7 +123,7 @@ function CapabilityCell({ account, withRegistration = false }: { account: EntraA
       {withRegistration && !saidByCapability && (
         <Text type="supporting" color="secondary">
           {registeredLabel(registered)}
-          {methods.length > 0 && <> · <bdi>{methods.join(", ")}</bdi></>}
+          {methods.length > 0 && <> · <MethodList methods={methods} /></>}
         </Text>
       )}
       <ObservedAt value={account.registrationObservedAt} />
@@ -122,7 +137,7 @@ function RegisteredCell({ account }: { account: EntraAccount }) {
   return (
     <TightStack>
       <Text>{registeredLabel(registered)}</Text>
-      {methods.length > 0 && <Text type="supporting" color="secondary"><bdi>{methods.join(", ")}</bdi></Text>}
+      {methods.length > 0 && <Text type="supporting" color="secondary"><MethodList methods={methods} /></Text>}
     </TightStack>
   );
 }
@@ -186,15 +201,15 @@ function AccountsTable({ accounts }: { accounts: EntraAccount[] }) {
     ),
   }];
   const columns: TableColumn<EntraAccount>[] = [
-    { key: "account", header: "Account", width: proportional(1.6, { minWidth: 0 }), renderCell: person },
-    { key: "roles", header: "Roles", width: proportional(1.5, { minWidth: 0 }), renderCell: (account) => <RolesCell account={account} /> },
+    { key: "account", header: "Account", width: proportional(2, { minWidth: 0 }), renderCell: person },
+    { key: "roles", header: "Roles", width: proportional(1.4, { minWidth: 0 }), renderCell: (account) => <RolesCell account={account} /> },
     {
       key: "capable",
       header: "MFA capable",
-      width: proportional(1.5, { minWidth: 0 }),
+      width: proportional(1.3, { minWidth: 0 }),
       renderCell: (account) => <CapabilityCell account={account} withRegistration />,
     },
-    { key: "enforcement", header: "Enforcement", width: proportional(1.5, { minWidth: 0 }), renderCell: (account) => <EnforcementCell account={account} /> },
+    { key: "enforcement", header: "Enforcement", width: proportional(1.3, { minWidth: 0 }), renderCell: (account) => <EnforcementCell account={account} /> },
     // Outcome is the last column, so RegisterTable's LayoutContent end bleed (--spacing-6) reduces its inner width.
     { key: "outcome", header: "Outcome", width: pixel(CHECK_RESULT_COLUMN_WIDTH + 32), renderCell: (account) => <OutcomeCell account={account} /> },
   ];
