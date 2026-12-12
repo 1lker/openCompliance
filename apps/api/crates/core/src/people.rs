@@ -43,6 +43,26 @@ pub fn as_seen_by<'a, T: NamesPeople + 'a>(
     }
 }
 
+/// SQL literal: a member profile's display name, falling back to its contact email when no
+/// display name was recorded. Pass a table alias (for example `"p"`), or no argument for an
+/// unqualified `workspace_member_profiles` reference.
+#[macro_export]
+macro_rules! profile_display_name_sql {
+    () => {
+        "COALESCE(display_name, contact_email)"
+    };
+    ($alias:literal) => {
+        concat!(
+            "COALESCE(",
+            $alias,
+            ".display_name, ",
+            $alias,
+            ".contact_email)"
+        )
+    };
+}
+pub use crate::profile_display_name_sql;
+
 /// SQL literal: the member `$member` of workspace `$workspace` (both SQL expressions given as
 /// string literals) as a person object, or NULL when `$member` is NULL. `active` is whether the
 /// member still belongs to the workspace, in any role. Qualify a column `$member` with its table:
@@ -53,7 +73,7 @@ macro_rules! person_sql {
         concat!(
             "CASE WHEN ", $member, " IS NULL THEN NULL ELSE jsonb_build_object(
                 'id', ", $member, ",
-                'displayName', COALESCE((SELECT COALESCE(profile.display_name, profile.contact_email) FROM workspace_member_profiles profile
+                'displayName', COALESCE((SELECT ", $crate::profile_display_name_sql!("profile"), " FROM workspace_member_profiles profile
                                          WHERE (profile.workspace_id, profile.member_id) = (", $workspace, ", ", $member, ")), ''),
                 'active', EXISTS (SELECT 1 FROM workspace_members belongs
                                   WHERE (belongs.workspace_id, belongs.member_id) = (", $workspace, ", ", $member, "))

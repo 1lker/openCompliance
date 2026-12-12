@@ -34,7 +34,7 @@ use crate::{
         types::EvidenceRetentionClass,
     },
     limits::TEXT_MAX,
-    people::{self, NamesPeople, PersonRef, person_sql},
+    people::{self, NamesPeople, PersonRef, person_sql, profile_display_name_sql},
     validation::{positive_id, text},
 };
 
@@ -44,7 +44,9 @@ const SELECTED_FIELDS: &str = concat!(
     s.evidence_request_id::text AS evidence_request_id, s.submission_attempt,
     s.document_id::text AS document_id, d.title AS document_title, s.document_version AS version,
     'sha256:' || s.content_digest AS digest, v.file_name, v.content_type, v.size_bytes, v.uploaded_at,
-    s.evidence_on, s.withdrawn_by_member_id, withdrawn_by.display_name AS withdrawn_by_name, ",
+    s.evidence_on, s.withdrawn_by_member_id, ",
+    profile_display_name_sql!("withdrawn_by"),
+    " AS withdrawn_by_name, ",
     person_sql!("s.workspace_id", "s.withdrawn_by_member_id"),
     " AS withdrawn_by,
     s.withdrawn_at, s.withdrawn_reason, v.tombstoned_at, s.redaction_id,

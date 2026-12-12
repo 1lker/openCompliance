@@ -29,7 +29,7 @@ use crate::{
     control_register::{PAGE_SIZE, TODAY_UTC, policies::CONTENT_MAX},
     errors::{self, conflict, forbidden, invalid, invalid_code, not_found, unprocessable},
     limits::{TEXT_MAX, TITLE_MAX},
-    people::{self, PersonRef, person_json},
+    people::{self, PersonRef, person_json, profile_display_name_sql},
     route_guard, valid_id,
     validation::{positive_id, text},
 };
@@ -2107,6 +2107,7 @@ pub async fn build_export(
     cutoff: Option<&AsOfCutoff>,
 ) -> Result<RenderedExport, AppError> {
     let cutoff_ts = cutoff.map(AsOfCutoff::inclusive_bound);
+    let owner_name_sql = profile_display_name_sql!("p");
     let rows = sqlx::query_as::<_, ExportSourceRow>(&format!(
         "SELECT r.activity_id::text AS id, r.revision, r.name, r.purpose, r.role,
                 r.legal_basis, r.legal_basis_notes, r.controller_details,
@@ -2168,7 +2169,7 @@ pub async fn build_export(
                 ), '[]'::jsonb) AS systems,
                 r.owner_member_id,
                 COALESCE((
-                    SELECT p.display_name FROM workspace_member_profiles p
+                    SELECT {owner_name_sql} FROM workspace_member_profiles p
                     WHERE (p.workspace_id, p.member_id) = (r.workspace_id, r.owner_member_id)
                 ), '') AS owner_display_name,
                 r.review_interval_days, r.last_reviewed_on,

@@ -622,3 +622,162 @@ async fn an_owner_who_stays_as_a_reviewer_is_still_a_member() {
         assert_eq!(row["active"], member, "{attention}");
     }
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn email_only_profile_falls_back_across_members_assignments_activity_and_audit() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let app = routes_app(&pool).await;
+    let w = access::random_token().unwrap();
+    let admin = sign_in(&pool, &app, &w, "op-admin", Role::Operator).await;
+    let fallback = sign_in(&pool, &app, &w, "m-fallback", Role::Operator).await;
+    let _reviewer = sign_in(&pool, &app, &w, "rev-only", Role::Reviewer).await;
+
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name, contact_email)
+         VALUES ($1, 'op-admin', 'Priya Shah', 'priya@example.invalid'),
+                ($1, 'm-fallback', NULL, 'fallback-only@example.invalid'),
+                ($1, 'rev-only', NULL, 'reviewer-fallback@example.invalid')
+         ON CONFLICT (workspace_id, member_id) DO UPDATE
+             SET display_name = EXCLUDED.display_name, contact_email = EXCLUDED.contact_email",
+    )
+    .bind(&w)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // 1. GET /api/workspace/members (unfiltered + prefix search by contact_email when display_name IS NULL).
+    let (status, picker) = call(
+        &app,
+        &format!("/api/workspace/members?workspaceId={w}&memberId=op-admin&role=operator"),
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{picker}");
+    let fallback_picker = picker["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["memberId"] == "m-fallback")
+        .unwrap_or_else(|| panic!("m-fallback missing from {picker}"));
+    assert_eq!(
+        fallback_picker["displayName"], "fallback-only@example.invalid",
+        "{fallback_picker}"
+    );
+    assert_eq!(
+        fallback_picker["contactEmail"], "fallback-only@example.invalid",
+        "{fallback_picker}"
+    );
+
+    let (status, prefixed) = call(
+        &app,
+        &format!(
+            "/api/workspace/members?workspaceId={w}&memberId=op-admin&role=operator&prefix=fallback-only"
+        ),
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{prefixed}");
+    assert_eq!(prefixed["memberIds"], json!(["m-fallback"]), "{prefixed}");
+    assert_eq!(
+        prefixed["members"][0]["displayName"], "fallback-only@example.invalid",
+        "{prefixed}"
+    );
+
+    // 2. GET /api/members (unfiltered + search).
+    let (status, directory) = call(&app, "/api/members?search=fallback-only", Some(&admin), None).await;
+    assert_eq!(status, StatusCode::OK, "{directory}");
+    let members = directory["members"].as_array().unwrap();
+    assert_eq!(members.len(), 1, "{directory}");
+    assert_eq!(members[0]["memberId"], "m-fallback");
+    assert_eq!(members[0]["displayName"], "fallback-only@example.invalid");
+    assert_eq!(members[0]["contactEmail"], "fallback-only@example.invalid");
+
+    // 3. Record an activity event and audit engagement as m-fallback (display_name IS NULL).
+    created(
+        &app,
+        "/api/program/scope",
+        &fallback,
+        json!({
+            "workspaceId": w,
+            "memberId": "m-fallback",
+            "requestId": "fallback-scope-1",
+            "kind": "system",
+            "name": "Fallback Service",
+            "description": "Created by an email-only profile."
+        }),
+    )
+    .await;
+
+    let (status, activity) = call(
+        &app,
+        "/api/workspace/activity?q=fallback-only@example.invalid",
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{activity}");
+    let events = activity["events"].as_array().unwrap();
+    assert!(
+        events
+            .iter()
+            .any(|event| event["actor"]["id"] == "m-fallback"
+                && event["actor"]["displayName"] == "fallback-only@example.invalid"),
+        "Workspace Activity search must find email-only profile by fallback email: {activity}"
+    );
+
+    // 4. Audit engagement dual-field parity (createdByDisplayName matches createdBy.displayName,
+    // and reviewer team displayName falls back to contact_email).
+    let engagement = created(
+        &app,
+        "/api/audit-engagements",
+        &fallback,
+        json!({
+            "workspaceId": w,
+            "memberId": "m-fallback",
+            "requestId": "fallback-engagement-1",
+            "title": "Fallback Audit",
+            "periodFrom": "2026-01-01",
+            "periodUntil": "2026-02-01",
+            "accessStartsOn": "2026-01-01",
+            "accessEndsOn": "2999-12-31",
+            "reviewerMemberId": "rev-only",
+            "selections": [],
+            "vendorIds": []
+        }),
+    )
+    .await;
+    let engagement_id = engagement["id"].as_str().unwrap();
+    let (status, detail) = call(
+        &app,
+        &format!("/api/audit-engagements/{engagement_id}"),
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(
+        detail["createdBy"]["displayName"], "fallback-only@example.invalid",
+        "{detail}"
+    );
+    assert_eq!(
+        detail["createdByDisplayName"], "fallback-only@example.invalid",
+        "createdByDisplayName must match createdBy.displayName: {detail}"
+    );
+    let rev = detail["reviewers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["memberId"] == "rev-only")
+        .unwrap_or_else(|| panic!("rev-only missing from {detail}"));
+    assert_eq!(rev["displayName"], "reviewer-fallback@example.invalid", "{rev}");
+    assert_eq!(
+        rev["invitedByDisplayName"], "fallback-only@example.invalid",
+        "{rev}"
+    );
+}

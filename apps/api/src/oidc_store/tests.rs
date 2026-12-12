@@ -209,6 +209,7 @@ struct IdpPersonClaims<'a> {
     name: Option<&'a str>,
     username: Option<&'a str>,
     email: Option<&'a str>,
+    email_verified: Option<bool>,
     userinfo_json: Option<String>,
 }
 
@@ -329,6 +330,9 @@ impl OidcIdpFixture {
         }
         if let Some(email) = person.email {
             standard = standard.set_email(Some(EndUserEmail::new(email.to_owned())));
+        }
+        if let Some(verified) = person.email_verified {
+            standard = standard.set_email_verified(Some(verified));
         }
         let claims = CoreIdTokenClaims::new(
             IssuerUrl::new(self.issuer.clone()).unwrap(),
@@ -791,6 +795,7 @@ async fn oidc_sign_in_names_people_across_records_falling_back_to_username_then_
                 name: None,
                 username: Some("ilker"),
                 email: Some("ilker@example.invalid"),
+                email_verified: Some(true),
                 userinfo_json: None,
             },
         )
@@ -804,6 +809,7 @@ async fn oidc_sign_in_names_people_across_records_falling_back_to_username_then_
                 name: None,
                 username: None,
                 email: Some("email-only@example.invalid"),
+                email_verified: Some(true),
                 userinfo_json: None,
             },
         )
@@ -817,6 +823,7 @@ async fn oidc_sign_in_names_people_across_records_falling_back_to_username_then_
                 name: Some("Priya Shah"),
                 username: Some("pshah"),
                 email: Some("priya@example.invalid"),
+                email_verified: Some(true),
                 userinfo_json: None,
             },
         )
@@ -830,6 +837,7 @@ async fn oidc_sign_in_names_people_across_records_falling_back_to_username_then_
                 name: None,
                 username: Some("admin-user"),
                 email: Some("admin-set@example.invalid"),
+                email_verified: Some(true),
                 userinfo_json: None,
             },
         )
@@ -843,6 +851,7 @@ async fn oidc_sign_in_names_people_across_records_falling_back_to_username_then_
                 name: None,
                 username: None,
                 email: None,
+                email_verified: None,
                 userinfo_json: Some(
                     r#"{"sub":"sub-userinfo","preferred_username":"from-userinfo"}"#.to_owned(),
                 ),
@@ -1008,4 +1017,113 @@ async fn oidc_sign_in_names_people_across_records_falling_back_to_username_then_
     assert_eq!(dir_names.get("op-named"), Some(&Some("Priya Shah")));
     assert_eq!(dir_names.get("op-admin-set"), Some(&Some("Admin Named")));
     assert_eq!(dir_names.get("op-userinfo"), Some(&Some("from-userinfo")));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB the test may switch to another sign-in mode"]
+async fn oidc_sign_in_ignores_unverified_or_missing_email_verified_claim() {
+    let _serial = PURGE_POLICY_DB.lock().await;
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL",
+    )
+    .await;
+    let env = OidcTestEnv::new(pool).await;
+
+    for (member, subject) in [
+        ("op-verified", "sub-verified"),
+        ("op-false-user", "sub-false-user"),
+        ("op-false-only", "sub-false-only"),
+        ("op-missing-user", "sub-missing-user"),
+        ("op-missing-only", "sub-missing-only"),
+    ] {
+        env.seed_member(member, crate::access::Role::Operator, subject)
+            .await;
+    }
+
+    let verified_cookie = env
+        .sign_in_with_claims(
+            "sub-verified",
+            &IdpPersonClaims {
+                email: Some("verified@example.invalid"),
+                email_verified: Some(true),
+                ..Default::default()
+            },
+        )
+        .await;
+    let _ = env
+        .sign_in_with_claims(
+            "sub-false-user",
+            &IdpPersonClaims {
+                username: Some("corp-false"),
+                email: Some("false@example.invalid"),
+                email_verified: Some(false),
+                ..Default::default()
+            },
+        )
+        .await;
+    let _ = env
+        .sign_in_with_claims(
+            "sub-false-only",
+            &IdpPersonClaims {
+                email: Some("false-only@example.invalid"),
+                email_verified: Some(false),
+                ..Default::default()
+            },
+        )
+        .await;
+    let _ = env
+        .sign_in_with_claims(
+            "sub-missing-user",
+            &IdpPersonClaims {
+                username: Some("corp-missing"),
+                email: Some("missing@example.invalid"),
+                email_verified: None,
+                ..Default::default()
+            },
+        )
+        .await;
+    let _ = env
+        .sign_in_with_claims(
+            "sub-missing-only",
+            &IdpPersonClaims {
+                email: Some("missing-only@example.invalid"),
+                email_verified: None,
+                ..Default::default()
+            },
+        )
+        .await;
+
+    let (status, directory) = env.api_json("/api/members", &verified_cookie, None).await;
+    assert_eq!(status, StatusCode::OK, "{directory}");
+    let profiles: BTreeMap<&str, (Option<&str>, Option<&str>)> = directory["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| {
+            (
+                entry["memberId"].as_str().unwrap(),
+                (
+                    entry["displayName"].as_str(),
+                    entry["contactEmail"].as_str(),
+                ),
+            )
+        })
+        .collect();
+    assert_eq!(
+        profiles.get("op-verified"),
+        Some(&(
+            Some("verified@example.invalid"),
+            Some("verified@example.invalid")
+        ))
+    );
+    assert_eq!(
+        profiles.get("op-false-user"),
+        Some(&(Some("corp-false"), None))
+    );
+    assert_eq!(profiles.get("op-false-only"), Some(&(None, None)));
+    assert_eq!(
+        profiles.get("op-missing-user"),
+        Some(&(Some("corp-missing"), None))
+    );
+    assert_eq!(profiles.get("op-missing-only"), Some(&(None, None)));
 }

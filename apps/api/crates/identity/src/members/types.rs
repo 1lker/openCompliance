@@ -244,7 +244,7 @@ impl AddMember {
             .ok_or_else(errors::invalid)?;
         let contact_email = match self.contact_email.as_deref().map(str::trim) {
             None | Some("") => None,
-            Some(email) => Some(valid_email(email).ok_or_else(errors::invalid)?),
+            Some(email) => Some(validation::valid_email(email).ok_or_else(errors::invalid)?),
         };
         if self
             .oidc_subject
@@ -291,16 +291,6 @@ pub(crate) fn valid_presets(role: Role, mut presets: Vec<Preset>) -> Result<Vec<
     presets.sort();
     presets.dedup();
     Ok(presets)
-}
-
-fn valid_email(value: &str) -> Option<String> {
-    let (local, domain) = value.split_once('@')?;
-    (!local.is_empty()
-        && !domain.is_empty()
-        && !domain.contains('@')
-        && value.chars().count() <= limits::EMAIL_MAX
-        && value.chars().all(|c| !c.is_whitespace() && !c.is_control()))
-    .then(|| value.to_owned())
 }
 
 /// Same rule the `link-oidc-identity` command enforces.
