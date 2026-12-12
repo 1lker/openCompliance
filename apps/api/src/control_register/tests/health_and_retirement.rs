@@ -2285,8 +2285,7 @@ async fn health_latest_failed_check_at_item_linked_check_ids_and_readiness_parit
     assert!(linked_ids.contains(&older_fail.as_str()), "{items_page}");
     assert!(linked_ids.contains(&newer_insuff.as_str()), "{items_page}");
     assert_eq!(
-        items_page["items"][0]["latestFailedCheckAt"],
-        current["health"]["latestFailedCheckAt"],
+        items_page["items"][0]["latestFailedCheckAt"], current["health"]["latestFailedCheckAt"],
         "evidence item latestFailedCheckAt must match the failing check timestamp: {items_page}"
     );
     assert_ne!(
