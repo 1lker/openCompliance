@@ -7,7 +7,6 @@ import { ApiError, errorCodeFromPayload } from "../shared/apiError";
 import { isNonNegativeSafeInteger, isPositiveSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
 import type { PersonRecord } from "../ui/Person";
 import type { FreshnessState } from "../ui/status/FreshnessText";
-import type { CheckResult } from "../ui/status/CheckResultBadge";
 import type { EvidenceInterval } from "./evidencePeriodsTransport";
 export type { EvidenceInterval };
 import { isEvidenceType, type EvidenceType, type EvidenceTypeFilter } from "./evidenceType";
@@ -19,41 +18,9 @@ type ReassignOwnerEndpoint = paths["/api/controls/reassign-owner"];
 export type ControlApplicability = "applicable" | "excluded";
 export type ControlSort = "newest" | "title_asc" | "title_desc" | "next_review_asc" | "next_review_desc";
 export type ControlFreshness = { state: FreshnessState; date: string | null };
-export type ControlHealthState =
-  | "retired"
-  | "excluded"
-  | "check_failed"
-  | "check_insufficient"
-  | "needs_work"
-  | "source_disconnected"
-  | "required_items_missing"
-  | "stale"
-  | "due_soon"
-  | "never_provided"
-  | "current";
-export type ControlHealth = {
-  state: ControlHealthState;
-  evidenceDate: string | null;
-  latestCheckResult: CheckResult | null;
-  latestCheckAt: string | null;
-  failedChecks: number;
-  insufficientChecks: number;
-  notReportedChecks: number;
-  passedChecks: number;
-  missingRequiredItems: number;
-  totalRequiredItems: number;
-  sourceProvider: string | null;
-  sourceDisconnected: boolean;
-  sourceExplicitlyDisconnected: boolean;
-  openRemediationCount: number;
-  openRemediationDueOn: string | null;
-};
-export type ControlRetirement = {
-  retiredAt: string;
-  retiredByMemberId: string;
-  retiredBy: PersonRecord;
-  reason: string | null;
-};
+export type ControlHealthState = components["schemas"]["ControlHealthState"];
+export type ControlHealth = components["schemas"]["ControlHealth"];
+export type ControlRetirement = components["schemas"]["ControlRetirement"];
 export type ControlListFilters = {
   q?: string;
   applicability?: ControlApplicability;
@@ -129,7 +96,7 @@ const HEALTH_STATES: ReadonlySet<string> = new Set<ControlHealthState>([
   "never_provided",
   "current",
 ]);
-const CHECK_RESULTS: ReadonlySet<string> = new Set<CheckResult>([
+const CHECK_RESULTS: ReadonlySet<string> = new Set<components["schemas"]["CheckStatus"]>([
   "passed",
   "failed",
   "insufficient_evidence",

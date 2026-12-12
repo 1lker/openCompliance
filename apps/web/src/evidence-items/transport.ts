@@ -12,10 +12,7 @@ import {
   isTimestamp,
 } from "../shared/decoders";
 
-export type EvidenceItem = components["schemas"]["EvidenceItem"] & {
-  failedCheckCount?: number;
-  insufficientCheckCount?: number;
-};
+export type EvidenceItem = components["schemas"]["EvidenceItem"];
 export type EvidenceItemDefinition = components["schemas"]["EvidenceItemDefinition"];
 export type EvidenceItemType = components["schemas"]["EvidenceItemType"];
 export type EvidenceItemCadence = components["schemas"]["EvidenceItemCadence"];
