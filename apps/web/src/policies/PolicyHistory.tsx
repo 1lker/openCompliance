@@ -5,11 +5,9 @@ import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { MemberPerson } from "../people/useMemberPeople";
 import { ScopePageActions, personInSentence } from "../program-scope/ScopeRecords";
 import { isScopeFailure, useScopeRecords } from "../program-scope/useScopeRecords";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -21,13 +19,15 @@ import {
   DividerRows,
   FilterBar,
   InlineFacts,
-  ItemLines,
+  ListRow,
+  MachineText,
   PageFailure,
   Region,
-  RegisterTable,
+  Rows,
   TightStack,
 } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { truncateMiddle } from "../ui/truncate";
 import { defaultPolicyHistoryDates } from "./dates";
 import { policyRecordHref } from "./policyRoute";
 import PolicyRevisionView from "./PolicyRevisionView";
@@ -154,132 +154,48 @@ export default function PolicyHistory({
     return undefined;
   }, [asOfDate, displayedTimelineVersions.length, fromDate, incompleteQuery, invalidPeriod, mode, timeline, toDate]);
 
-  const renderRosterAction = (version: PolicyTimelineVersion) => {
-    const effectiveFrom = version.effectiveFrom;
-    if (!effectiveFrom || !onOpenRoster) {
-      return <Text color="secondary">Draft</Text>;
-    }
-    const preferredDate =
-      mode === "as_of" && asOfDate
-        ? asOfDate
-        : mode === "period" && toDate
-          ? toDate
-          : undefined;
+  const rosterDate =
+    mode === "as_of" && asOfDate
+      ? asOfDate
+      : mode === "period" && toDate
+        ? toDate
+        : undefined;
+
+  const versionRow = (version: PolicyTimelineVersion) => {
+    const { effectiveFrom, approval } = version;
     return (
-      <Button
-        label="View roster"
-        variant="ghost"
-        onClick={() => onOpenRoster(version.revision, effectiveFrom, preferredDate)}
+      <ListRow
+        key={version.revision}
+        title={`Revision ${version.revision}`}
+        status={<PolicyStatus state={version.state} />}
+        meta={(
+          <InlineFacts
+            items={[
+              version.change ? (version.change.class === "material" ? "Material change" : "Minor change") : "Initial revision",
+              effectiveFrom ? <Fragment key="effective">Effective <DateText value={effectiveFrom} /></Fragment> : false,
+              version.supersededOn
+                ? <Fragment key="superseded">Superseded <DateText value={version.supersededOn} /></Fragment>
+                : version.state === "in_force" ? "Current" : false,
+            ]}
+          />
+        )}
+        body={(
+          <InlineFacts
+            items={[
+              approval ? <Fragment key="approval">Approved by <bdi>{personInSentence(approval.reviewedBy)}</bdi></Fragment> : false,
+              approval ? <DateText key="approved-on" value={approval.reviewedAt} /> : false,
+              approval?.singleOperator ? "Single-operator approval" : false,
+              <MachineText key="digest" type="supporting" color="secondary" title={version.revisionDigest}>
+                {truncateMiddle(version.revisionDigest)}
+              </MachineText>,
+            ]}
+          />
+        )}
+        onActivate={effectiveFrom && onOpenRoster ? () => onOpenRoster(version.revision, effectiveFrom, rosterDate) : undefined}
+        activateHint="View roster"
       />
     );
   };
-
-  const timelineWideColumns: TableColumn<PolicyTimelineVersion>[] = [
-    {
-      key: "version",
-      header: "Version",
-      width: proportional(1.2, { minWidth: 96 }),
-      renderCell: (version) => (
-        <ItemLines
-          lead={`Revision ${version.revision}`}
-          supporting={
-            version.change
-              ? version.change.class === "material"
-                ? "Material change"
-                : "Minor change"
-              : "Initial revision"
-          }
-        />
-      ),
-    },
-    {
-      key: "state",
-      header: "State",
-      width: proportional(1.25, { minWidth: 112 }),
-      renderCell: (version) => <PolicyStatus state={version.state} />,
-    },
-    {
-      key: "effective",
-      header: "Effective / Superseded",
-      width: proportional(1.4, { minWidth: 120 }),
-      renderCell: (version) =>
-        !version.effectiveFrom ? (
-          <Text color="secondary">Not effective yet</Text>
-        ) : (
-          <ItemLines
-            lead={<DateText value={version.effectiveFrom} />}
-            supporting={
-              version.supersededOn ? (
-                <Text type="supporting" color="secondary">
-                  Superseded <DateText value={version.supersededOn} />
-                </Text>
-              ) : version.state === "in_force" ? (
-                "Current"
-              ) : undefined
-            }
-          />
-        ),
-    },
-    {
-      key: "approval",
-      header: "Approval",
-      width: proportional(1.45, { minWidth: 120 }),
-      renderCell: (version) =>
-        !version.approval ? (
-          <Text color="secondary">Not approved</Text>
-        ) : (
-          <ItemLines
-            lead={<MemberPerson person={version.approval.reviewedBy} />}
-            supporting={
-              <InlineFacts
-                items={[
-                  <DateText key="at" value={version.approval.reviewedAt} />,
-                  version.approval.singleOperator ? "Single-operator approval" : false,
-                ]}
-              />
-            }
-          />
-        ),
-    },
-    {
-      key: "actions",
-      header: "Roster",
-      width: pixel(140),
-      renderCell: renderRosterAction,
-    },
-  ];
-
-  const timelineNarrowColumns: TableColumn<PolicyTimelineVersion>[] = [
-    {
-      key: "version",
-      header: "Version",
-      width: proportional(1, { minWidth: 0 }),
-      renderCell: (version) => (
-        <TightStack>
-          <InlineFacts
-            tone="body"
-            items={[
-              <Text key="rev" as="span" weight="semibold">
-                Revision {version.revision}
-              </Text>,
-              <PolicyStatus key="status" state={version.state} />,
-            ]}
-          />
-          {version.effectiveFrom && (
-            <Text type="supporting" color="secondary">
-              Effective <DateText value={version.effectiveFrom} />
-              {version.supersededOn ? (
-                <>
-                  {" "}· Superseded <DateText value={version.supersededOn} />
-                </>
-              ) : null}
-            </Text>
-          )}
-          {renderRosterAction(version)}
-        </TightStack>
-      ),
-    },
-  ];
 
   return (
     <Region title="Revision history" headingId="policy-history-heading">
@@ -441,15 +357,9 @@ export default function PolicyHistory({
             }
           />
         ) : (
-          <RegisterTable
-            kind="records"
-            aria-label="Policy versions in force"
-            data={displayedTimelineVersions}
-            idKey="revision"
-            emptyState={false}
-            columns={timelineWideColumns}
-            narrowColumns={timelineNarrowColumns}
-          />
+          <Rows aria-label="Policy versions in force">
+            {displayedTimelineVersions.map(versionRow)}
+          </Rows>
         )}
       </ContentStack>
     </Region>
