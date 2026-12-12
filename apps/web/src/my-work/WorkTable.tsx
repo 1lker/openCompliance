@@ -7,7 +7,7 @@ import { DateText } from "../ui/DateText";
 import { InlineFacts, ListRow, Rows } from "../ui/layout";
 import { formatLateness } from "../ui/format";
 import { Mark } from "../ui/marks/Mark";
-import { Person } from "../ui/Person";
+import { NO_OWNER_LABEL, Person, personFact } from "../ui/Person";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { DueText } from "../ui/status/DueText";
@@ -197,29 +197,10 @@ function namesOtherOwner(item: WorkItem): boolean {
   return item.primaryAction === "assign_remediation" && item.ownerActive === false;
 }
 
-/** Owner cell shown in "everyone" and "no owner" scopes; workspace-wide triage items carry no owner slot. */
-function OwnerCell({ item, inline = false, size = "body" }: {
-  item: WorkItem;
-  inline?: boolean;
-  size?: "body" | "supporting";
-}) {
-  if (item.owner !== undefined && item.owner !== null) {
-    return <Person person={item.owner} operator={item.ownerActive ?? undefined} inline={inline} size={size} />;
-  }
-  if (item.ownerActive === false) {
-    return <Person person={null} inline={inline} size={size} />;
-  }
-  return (
-    <Text type={size === "supporting" ? "supporting" : undefined} color="secondary">
-      Workspace
-    </Text>
-  );
-}
-
-/** The owner fact as plain text, for the meta line's full text on hover. */
-function ownerText(item: WorkItem): string {
-  if (item.owner !== undefined && item.owner !== null) return item.owner.displayName.trim() || item.owner.id;
-  return item.ownerActive === false ? "No owner" : "Workspace";
+/** The owner as one plain fact on the meta line, with the status `Person` would show ("left the workspace"). */
+function ownerFact(item: WorkItem): string {
+  if (item.owner !== undefined && item.owner !== null) return personFact(item.owner, [], item.ownerActive ?? undefined);
+  return item.ownerActive === false ? NO_OWNER_LABEL : "Workspace";
 }
 
 /**
@@ -319,8 +300,8 @@ export function WorkRows({
         const metaFacts: ReactNode[] = [kindLabels[item.kind]];
         const metaText: string[] = [kindLabels[item.kind]];
         if (showOwner) {
-          metaFacts.push(<OwnerCell key="owner" item={item} inline size="supporting" />);
-          metaText.push(ownerText(item));
+          metaFacts.push(ownerFact(item));
+          metaText.push(ownerFact(item));
         }
         if (detailText) {
           metaFacts.push(detailText);
