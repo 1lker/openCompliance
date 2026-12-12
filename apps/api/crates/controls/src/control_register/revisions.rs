@@ -1068,6 +1068,9 @@ mod tests {
             review_due_on: None,
             review_state: None,
             freshness: None,
+            latest_check: None,
+            frameworks: Vec::new(),
+            section_counts: None,
         }
     }
 

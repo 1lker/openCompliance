@@ -514,16 +514,16 @@ impl ControlDefinition {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct ControlWriteInput {
-    pub(super) workspace_id: String,
-    pub(super) member_id: String,
-    pub(super) request_id: String,
+struct ControlWriteInput {
+    workspace_id: String,
+    member_id: String,
+    request_id: String,
     #[serde(flatten)]
-    pub(super) definition: ControlDefinition,
+    definition: ControlDefinition,
 }
 
 impl ControlWriteInput {
-    pub(super) fn validate(&mut self, member: &Member) -> Result<(), AppError> {
+    fn validate(&mut self, member: &Member) -> Result<(), AppError> {
         if self.workspace_id != member.workspace_id {
             return Err(not_found());
         }
