@@ -4,8 +4,10 @@ import {
   useTableSelection,
   useTableSelectionState,
   type TableColumn,
+  type TablePlugin,
 } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useCallback, useMemo, type ReactNode, type Ref } from "react";
 import type { WorkspaceAccess } from "../api";
 import { checkSubjectText } from "../evidence/CheckSourceFacts";
@@ -14,6 +16,7 @@ import {
   InlineFacts,
   ItemLines,
   RegisterTable,
+  SELECTION_COLUMN_KEY,
   TightStack,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
@@ -287,6 +290,17 @@ function ItemTitle({ item, access, onOpen, isCurrent, notSelectableReason }: {
 const EMPTY_SELECTION = new Set<string>();
 
 /**
+ * A group with nothing to select keeps the selection column, so its items start where the items of the
+ * other groups do, but its header offers no select-all that would select nothing.
+ */
+const withoutSelectAll: TablePlugin<QueueRow> = {
+  rowModel: "flat",
+  transformColumns: (columns) => columns.map((column) => (
+    column.key === SELECTION_COLUMN_KEY ? { ...column, header: <VisuallyHidden>Selection</VisuallyHidden> } : column
+  )),
+};
+
+/**
  * The rows of a work queue. Clicking a row opens its peek (whose footer holds `Open full record`
  * and `Upload evidence`) or direct record/drawer; modified clicks on the row title or whitespace
  * open the record in a new tab/window. Below 640 px each row stacks its title, owner, and why.
@@ -302,6 +316,7 @@ export function WorkTable({
   showOwner = false,
   selectedKeys,
   onSelectedKeysChange,
+  hasSelectionColumn,
   pagination,
   tableRef,
   isBusy,
@@ -316,11 +331,14 @@ export function WorkTable({
   showOwner?: boolean;
   selectedKeys?: Set<string>;
   onSelectedKeysChange?: (updater: Set<string> | ((previous: Set<string>) => Set<string>)) => void;
+  /** Whether the table carries the selection column. A queue that lists several groups sets it for all of them, so each item column starts at the same place; by default a table has it when one of its rows can be selected. */
+  hasSelectionColumn?: boolean;
   pagination?: ReactNode;
   tableRef?: Ref<HTMLTableElement>;
   isBusy?: boolean;
 }) {
   const hasSelectableRows = Boolean(onSelectedKeysChange) && rows.some(isBulkSelectable);
+  const showsSelectionColumn = Boolean(onSelectedKeysChange) && (hasSelectionColumn ?? hasSelectableRows);
   const groupRowKeys = useMemo(() => new Set(rows.map((row) => row.rowKey)), [rows]);
   const groupSelectedKeys = useMemo(() => {
     if (!selectedKeys || selectedKeys.size === 0) return EMPTY_SELECTION;
@@ -366,8 +384,8 @@ export function WorkTable({
     hasRowHighlight: false,
   });
   const plugins = useMemo(
-    () => (hasSelectableRows ? { selection } : undefined),
-    [hasSelectableRows, selection],
+    () => (showsSelectionColumn ? { selection, ...(hasSelectableRows ? {} : { withoutSelectAll }) } : undefined),
+    [showsSelectionColumn, hasSelectableRows, selection],
   );
 
   const columns: TableColumn<QueueRow>[] = [
