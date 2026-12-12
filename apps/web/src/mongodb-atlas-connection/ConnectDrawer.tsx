@@ -1,7 +1,5 @@
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
-import { MachineText } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { isValidAtlasId, isValidClientId } from "./catalog";
 
@@ -10,7 +8,7 @@ export type ConnectDrawerMode = "connect" | "reconnect" | "update";
 const TITLES: Record<ConnectDrawerMode, string> = {
   connect: "Connect MongoDB Atlas",
   reconnect: "Reconnect MongoDB Atlas",
-  update: "Update MongoDB Atlas connection",
+  update: "Edit MongoDB Atlas connection",
 };
 
 const SUBMIT_LABELS: Record<ConnectDrawerMode, string> = {
@@ -25,7 +23,6 @@ export function ConnectDrawer({
   defaultOrgId,
   currentOrgId,
   currentClientId,
-  secretReference,
   busy,
   error,
   onSave,
@@ -36,7 +33,7 @@ export function ConnectDrawer({
   defaultOrgId: string | null;
   currentOrgId: string | null;
   currentClientId: string | null;
-  secretReference: string;
+  secretReference?: string;
   busy: boolean;
   error: string;
   onSave: (input: { orgId: string; clientId: string }) => void;
@@ -48,6 +45,7 @@ export function ConnectDrawer({
   const [clientId, setClientId] = useState(initialClientId);
   const [touchedOrg, setTouchedOrg] = useState(false);
   const [touchedClient, setTouchedClient] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
 
   const trimmedOrg = orgId.trim();
   const trimmedClient = clientId.trim();
@@ -56,40 +54,31 @@ export function ConnectDrawer({
   const orgInvalid = trimmedOrg !== "" && !isValidAtlasId(trimmedOrg);
   const clientInvalid = trimmedClient !== "" && !isValidClientId(trimmedClient);
 
-  const orgStatus = orgInvalid
-    ? { type: "error" as const, message: "Use 1 to 64 letters, numbers, hyphens, or underscores." }
-    : touchedOrg && orgMissing
-      ? { type: "error" as const, message: "Enter the MongoDB Atlas organization ID." }
-      : undefined;
-
-  const clientStatus = clientInvalid
-    ? { type: "error" as const, message: "Client ID cannot contain spaces or colons (:)." }
-    : undefined;
-
-  const disabledReason = orgMissing
+  const orgError = orgMissing
     ? "Enter the MongoDB Atlas organization ID."
     : orgInvalid
-      ? "Enter a valid MongoDB Atlas organization ID."
-      : clientInvalid
-        ? "Enter a valid Service Account client ID without spaces or colons."
-        : undefined;
+      ? "Use 1 to 64 letters, numbers, hyphens, or underscores."
+      : undefined;
 
+  const clientError = clientInvalid
+    ? "Client ID cannot contain spaces or colons (:)."
+    : undefined;
+
+  const hasValidationError = Boolean(orgError || clientError);
   const isDirty = trimmedOrg !== initialOrgId || trimmedClient !== initialClientId;
 
   return (
     <FormDrawer
       isOpen={isOpen}
       title={TITLES[mode]}
-      subtitle="Open Compliance verifies the Service Account using the client secret file on the server and stores no secret in the browser."
+      subtitle="Verifies your server credential and connects this MongoDB Atlas organization. Secrets stay on the server."
       submitLabel={SUBMIT_LABELS[mode]}
       isSubmitting={busy}
       isDirty={isDirty}
       error={error || undefined}
-      disabledReason={disabledReason}
       onSubmit={() => {
-        setTouchedOrg(true);
-        setTouchedClient(true);
-        if (!disabledReason && !busy) {
+        setSubmitted(true);
+        if (!hasValidationError && !busy) {
           onSave({ orgId: trimmedOrg, clientId: trimmedClient });
         }
       }}
@@ -107,7 +96,7 @@ export function ConnectDrawer({
         isDisabled={busy}
         autoComplete="off"
         hasSpellCheck={false}
-        status={orgStatus}
+        status={(submitted || touchedOrg) && orgError ? { type: "error", message: orgError } : undefined}
       />
       <TextInput
         label="Service Account Client ID"
@@ -119,13 +108,8 @@ export function ConnectDrawer({
         isDisabled={busy}
         autoComplete="off"
         hasSpellCheck={false}
-        status={touchedClient || clientInvalid ? clientStatus : undefined}
+        status={(submitted || touchedClient) && clientError ? { type: "error", message: clientError } : undefined}
       />
-      {secretReference && (
-        <Text color="secondary">
-          Client secret file on server: <MachineText as="span">{secretReference}</MachineText>
-        </Text>
-      )}
     </FormDrawer>
   );
 }

@@ -351,7 +351,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
             },
             { type: "divider" as const },
           ] : []),
-          { label: "Update connection", isDisabled: anyBusy, onClick: () => openConnect("update") },
+          { label: "Edit connection", isDisabled: anyBusy, onClick: () => openConnect("update") },
           ...connectionHeaderLinks,
           { type: "divider" as const },
           {
