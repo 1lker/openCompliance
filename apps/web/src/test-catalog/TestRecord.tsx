@@ -5,10 +5,10 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Tab, TabList, TabMenu } from "@astryxdesign/core/TabList";
-import type { TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useRunHref, type RunHrefResolver } from "../audit-engagements/reviewerRunLinks";
 import { setupGuideHref } from "../connector-coverage/display";
@@ -111,22 +111,14 @@ function runVersion(run: TestRun) {
   return run.versionKnown ? versionLabel(run.ruleVersion) : "Unknown version";
 }
 
-/** The run's receipt link: a GitHub run names its pull request, as GitHub does, then its title. */
-function RunLink({ run, href, compact }: { run: TestRun; href?: string; compact: boolean }) {
+/** The run's receipt link: a GitHub run names its pull request, as GitHub does; any other run names its time. */
+function RunLink({ run, href }: { run: TestRun; href?: string }) {
   if (run.pullRequest == null) {
     const time = <DateText value={run.checkedAt} withTime />;
-    return href ? <Link href={href} hasUnderline>{time}</Link> : <Text>{time}</Text>;
+    return href ? <Link href={href}>{time}</Link> : <Text>{time}</Text>;
   }
   const pullRequest = `Pull request #${run.pullRequest}`;
-  if (compact) {
-    return href ? <Link href={href} hasUnderline>{pullRequest}</Link> : <Text>{pullRequest}</Text>;
-  }
-  return (
-    <TightStack>
-      {href ? <Link href={href} hasUnderline>{pullRequest}</Link> : <Text>{pullRequest}</Text>}
-      <Text type="supporting" color="secondary">{run.title} · <DateText value={run.checkedAt} withTime /></Text>
-    </TightStack>
-  );
+  return href ? <Link href={href}>{pullRequest}</Link> : <Text>{pullRequest}</Text>;
 }
 
 const PEOPLE_JOINS_SETUP_FALLBACK = "Connect an HR system on Connectors, upload screening or training records, and run the people-joins checks.";
@@ -217,29 +209,29 @@ function Runs({
   loadingPage: boolean;
   onPage: (target: number) => void;
 }) {
+  const runCell = (run: TestRun, result?: ReactNode) => (
+    <ItemLines
+      lead={<RunLink run={run} href={runHref(run.checkId)} />}
+      supporting={(
+        <InlineFacts>
+          {run.pullRequest != null && <InlineFact>{run.title}</InlineFact>}
+          <InlineFact><MachineText as="span" type="supporting">{run.targetName}</MachineText></InlineFact>
+          {run.pullRequest != null && <InlineFact><DateText value={run.checkedAt} withTime /></InlineFact>}
+          <InlineFact>{runVersion(run)}</InlineFact>
+        </InlineFacts>
+      )}
+    >
+      {result}
+    </ItemLines>
+  );
   const narrowColumns: TableColumn<TestRun>[] = [{
     key: "checkedAt",
     header: "Run",
-    renderCell: (run) => (
-      <ItemLines
-        lead={<RunLink run={run} href={runHref(run.checkId)} compact />}
-        supporting={(
-          <InlineFacts>
-            <InlineFact><MachineText as="span" type="supporting">{run.targetName}</MachineText></InlineFact>
-            {run.pullRequest != null && <InlineFact><DateText value={run.checkedAt} withTime /></InlineFact>}
-            <InlineFact>{runVersion(run)}</InlineFact>
-          </InlineFacts>
-        )}
-      >
-        <RunResult run={run} ruleId={entry.ruleId} />
-      </ItemLines>
-    ),
+    renderCell: (run) => runCell(run, <RunResult run={run} ruleId={entry.ruleId} />),
   }];
   const columns: TableColumn<TestRun>[] = [
-    { key: "checkedAt", header: "Run", renderCell: (run) => <RunLink run={run} href={runHref(run.checkId)} compact={false} /> },
-    { key: "target", header: "Scope", renderCell: (run) => <MachineText>{run.targetName}</MachineText> },
-    { key: "result", header: "Result", renderCell: (run) => <RunResult run={run} ruleId={entry.ruleId} /> },
-    { key: "version", header: "Version", renderCell: (run) => <Text>{runVersion(run)}</Text> },
+    { key: "checkedAt", header: "Run", width: proportional(3, { minWidth: 0 }), renderCell: (run) => runCell(run) },
+    { key: "result", header: "Result", width: proportional(1, { minWidth: 0 }), renderCell: (run) => <RunResult run={run} ruleId={entry.ruleId} /> },
   ];
 
   return (
@@ -362,22 +354,22 @@ function Mappings({
   const requirements = sortRequirementsActiveFirst(entry.requirements, activeFrameworks)
     .map((requirement) => ({ ...requirement, key: `${requirement.framework}/${requirement.identifier}` }));
 
-  const controlNarrowColumns: TableColumn<MappedControlRow>[] = [{
+  // One column: the control, and under it only what is known about how it names this test.
+  const controlColumns: TableColumn<MappedControlRow>[] = [{
     key: "title",
     header: "Control",
-    renderCell: (control) => (
-      <ItemLines
-        lead={<Link href={control.href} hasUnderline>{control.title}</Link>}
-        supporting={(
-          <InlineFacts
-            items={[
-              control.ruleVersion ? versionLabel(control.ruleVersion) : "Not named",
-              control.pinnedRevision !== null ? `Pinned on revision ${control.pinnedRevision}` : "Not pinned",
-            ]}
-          />
-        )}
-      />
-    ),
+    renderCell: (control) => {
+      const named = [
+        control.ruleVersion ? versionLabel(control.ruleVersion) : null,
+        control.pinnedRevision !== null ? `Pinned on revision ${control.pinnedRevision}` : null,
+      ].filter((fact): fact is string => fact !== null);
+      return (
+        <ItemLines
+          lead={<Link href={control.href}>{control.title}</Link>}
+          supporting={named.length > 0 ? <InlineFacts items={named} /> : undefined}
+        />
+      );
+    },
   }];
 
   const requirementNarrowColumns: TableColumn<(typeof requirements)[number]>[] = [{
@@ -403,40 +395,14 @@ function Mappings({
   return (
     <>
       {!reviewer && (
-        <Region
-          level={2}
-          headingId="test-controls-heading"
-          title="Controls"
-          description="Controls linked to this test or holding one of its results as evidence."
-        >
+        <Region level={2} headingId="test-controls-heading" title="Controls">
           <RegisterTable
             kind="records"
             aria-labelledby="test-controls-heading"
             data={mappedControls}
             idKey="controlId"
             emptyState={<NoIntendedControls starter={starterControls} detached={detachedControls} adopts={adopts} />}
-            narrowColumns={controlNarrowColumns}
-            columns={[
-              {
-                key: "title",
-                header: "Control",
-                renderCell: (control) => <Link href={control.href} hasUnderline>{control.title}</Link>,
-              },
-              {
-                key: "version",
-                header: "Test version",
-                renderCell: (control) => control.ruleVersion
-                  ? <Text>{versionLabel(control.ruleVersion)}</Text>
-                  : <Text color="secondary">Not named</Text>,
-              },
-              {
-                key: "pinned",
-                header: "Pinned",
-                renderCell: (control) => control.pinnedRevision !== null
-                  ? <Text>Revision {control.pinnedRevision}</Text>
-                  : <Text color="secondary">Not pinned</Text>,
-              },
-            ]}
+            columns={controlColumns}
           />
         </Region>
       )}
