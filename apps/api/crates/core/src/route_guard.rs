@@ -661,6 +661,14 @@ where
     method(Method::PUT, requirement, true, handler)
 }
 
+pub fn patch<H, T>(requirement: Requirement, handler: H) -> Endpoint
+where
+    H: Handler<T, AppState>,
+    T: 'static,
+{
+    method(Method::PATCH, requirement, false, handler)
+}
+
 pub fn delete<H, T>(requirement: Requirement, handler: H) -> Endpoint
 where
     H: Handler<T, AppState>,
@@ -706,6 +714,14 @@ impl Endpoint {
         T: 'static,
     {
         self.and(put_collecting(requirement, handler))
+    }
+
+    pub fn patch<H, T>(self, requirement: Requirement, handler: H) -> Self
+    where
+        H: Handler<T, AppState>,
+        T: 'static,
+    {
+        self.and(patch(requirement, handler))
     }
 
     pub fn delete<H, T>(self, requirement: Requirement, handler: H) -> Self
@@ -933,6 +949,7 @@ pub fn document(contract: &mut utoipa::openapi::OpenApi, declared: &[Declared]) 
             Method::GET => item.get.as_mut(),
             Method::POST => item.post.as_mut(),
             Method::PUT => item.put.as_mut(),
+            Method::PATCH => item.patch.as_mut(),
             Method::DELETE => item.delete.as_mut(),
             _ => None,
         };
@@ -1220,5 +1237,45 @@ mod tests {
                 .get("409")
                 .is_none()
         );
+    }
+
+    #[test]
+    fn patch_routes_are_declared_and_documented_with_capability_and_refusals() {
+        use utoipa::openapi::{
+            OpenApiBuilder, PathsBuilder,
+            path::{HttpMethod, OperationBuilder, PathItemBuilder},
+        };
+
+        let routes = ApiRoutes::new().route(
+            "/items/{id}",
+            patch(Requirement::Members(ADMINISTER), || async { StatusCode::OK })
+                .delete(Requirement::Members(ADMINISTER), || async { StatusCode::OK }),
+        );
+        assert_eq!(routes.declared().len(), 2);
+        assert_eq!(routes.declared()[0].method, Method::PATCH);
+        assert_eq!(routes.declared()[1].method, Method::DELETE);
+
+        let mut contract = OpenApiBuilder::new()
+            .paths(
+                PathsBuilder::new()
+                    .path(
+                        "/api/items/{id}",
+                        PathItemBuilder::new()
+                            .operation(HttpMethod::Patch, OperationBuilder::new().build())
+                            .operation(HttpMethod::Delete, OperationBuilder::new().build())
+                            .build(),
+                    )
+                    .build(),
+            )
+            .build();
+        document(&mut contract, routes.declared());
+        let value = serde_json::to_value(&contract).unwrap();
+        let patch_op = &value["paths"]["/api/items/{id}"]["patch"];
+        assert_eq!(
+            patch_op[CAPABILITY_EXTENSION],
+            "workspace_administration:workspace"
+        );
+        assert!(patch_op["responses"].get("401").is_some());
+        assert!(patch_op["responses"].get("403").is_some());
     }
 }

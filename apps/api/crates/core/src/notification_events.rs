@@ -9,6 +9,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sqlx::{Postgres, Transaction, types::Json as DbJson};
+use utoipa::ToSchema;
 
 use crate::{capabilities::Capability, limits::ID_MAX};
 
@@ -22,7 +23,7 @@ pub const EVENT_DEDUPE_KEY_MAX: usize =
 
 /// Canonical notification category shared across `notification_events`, `in_app_notifications`,
 /// `member_notification_preferences`, and `notification_destinations.events`.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum NotificationCategory {
     AuditorFollowUps,

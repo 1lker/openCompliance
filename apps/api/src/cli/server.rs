@@ -11,7 +11,8 @@ use crate::{
     config::DueSoonWindow,
     connector_contract, control_register, evidence_documents,
     evidence_store::EvidenceStore,
-    github_inventory, github_routes, handoff_package, installation_identity, my_work, oidc_routes,
+    github_inventory, github_routes, handoff_package, installation_identity, my_work,
+    notifications, oidc_routes,
     ops_metrics, platform_migration,
     route_guard_app::app,
     runtime_config::{
@@ -30,6 +31,7 @@ pub(super) struct StartupConfig {
     pub(super) document_limits: evidence_documents::settings::DocumentLimits,
     pub(super) migration_uploads: platform_migration::uploads::MigrationUploadConfig,
     pub(super) handoff_signing: Option<Arc<handoff_package::signing::SigningSecret>>,
+    pub(super) notification_seal: Option<Arc<notifications::destinations::NotificationSeal>>,
     pub(super) api_token_settings: open_compliance_core::api_tokens::Settings,
     pub(super) sign_in_throttle: signin_throttle::SignInThrottle,
     pub(super) metrics_settings: ops_metrics::Settings,
@@ -53,6 +55,7 @@ impl StartupConfig {
         let document_limits = evidence_documents::settings::configure()?;
         let migration_uploads = platform_migration::uploads::configure()?;
         let handoff_signing = handoff_package::signing::configure()?;
+        let notification_seal = notifications::destinations::configure()?;
         let api_token_settings = open_compliance_core::api_tokens::configure()?;
         let sign_in_throttle = signin_throttle::SignInThrottle::from_env()?;
         let metrics_settings = ops_metrics::configure(runtime_access.policy.public_demo)?;
@@ -66,6 +69,7 @@ impl StartupConfig {
             document_limits,
             migration_uploads,
             handoff_signing,
+            notification_seal,
             api_token_settings,
             sign_in_throttle,
             metrics_settings,
@@ -188,6 +192,7 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<(), Bo
         document_limits: startup.document_limits,
         migration_uploads: startup.migration_uploads,
         handoff_signing: startup.handoff_signing,
+        notification_seal: startup.notification_seal,
         api_token_settings: startup.api_token_settings,
         sign_in_throttle: startup.sign_in_throttle,
         metrics_settings: startup.metrics_settings,
