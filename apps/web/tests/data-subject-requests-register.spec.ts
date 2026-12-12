@@ -301,7 +301,7 @@ const unableToVerifyRow = makeSummary({
   effectiveDueOn: "2026-12-20",
 });
 
-test("shows each request's identity verification as a labelled status mark in its row", async ({ page }) => {
+test("shows each request's identity verification as a labelled status mark in its row", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, privacyOperator);
   await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) =>
     route.fulfill({ json: makePage(privacyOperator, [overdueRow, dueSoonRow, unableToVerifyRow]) }),
