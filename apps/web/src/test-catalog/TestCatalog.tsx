@@ -400,7 +400,7 @@ function CatalogList({
               <Mark kind="connector" id={entry.provider}>
                 <Link
                   href={testRecordHref(entry.ruleId, "runs", filters)}
-                  hasUnderline
+                  color="inherit"
                   aria-current={peekRuleId === entry.ruleId ? "true" : undefined}
                 >
                   {entry.title}
@@ -432,7 +432,7 @@ function CatalogList({
       {
         key: "title",
         header: "Test",
-        width: proportional(2),
+        width: proportional(2.8, { minWidth: 0 }),
         renderCell: (entry) => {
           const isCurrent = peekEntry?.ruleId === entry.ruleId;
           return (
@@ -441,7 +441,7 @@ function CatalogList({
                 <Mark kind="connector" id={entry.provider}>
                   <Link
                     href={catalogHref(filters, entry.ruleId)}
-                    hasUnderline
+                    color="inherit"
                     aria-current={isCurrent ? "true" : undefined}
                     onClick={(event) => {
                       if (!isPlainLinkClick(event)) return;
@@ -454,17 +454,25 @@ function CatalogList({
                   </Link>
                 </Mark>
               )}
-              supporting={`${providerDisplay[entry.provider].label} · ${versionLabel(entry.version)}`}
+              supporting={(
+                <InlineFacts
+                  items={[
+                    providerDisplay[entry.provider].label,
+                    versionLabel(entry.version),
+                    cadenceText(entry.cadence, reviewer),
+                  ]}
+                />
+              )}
             />
           );
         },
       },
-      { key: "state", header: "Latest result", renderCell: (entry) => <EntryState entry={entry} reviewer={reviewer} /> },
-      { key: "lastComplete", header: "Last complete run", renderCell: (entry) => <LastCompleteRun entry={entry} /> },
-      { key: "cadence", header: "Runs", renderCell: (entry) => <Text>{cadenceText(entry.cadence, reviewer)}</Text> },
+      { key: "state", header: "Latest result", width: proportional(1.5, { minWidth: 0 }), renderCell: (entry) => <EntryState entry={entry} reviewer={reviewer} /> },
+      { key: "lastComplete", header: "Last complete run", width: proportional(1.3, { minWidth: 0 }), renderCell: (entry) => <LastCompleteRun entry={entry} /> },
       {
         key: "requirements",
         header: "Supports",
+        width: proportional(1.8, { minWidth: 0 }),
         renderCell: (entry) => (
           <Requirements
             entry={entry}

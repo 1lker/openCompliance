@@ -302,7 +302,7 @@ test("Home opens an external-finding remediation row in the unified drawer with 
 
   await page.goto("/");
   const row = queue(page).getByRole("row").filter({ hasText: TASK_TITLE });
-  await row.getByRole("button", { name: "Verify fix", exact: true }).click();
+  await row.getByRole("link", { name: TASK_TITLE, exact: true }).click();
 
   const drawer = page.getByRole("dialog", { name: TASK_TITLE });
   await expect(drawer.getByRole("link", { name: "Open finding", exact: true }))
@@ -352,7 +352,7 @@ test("Home opens a sent-back and recorded external-finding remediation row for i
   });
 
   await page.goto("/");
-  await queue(page).getByRole("row").filter({ hasText: TASK_TITLE }).getByRole("button", { name: "Open task", exact: true }).click();
+  await queue(page).getByRole("row").filter({ hasText: TASK_TITLE }).getByRole("link", { name: TASK_TITLE, exact: true }).click();
 
   const drawer = page.getByRole("dialog", { name: TASK_TITLE });
   const historyList = drawer.getByRole("list", { name: "Task history" });
@@ -404,7 +404,7 @@ test("Home opens a closed_without_proof remediation task in the drawer without t
   await page.route(new RegExp(`/api/remediations/${TASK_ID}(?:\\?|$)`), (route) => route.fulfill({ json: closedTask }));
 
   await page.goto("/");
-  await queue(page).getByRole("row").filter({ hasText: TASK_TITLE }).getByRole("button", { name: "Open task", exact: true }).click();
+  await queue(page).getByRole("row").filter({ hasText: TASK_TITLE }).getByRole("link", { name: TASK_TITLE, exact: true }).click();
 
   const drawer = page.getByRole("dialog", { name: TASK_TITLE });
   await expect(drawer.getByRole("alert")).toHaveCount(0);
@@ -504,9 +504,9 @@ test("vendor finding remediation opens in place from Home and My work, shows Ope
     return route.fulfill({ json: current });
   });
 
-  // Home: clicking Verify fix opens the drawer in place without navigating to /vendors, and sends the fix back.
+  // Home: clicking the row title opens the drawer in place without navigating to /vendors, and sends the fix back.
   await page.goto("/");
-  await queue(page).getByRole("row").filter({ hasText: VENDOR_TASK_TITLE }).getByRole("button", { name: "Verify fix", exact: true }).click();
+  await queue(page).getByRole("row").filter({ hasText: VENDOR_TASK_TITLE }).getByRole("link", { name: VENDOR_TASK_TITLE, exact: true }).click();
   await expect(page).toHaveURL("/");
   const homeDrawer = page.getByRole("dialog", { name: VENDOR_TASK_TITLE });
   await expect(homeDrawer.getByText("Vendor finding remediation", { exact: true })).toBeVisible();
@@ -531,7 +531,7 @@ test("vendor finding remediation opens in place from Home and My work, shows Ope
   current = vendorFindingTask({ fixDocument: { id: "96", version: 1, title: "Updated Q4 SOC 2 bridge letter" } });
   await page.goto("/my-work");
   const waiting = page.getByRole("region", { name: "Waiting for you" });
-  await waiting.getByRole("row").filter({ hasText: VENDOR_TASK_TITLE }).getByRole("button", { name: "Verify fix", exact: true }).click();
+  await waiting.getByRole("row").filter({ hasText: VENDOR_TASK_TITLE }).getByRole("link", { name: VENDOR_TASK_TITLE, exact: true }).click();
   await expect(page).toHaveURL("/my-work");
   const myWorkDrawer = page.getByRole("dialog", { name: VENDOR_TASK_TITLE });
   await expect(myWorkDrawer.getByText("Updated Q4 SOC 2 bridge letter", { exact: true })).toBeVisible();
@@ -560,7 +560,7 @@ test("vendor finding remediation opens in place from Home and My work, shows Ope
   });
 
   await page.goto("/my-work");
-  await page.getByRole("row").filter({ hasText: VENDOR_TASK_TITLE }).getByRole("button", { name: "Open task", exact: true }).click();
+  await page.getByRole("row").filter({ hasText: VENDOR_TASK_TITLE }).getByRole("link", { name: VENDOR_TASK_TITLE, exact: true }).click();
   await expect(page).toHaveURL("/my-work");
   const ownerDrawer = page.getByRole("dialog", { name: VENDOR_TASK_TITLE });
   await expect(ownerDrawer.getByText("Acme Payments", { exact: true })).toBeVisible();
@@ -599,7 +599,7 @@ test("vendor finding drawer reloads task state on 409 self-verification conflict
   });
 
   await page.goto("/my-work");
-  await page.getByRole("row").filter({ hasText: VENDOR_TASK_TITLE }).getByRole("button", { name: "Verify fix", exact: true }).click();
+  await page.getByRole("row").filter({ hasText: VENDOR_TASK_TITLE }).getByRole("link", { name: VENDOR_TASK_TITLE, exact: true }).click();
   const drawer = page.getByRole("dialog", { name: VENDOR_TASK_TITLE });
   const verifyButton = drawer.getByRole("button", { name: "Verify fix", exact: true });
   await expect(verifyButton).toBeEnabled();
@@ -703,7 +703,7 @@ test("remediation task drawer distinguishes connector, self-reported, and no-pro
 
   // 1. Connector task: recorded provider name, no self-reported facts.
   await page.getByRole("row").filter({ hasText: connectorTask.title })
-    .getByRole("button", { name: "Open task", exact: true }).click();
+    .getByRole("link", { name: connectorTask.title, exact: true }).click();
   const connectorDrawer = page.getByRole("dialog", { name: connectorTask.title });
   await expect(connectorDrawer.getByText("AWS", { exact: true })).toBeVisible();
   await expect(connectorDrawer.getByText(/Self-reported/i)).toHaveCount(0);
@@ -713,7 +713,7 @@ test("remediation task drawer distinguishes connector, self-reported, and no-pro
 
   // 2. Self-reported task: Self-reported + API token, custom rule link/id, and coverage + reason; no connector label.
   await page.getByRole("row").filter({ hasText: selfReportedTask.title })
-    .getByRole("button", { name: "Open task", exact: true }).click();
+    .getByRole("link", { name: selfReportedTask.title, exact: true }).click();
   const selfReportedDrawer = page.getByRole("dialog", { name: selfReportedTask.title });
   const selfReportedSource = selfReportedDrawer.getByText(/Self-reported/);
   await expect(selfReportedSource).toBeVisible();
@@ -731,7 +731,7 @@ test("remediation task drawer distinguishes connector, self-reported, and no-pro
 
   // 3. Task with no provider: check details show without any connector or self-reported label.
   await page.getByRole("row").filter({ hasText: noProviderTask.title })
-    .getByRole("button", { name: "Open task", exact: true }).click();
+    .getByRole("link", { name: noProviderTask.title, exact: true }).click();
   const noProviderDrawer = page.getByRole("dialog", { name: noProviderTask.title });
   await expect(noProviderDrawer.getByText("Failed", { exact: true })).toBeVisible();
   await expect(noProviderDrawer.getByText("Check recorded without a connector provider.")).toBeVisible();
@@ -836,7 +836,7 @@ test("remediation task drawer handles self-reported coverage states, rule link c
 
   // Contributor lacks `tests` view capability: rule renders as text without a dead-end link, and complete coverage reads Covered.
   await page.getByRole("row").filter({ hasText: completeSelfReported.title })
-    .getByRole("button", { name: "Open task", exact: true }).click();
+    .getByRole("link", { name: completeSelfReported.title, exact: true }).click();
   const completeDrawer = page.getByRole("dialog", { name: completeSelfReported.title });
   await expect(completeDrawer.getByText(/Self-reported/)).toContainText("Nightly backup runner");
   await expect(completeDrawer.getByText("Backup restore tested", { exact: true })).toBeVisible();
@@ -848,7 +848,7 @@ test("remediation task drawer handles self-reported coverage states, rule link c
 
   // not_stated coverage reads Not assessed.
   await page.getByRole("row").filter({ hasText: notStatedSelfReported.title })
-    .getByRole("button", { name: "Open task", exact: true }).click();
+    .getByRole("link", { name: notStatedSelfReported.title, exact: true }).click();
   const notStatedDrawer = page.getByRole("dialog", { name: notStatedSelfReported.title });
   await expect(notStatedDrawer.getByText(/Self-reported/)).toContainText("DR reporter");
   await expect(notStatedDrawer.getByText("Not assessed", { exact: true })).toBeVisible();
@@ -857,7 +857,7 @@ test("remediation task drawer handles self-reported coverage states, rule link c
 
   // Tile connector renders its display label cleanly.
   await page.getByRole("row").filter({ hasText: emailDomainTask.title })
-    .getByRole("button", { name: "Open task", exact: true }).click();
+    .getByRole("link", { name: emailDomainTask.title, exact: true }).click();
   const emailDrawer = page.getByRole("dialog", { name: emailDomainTask.title });
   await expect(emailDrawer.getByText("Email domains", { exact: true })).toBeVisible();
   await emailDrawer.getByRole("button", { name: "Cancel", exact: true }).last().click();
@@ -865,7 +865,7 @@ test("remediation task drawer handles self-reported coverage states, rule link c
 
   // Unknown provider ID falls back to its raw identifier without crashing.
   await page.getByRole("row").filter({ hasText: unknownProviderTask.title })
-    .getByRole("button", { name: "Open task", exact: true }).click();
+    .getByRole("link", { name: unknownProviderTask.title, exact: true }).click();
   const unknownDrawer = page.getByRole("dialog", { name: unknownProviderTask.title });
   await expect(unknownDrawer.getByText("future_connector", { exact: true })).toBeVisible();
   await unknownDrawer.getByRole("button", { name: "Cancel", exact: true }).last().click();
@@ -935,11 +935,9 @@ test("data subject request remediation task opens in the drawer with pseudonymis
   await expect(unownedRow.getByText("No owner", { exact: true })).toBeVisible();
   await expect(unownedRow.getByRole("link", { name: unownedDsrQueueItem.title, exact: true }))
     .toHaveAttribute("href", "/privacy/requests?request=201");
-  await expect(unownedRow.getByRole("link", { name: "Open item", exact: true }))
-    .toHaveAttribute("href", "/privacy/requests?request=201");
   await expect(unownedRow.getByRole("button", { name: "Open task", exact: true })).toHaveCount(0);
 
-  await dsrRow.getByRole("button", { name: "Open task", exact: true }).click();
+  await dsrRow.getByRole("link", { name: dsrTask.title, exact: true }).click();
   const managerDrawer = page.getByRole("dialog", { name: dsrTask.title });
   await expect(managerDrawer.getByText("Data subject request remediation", { exact: true })).toBeVisible();
   await expect(managerDrawer.getByText("Erasure, Restriction", { exact: true })).toBeVisible();
@@ -953,7 +951,7 @@ test("data subject request remediation task opens in the drawer with pseudonymis
 
   // Open unowned task displays No owner instead of the ineligible former owner.
   currentTask = { ...dsrTask, owner: ada, unowned: true, status: "open" };
-  await dsrRow.getByRole("button", { name: "Open task", exact: true }).click();
+  await dsrRow.getByRole("link", { name: dsrTask.title, exact: true }).click();
   const unownedDrawer = page.getByRole("dialog", { name: dsrTask.title });
   await expect(unownedDrawer.getByText("No owner", { exact: true })).toBeVisible();
   await expect(unownedDrawer).not.toContainText("Ada Lin");
@@ -971,7 +969,7 @@ test("data subject request remediation task opens in the drawer with pseudonymis
     verifiedAt: "2026-12-06T12:00:00Z",
     verifiedBy: mia,
   };
-  await dsrRow.getByRole("button", { name: "Open task", exact: true }).click();
+  await dsrRow.getByRole("link", { name: dsrTask.title, exact: true }).click();
   const closedDrawer = page.getByRole("dialog", { name: dsrTask.title });
   await expect(closedDrawer.getByText("Ada Lin", { exact: true })).toBeVisible();
   await expect(closedDrawer.getByText("No owner", { exact: true })).toHaveCount(0);
@@ -984,7 +982,7 @@ test("data subject request remediation task opens in the drawer with pseudonymis
   await routeHome(page, controlOwner, () => [unownedDsrQueueItem]);
   await page.goto("/my-work");
   const controlOwnerUnownedRow = page.getByRole("row").filter({ hasText: unownedDsrQueueItem.title });
-  await expect(controlOwnerUnownedRow.getByRole("link", { name: "Open item", exact: true }))
+  await expect(controlOwnerUnownedRow.getByRole("link", { name: unownedDsrQueueItem.title, exact: true }))
     .toHaveAttribute("href", "/privacy/requests?request=201");
   await expect(controlOwnerUnownedRow.getByRole("button", { name: "Open task", exact: true })).toHaveCount(0);
 
@@ -994,7 +992,7 @@ test("data subject request remediation task opens in the drawer with pseudonymis
   await page.route(/\/api\/remediations\/121(?:\?|$)/, (route) => route.fulfill({ json: dsrTask }));
   await page.goto("/my-work");
   await page.getByRole("row").filter({ hasText: dsrTask.title })
-    .getByRole("button", { name: "Open task", exact: true }).click();
+    .getByRole("link", { name: dsrTask.title, exact: true }).click();
   const contributorDrawer = page.getByRole("dialog", { name: dsrTask.title });
   await expect(contributorDrawer.getByText("Erasure, Restriction", { exact: true })).toBeVisible();
   await expect(contributorDrawer.getByRole("link", { name: "Open request", exact: true })).toHaveCount(0);

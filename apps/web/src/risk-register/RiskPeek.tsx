@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -193,7 +192,8 @@ export default function RiskPeek({
               {sections.map((section) => (
                 <ListItem
                   key={section.tab}
-                  label={<Link href={riskRecordHref(risk.id, section.tab, searchQuery)} hasUnderline>{section.label}</Link>}
+                  href={riskRecordHref(risk.id, section.tab, searchQuery)}
+                  label={section.label}
                   endContent={section.meta ? <Text type="supporting" color="secondary" hasTabularNumbers>{section.meta}</Text> : undefined}
                 />
               ))}

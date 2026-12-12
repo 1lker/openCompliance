@@ -986,11 +986,12 @@ test(
     const feedbackRegion = page.getByRole("region", { name: "Reviewer feedback" });
     await expect(feedbackRegion).toBeVisible();
     const feedbackRow = feedbackRegion.getByRole("listitem").first();
-    await expectPersonAndSecondaryUnclipped(
-      feedbackRow.locator(".oc-person"),
-      feedbackRow,
-      "Priya Shah",
-      ["Reviewer", "10 Dec 2026,", "22:35 UTC", "Production change approval"],
+    // IAN-857 Addendum 1: feedback list rows keep the meta line on one truncated line with the full text on hover.
+    await expect(feedbackRow.getByText("Priya Shah")).toBeVisible();
+    const feedbackMeta = feedbackRow.locator(".oc-list-row-meta");
+    await expect(feedbackMeta).toHaveAttribute(
+      "title",
+      /Priya Shah · Reviewer · 10 Dec 2026, 22:35 UTC · Production change approval/,
     );
     await expectNoHorizontalOverflow();
   },

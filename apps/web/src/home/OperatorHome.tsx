@@ -1,3 +1,4 @@
+import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useState } from "react";
 import type { ApiError, Overview, WorkspaceAccess } from "../api";
 import RecordedGitHubCoverage from "../github-connection/RecordedGitHubCoverage";
@@ -10,7 +11,7 @@ import { Page } from "../ui/layout";
 import { RecentChecks } from "../WorkspaceOverview";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import HomeCounts from "./HomeCounts";
-import { homeDescription } from "./homeDescription";
+import { homeAuditMilestone } from "./homeDescription";
 import { HomeReads, HomeReadsBanner } from "./homeReads";
 import HomeQueue from "./HomeQueue";
 import HomeRecentActivity from "./HomeRecentActivity";
@@ -38,11 +39,11 @@ export default function OperatorHome({
   // Each submission from the queue; sections that list the same requests read them again.
   const [submissions, setSubmissions] = useState(0);
   const submitted = useCallback(() => setSubmissions((count) => count + 1), []);
+  const milestoneText = homeAuditMilestone({ access, overview });
   return (
     <HomeReads>
       <Page
         type="overview"
-        description={homeDescription({ access, overview })}
         notice={(
           <>
             {!isDemoWorkspace && (
@@ -55,6 +56,7 @@ export default function OperatorHome({
           </>
         )}
       >
+        {milestoneText && <Text color="secondary">{milestoneText}</Text>}
         <HomeCounts access={access} overview={overview} onAccessChange={onAccessChange} />
         {!isDemoWorkspace && (
           <HomeQueue key={`queue:${sessionKey}`} access={access} onAccessChange={onAccessChange} onSubmitted={submitted} />

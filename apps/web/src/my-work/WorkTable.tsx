@@ -1,5 +1,5 @@
-import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import {
   pixel,
   proportional,
@@ -13,10 +13,11 @@ import type { WorkspaceAccess } from "../api";
 import { checkSubjectText } from "../evidence/CheckSourceFacts";
 import { DateText } from "../ui/DateText";
 import {
-  Actions,
   InlineFacts,
   ItemLines,
   RegisterTable,
+  RowHoverActions,
+  RowWithAction,
   TightStack,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
@@ -131,10 +132,6 @@ export function queueRows(items: readonly WorkItem[], group: WorkGroupKey): Queu
 
 export function rowTitle(item: WorkItem): string {
   return isGroupedRow(item) ? (groupedTitles[item.kind]?.(item.count) ?? item.title) : item.title;
-}
-
-function workTitleTextId(rowKey: string): string {
-  return `${workTitleId(rowKey)}-text`;
 }
 
 /** Action button label for a workspace setup step, chosen strictly from its stable machine `(id, parentId)` tokens. */
@@ -363,22 +360,21 @@ const WRITTEN_DETAIL_KINDS: ReadonlySet<WorkKind> = new Set<WorkKind>([
   "exception_decision",
 ]);
 
-function ItemTitle({ item, access, onOpen, asLink, isCurrent, notSelectableReason }: {
+function ItemTitle({ item, access, onOpen, isCurrent, notSelectableReason }: {
   item: QueueRow;
   access: WorkspaceAccess;
   onOpen: OpenItem;
-  /** Below 640 px the row's one action is its button, so the title is text. */
-  asLink: boolean;
   isCurrent: boolean;
   notSelectableReason?: string;
 }) {
   const title = rowTitle(item);
   const opensDirectTask = opensTaskInPlace(item, access);
   const peekable = isPeekableWorkItem(item, access);
-  const label = asLink ? (
+  const label = (
     <Link
       href={workRowHref(item, item.group, access)}
       id={workTitleId(item.rowKey)}
+      color="inherit"
       aria-current={isCurrent ? "true" : undefined}
       onClick={opensDirectTask || peekable ? (event) => {
         if (!isPlainLinkClick(event)) return;
@@ -388,8 +384,6 @@ function ItemTitle({ item, access, onOpen, asLink, isCurrent, notSelectableReaso
     >
       {title}
     </Link>
-  ) : (
-    <Text id={workTitleTextId(item.rowKey)}>{title}</Text>
   );
   const detailText = item.detail && !isGroupedRow(item) && !WRITTEN_DETAIL_KINDS.has(item.kind)
     ? checkSubjectText({ repository: item.detail, selfReported: item.selfReported })
@@ -414,26 +408,31 @@ function ItemTitle({ item, access, onOpen, asLink, isCurrent, notSelectableReaso
   );
 }
 
-function ActionButton({ item, access, onOpen, id, describedBy, isCurrent }: {
+/**
+ * Row overflow menu for peekable rows whose direct action differs from the row click (for example
+ * opening the full record or submitting evidence directly while the row opens a peek). Shown on
+ * row hover and focus-within on desktop (R5).
+ */
+function RowMenu({ item, access, onOpen }: {
   item: QueueRow;
   access: WorkspaceAccess;
   onOpen: OpenItem;
-  id?: string;
-  /** The row's title, when the button is the row's only control and its label alone does not name the record. */
-  describedBy?: string;
-  isCurrent?: boolean;
 }) {
+  if (!isPeekableWorkItem(item, access)) return null;
   const inPlace = opensInPlace(item, access);
+  const label = actionLabel(item, access);
   return (
-    <Button
-      id={id}
-      aria-describedby={describedBy}
-      aria-current={isCurrent ? "true" : undefined}
-      label={actionLabel(item, access)}
-      href={inPlace ? undefined : workRowHref(item, item.group, access)}
-      onClick={inPlace ? () => onOpen(item, "action") : undefined}
-      variant="secondary"
-    />
+    <RowHoverActions>
+      <MoreMenu
+        label={`Actions for ${rowTitle(item)}`}
+        alignment="end"
+        items={[
+          inPlace
+            ? { label, onClick: () => onOpen(item, "action") }
+            : { label, href: workRowHref(item, item.group, access) },
+        ]}
+      />
+    </RowHoverActions>
   );
 }
 
@@ -523,17 +522,17 @@ export function WorkTable({
     [hasSelectableRows, selection],
   );
 
+  const hasRowActions = rows.some((item) => isPeekableWorkItem(item, access));
   const columns: TableColumn<QueueRow>[] = [
     {
       key: "item",
       header: "Item",
-      width: showOwner ? proportional(2, { minWidth: 150 }) : proportional(2, { minWidth: 180 }),
+      width: showOwner ? proportional(2.1, { minWidth: 140 }) : proportional(2.3, { minWidth: 150 }),
       renderCell: (item: QueueRow) => (
         <ItemTitle
           item={item}
           access={access}
           onOpen={onOpen}
-          asLink
           isCurrent={activePeekKey !== null && item.rowKey === activePeekKey}
           notSelectableReason={hasSelectableRows && !isBulkSelectable(item) ? "Update on record" : undefined}
         />
@@ -542,24 +541,24 @@ export function WorkTable({
     ...(showOwner ? [{
       key: "owner",
       header: "Owner",
-      width: proportional(1.1, { minWidth: 120 }),
+      width: proportional(1.2, { minWidth: 120 }),
       renderCell: (item: QueueRow) => <OwnerCell item={item} />,
     }] : []),
     ...(showWhy ? [{
       key: "why",
       header: "Why",
       width: showOwner
-        ? proportional(1.7, { minWidth: CHECK_RESULT_COLUMN_WIDTH })
-        : proportional(1.4, { minWidth: CHECK_RESULT_COLUMN_WIDTH }),
+        ? proportional(1.8, { minWidth: CHECK_RESULT_COLUMN_WIDTH })
+        : proportional(2.0, { minWidth: CHECK_RESULT_COLUMN_WIDTH }),
       renderCell: (item: QueueRow) => <Why item={item} asOf={asOf} showOwner={showOwner} />,
     }] : []),
-    {
+    ...(hasRowActions ? [{
       key: "action",
-      header: "Action",
-      width: pixel(CHECK_RESULT_COLUMN_WIDTH),
+      header: "Actions",
+      width: pixel(88),
       align: "end" as const,
-      renderCell: (item: QueueRow) => <ActionButton item={item} access={access} onOpen={onOpen} />,
-    },
+      renderCell: (item: QueueRow) => <RowMenu item={item} access={access} onOpen={onOpen} />,
+    }] : []),
   ];
   const narrowColumns: TableColumn<QueueRow>[] = [
     {
@@ -567,28 +566,22 @@ export function WorkTable({
       header: "Item",
       width: proportional(1),
       renderCell: (item: QueueRow) => (
-        <TightStack>
-          <ItemTitle
-            item={item}
-            access={access}
-            onOpen={onOpen}
-            asLink={false}
-            isCurrent={false}
-            notSelectableReason={hasSelectableRows && !isBulkSelectable(item) ? "Update on record" : undefined}
-          />
-          {showOwner && <OwnerCell item={item} inline size="supporting" />}
-          {showWhy && <Why item={item} asOf={asOf} showOwner={showOwner} />}
-          <Actions stretchBelow="narrow">
-            <ActionButton
-              item={item}
-              access={access}
-              onOpen={onOpen}
-              isCurrent={activePeekKey !== null && item.rowKey === activePeekKey}
-              id={workTitleId(item.rowKey)}
-              describedBy={workTitleTextId(item.rowKey)}
-            />
-          </Actions>
-        </TightStack>
+        <RowWithAction
+          summary={(
+            <TightStack>
+              <ItemTitle
+                item={item}
+                access={access}
+                onOpen={onOpen}
+                isCurrent={activePeekKey !== null && item.rowKey === activePeekKey}
+                notSelectableReason={hasSelectableRows && !isBulkSelectable(item) ? "Update on record" : undefined}
+              />
+              {showOwner && <OwnerCell item={item} inline size="supporting" />}
+              {showWhy && <Why item={item} asOf={asOf} showOwner={showOwner} />}
+            </TightStack>
+          )}
+          action={isPeekableWorkItem(item, access) ? <RowMenu item={item} access={access} onOpen={onOpen} /> : undefined}
+        />
       ),
     },
   ];

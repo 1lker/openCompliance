@@ -53,8 +53,8 @@ test("an auditor's follow-up on an engagement waits for the operator in My work 
   await page.goto("/my-work");
   const waiting = page.getByRole("region", { name: "Waiting for you" });
   const row = waiting.getByRole("row").filter({ hasText: "Weak TLS ciphers" });
-  const respond = row.getByRole("link", { name: "Respond", exact: true });
-  await expect(respond).toBeVisible();
-  await respond.click();
+  const link = row.getByRole("link", { name: followUp.title, exact: true });
+  await expect(link).toBeVisible();
+  await link.click();
   await expect(page).toHaveURL(/\/audits\/engagements\?(?=.*engagement=eng-soc2)(?=.*followUp=41(&|$))/);
 });
