@@ -286,6 +286,11 @@ fn contract_documents_all_trust_center_routes_and_capabilities() {
             "program_management:workspace",
         ),
         (
+            "/api/trust-center/documents/{id}",
+            "put",
+            "program_management:workspace",
+        ),
+        (
             "/api/trust-center/documents/{id}/withdraw",
             "post",
             "program_management:workspace",
@@ -325,6 +330,15 @@ async fn operator_routes_refuse_anonymous_external_roles_and_non_program_presets
                 "memberId": "priya",
                 "requestId": "req-1",
                 "documentId": "1"
+            })),
+        ),
+        (
+            Method::PUT,
+            "/api/trust-center/documents/missing",
+            Some(json!({
+                "workspaceId": fx.workspace,
+                "memberId": "priya",
+                "publicTitle": "Updated title"
             })),
         ),
         (
@@ -1902,4 +1916,292 @@ async fn publish_requires_confirmation_and_records_disclosure_acknowledgement() 
             "{title}: {event}"
         );
     }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn update_published_document_edits_metadata_and_bumps_version_in_place_without_withdrawal() {
+    let fx = fixture().await;
+    let v1_bytes = b"%PDF-1.7 SOC 2 Type II v1";
+    let v2_bytes = b"%PDF-1.7 SOC 2 Type II v2 refreshed";
+    let v3_bytes = b"%PDF-1.7 SOC 2 Type II v3 tombstoned";
+
+    let actor = UploadActor {
+        app: &fx.app,
+        workspace: &fx.workspace,
+        member: "priya",
+        cookie: &fx.operator,
+    };
+
+    let uploaded = upload_pdf_with_classification(
+        &actor,
+        "upd-doc-v1",
+        "SOC 2 Report",
+        "internal",
+        "soc2-v1.pdf",
+        v1_bytes,
+    )
+    .await;
+    let doc_id = uploaded["document"]["id"].as_str().unwrap().to_owned();
+
+    upload_pdf_version(&actor, &doc_id, "upd-doc-v2", "soc2-v2.pdf", v2_bytes).await;
+    upload_pdf_version(&actor, &doc_id, "upd-doc-v3", "soc2-v3.pdf", v3_bytes).await;
+
+    // Publish version 1 initially.
+    let (status, published) = call_json(
+        &fx.app,
+        Method::POST,
+        "/api/trust-center/documents",
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "requestId": "pub-upd-v1",
+            "documentId": doc_id,
+            "version": 1,
+            "publicTitle": "SOC 2 Typo",
+            "publicSummary": "Initial summary",
+            "confirmNonPublicDisclosure": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{published}");
+    let pub_id = published["document"]["id"].as_str().unwrap().to_owned();
+    let original_published_at = published["document"]["publishedAt"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // 1. Metadata-only edit updates title and summary in place with no disclosure confirmation needed,
+    //    no withdrawn tombstone, and unchanged v1 bytes.
+    let (status, edited) = call_json(
+        &fx.app,
+        Method::PUT,
+        &format!("/api/trust-center/documents/{pub_id}"),
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "publicTitle": "SOC 2 Type II Report",
+            "publicSummary": "Corrected summary."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    assert_eq!(edited["document"]["id"], pub_id);
+    assert_eq!(edited["document"]["documentVersion"], 1);
+    assert_eq!(edited["document"]["publicTitle"], "SOC 2 Type II Report");
+    assert_eq!(edited["document"]["publicSummary"], "Corrected summary.");
+    assert_eq!(edited["document"]["status"], "published");
+    assert_eq!(edited["document"]["publishedAt"], original_published_at);
+
+    // Clearing summary with null removes it cleanly; blank title is rejected with 400.
+    let (status, blank_title) = call_json(
+        &fx.app,
+        Method::PUT,
+        &format!("/api/trust-center/documents/{pub_id}"),
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "publicTitle": "   "
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{blank_title}");
+
+    let (status, cleared_summary) = call_json(
+        &fx.app,
+        Method::PUT,
+        &format!("/api/trust-center/documents/{pub_id}"),
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "publicSummary": null
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{cleared_summary}");
+    assert_eq!(cleared_summary["document"]["publicTitle"], "SOC 2 Type II Report");
+    assert!(cleared_summary["document"]["publicSummary"].is_null());
+
+    // 2. Bumping to version 2 on a non-public document without confirmation returns 409 and keeps v1.
+    let (status, unconfirmed) = call_json(
+        &fx.app,
+        Method::PUT,
+        &format!("/api/trust-center/documents/{pub_id}"),
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "version": 2
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, unconfirmed),
+        (
+            StatusCode::CONFLICT,
+            json!({ "error": "disclosure_confirmation_required" })
+        )
+    );
+
+    // Anonymous download still serves v1 bytes until confirmed.
+    let download_url = format!("/api/public/trust-center/{}/documents/{pub_id}/download", fx.workspace);
+    let (status, _, bytes) = send_raw(&fx.app, Method::GET, &download_url, None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(bytes, v1_bytes);
+
+    // 3. Confirming disclosure bumps the same publication ID to version 2 with zero withdrawn rows.
+    let (status, bumped) = call_json(
+        &fx.app,
+        Method::PUT,
+        &format!("/api/trust-center/documents/{pub_id}"),
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "version": 2,
+            "publicSummary": "Updated for 2027.",
+            "confirmNonPublicDisclosure": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{bumped}");
+    assert_eq!(bumped["document"]["id"], pub_id);
+    assert_eq!(bumped["document"]["documentVersion"], 2);
+    assert_eq!(bumped["document"]["fileName"], "soc2-v2.pdf");
+    assert_eq!(bumped["document"]["publicTitle"], "SOC 2 Type II Report");
+    assert_eq!(bumped["document"]["publicSummary"], "Updated for 2027.");
+    assert_eq!(bumped["document"]["status"], "published");
+
+    // Anonymous visitor sees the updated metadata and downloads v2 bytes at the same URL.
+    let (status, public_page) = call_json(
+        &fx.app,
+        Method::GET,
+        &format!("/api/public/trust-center/{}", fx.workspace),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{public_page}");
+    let docs = public_page["documents"].as_array().unwrap();
+    assert_eq!(docs.len(), 1, "{public_page}");
+    assert_eq!(docs[0]["id"], pub_id);
+    assert_eq!(docs[0]["title"], "SOC 2 Type II Report");
+    assert_eq!(docs[0]["summary"], "Updated for 2027.");
+    assert_eq!(docs[0]["fileName"], "soc2-v2.pdf");
+
+    let (status, _, bytes) = send_raw(&fx.app, Method::GET, &download_url, None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(bytes, v2_bytes);
+
+    // Overview has 1 published document and 0 withdrawn tombstones.
+    let (status, overview) = call_json(
+        &fx.app,
+        Method::GET,
+        "/api/trust-center",
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{overview}");
+    assert_eq!(overview["publishedCount"], 1);
+    assert_eq!(overview["withdrawnCount"], 0);
+
+    // 4. Switching to a tombstoned version returns 409 evidence_tombstoned.
+    let numeric_doc_id: i64 = doc_id.parse().unwrap();
+    sqlx::query(
+        "UPDATE evidence_document_versions
+         SET tombstoned_at = statement_timestamp()
+         WHERE workspace_id = $1 AND document_id = $2 AND version = 3",
+    )
+    .bind(&fx.workspace)
+    .bind(numeric_doc_id)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    let (status, tombstoned) = call_json(
+        &fx.app,
+        Method::PUT,
+        &format!("/api/trust-center/documents/{pub_id}"),
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "version": 3,
+            "confirmNonPublicDisclosure": true
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, tombstoned),
+        (
+            StatusCode::CONFLICT,
+            json!({ "error": "evidence_tombstoned" })
+        )
+    );
+
+    // 5. Cross-workspace update returns byte-identical 404.
+    let other_ws = access::random_token().unwrap();
+    let other_cookie = sign_in_as(&fx.pool, &fx.app, &other_ws, "omar", Role::Operator, &[]).await;
+    let (status_other, _, body_other) = send_raw(
+        &fx.app,
+        Method::PUT,
+        &format!("/api/trust-center/documents/{pub_id}"),
+        Some(&other_cookie),
+        Some(json!({
+            "workspaceId": other_ws,
+            "memberId": "omar",
+            "publicTitle": "Hijack"
+        })),
+    )
+    .await;
+    let (status_missing, _, body_missing) = send_raw(
+        &fx.app,
+        Method::PUT,
+        "/api/trust-center/documents/does-not-exist",
+        Some(&other_cookie),
+        Some(json!({
+            "workspaceId": other_ws,
+            "memberId": "omar",
+            "publicTitle": "Hijack"
+        })),
+    )
+    .await;
+    assert_eq!(status_other, StatusCode::NOT_FOUND);
+    assert_eq!(status_missing, StatusCode::NOT_FOUND);
+    assert_eq!(body_other, body_missing);
+
+    // 6. Withdrawn publications cannot be edited (409 conflict).
+    let (status, withdrawn) = call_json(
+        &fx.app,
+        Method::POST,
+        &format!("/api/trust-center/documents/{pub_id}/withdraw"),
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{withdrawn}");
+
+    let (status, edit_withdrawn) = call_json(
+        &fx.app,
+        Method::PUT,
+        &format!("/api/trust-center/documents/{pub_id}"),
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "publicTitle": "Edit after withdraw"
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, edit_withdrawn),
+        (StatusCode::CONFLICT, json!({ "error": "conflict" }))
+    );
 }
