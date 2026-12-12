@@ -375,19 +375,21 @@ test("opens peek drawer with link href to full record, navigates next/previous, 
 
   await page.goto("/data-subject-requests");
   const firstLink = page.getByRole("table", { name: "Data subject requests" }).getByRole("link", { name: /DSR-2026-001/ });
-  await expect(firstLink).toHaveAttribute("href", /peek=101/);
+  await expect(firstLink).toHaveAttribute("href", /peek=dsr(%3A|:)101/);
   await firstLink.click();
 
-  await expect(page).toHaveURL(/peek=101/);
+  await expect(page).toHaveURL(/peek=dsr(%3A|:)101/);
   const peek = page.getByRole("dialog", { name: /DSR-2026-001/ });
   await expect(peek).toBeVisible();
   await expect(peek).toContainText("1 affected system");
+  await expect(peek).not.toContainText("Open the full record to inspect");
+  await expect(peek.getByRole("button", { name: "Record response", exact: true })).toBeVisible();
   const fullRecordLink = peek.getByRole("link", { name: "Open full record", exact: true });
   await expect(fullRecordLink).toHaveAttribute("href", /\/privacy\/requests\?.*request=101/);
 
   // Step to the next request inside the peek via header Next button, then back via K shortcut.
   await peek.getByRole("button", { name: "Next", exact: true }).click();
-  await expect(page).toHaveURL(/peek=102/);
+  await expect(page).toHaveURL(/peek=dsr(%3A|:)102/);
   const secondPeek = page.getByRole("dialog", { name: /DSR-2026-002/ });
   await expect(secondPeek).toBeVisible();
   await expect(secondPeek.getByRole("link", { name: "Open full record", exact: true })).toHaveAttribute(
@@ -396,10 +398,10 @@ test("opens peek drawer with link href to full record, navigates next/previous, 
   );
 
   await page.keyboard.press("k");
-  await expect(page).toHaveURL(/peek=101/);
+  await expect(page).toHaveURL(/peek=dsr(%3A|:)101/);
   await expect(page.getByRole("dialog", { name: /DSR-2026-001/ })).toBeVisible();
   await page.keyboard.press("j");
-  await expect(page).toHaveURL(/peek=102/);
+  await expect(page).toHaveURL(/peek=dsr(%3A|:)102/);
   await expect(secondPeek).toBeVisible();
 
   // Opening Log request hides DsrPeekDrawer so only one drawer is visible; cancelling restores the peek (348-14).
@@ -496,9 +498,10 @@ test("triggers pseudonymised period export and renders the timeliness summary", 
   // Same-day inclusive export (periodFrom === periodUntil) is accepted.
   await dialog.getByLabel(/^Period start \(UTC\)/).fill("2026-11-01");
   await dialog.getByLabel(/^Period end \(UTC\)/).fill("2026-11-01");
-  await dialog.getByRole("button", { name: "Export pseudonymised log", exact: true }).click();
+  await dialog.getByRole("button", { name: "Export pseudonymized log", exact: true }).click();
   await expect(dialog).toContainText("dsr-q4-2026.json");
   await expect(dialog).toContainText("1 request");
+  await expect(dialog).toContainText("0 on track");
   await expect(dialog.getByRole("button", { name: "Download JSON", exact: true })).toBeVisible();
   expect(exportPayloads).toHaveLength(1);
   expect(exportPayloads[0]).toMatchObject({
@@ -550,9 +553,9 @@ test("hides due-soon queue controls and retention run when unset, and saves or c
   await expect(page.getByRole("link", { name: /^Due soon:/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /^Overdue:/ })).toBeVisible();
 
-  // Without a retention period configured, Run retention anonymisation is hidden from the header menu.
+  // Without a retention period configured, Run retention anonymization is hidden from the header menu.
   await page.getByRole("button", { name: "More data subject request actions", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Run retention anonymisation" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Run retention anonymization" })).toHaveCount(0);
   await page.getByRole("menuitem", { name: "Retention settings" }).click();
 
   const dialog = page.getByRole("dialog", { name: "Retention settings" });
@@ -563,9 +566,9 @@ test("hides due-soon queue controls and retention run when unset, and saves or c
   await expect(dialog).toHaveCount(0);
   expect(settingsPuts[0]).toMatchObject({ retentionDays: 180 });
 
-  // Once retentionDays is configured, Run retention anonymisation appears in the menu; clearing sends null.
+  // Once retentionDays is configured, Run retention anonymization appears in the menu; clearing sends null.
   await page.getByRole("button", { name: "More data subject request actions", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Run retention anonymisation" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Run retention anonymization" })).toBeVisible();
   await page.getByRole("menuitem", { name: "Retention settings" }).click();
   const secondDialog = page.getByRole("dialog", { name: "Retention settings" });
   await secondDialog.getByRole("textbox", { name: /^Closed-request retention/ }).fill("");

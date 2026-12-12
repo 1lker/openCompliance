@@ -612,33 +612,33 @@ test(
     await expect(page.getByText("Closed late").first()).toBeVisible();
     await expect(page.getByText("Permanently marked late")).toBeVisible();
 
-    // Destructive anonymise action lives ONLY in MoreMenu, never as a visible top-level button
-    await expect(page.getByRole("button", { name: /Anonymise/i })).toHaveCount(0);
+    // Destructive anonymize action lives ONLY in MoreMenu, never as a visible top-level button
+    await expect(page.getByRole("button", { name: /Anonymize/i })).toHaveCount(0);
     await page.getByRole("button", { name: "More actions for DSR-2026-003" }).click();
-    await page.getByRole("menuitem", { name: "Anonymise requester details" }).click();
+    await page.getByRole("menuitem", { name: "Anonymize requester details" }).click();
 
-    const confirm = page.getByRole("alertdialog", { name: "Anonymise DSR-2026-003?" });
+    const confirm = page.getByRole("alertdialog", { name: "Anonymize DSR-2026-003?" });
     await expect(confirm).toBeVisible();
     await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
     expect(anonymiseCalls).toBe(0);
 
     await page.getByRole("button", { name: "More actions for DSR-2026-003" }).click();
-    await page.getByRole("menuitem", { name: "Anonymise requester details" }).click();
-    await confirm.getByRole("button", { name: "Anonymise request", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Anonymize requester details" }).click();
+    await confirm.getByRole("button", { name: "Anonymize request", exact: true }).click();
 
-    await expect(notifications(page).getByText("DSR-2026-003 anonymised.")).toBeVisible();
+    await expect(notifications(page).getByText("DSR-2026-003 anonymized.")).toBeVisible();
     await expect.poll(() => anonymiseCalls).toBe(1);
     await expect(page.getByText("Nadia Kowalski")).toHaveCount(0);
     await expect(page.getByText("nadia.kowalski@example.test")).toHaveCount(0);
     // Late marker and statutory deadline audit trail permanently stay
     await expect(page.getByText("Permanently marked late")).toBeVisible();
     await expect(page.getByText("28 Feb 2026").first()).toBeVisible();
-    await expect(page.getByText("Identifying details anonymised").first()).toBeVisible();
+    await expect(page.getByText("Identifying details anonymized").first()).toBeVisible();
   },
 );
 
 test(
-  "refusal outcome requires a reason and owner reassignment runs from MoreMenu single-fact dialog",
+  "refusal outcome requires a reason and owner reassignment runs inline via OwnerField",
   async ({ page }) => {
     await routeBaseSession(page, privacyOperator);
     let current = makeDetail(
@@ -681,16 +681,14 @@ test(
 
     await page.goto("/data-subject-requests?request=204");
 
-    // Single-fact owner change lives in MoreMenu, not as a visible page button
-    await expect(page.getByRole("button", { name: "Change owner", exact: true })).toHaveCount(0);
+    // Owner changes inline via the shared OwnerField in the summary facts strip, not a MoreMenu dialog
     await page.getByRole("button", { name: "More actions for DSR-2026-004" }).click();
-    await page.getByRole("menuitem", { name: "Change owner" }).click();
+    await expect(page.getByRole("menuitem", { name: "Change owner" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
 
-    const ownerDialog = page.getByRole("dialog", { name: "Change owner" });
-    await ownerDialog.getByRole("button", { name: /^Owner/ }).click();
-    await ownerDialog.getByRole("combobox", { name: /^Owner/ }).fill("Omar");
+    await page.getByRole("combobox", { name: "Owner: Priya Shah" }).click();
+    await page.getByRole("dialog", { name: "Owner" }).getByRole("combobox").fill("Omar");
     await page.getByRole("option", { name: /Omar Haddad/ }).click();
-    await ownerDialog.getByRole("button", { name: "Save owner", exact: true }).click();
     await expect(notifications(page).getByText("Owner updated.")).toBeVisible();
     expect(ownerPosts).toEqual([
       {
@@ -699,7 +697,7 @@ test(
         ownerMemberId: omar.id,
       },
     ]);
-    await expect(page.getByText("Omar Haddad").first()).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Owner: Omar Haddad" })).toBeVisible();
 
     // Refusal requires a reason
     await page.getByRole("button", { name: "Record response", exact: true }).first().click();
@@ -919,7 +917,7 @@ test("decodes real API audit event kinds and structured JSON detail payloads", a
   await expect(retentionSection).toContainText("Request details edited");
   await expect(retentionSection).toContainText("Statutory clock resumed");
   await expect(retentionSection).toContainText("Response recorded");
-  await expect(retentionSection).toContainText("Identifying details anonymised");
+  await expect(retentionSection).toContainText("Identifying details anonymized");
   await expect(retentionSection).toContainText("31 Jan 2026");
   await expect(retentionSection).toContainText("5 days");
   await expect(retentionSection).toContainText("Fulfilled");
@@ -1995,5 +1993,320 @@ test(
     ]);
     await expect(billingRow).toContainText("Priya Shah");
     await expect(billingRow).not.toContainText("No owner");
+  },
+);
+
+test(
+  "erasure drawer searches and selects uploaded documents, connector receipts, and activity log entries without raw IDs",
+  async ({ page }) => {
+    await routeBaseSession(page, privacyOperator);
+
+    const DIGEST_DOC = "sha256:1111111111111111111111111111111111111111111111111111111111111111";
+    const DIGEST_CHECK = "sha256:2222222222222222222222222222222222222222222222222222222222222222";
+    const DIGEST_EVENT = "sha256:3333333333333333333333333333333333333333333333333333333333333333";
+
+    let current: WireDsrDetail = makeDetail(
+      makeSummary({
+        id: "215",
+        requesterRef: "DSR-2026-015",
+        identityVerificationStatus: "verified",
+        requestTypes: ["erasure"],
+        art19Applicable: true,
+        art19NoticeStatus: "pending",
+      }),
+      {
+        erasureTombstones: [],
+        erasureRetainedItems: [],
+      },
+    );
+
+    const payrollDoc = {
+      id: "12",
+      title: "Payroll export Q4",
+      classification: "confidential",
+      ownerMemberId: priya.id,
+      owner: priya,
+      createdAt: "2026-11-01T10:00:00Z",
+      updatedAt: "2026-12-01T10:00:00Z",
+      currentVersion: {
+        version: 2,
+        fileName: "payroll-q4-v2.csv",
+        contentType: "text/csv",
+        sizeBytes: 4096,
+        digest: DIGEST_DOC,
+        uploadedAt: "2026-12-01T10:00:00Z",
+        uploadedByMemberId: priya.id,
+        uploadedBy: priya,
+        retentionDueAt: null,
+        tombstonedAt: null,
+      },
+    };
+    const handbookDoc = {
+      id: "13",
+      title: "Employee handbook",
+      classification: "internal",
+      ownerMemberId: priya.id,
+      owner: priya,
+      createdAt: "2026-10-01T10:00:00Z",
+      updatedAt: "2026-10-01T10:00:00Z",
+      currentVersion: {
+        version: 1,
+        fileName: "handbook.pdf",
+        contentType: "application/pdf",
+        sizeBytes: 12000,
+        digest: DIGEST_DOC,
+        uploadedAt: "2026-10-01T10:00:00Z",
+        uploadedByMemberId: priya.id,
+        uploadedBy: priya,
+        retentionDueAt: null,
+        tombstonedAt: null,
+      },
+    };
+    const payrollVersions = [
+      payrollDoc.currentVersion,
+      {
+        version: 1,
+        fileName: "payroll-q4-v1.csv",
+        contentType: "text/csv",
+        sizeBytes: 3800,
+        digest: DIGEST_DOC,
+        uploadedAt: "2026-11-01T10:00:00Z",
+        uploadedByMemberId: priya.id,
+        uploadedBy: priya,
+        retentionDueAt: null,
+        tombstonedAt: null,
+      },
+    ];
+
+    const checks = [
+      {
+        id: "github-branch-protection",
+        title: "GitHub branch protection",
+        repository: "northwind/api",
+        checkedAt: "2026-12-08T12:00:00Z",
+        status: "passed",
+        provider: "github",
+      },
+      {
+        id: "okta-mfa-policy",
+        title: "Okta MFA policy",
+        repository: "northwind.okta.com",
+        checkedAt: "2026-12-07T12:00:00Z",
+        status: "failed",
+        provider: "okta",
+      },
+    ];
+
+    const activityEvents = [
+      {
+        id: "701",
+        kind: "evidence_exported",
+        recordedAt: "2026-12-09T09:15:00Z",
+        memberId: priya.id,
+        member: priya,
+        actor: null,
+        previousMember: null,
+        reviewer: null,
+        controlId: null,
+        controlRevision: null,
+        checkId: "github-branch-protection",
+        checkTitle: "GitHub branch protection",
+        externalFindingId: null,
+        auditEngagementId: null,
+        auditItemId: null,
+      },
+      {
+        id: "700",
+        kind: "signed_in",
+        recordedAt: "2026-12-08T08:00:00Z",
+        memberId: omar.id,
+        member: omar,
+        actor: null,
+        previousMember: null,
+        reviewer: null,
+        controlId: null,
+        controlRevision: null,
+        checkId: null,
+        externalFindingId: null,
+        auditEngagementId: null,
+        auditItemId: null,
+      },
+    ];
+
+    const erasurePosts: Array<Record<string, unknown>> = [];
+
+    await page.route("**/api/data-subject-requests/215", (route) =>
+      route.fulfill({ json: detailEnvelope(privacyOperator, current, true, true) }),
+    );
+    await page.route(/\/api\/documents(?:\?|$)/, (route) => {
+      const search = (new URL(route.request().url()).searchParams.get("search") ?? "").toLowerCase();
+      const matched = [payrollDoc, handbookDoc].filter((doc) => doc.title.toLowerCase().includes(search));
+      return route.fulfill({
+        json: { access: privacyOperator, documents: matched, nextBefore: null, limits: null },
+      });
+    });
+    await page.route(/\/api\/documents\/12(?:\?|$)/, (route) =>
+      route.fulfill({
+        json: { access: privacyOperator, document: payrollDoc, versions: payrollVersions, nextBefore: null, limits: null },
+      }),
+    );
+    await page.route(/\/api\/check-summaries(?:\?|$)/, (route) => {
+      const search = (new URL(route.request().url()).searchParams.get("search") ?? "").toLowerCase();
+      const matched = checks.filter(
+        (check) => check.title.toLowerCase().includes(search) || check.repository.toLowerCase().includes(search),
+      );
+      return route.fulfill({
+        json: { access: privacyOperator, checks: matched, nextCursor: null },
+      });
+    });
+    await page.route(/\/api\/workspace\/activity(?:\?|$)/, (route) => {
+      const q = (new URL(route.request().url()).searchParams.get("q") ?? "").toLowerCase();
+      const matched = activityEvents.filter(
+        (event) => !q || event.kind.includes(q) || (event.checkTitle?.toLowerCase().includes(q) ?? false),
+      );
+      return route.fulfill({
+        json: { access: privacyOperator, events: matched, nextBefore: null },
+      });
+    });
+    await page.route("**/api/data-subject-requests/215/erasure", (route) => {
+      const body = route.request().postDataJSON() as {
+        requestId: string;
+        targets: Array<{ evidenceClass: string; recordId: string }>;
+        retainedLegalBases?: Array<{ evidenceClass: string; recordId: string; legalBasis: string }>;
+      };
+      erasurePosts.push(body);
+      const target = body.targets[0]!;
+      if (target.evidenceClass === "connector_receipts" && !body.retainedLegalBases?.length) {
+        return route.fulfill({
+          status: 409,
+          json: {
+            error: "retention_legal_basis_required",
+            blockedItems: [
+              {
+                evidenceClass: "connector_receipts",
+                recordId: target.recordId,
+                blockers: [{ kind: "legal_hold", label: "Matter 2026-12", reason: "Litigation hold" }],
+              },
+            ],
+          },
+        });
+      }
+      if (body.retainedLegalBases?.length) {
+        const retained = {
+          id: "ret-1",
+          evidenceClass: "connector_receipts" as const,
+          recordId: target.recordId,
+          originalDigest: DIGEST_CHECK,
+          legalBasis: body.retainedLegalBases[0]!.legalBasis,
+          holdBlockers: [{ kind: "legal_hold" as const, label: "Matter 2026-12", reason: "Litigation hold" }],
+          recordedBy: priya,
+          recordedAt: "2026-12-10T10:05:00Z",
+        };
+        current = {
+          ...current,
+          erasureRetainedItems: [...(current.erasureRetainedItems ?? []), retained],
+        };
+        return route.fulfill({
+          json: { access: privacyOperator, dsrId: "215", tombstones: [], retainedItems: [retained] },
+        });
+      }
+      const tombstone = {
+        id: `tomb-${erasurePosts.length}`,
+        evidenceClass: target.evidenceClass as "uploaded_documents" | "activity_log",
+        recordId: target.recordId,
+        originalDigest: target.evidenceClass === "uploaded_documents" ? DIGEST_DOC : DIGEST_EVENT,
+        deletedBy: priya,
+        deletedAt: "2026-12-10T10:00:00Z",
+        deletionReason: "DSR #215 erasure",
+      };
+      current = {
+        ...current,
+        erasureTombstones: [...(current.erasureTombstones ?? []), tombstone],
+      };
+      return route.fulfill({
+        json: { access: privacyOperator, dsrId: "215", tombstones: [tombstone], retainedItems: [] },
+      });
+    });
+
+    await page.goto("/data-subject-requests?request=215");
+    const erasureRegion = page.getByRole("region", { name: "Evidence erasure and legal basis" });
+    await expect(erasureRegion).toBeVisible();
+    await expect(erasureRegion).not.toContainText(/digest tombstone/i);
+
+    // 1. Uploaded documents: search, pick document by title, switch to Version 1, execute without typing any ID.
+    await erasureRegion.getByRole("button", { name: "Execute erasure", exact: true }).click();
+    const drawer = page.getByRole("dialog", { name: "Execute evidence erasure" });
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByLabel("Record ID")).toHaveCount(0);
+
+    const docSearch = drawer.getByRole("searchbox", { name: "Search uploaded documents" });
+    await docSearch.fill("Payroll");
+    await docSearch.press("Enter");
+    await expect(drawer.getByRole("checkbox", { name: /Employee handbook/ })).toHaveCount(0);
+    await drawer.getByRole("checkbox", { name: /Payroll export Q4/ }).check();
+
+    const versionSelect = drawer.getByRole("combobox", { name: "Version" });
+    await expect(versionSelect).toBeEnabled();
+    await versionSelect.click();
+    await page.getByRole("option", { name: /Version 1/ }).click();
+    await expect(drawer.getByRole("region", { name: "Selected items" })).toContainText("Payroll export Q4 (Version 1)");
+
+    await drawer.getByRole("button", { name: "Execute erasure", exact: true }).click();
+    await expect(drawer).toHaveCount(0);
+    await expect(notifications(page).getByText("Evidence removed and deletion receipt recorded.")).toBeVisible();
+    await expect(erasureRegion.getByRole("heading", { level: 3, name: "Removed evidence receipts" })).toBeVisible();
+    expect(erasurePosts[0]).toMatchObject({
+      targets: [{ evidenceClass: "uploaded_documents", recordId: "12:v1" }],
+    });
+
+    // 2. Connector receipts: search, pick check by name, handle 409 held record with legal basis.
+    await erasureRegion.getByRole("button", { name: "Execute erasure", exact: true }).click();
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole("combobox", { name: "Evidence class" }).click();
+    await page.getByRole("option", { name: "Connector receipts", exact: true }).click();
+    await expect(drawer.getByLabel("Record ID")).toHaveCount(0);
+
+    const checkSearch = drawer.getByRole("searchbox", { name: "Search connector receipts" });
+    await checkSearch.fill("branch");
+    await checkSearch.press("Enter");
+    await expect(drawer.getByRole("checkbox", { name: /Okta MFA policy/ })).toHaveCount(0);
+    await drawer.getByRole("checkbox", { name: /GitHub branch protection/ }).check();
+    await drawer.getByRole("button", { name: "Execute erasure", exact: true }).click();
+
+    await expect(drawer.getByText(/Held record — legal basis required to retain/)).toBeVisible();
+    await drawer.getByLabel("Legal basis for retention").fill("GDPR Art. 17(3)(e) legal hold preservation");
+    await drawer.getByRole("button", { name: "Record legal basis and execute", exact: true }).click();
+    await expect(drawer).toHaveCount(0);
+    expect(erasurePosts).toHaveLength(3);
+    expect(erasurePosts[1]!.requestId).not.toBe(erasurePosts[2]!.requestId);
+    expect(erasurePosts[2]).toMatchObject({
+      targets: [{ evidenceClass: "connector_receipts", recordId: "github-branch-protection" }],
+      retainedLegalBases: [
+        {
+          evidenceClass: "connector_receipts",
+          recordId: "github-branch-protection",
+          legalBasis: "GDPR Art. 17(3)(e) legal hold preservation",
+        },
+      ],
+    });
+
+    // 3. Activity log: search, pick event by label, execute without typing raw event ID.
+    await erasureRegion.getByRole("button", { name: "Execute erasure", exact: true }).click();
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole("combobox", { name: "Evidence class" }).click();
+    await page.getByRole("option", { name: "Activity log", exact: true }).click();
+    await expect(drawer.getByLabel("Record ID")).toHaveCount(0);
+
+    const activitySearch = drawer.getByRole("searchbox", { name: "Search activity log" });
+    await activitySearch.fill("export");
+    await activitySearch.press("Enter");
+    await expect(drawer.getByRole("checkbox", { name: /Signed in/ })).toHaveCount(0);
+    await drawer.getByRole("checkbox", { name: /Evidence exported/ }).check();
+    await drawer.getByRole("button", { name: "Execute erasure", exact: true }).click();
+    await expect(drawer).toHaveCount(0);
+    expect(erasurePosts).toHaveLength(4);
+    expect(erasurePosts[3]).toMatchObject({
+      targets: [{ evidenceClass: "activity_log", recordId: "701" }],
+    });
   },
 );

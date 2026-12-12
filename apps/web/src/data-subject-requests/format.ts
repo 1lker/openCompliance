@@ -9,6 +9,7 @@ import type {
   DsrOutcome,
   DsrProcessingRole,
   DsrQueueState,
+  DsrRequesterDetails,
   DsrRequesterType,
   DsrRightType,
   DsrSystemExecutionStatus,
@@ -248,6 +249,19 @@ export function isDsrClosed(request: Pick<DataSubjectRequestSummary, "closedAt" 
   return request.closedAt !== null || request.outcome !== null;
 }
 
+/** True when any identifying requester detail field holds non-blank text. */
+export function hasIdentifyingValues(
+  details: DsrRequesterDetails | null | undefined,
+): details is DsrRequesterDetails {
+  if (!details) return false;
+  return Boolean(
+    details.fullName?.trim()
+    || details.contactEmail?.trim()
+    || details.contactDetails?.trim()
+    || details.identifyingNotes?.trim(),
+  );
+}
+
 /** True when accepting this request opens one remediation task per affected system (IAN-483). */
 export function requiresSystemTasks(requestTypes: readonly DsrRightType[]): boolean {
   return requestTypes.some((right) => right === "rectification" || right === "erasure" || right === "restriction");
@@ -281,6 +295,30 @@ export function canAcceptDsr(
     && request.affectedSystems.length > 0
   );
 }
+
+export type DsrPrimaryActionKind = "resume" | "identity" | "accept" | "response";
+
+/** Next lifecycle action for an open DSR managed by the current member, or null when blocked/closed. */
+export function dsrPrimaryAction(
+  request: DataSubjectRequestDetail,
+  canManage: boolean,
+): DsrPrimaryActionKind | null {
+  if (!canManage || isDsrClosed(request)) return null;
+  if (request.clockPaused) return "resume";
+  if (request.identityVerificationStatus === "pending" || request.identityVerificationStatus === "requested") {
+    return "identity";
+  }
+  if (canAcceptDsr(request)) return "accept";
+  if (openSystemTaskCount(request) > 0) return null;
+  return "response";
+}
+
+export const DSR_PRIMARY_ACTION_LABELS: Record<DsrPrimaryActionKind, string> = {
+  resume: "Resume clock",
+  identity: "Verify identity",
+  accept: "Accept request",
+  response: "Record response",
+};
 
 /** Compact human-readable title for table cells (shortens multi-right lists to "+N"; never leaks PII). */
 export function dsrDisplayTitle(request: Pick<DataSubjectRequestSummary, "requesterRef" | "requestTypes">): string {
