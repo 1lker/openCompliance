@@ -7979,6 +7979,117 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/checks/{id}/exceptions/{exception_id}/withdraw": {
+      "post": {
+        "tags": [
+          "check_review::exceptions"
+        ],
+        "operationId": "withdrawCheckException",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Workspace check ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exception_id",
+            "in": "path",
+            "description": "Exception ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawException"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Pending proposal withdrawn by its proposer (or exact replay)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExceptionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid withdrawal request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, actor, operator capability, or proposer check refused (not_exception_proposer); or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Check or exception unavailable in scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale, expired, already decided, already withdrawn, or conflicting request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Withdrawal could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/checks/{id}/export": {
       "post": {
         "tags": [],
@@ -8995,6 +9106,114 @@
           }
         },
         "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/checks/{id}/revisions/{digest}/redactions/{redaction_id}/download": {
+      "get": {
+        "tags": [
+          "evidence_retention::redactions"
+        ],
+        "operationId": "downloadCheckRevisionRedaction",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Check ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "digest",
+            "in": "path",
+            "description": "Original evidence revision digest (sha256:...)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "redaction_id",
+            "in": "path",
+            "description": "Redacted copy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Redacted check receipt JSON with redaction provenance headers",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid check ID, digest, or redaction ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role cannot read check redactions; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Redacted copy not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Redacted copy was tombstoned under retention or DSR erasure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Redacted copy could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/connector-coverage": {
@@ -60975,7 +61194,7 @@
           {
             "name": "scope",
             "in": "query",
-            "description": "Open (default) for pending and approved, closed for expired, lapsed, rejected and undecidable",
+            "description": "Open (default) for pending and approved, closed for expired, lapsed, rejected, withdrawn and undecidable",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/ExceptionReadinessScope"
@@ -65772,6 +65991,13 @@
           "organization"
         ],
         "properties": {
+          "apiBaseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback override; absent in production builds."
+          },
           "auditingPolicyConfirmed": {
             "type": [
               "string",
@@ -65805,6 +66031,13 @@
               "null"
             ],
             "description": "Required for deployment-configured Entra service principal authentication (GUID or\nverified Entra domain)."
+          },
+          "tokenEndpointUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback override; absent in production builds."
           }
         },
         "additionalProperties": false
@@ -67383,6 +67616,13 @@
               "null"
             ],
             "description": "Optional Atlassian account email for Basic authentication with the scoped API token."
+          },
+          "apiBaseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback origin override; absent from production builds."
           },
           "bbWorkspace": {
             "type": "string",
@@ -70607,6 +70847,16 @@
               },
               {
                 "$ref": "#/components/schemas/VerifiedRetest"
+              }
+            ]
+          },
+          "withdrawal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ExceptionWithdrawal"
               }
             ]
           }
@@ -86042,6 +86292,7 @@
           "exception_expired",
           "exception_not_eligible",
           "exception_pending",
+          "exception_withdrawn",
           "exclusion_rationale_required",
           "exercise_flag_immutable",
           "expiry_beyond_maximum",
@@ -86278,6 +86529,7 @@
           "nonconformity_already_closed",
           "nonconformity_already_exists",
           "not_acceptance_proposer",
+          "not_exception_proposer",
           "not_found",
           "not_risk_owner",
           "note_required",
@@ -88761,6 +89013,7 @@
           "rejected",
           "expired",
           "lapsed",
+          "withdrawn",
           "undecidable"
         ],
         "properties": {
@@ -88791,6 +89044,11 @@
             "type": "integer",
             "format": "int64",
             "description": "Proposed, never decided, and past deciding: the run's evidence changed after the proposal."
+          },
+          "withdrawn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Proposed, never decided, and withdrawn by its proposer."
           }
         }
       },
@@ -89039,8 +89297,29 @@
           "rejected",
           "expired",
           "lapsed",
+          "withdrawn",
           "undecidable"
         ]
+      },
+      "ExceptionWithdrawal": {
+        "type": "object",
+        "required": [
+          "withdrawnByMemberId",
+          "withdrawnBy",
+          "withdrawnAt"
+        ],
+        "properties": {
+          "withdrawnAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "withdrawnBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "withdrawnByMemberId": {
+            "type": "string"
+          }
+        }
       },
       "ExecuteDsrErasureRequest": {
         "type": "object",
@@ -141578,6 +141857,30 @@
           }
         ],
         "description": "Request body for `POST /api/audit-engagements/{id}/documents/{document_id}/versions/{version}/withdraw`.\n`reason` is optional for backward compatibility with earlier callers; when provided it must\ncontain 1..=2000 non-whitespace characters."
+      },
+      "WithdrawException": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "evidenceRevisionDigest"
+        ],
+        "properties": {
+          "evidenceRevisionDigest": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "WithdrawRiskAcceptance": {
         "type": "object",
