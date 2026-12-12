@@ -928,9 +928,13 @@ async fn oidc_sign_in_names_people_across_records_falling_back_to_username_then_
     .await
     .unwrap();
     let mut conn = env.pool.acquire().await.unwrap();
-    let repo_report = crate::github_repositories::report(&mut conn, &env.workspace, 77)
-        .await
-        .unwrap();
+    let repo_report = crate::github_repositories::report(
+        &mut conn,
+        &env.workspace,
+        std::num::NonZeroU64::new(77).unwrap(),
+    )
+    .await
+    .unwrap();
     let repo_json = serde_json::to_value(&repo_report).unwrap();
     assert_eq!(repo_json["repositories"].as_array().unwrap().len(), 1);
     assert_eq!(
