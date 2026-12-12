@@ -191,6 +191,8 @@ export function useMyWork({
   groupPagingRef.current = groupPaging;
   /** Groups whose page the member just changed: the first row of the new page takes focus once it is read. */
   const focusAfterLoad = useRef(new Set<WorkGroupKey>());
+  /** The group whose page 1 is on its way back, so its first row takes focus once it shows. */
+  const focusFirstOnReturn = useRef<WorkGroupKey | undefined>(undefined);
 
   const fetchGroupCursor = useCallback((
     key: WorkGroupKey,
@@ -338,9 +340,9 @@ export function useMyWork({
     const shownStart = shownCursors.at(-1)?.startIndex ?? 1;
     const { [key]: _current, ...others } = pagesRef.current;
 
+    focusFirstOnReturn.current = undefined;
     if (targetPage === 1) {
-      const first = baseGroup.items[0];
-      if (first) setFocusRow(workItemKey(first));
+      if (shownPage > 1) focusFirstOnReturn.current = key;
       onPagesChangeRef.current(others);
       return;
     }
@@ -400,6 +402,15 @@ export function useMyWork({
     document.addEventListener("visibilitychange", reload);
     return () => document.removeEventListener("visibilitychange", reload);
   }, [load]);
+
+  // The queue's own rows are page 1: once the group shows them again, focus the first.
+  useEffect(() => {
+    const key = focusFirstOnReturn.current;
+    if (!key || !data || groupPaging[key]) return;
+    focusFirstOnReturn.current = undefined;
+    const first = data.groups[key].items[0];
+    if (first) setFocusRow(workItemKey(first));
+  }, [data, groupPaging]);
 
   useEffect(() => {
     if (!focusRow) return;
