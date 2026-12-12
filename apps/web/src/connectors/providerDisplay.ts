@@ -275,7 +275,7 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     label: "Sophos Central",
     resources: "Endpoints",
     category: "security",
-    setup: { href: null, label: "Open setup guide", guideAnchor: "sophos-central-setup" },
+    setup: { view: null, href: null, label: "Open setup guide", guideAnchor: "sophos-central-setup" },
   },
   people_joins: {
     label: "People joins",
