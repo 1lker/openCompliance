@@ -74,8 +74,7 @@ export default function StatementForm({
   const formRef = useRef<HTMLFormElement>(null);
   const stepContainer = useRef<HTMLDivElement>(null);
   const previousStep = useRef<Step>(step);
-  const effectiveControlsTab: StatementControlsTab = selected.size > 0 ? controlsTab : "controls";
-  const previousControlsTab = useRef<StatementControlsTab>(effectiveControlsTab);
+  const previousControlsTab = useRef<StatementControlsTab>(controlsTab);
 
   useLayoutEffect(() => {
     if (previousStep.current !== step) {
@@ -86,11 +85,11 @@ export default function StatementForm({
   }, [step]);
 
   useLayoutEffect(() => {
-    if (previousControlsTab.current !== effectiveControlsTab) {
-      previousControlsTab.current = effectiveControlsTab;
+    if (previousControlsTab.current !== controlsTab) {
+      previousControlsTab.current = controlsTab;
       if (step === "controls") scrollDrawerToTop(stepContainer.current);
     }
-  }, [effectiveControlsTab, step]);
+  }, [controlsTab, step]);
 
   const pin = useCallback((control: Control) => {
     markEditedRef.current();
@@ -279,7 +278,7 @@ export default function StatementForm({
             catalog={catalog}
             selected={selected}
             editingId={editingId}
-            activeTab={effectiveControlsTab}
+            activeTab={controlsTab}
             onTabChange={setControlsTab}
             disabled={busy}
             problem={problem}

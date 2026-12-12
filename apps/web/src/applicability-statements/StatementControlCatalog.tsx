@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
@@ -271,7 +272,6 @@ export default function StatementControlCatalog({
     ].filter(Boolean).join(" · "),
   })), [selectedEntries]);
 
-  const effectiveTab: StatementControlsTab = selected.size > 0 ? activeTab : "controls";
   const editingEntry = (editingId ? selected.get(editingId) : undefined) ?? selectedEntries[0];
   const latestEditingControl = editingEntry ? (controlsById.get(editingEntry.control.id) ?? editingEntry.control) : undefined;
   const loading = !catalog.hasPage && catalog.status === "loading";
@@ -284,7 +284,7 @@ export default function StatementControlCatalog({
     <>
       <TabList
         role="tablist"
-        value={effectiveTab}
+        value={activeTab}
         onChange={(value) => onTabChange(value === "notes" ? "notes" : "controls")}
         aria-label="Statement controls"
       >
@@ -294,10 +294,9 @@ export default function StatementControlCatalog({
           value="notes"
           label={selected.size > 0 ? `Notes & revisions (${selected.size})` : "Notes & revisions"}
           panelId={notesPanelId}
-          isDisabled={selected.size === 0}
         />
       </TabList>
-      {effectiveTab === "controls" ? (
+      {activeTab === "controls" ? (
         <ContentStack id={controlsPanelId} role="tabpanel" aria-labelledby={controlsTabId}>
           <RecordPicker
             label="Controls"
@@ -346,28 +345,38 @@ export default function StatementControlCatalog({
         </ContentStack>
       ) : (
         <ContentStack id={notesPanelId} role="tabpanel" aria-labelledby={notesTabId}>
-          <Selector
-            label="Selected control"
-            placeholder="Choose a selected control"
-            options={selectedOptions}
-            value={editingEntry ? editingEntry.control.id : null}
-            hasSearch
-            isOptional
-            isDisabled={disabled}
-            onChange={(value) => onSelectEditing(value ?? undefined)}
-          />
-          {editingEntry && latestEditingControl && (
-            <SelectedControlEditor
-              key={editingEntry.control.id}
-              access={access}
-              latestControl={latestEditingControl}
-              entry={editingEntry}
-              disabled={disabled}
-              problem={problem}
-              onReplaceControl={onPin}
-              onEditEntry={onEditEntry}
-              onBlurRationale={onBlurRationale}
-              onAccessError={onAccessError}
+          {editingEntry && latestEditingControl ? (
+            <>
+              <Selector
+                label="Selected control"
+                placeholder="Choose a selected control"
+                options={selectedOptions}
+                value={editingEntry.control.id}
+                hasSearch
+                isOptional
+                isDisabled={disabled}
+                onChange={(value) => onSelectEditing(value)}
+              />
+              <SelectedControlEditor
+                key={editingEntry.control.id}
+                access={access}
+                latestControl={latestEditingControl}
+                entry={editingEntry}
+                disabled={disabled}
+                problem={problem}
+                onReplaceControl={onPin}
+                onEditEntry={onEditEntry}
+                onBlurRationale={onBlurRationale}
+                onAccessError={onAccessError}
+              />
+            </>
+          ) : (
+            <EmptyState
+              isCompact
+              headingLevel={3}
+              title="No controls selected yet"
+              description="Select controls first to add a rationale, implementation status, or earlier revision."
+              actions={<Button type="button" label="Select controls" variant="secondary" onClick={() => onTabChange("controls")} />}
             />
           )}
         </ContentStack>

@@ -283,12 +283,9 @@ test("supports paging, bulk select, earlier revision pinning, and per-control ra
   await drawer.getByRole("button", { name: "Continue", exact: true }).click();
 
   const table = drawer.getByRole("table");
-  const notesTab = drawer.getByRole("tab", { name: /^Notes & revisions/ });
-  await expect(notesTab).toBeDisabled();
   await table.getByRole("checkbox", { name: revisedControl.title, exact: true }).check();
   await table.getByRole("checkbox", { name: excludedControl.title, exact: true }).check();
-  await expect(notesTab).toBeEnabled();
-  await notesTab.click();
+  await drawer.getByRole("tab", { name: /^Notes & revisions/ }).click();
 
   await drawer.getByRole("button", { name: /^Selected control/ }).click();
   await page.getByRole("option", { name: new RegExp(revisedControl.title) }).click();

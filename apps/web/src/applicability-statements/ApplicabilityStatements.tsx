@@ -201,7 +201,6 @@ export default function ApplicabilityStatements({
   }
 
   const routePeek = route.peek;
-  const routePeekId = route.peekId;
   const committedQuery = searchDraft.trim();
   const needle = committedQuery.toLowerCase();
   const syncQueryToUrl = Boolean(host);
