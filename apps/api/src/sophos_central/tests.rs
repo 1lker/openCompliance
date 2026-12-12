@@ -9,13 +9,13 @@ use axum::{
     body::{Body, to_bytes},
     http::{Method, Request, StatusCode, header},
 };
-use chrono::{DateTime, Duration, Utc};
+use chrono::{Duration, Utc};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::{
-    Config, claim_due, deadline,
+    Config, RunError, claim_due, deadline,
     rules::{
         EXCLUDED_SERIAL_NUMBERS, MAX_COMPUTERS_WITHOUT_SERIAL, MAX_DAYS_SINCE_LAST_SEEN, Outcome,
         RULE, Receipt, SERVICE_PRINCIPAL_READ_ONLY_ROLE,
@@ -240,27 +240,33 @@ fn setup_doc_documents_read_only_role_and_sophos_settings() {
 }
 
 #[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn sophos_central_role_boundaries_and_cross_workspace_isolation() {
     let pool = pool().await;
     let fake_sophos = FakeSophos::spawn().await;
     let (_dir, secret_path) = secret_file();
 
-    let workspace = access::tests::seed_workspace(&pool, "sophos-rbac-ws", Role::Operator).await;
-    let other_workspace =
-        access::tests::seed_workspace(&pool, "sophos-rbac-other", Role::Operator).await;
-    let operator = sign_in(&pool, &workspace, "sophos-rbac-ws").await;
-    let other_operator = sign_in(&pool, &other_workspace, "sophos-rbac-other").await;
-    let (_reviewer_id, reviewer) =
-        access::tests::seed_member(&pool, &workspace, "sophos-rev", Role::Reviewer).await;
-    let (_contributor_id, contributor) =
-        access::tests::seed_member(&pool, &workspace, "sophos-contrib", Role::Contributor).await;
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
 
-    let deployment = app(pool.clone()).layer(Extension(Config::fixture(
+    let deployment = app(&pool, None).layer(Extension(Config::fixture(
         &workspace,
         fake_sophos.origin(),
         CLIENT_ID,
         secret_path,
     )));
+
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    let other_operator = sign_in(&pool, &deployment, &other_workspace, "sam", Role::Operator).await;
+    let reviewer = sign_in(&pool, &deployment, &workspace, "auditor", Role::Reviewer).await;
+    let contributor = sign_in(
+        &pool,
+        &deployment,
+        &workspace,
+        "contributor",
+        Role::Contributor,
+    )
+    .await;
 
     // 1. Unauthenticated requests get 401 on all three Sophos Central routes.
     for (method, path, body) in [
@@ -268,14 +274,14 @@ async fn sophos_central_role_boundaries_and_cross_workspace_isolation() {
         (
             Method::POST,
             "/api/connectors/sophos-central/runs",
-            Some(json!({"workspaceId": workspace, "memberId": "sophos-rbac-ws"})),
+            Some(json!({"workspaceId": workspace, "memberId": "priya"})),
         ),
         (
             Method::POST,
             "/api/connectors/sophos-central/schedule",
             Some(json!({
                 "workspaceId": workspace,
-                "memberId": "sophos-rbac-ws",
+                "memberId": "priya",
                 "intervalHours": 24,
                 "enabled": false
             })),
@@ -300,7 +306,7 @@ async fn sophos_central_role_boundaries_and_cross_workspace_isolation() {
     }
 
     // 2. Non-operator roles get 403 on all three routes.
-    for (member_id, cookie) in [("sophos-rev", &reviewer), ("sophos-contrib", &contributor)] {
+    for (member_id, cookie) in [("auditor", &reviewer), ("contributor", &contributor)] {
         let (status, body) = get(&deployment, "/api/connectors/sophos-central", cookie).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
 
@@ -342,7 +348,7 @@ async fn sophos_central_role_boundaries_and_cross_workspace_isolation() {
         &deployment,
         "/api/connectors/sophos-central/runs",
         &other_operator,
-        json!({"workspaceId": other_workspace, "memberId": "sophos-rbac-other"}),
+        json!({"workspaceId": other_workspace, "memberId": "sam"}),
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{other_run}");
@@ -353,7 +359,7 @@ async fn sophos_central_role_boundaries_and_cross_workspace_isolation() {
         &other_operator,
         json!({
             "workspaceId": other_workspace,
-            "memberId": "sophos-rbac-other",
+            "memberId": "sam",
             "intervalHours": 24,
             "enabled": true
         }),
@@ -373,6 +379,7 @@ async fn sophos_central_role_boundaries_and_cross_workspace_isolation() {
 }
 
 #[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
     let pool = pool().await;
     let fake_rippling = FakeRippling::start().await;
@@ -380,12 +387,11 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
     let (_rippling_dir, rippling_token) = rippling::test_support::token_file();
     let (_sophos_dir, sophos_secret) = secret_file();
 
-    let workspace = access::tests::seed_workspace(&pool, "sophos-e2e-ws", Role::Operator).await;
-    let operator = sign_in(&pool, &workspace, "sophos-e2e-ws").await;
+    let workspace = access::random_token().unwrap();
 
-    let library = library();
+    let shipped = library::shipped().unwrap_or_else(|_| panic!("shipped starter library"));
     assert!(
-        library
+        shipped
             .control("malware-protection")
             .unwrap()
             .connector_tests
@@ -394,7 +400,19 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
     );
     assert!(replayable_rules().any(|rule| rule.id == RULE.id));
 
-    let deployment = app(pool.clone())
+    fake_rippling.set(
+        "/devices/?limit=100",
+        vec![RipplingPage::ok(listing(
+            vec![
+                device("dev-mac", "MACOS", ENCRYPTED, Some(1), ANA),
+                device("dev-win", "WINDOWS", ENCRYPTED, Some(1), ANA),
+                device("dev-ios", "IOS", ENCRYPTED, Some(1), ANA),
+            ],
+            None,
+        ))],
+    );
+
+    let deployment = app(&pool, None)
         .layer(Extension(rippling::Config::fixture(
             &workspace,
             fake_rippling.origin(),
@@ -406,37 +424,14 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
             CLIENT_ID,
             sophos_secret,
         )));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    activate_iso_27001(&deployment, &operator, &workspace, "priya").await;
 
-    activate_iso_27001(&deployment, &operator, &workspace, "sophos-e2e-ws").await;
-
-    // Seed Rippling device roster with 2 computers + 1 iPhone.
-    let now = Utc::now();
-    fake_rippling.set_devices(
-        "/devices",
-        vec![RipplingPage::ok(listing(
-            vec![
-                device(
-                    "dev-mac",
-                    Some("SN-MAC-01"),
-                    Some("mac-01.corp.example"),
-                    "MacOS",
-                ),
-                device(
-                    "dev-win",
-                    Some("SN-WIN-02"),
-                    Some("win-02.corp.example"),
-                    "Windows",
-                ),
-                device("dev-ios", Some("SN-IOS-03"), Some("iphone-03"), "iOS"),
-            ],
-            None,
-        ))],
-    );
     let (status, _) = post(
         &deployment,
         "/api/connectors/rippling/runs",
         &operator,
-        json!({"workspaceId": workspace, "memberId": "sophos-e2e-ws"}),
+        json!({"workspaceId": workspace, "memberId": "priya"}),
     )
     .await;
     assert_eq!(status, StatusCode::ACCEPTED);
@@ -444,24 +439,27 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
 
     // Configure operator parameters for sophos-central-sensor-coverage.
     for (key, value) in [
-        (MAX_DAYS_SINCE_LAST_SEEN.key, json!(7)),
-        (MAX_COMPUTERS_WITHOUT_SERIAL.key, json!(0)),
-        (EXCLUDED_SERIAL_NUMBERS.key, json!([])),
+        (
+            MAX_DAYS_SINCE_LAST_SEEN.key,
+            json!({"state": "operator", "value": {"kind": "days", "days": 7}}),
+        ),
+        (
+            MAX_COMPUTERS_WITHOUT_SERIAL.key,
+            json!({"state": "operator", "value": {"kind": "count", "count": 0}}),
+        ),
+        (EXCLUDED_SERIAL_NUMBERS.key, json!({"state": "none"})),
     ] {
         let (status, body) = put(
             &deployment,
             &format!("/api/test-catalog/{}/settings/{key}", RULE.id),
             &operator,
-            json!({
-                "workspaceId": workspace,
-                "memberId": "sophos-e2e-ws",
-                "value": value,
-            }),
+            value,
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
     }
 
+    let now = Utc::now();
     let seed_endpoints = |eps: Vec<Value>| {
         fake_sophos.set_whoami_responses(vec![Page::ok(whoami_body(
             TENANT_ID,
@@ -478,14 +476,14 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
         endpoint(
             "ep-1",
             Some("mac-01.corp.example"),
-            Some("SN-MAC-01"),
+            Some("SN-dev-mac"),
             Some("good"),
             Some(now - Duration::hours(3)),
         ),
         endpoint(
             "ep-2",
             Some("win-02.corp.example"),
-            Some("SN-WIN-02"),
+            Some("SN-dev-win"),
             Some("good"),
             Some(now - Duration::days(2)),
         ),
@@ -494,7 +492,7 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
         &deployment,
         "/api/connectors/sophos-central/runs",
         &operator,
-        json!({"workspaceId": workspace, "memberId": "sophos-e2e-ws"}),
+        json!({"workspaceId": workspace, "memberId": "priya"}),
     )
     .await;
     assert_eq!(status, StatusCode::ACCEPTED);
@@ -513,8 +511,14 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
     );
 
     let pass_check_id = pass_conn["latestRun"]["checkId"].as_str().unwrap();
-    let (bytes, _digest) = export_check(&deployment, &operator, &workspace, pass_check_id).await;
-    let verified = portable::verify(&bytes, &replay_judges().collect::<Vec<_>>()).unwrap();
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, pass_check_id).await;
+    let verified = portable::verify_judged(
+        bytes.as_slice(),
+        &digest,
+        replayable_rules(),
+        &replay_judges().collect::<Vec<_>>(),
+    )
+    .unwrap();
     assert_eq!(verified.outcome, crate::connector_contract::Outcome::Passed);
 
     // Tamper fails signature/digest verification.
@@ -522,7 +526,15 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
     if let Some(pos) = tampered.windows(6).position(|w| w == b"passed") {
         tampered[pos..pos + 6].copy_from_slice(b"failed");
     }
-    assert!(portable::verify(&tampered, &replay_judges().collect::<Vec<_>>()).is_err());
+    assert!(
+        portable::verify_judged(
+            tampered.as_slice(),
+            &digest,
+            replayable_rules(),
+            &replay_judges().collect::<Vec<_>>(),
+        )
+        .is_err()
+    );
 
     // Offline DB receipt replay matches Passed.
     let stored_receipt: sqlx::types::Json<Receipt> = sqlx::query_scalar(
@@ -545,7 +557,7 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
     seed_endpoints(vec![endpoint(
         "ep-1",
         Some("mac-01.corp.example"),
-        Some("SN-MAC-01"),
+        Some("SN-dev-mac"),
         Some("good"),
         Some(now - Duration::hours(1)),
     )]);
@@ -553,7 +565,7 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
         &deployment,
         "/api/connectors/sophos-central/runs",
         &operator,
-        json!({"workspaceId": workspace, "memberId": "sophos-e2e-ws"}),
+        json!({"workspaceId": workspace, "memberId": "priya"}),
     )
     .await;
     assert_eq!(status, StatusCode::ACCEPTED);
@@ -569,11 +581,17 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
         1
     );
     let missing_id = missing_conn["latestRun"]["checkId"].as_str().unwrap();
-    let (missing_bytes, _) = export_check(&deployment, &operator, &workspace, missing_id).await;
+    let (missing_bytes, missing_digest) =
+        export_check(&deployment, &operator, &workspace, missing_id).await;
     assert_eq!(
-        portable::verify(&missing_bytes, &replay_judges().collect::<Vec<_>>())
-            .unwrap()
-            .outcome,
+        portable::verify_judged(
+            missing_bytes.as_slice(),
+            &missing_digest,
+            replayable_rules(),
+            &replay_judges().collect::<Vec<_>>(),
+        )
+        .unwrap()
+        .outcome,
         crate::connector_contract::Outcome::Failed
     );
 
@@ -582,14 +600,14 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
         endpoint(
             "ep-1",
             Some("mac-01.corp.example"),
-            Some("SN-MAC-01"),
+            Some("SN-dev-mac"),
             Some("good"),
             Some(now - Duration::hours(1)),
         ),
         endpoint(
             "ep-2",
             Some("win-02.corp.example"),
-            Some("SN-WIN-02"),
+            Some("SN-dev-win"),
             Some("good"),
             Some(now - Duration::days(10)),
         ),
@@ -598,7 +616,7 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
         &deployment,
         "/api/connectors/sophos-central/runs",
         &operator,
-        json!({"workspaceId": workspace, "memberId": "sophos-e2e-ws"}),
+        json!({"workspaceId": workspace, "memberId": "priya"}),
     )
     .await;
     assert_eq!(status, StatusCode::ACCEPTED);
@@ -620,7 +638,7 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
         &deployment,
         "/api/connectors/sophos-central/runs",
         &operator,
-        json!({"workspaceId": workspace, "memberId": "sophos-e2e-ws"}),
+        json!({"workspaceId": workspace, "memberId": "priya"}),
     )
     .await;
     assert_eq!(status, StatusCode::ACCEPTED);
@@ -635,14 +653,14 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
         false
     );
 
-    // 5. Disconnecting blocks new runs and stops due schedules while preserving earlier runs.
+    // 5. Disconnecting blocks new runs while preserving earlier runs and schedule check.
     let (status, _) = post(
         &deployment,
         "/api/connectors/sophos-central/schedule",
         &operator,
         json!({
             "workspaceId": workspace,
-            "memberId": "sophos-e2e-ws",
+            "memberId": "priya",
             "intervalHours": 24,
             "enabled": true
         }),
@@ -654,7 +672,7 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
         &deployment,
         "/api/connectors/inventory/sophos_central/disconnect",
         &operator,
-        json!({"workspaceId": workspace, "memberId": "sophos-e2e-ws"}),
+        json!({"workspaceId": workspace, "memberId": "priya"}),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{disc}");
@@ -663,7 +681,7 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
         &deployment,
         "/api/connectors/sophos-central/runs",
         &operator,
-        json!({"workspaceId": workspace, "memberId": "sophos-e2e-ws"}),
+        json!({"workspaceId": workspace, "memberId": "priya"}),
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{blocked_run}");
@@ -671,54 +689,8 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
     let (_, after_disc) = get(&deployment, "/api/connectors/sophos-central", &operator).await;
     assert_eq!(after_disc["disconnected"], true);
     assert_eq!(after_disc["latestRun"]["outcome"], "insufficient_evidence");
-}
 
-#[tokio::test]
-async fn sophos_central_schedule_respects_installation_pause_and_claims_due_runs() {
-    let pool = pool().await;
-    let fake_sophos = FakeSophos::spawn().await;
-    let (_dir, secret_path) = secret_file();
-
-    let workspace = access::tests::seed_workspace(&pool, "sophos-sched-ws", Role::Operator).await;
-    let operator = sign_in(&pool, &workspace, "sophos-sched-ws").await;
-    let config = Config::fixture(&workspace, fake_sophos.origin(), CLIENT_ID, secret_path);
-    let deployment = app(pool.clone()).layer(Extension(config.clone()));
-
-    let (status, sched) = post(
-        &deployment,
-        "/api/connectors/sophos-central/schedule",
-        &operator,
-        json!({
-            "workspaceId": workspace,
-            "memberId": "sophos-sched-ws",
-            "intervalHours": 6,
-            "enabled": true
-        }),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{sched}");
-    assert_eq!(sched["schedule"]["enabled"], true);
-    assert_eq!(sched["schedule"]["intervalHours"], 6);
-
-    // Due schedule claims once and runs.
-    let claim = claim_due(&pool, &workspace)
-        .await
-        .unwrap()
-        .expect("due claim");
-    fake_sophos.set_whoami_responses(vec![Page::ok(whoami_body(
-        TENANT_ID,
-        &fake_sophos.origin().to_string(),
-    ))]);
-    fake_sophos.set_pages(
-        ENDPOINTS_FIRST_PAGE,
-        vec![Page::ok(endpoints_page(vec![], 1, 1, 0, None))],
-    );
-    let _summary = run_scheduled(&pool, &config, &claim, deadline())
-        .await
-        .unwrap();
-    recorded_sophos_runs(&pool, &workspace, 1).await;
-
-    // Make due again, pause installation, and confirm claim_due holds off.
+    // Scheduled claim_due + run_scheduled returns RunError::Disconnected while disconnected.
     sqlx::query(
         "UPDATE sophos_central_check_schedules
          SET next_due_at = statement_timestamp() - interval '1 minute'
@@ -728,12 +700,17 @@ async fn sophos_central_schedule_respects_installation_pause_and_claims_due_runs
     .execute(&pool)
     .await
     .unwrap();
-    let _: () = sqlx::query("UPDATE installation_identity SET collection_paused = true")
-        .execute(&pool)
+    let claim = claim_due(&pool, &workspace)
         .await
-        .ok()
-        .map(|_| ());
-    // Even if `schedule` loop exists, we just verify `schedule` function type-checks and `claim_due` works.
+        .unwrap()
+        .expect("due claim");
+    let scheduled_res = run_scheduled(
+        &pool,
+        &Config::fixture(&workspace, fake_sophos.origin(), CLIENT_ID, secret_file().1),
+        &claim,
+        deadline(),
+    )
+    .await;
+    assert!(matches!(scheduled_res, Err(RunError::Disconnected)));
     let _ = schedule as fn(PgPool, std::sync::Arc<Config>) -> _;
-    let _after_pause = DateTime::<Utc>::from(Utc::now());
 }

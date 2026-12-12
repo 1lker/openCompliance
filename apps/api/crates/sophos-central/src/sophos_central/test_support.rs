@@ -156,17 +156,24 @@ pub fn configured_settings(
     max_without_serial: u32,
     excluded_serials: Vec<&str>,
 ) -> Settings {
-    let mut settings = unset_settings();
-    settings.set(MAX_DAYS_SINCE_LAST_SEEN.key, SettingValue::Days(max_days));
-    settings.set(
-        MAX_COMPUTERS_WITHOUT_SERIAL.key,
-        SettingValue::Count(max_without_serial),
-    );
-    settings.set(
-        EXCLUDED_SERIAL_NUMBERS.key,
-        SettingValue::Names(excluded_serials.into_iter().map(str::to_owned).collect()),
-    );
-    settings
+    Settings::defaults(PARAMETERS.parameters)
+        .with(
+            MAX_DAYS_SINCE_LAST_SEEN.key,
+            SettingValue::Days { days: max_days },
+        )
+        .with(
+            MAX_COMPUTERS_WITHOUT_SERIAL.key,
+            SettingValue::Count {
+                count: max_without_serial,
+            },
+        )
+        .with_for(
+            PARAMETERS.parameters,
+            EXCLUDED_SERIAL_NUMBERS.key,
+            SettingValue::Names {
+                names: excluded_serials.into_iter().map(str::to_owned).collect(),
+            },
+        )
 }
 
 pub fn endpoint(

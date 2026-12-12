@@ -14,7 +14,7 @@ use super::{
     client::{ClientSecret, SophosCentral, parse_official_data_region},
     observe,
     rules::{
-        self, Endpoint, Inputs, JUDGE, MatchedBy, Outcome, Receipt,
+        self, Endpoint, Inputs, JUDGE, MatchedBy, Outcome, RULE, Receipt,
         SERVICE_PRINCIPAL_READ_ONLY_ROLE, SourceError, Standing, assess, result,
     },
     test_support::{
@@ -55,9 +55,11 @@ fn verify_portable(inputs: &Inputs, settings: &Settings, expected: Outcome) {
         portable::fits("northwind", &check),
         "portable export exceeded MAX_BYTES"
     );
-    let bundle = portable::Bundle::from_result("northwind", "check-sophos-1", &check).unwrap();
+    let bundle = portable::export("northwind", &check).unwrap();
     let json_bytes = serde_json::to_vec(&bundle).unwrap();
-    let verification = portable::verify(&json_bytes, &[JUDGE]).unwrap();
+    let digest = portable::digest(&json_bytes);
+    let verification =
+        portable::verify_judged(json_bytes.as_slice(), &digest, [RULE], &[JUDGE]).unwrap();
     assert_eq!(verification.outcome, expected.contract());
 }
 
@@ -507,12 +509,15 @@ fn excluded_serial_and_no_serial_and_ambiguous_edges_behave_safely() {
             Platform::Linux,
         )],
     ));
-    let mut only_days_and_count = unset_settings();
-    only_days_and_count.set(rules::MAX_DAYS_SINCE_LAST_SEEN.key, SettingValue::Days(7));
-    only_days_and_count.set(
-        rules::MAX_COMPUTERS_WITHOUT_SERIAL.key,
-        SettingValue::Count(1),
-    );
+    let only_days_and_count = unset_settings()
+        .with(
+            rules::MAX_DAYS_SINCE_LAST_SEEN.key,
+            SettingValue::Days { days: 7 },
+        )
+        .with(
+            rules::MAX_COMPUTERS_WITHOUT_SERIAL.key,
+            SettingValue::Count { count: 1 },
+        );
     assert_eq!(
         assess(&unmatched_no_serial, &only_days_and_count).outcome,
         Outcome::Failed

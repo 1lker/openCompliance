@@ -15,7 +15,7 @@ use std::{
 
 use chrono::{DateTime, Datelike, Utc};
 use reqwest::{Client, StatusCode, header};
-use serde::{Deserialize, Deserializer, de};
+use serde::{Deserialize, Deserializer};
 use tokio::time::Instant;
 use url::{Host, Url};
 
