@@ -583,15 +583,97 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   }
 }
 
-/* Shared current-row state for a register row whose record is open in a peek (IAN-469, DESIGN.md §1.5).
- * Excludes split-view .oc-row-trigger buttons (CheckTable, PolicyRegister), which render their own selected button surface. */
-.oc-register-table tbody tr:is([aria-current="true"], :has([aria-current="true"]:not(.oc-row-trigger))),
-.oc-register-table tbody tr:is([aria-current="true"], :has([aria-current="true"]:not(.oc-row-trigger))):hover {
-  background-color: var(--oc-row-current-bg);
+/*
+ * Register row fill (list-row spec, R5). Hover and keyboard focus inside the row take
+ * `--color-overlay-hover`; the row whose record is open in a peek (IAN-469, DESIGN.md §1.5) and a
+ * checked row take `--color-overlay-pressed`, also on hover, with no bar. Split-view `.oc-row-trigger`
+ * buttons (CheckTable, PolicyRegister) render their own selected button surface.
+ * Log rows keep their dividers and fill the whole row. Records rows have no dividers (the header row
+ * keeps its rule) and paint the fill on their cells, so it has rounded ends and reaches `--spacing-3`
+ * past the first and last cell's content; every cell keeps its width, so text stays on the content
+ * line. The edge cell turns the part of Astryx's container edge padding beyond `--spacing-3` into a
+ * transparent border the fill does not paint. As with Astryx's own row hover, the empty-state row
+ * (a plain `tr`, not `.astryx-table-row`) takes no hover fill.
+ */
+@media (hover: hover) {
+  .oc-register-table[data-oc-row-hover="true"] tbody tr.astryx-table-row:hover {
+    --oc-row-fill: var(--color-overlay-hover);
+  }
 }
 
-.oc-register-table tbody tr:is([aria-current="true"], :has([aria-current="true"]:not(.oc-row-trigger))) > td:first-child {
-  box-shadow: inset var(--spacing-0-5) 0 0 var(--color-accent);
+.oc-register-table tbody tr:focus-within:has(:focus-visible) {
+  --oc-row-fill: var(--color-overlay-hover);
+}
+
+/* As specific as the hover rule above and after it, so a selected row keeps its fill on hover. */
+.oc-register-table[data-oc-kind] tbody tr:is([aria-selected="true"], [aria-current="true"], :has([aria-current="true"]:not(.oc-row-trigger))) {
+  --oc-row-fill: var(--color-overlay-pressed);
+}
+
+.oc-register-table[data-oc-kind="log"] tbody tr {
+  background-color: var(--oc-row-fill, transparent);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.oc-register-table[data-oc-kind="records"] table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.oc-register-table[data-oc-kind="records"] tbody tr {
+  background-color: transparent;
+}
+
+.oc-register-table[data-oc-kind="records"] tbody tr > td {
+  border-block-end-width: 0;
+  background-color: var(--oc-row-fill, transparent);
+  background-clip: padding-box;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.oc-register-table[data-oc-kind="records"] tbody tr > td:first-child {
+  --oc-row-edge-start: max(var(--container-padding-inline-start, var(--spacing-3)), var(--spacing-2));
+  border-inline-start: max(var(--spacing-0), var(--oc-row-edge-start) - var(--spacing-3)) solid transparent;
+  padding-inline-start: min(var(--oc-row-edge-start), var(--spacing-3));
+  border-start-start-radius: var(--radius-container);
+  border-end-start-radius: var(--radius-container);
+}
+
+.oc-register-table[data-oc-kind="records"] tbody tr > td:last-child {
+  --oc-row-edge-end: max(var(--container-padding-inline-end, var(--spacing-3)), var(--spacing-2));
+  border-inline-end: max(var(--spacing-0), var(--oc-row-edge-end) - var(--spacing-3)) solid transparent;
+  padding-inline-end: min(var(--oc-row-edge-end), var(--spacing-3));
+  border-start-end-radius: var(--radius-container);
+  border-end-end-radius: var(--radius-container);
+}
+
+/* A focused row title rings the whole row, in the row's own shape, instead of the title alone. */
+.oc-register-table[data-oc-kind="records"] tbody tr:has(> td:first-child:not(.oc-selection-cell) a[href]:focus-visible) > td,
+.oc-register-table[data-oc-kind="records"] tbody tr:has(> td.oc-selection-cell + td a[href]:focus-visible) > td {
+  box-shadow:
+    inset 0 var(--focus-outline-width) 0 0 var(--focus-outline-color),
+    inset 0 calc(var(--focus-outline-width) * -1) 0 0 var(--focus-outline-color);
+}
+
+.oc-register-table[data-oc-kind="records"] tbody tr:has(> td:first-child:not(.oc-selection-cell) a[href]:focus-visible) > td:first-child,
+.oc-register-table[data-oc-kind="records"] tbody tr:has(> td.oc-selection-cell + td a[href]:focus-visible) > td:first-child {
+  box-shadow:
+    inset var(--focus-outline-width) 0 0 0 var(--focus-outline-color),
+    inset 0 var(--focus-outline-width) 0 0 var(--focus-outline-color),
+    inset 0 calc(var(--focus-outline-width) * -1) 0 0 var(--focus-outline-color);
+}
+
+.oc-register-table[data-oc-kind="records"] tbody tr:has(> td:first-child:not(.oc-selection-cell) a[href]:focus-visible) > td:last-child,
+.oc-register-table[data-oc-kind="records"] tbody tr:has(> td.oc-selection-cell + td a[href]:focus-visible) > td:last-child {
+  box-shadow:
+    inset calc(var(--focus-outline-width) * -1) 0 0 0 var(--focus-outline-color),
+    inset 0 var(--focus-outline-width) 0 0 var(--focus-outline-color),
+    inset 0 calc(var(--focus-outline-width) * -1) 0 0 var(--focus-outline-color);
+}
+
+.oc-register-table[data-oc-kind="records"] tbody tr > td:first-child:not(.oc-selection-cell) a[href]:focus-visible,
+.oc-register-table[data-oc-kind="records"] tbody tr > td.oc-selection-cell + td a[href]:focus-visible {
+  outline: none;
 }
 
 .oc-indented-row {

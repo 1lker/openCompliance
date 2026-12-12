@@ -205,10 +205,6 @@
   text-underline-offset: 0.15em;
 }
 
-.oc-register-table tbody tr:focus-within:has(:focus-visible) {
-  background-color: var(--color-overlay-hover);
-}
-
 /*
  * R5: Hover- and focus-revealed trailing row controls (row MoreMenu "⋯" or one quiet row action on
  * rows without a page of their own). Always visible on coarse pointers, narrow screens, or when open.
