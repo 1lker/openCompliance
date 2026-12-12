@@ -1,10 +1,10 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
-import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { restrictedExportClassLabel } from "../audit-engagements/helpers";
 import type { MissingRedaction, RestrictedExportClass } from "../audit-engagements/types";
@@ -13,7 +13,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Fingerprint } from "../ui/Fingerprint";
 import { Identifier } from "../ui/Identifier";
-import { Actions, Facts, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
+import { Actions, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -107,6 +107,7 @@ export function HandoffExportPanel({
   restrictedExportClasses,
   recordTitles,
   isOpen,
+  onSigningConfiguredChange,
   onClose,
   onMissing,
   onAuthFailure,
@@ -116,6 +117,7 @@ export function HandoffExportPanel({
   restrictedExportClasses?: readonly RestrictedExportClass[];
   recordTitles?: ReadonlyMap<string, string>;
   isOpen: boolean;
+  onSigningConfiguredChange?: (configured: boolean) => void;
   onClose: () => void;
   onMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
@@ -162,6 +164,12 @@ export function HandoffExportPanel({
 
   const notSetUp = history?.signingConfigured === false;
   const restricted = preview ? preview.restrictedExportClasses : (restrictedExportClasses ?? []);
+
+  useEffect(() => {
+    if (history !== undefined) {
+      onSigningConfiguredChange?.(history.signingConfigured);
+    }
+  }, [history, onSigningConfiguredChange]);
 
   return (
     <InfoDrawer
@@ -251,17 +259,26 @@ export function HandoffExportPanel({
             ) : (
               <Text color="secondary">No records selected.</Text>
             )}
-            <Facts placement="peek" aria-label="Redacted and left-out records">
-              <MetadataListItem label="Redacted">
-                <Text hasTabularNumbers>{preview.redacted}</Text>
-              </MetadataListItem>
-              <MetadataListItem label="Left out">
-                <Text hasTabularNumbers>
-                  {omittedTotal}
-                  {omittedDetail ? ` (${omittedDetail})` : ""}
-                </Text>
-              </MetadataListItem>
-            </Facts>
+            {sectionItems.length > 0 && <Divider />}
+            <Rows kind="log" aria-label="Redacted and left-out records">
+              <ListItem
+                label="Redacted"
+                endContent={(
+                  <Text type="supporting" color="secondary" hasTabularNumbers>
+                    {preview.redacted}
+                  </Text>
+                )}
+              />
+              <ListItem
+                label="Left out"
+                description={omittedDetail ?? undefined}
+                endContent={(
+                  <Text type="supporting" color="secondary" hasTabularNumbers>
+                    {omittedTotal}
+                  </Text>
+                )}
+              />
+            </Rows>
             {blockingCount > 0 && (
               <Banner
                 status="warning"
