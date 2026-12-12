@@ -9,6 +9,7 @@ import { BreakAtSeparators } from "./BreakAtSeparators";
 import { InlineFacts } from "./layout/InlineFacts";
 import { StatusMark } from "./status/StatusMark";
 import { UNNAMED_PERSON_LABEL, personName } from "./personName";
+import { PERSON_WHOLE_CLASS, useInWideRegister } from "./wholeUnits";
 
 export { UNNAMED_PERSON_LABEL, personName };
 
@@ -56,9 +57,11 @@ function personSupporting(
 /** A sign-in name or email address used as a name: no spaces and one "@". */
 const ADDRESS_NAME = /^[^\s@]+@[^\s@]+$/;
 
-/** A name that is an address breaks only at its separators, so a table cell never splits it inside a word. */
-function NameText({ name }: { name: string }) {
-  return ADDRESS_NAME.test(name) ? <BreakAtSeparators value={name} /> : name;
+/** A name that is an address breaks only at its separators; a person's name stays whole while a stackable register shows columns. */
+export function PersonNameText({ name }: { name: string }) {
+  const inWideRegister = useInWideRegister();
+  if (ADDRESS_NAME.test(name)) return <BreakAtSeparators value={name} />;
+  return inWideRegister ? <span className={PERSON_WHOLE_CLASS}>{name}</span> : name;
 }
 
 function InlinePersonText({
@@ -72,10 +75,18 @@ function InlinePersonText({
   secondary: readonly ReactNode[];
   size: "body" | "supporting";
 }) {
+  const inWideRegister = useInWideRegister();
   const hasMarkers = markers.length > 0;
   const hasSecondary = secondary.length > 0;
   if (!hasMarkers && !hasSecondary) {
-    return <Text type={size} className="oc-person-text"><NameText name={name} /></Text>;
+    if (inWideRegister && !ADDRESS_NAME.test(name)) {
+      return (
+        <Text type={size} maxLines={1} wordBreak="break-word" className="oc-person-text oc-person-name">
+          {name}
+        </Text>
+      );
+    }
+    return <Text type={size} className="oc-person-text"><PersonNameText name={name} /></Text>;
   }
   const secondaryNodes = secondary.map((part, index) => (
     <Fragment key={`s-${index}`}>
@@ -88,7 +99,7 @@ function InlinePersonText({
   if (!hasMarkers) {
     return (
       <Text type={size} className="oc-person-text oc-facts-line oc-person-inline">
-        <NameText name={name} />
+        <PersonNameText name={name} />
         {secondaryNodes}
       </Text>
     );
@@ -188,7 +199,7 @@ export function Person({
     <HStack gap={2} vAlign="center" className="oc-person">
       <Avatar name={displayName || undefined} size="xsm" tooltip={false} aria-hidden />
       <VStack gap={0} className="oc-person-text">
-        <Text type={size}><NameText name={name} /></Text>
+        <Text type={size}><PersonNameText name={name} /></Text>
         {supporting.length > 0 && <InlineFacts items={supporting} />}
       </VStack>
     </HStack>
@@ -227,7 +238,7 @@ export function UnknownPerson({
   const supporting = [...markerFacts, ...wrappingFacts];
   return (
     <VStack gap={0} className="oc-person-text">
-      <Text type={size}>{UNKNOWN_MEMBER_LABEL}</Text>
+      <Text type={size}><PersonNameText name={UNKNOWN_MEMBER_LABEL} /></Text>
       {supporting.length > 0 && <InlineFacts items={supporting} />}
     </VStack>
   );

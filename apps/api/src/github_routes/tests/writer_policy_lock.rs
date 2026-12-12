@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 154] {
+fn writers() -> [Writer; 156] {
     [
         Writer {
             name: "record a remediation fix",
@@ -161,6 +161,20 @@ fn writers() -> [Writer; 154] {
                     "memberId": member,
                     "requestId": "policy-owner-lock-1",
                     "policyIds": ["1"],
+                    "ownerMemberId": member,
+                })
+            },
+            event: Some("policy_owner_changed"),
+        },
+        Writer {
+            name: "change a policy owner",
+            method: Method::POST,
+            path: "/api/program/policies/1/owner",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "policy-single-owner-lock-1",
                     "ownerMemberId": member,
                 })
             },
@@ -688,6 +702,18 @@ fn writers() -> [Writer; 154] {
                 })
             },
             event: Some("vulnerability_created"),
+        },
+        Writer {
+            name: "change a vulnerability owner",
+            method: Method::POST,
+            path: "/api/vulnerabilities/1/owner",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member,
+                    "requestId": "vuln-owner-lock-1", "ownerMemberId": member,
+                })
+            },
+            event: Some("vulnerability_updated"),
         },
         Writer {
             name: "update vulnerability policy",
