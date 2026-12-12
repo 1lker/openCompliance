@@ -428,6 +428,8 @@ function wideTableOverflows(container: HTMLElement, checkCells: boolean): boolea
  * Shared register and log table (LAYOUT-SPEC §1, §2, §3 and §5, DESIGN 5.1).
  * Owns `dividers="rows"`, `hasHover`, `density` (by `kind`), and in-row control size via `SizeProvider`.
  * Bleeds to `LayoutContent padding={6}` and returns it to the first and last cells so text sits on the content line.
+ * The row fill for hover, focus and selection is drawn by `ui.css` from `data-oc-kind` and `data-oc-row-hover`
+ * (records rows: rounded, on the cells, no dividers), not by Astryx's row hover.
  */
 export function RegisterTable<T extends Record<string, unknown>>({
   kind = "records",
@@ -745,6 +747,8 @@ export function RegisterTable<T extends Record<string, unknown>>({
       <div
         ref={observeContainer}
         className="oc-whole-times oc-register-table"
+        data-oc-kind={kind}
+        data-oc-row-hover={hasHover ? "true" : undefined}
         data-oc-whole-words={keepsWholeWords ? "true" : undefined}
       >
         <WideRegisterProvider value={keepsWholeWords}>
@@ -759,7 +763,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
             idKey={idKey}
             density={density}
             dividers="rows"
-            hasHover={hasHover}
+            hasHover={false}
             verticalAlign={verticalAlign}
             textOverflow={textOverflow}
             isStriped={isStriped}
