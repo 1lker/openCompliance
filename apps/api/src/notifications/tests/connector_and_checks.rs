@@ -219,13 +219,14 @@ async fn call_session(
     body: Option<Value>,
 ) -> (StatusCode, Value) {
     let mut builder = Request::builder()
-        .method(method)
+        .method(method.clone())
         .uri(path)
         .header(header::COOKIE, cookie);
+    if method != Method::GET && method != Method::HEAD {
+        builder = builder.header(header::ORIGIN, ORIGIN);
+    }
     if body.is_some() {
-        builder = builder
-            .header(header::ORIGIN, ORIGIN)
-            .header(header::CONTENT_TYPE, "application/json");
+        builder = builder.header(header::CONTENT_TYPE, "application/json");
     }
     let response = app
         .clone()
@@ -621,46 +622,41 @@ async fn connector_health_transitions_emit_once_and_roll_back_atomically() {
     assert_eq!(slack_rows[1].payload.0["state"], "revoked");
     assert_eq!(slack_rows[1].payload.0["previousState"], "degraded");
 
-    // Demo workspace never emits connector_attention (rolled back so shared _main stays clean).
+    // Demo workspace cannot record connector health or emit connector_attention events.
     let mut demo_tx = pool.begin().await.unwrap();
     sqlx::query("INSERT INTO workspaces (id) VALUES ($1) ON CONFLICT DO NOTHING")
         .bind(DEMO_WORKSPACE)
         .execute(&mut *demo_tx)
         .await
         .unwrap();
-    health::record_change(
-        &mut demo_tx,
-        DEMO_WORKSPACE,
-        Provider::Okta,
-        HealthChange {
-            state: HealthState::Verified,
-            reason: None,
-        },
-    )
-    .await
-    .unwrap();
-    health::record_change(
-        &mut demo_tx,
-        DEMO_WORKSPACE,
-        Provider::Okta,
-        HealthChange {
-            state: HealthState::Revoked,
-            reason: Some(CoverageReason::MissingPermission),
-        },
-    )
-    .await
-    .unwrap();
-    health::record(
-        &mut demo_tx,
-        DEMO_WORKSPACE,
-        Provider::Slack,
-        HealthChange {
-            state: HealthState::Degraded,
-            reason: Some(CoverageReason::RateLimit),
-        },
-    )
-    .await
-    .unwrap();
+    assert!(
+        health::record_change(
+            &mut demo_tx,
+            DEMO_WORKSPACE,
+            Provider::Okta,
+            HealthChange {
+                state: HealthState::Revoked,
+                reason: Some(CoverageReason::MissingPermission),
+            },
+        )
+        .await
+        .is_err(),
+        "demo workspace must refuse connector health writes"
+    );
+    assert!(
+        health::record(
+            &mut demo_tx,
+            DEMO_WORKSPACE,
+            Provider::Slack,
+            HealthChange {
+                state: HealthState::Degraded,
+                reason: Some(CoverageReason::RateLimit),
+            },
+        )
+        .await
+        .is_err(),
+        "demo workspace must refuse connector health writes"
+    );
     let demo_events: i64 =
         sqlx::query_scalar("SELECT count(*) FROM notification_events WHERE workspace_id = $1")
             .bind(DEMO_WORKSPACE)
@@ -1041,7 +1037,8 @@ async fn active_exception_and_open_remediation_suppress_check_failed_events() {
     //       longer suppressed and writes 1 check_failed event.
     sqlx::query(
         "UPDATE check_exception_proposals
-         SET expires_at = statement_timestamp() - interval '1 minute'
+         SET proposed_at = statement_timestamp() - interval '10 hours',
+             expires_at = statement_timestamp() - interval '1 minute'
          WHERE workspace_id = $1 AND id = $2",
     )
     .bind(&workspace)
@@ -1176,7 +1173,8 @@ async fn active_exception_and_open_remediation_suppress_check_failed_events() {
     );
     sqlx::query(
         "UPDATE check_exception_proposals
-         SET expires_at = statement_timestamp() - interval '1 minute'
+         SET proposed_at = statement_timestamp() - interval '2 hours',
+             expires_at = statement_timestamp() - interval '1 minute'
          WHERE workspace_id = $1 AND id = $2",
     )
     .bind(&workspace)

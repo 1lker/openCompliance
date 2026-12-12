@@ -361,7 +361,7 @@ pub async fn finish(
 
 #[cfg(test)]
 mod tests {
-    use chrono::{DateTime, Utc};
+    use chrono::Utc;
 
     use super::*;
     use crate::connector_contract::{
