@@ -650,8 +650,11 @@ mod tests {
             }
         });
 
-        let dir = tempfile::tempdir().unwrap();
-        let missing_adc = dir.path().join("missing-adc.json");
+        let missing_adc = std::env::temp_dir().join(format!(
+            "open-compliance-gcp-missing-adc-{}.json",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&missing_adc);
         let client = reqwest::Client::new();
         let creds = Credentials::Impersonate {
             service_account: "oc-reader@northwind-ops.iam.gserviceaccount.com".to_owned(),
