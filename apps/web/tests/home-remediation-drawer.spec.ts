@@ -232,9 +232,6 @@ async function routeHome(page: Page, access: WorkspaceAccess, readItems: () => W
   await routeChecks(page, (route) => route.fulfill({ json: { access, checks: [sampleCheck] } }));
   await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(access, readItems()) }));
   await page.route("**/api/framework-packs", (route) => route.fulfill({ json: { access, packs: [] } }));
-  await page.route("**/api/workspace/readiness/evidence-requests*", (route) => route.fulfill({
-    json: { access, scope: "mine", asOf: "2026-12-06", totalOverdue: 0, requests: [], nextAfter: null },
-  }));
   await page.route(/\/api\/program\/scope(?:\?|$)/, (route) => route.fulfill({ json: { access, entries: [], nextBefore: null } }));
   await page.route("**/api/connectors/github/coverage", (route) => route.fulfill({
     json: {

@@ -120,9 +120,6 @@ async function routeHome(page: Page, access: WorkspaceAccess, answer: Checklist 
   await page.route("**/api/overview", (route) => route.fulfill({ json: { ...overview, access } }));
   await page.route("**/api/my-work", (route) => route.fulfill({ json: emptyWork(access) }));
   await page.route("**/api/framework-packs", (route) => route.fulfill({ json: { access, packs: [] } }));
-  await page.route("**/api/workspace/readiness/evidence-requests*", (route) => route.fulfill({
-    json: { access, scope: "mine", asOf: "2026-12-03", totalOverdue: 0, requests: [], nextAfter: null },
-  }));
   await page.route(/\/api\/program\/scope(?:\?|$)/, (route) => route.fulfill({ json: { access, entries: [], nextBefore: null } }));
   const scope = { workspaceId: access.workspaceId, memberId: access.memberId };
   await page.route("**/api/connectors/github/coverage", (route) => route.fulfill({
