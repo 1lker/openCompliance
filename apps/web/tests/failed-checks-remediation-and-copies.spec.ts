@@ -509,7 +509,7 @@ test("created redacted copy can be viewed in side panel, downloaded, and its fin
   const viewPanel = page.getByRole("dialog", { name: "Redacted copy", exact: true });
   await expect(viewPanel).toBeVisible();
   await expect(viewPanel).not.toHaveAttribute("aria-modal", "true");
-  await expect(viewPanel.getByText("[REDACTED]")).toBeVisible();
+  await expect(viewPanel.getByText("[REDACTED]", { exact: true })).toBeVisible();
 
   // Download redacted copy from the panel.
   const [download] = await Promise.all([

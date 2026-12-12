@@ -599,7 +599,7 @@ export default function EmailDomains({ access, onAccessChange }: {
             <Button label="Enable schedule" variant="secondary" isDisabled={vm.busy} onClick={() => openDrawer("schedule")} />
           )}
           {runButton}
-          {scheduleMenu}
+          {headerMenu}
         </>
       ) : undefined}
       notice={(
