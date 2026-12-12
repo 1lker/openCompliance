@@ -341,11 +341,22 @@ export default function ChangeRegisterView({
       header: "Change",
       width: proportional(1),
       renderCell: (record) => {
-        const href = changeRecordHref(record.id, "overview", registerFilters);
+        const href = narrow
+          ? changeRecordHref(record.id, "overview", registerFilters)
+          : changePeekHref(route, record.id);
         const requester = record.requester ? personName(record.requester) : UNKNOWN_MEMBER_LABEL;
         return (
           <ItemLines>
-            <Link href={href} hasUnderline aria-current={route.peekId === record.id ? "true" : undefined}>
+            <Link
+              href={href}
+              hasUnderline
+              aria-current={route.peekId === record.id ? "true" : undefined}
+              onClick={narrow ? undefined : (event) => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                event.preventDefault();
+                openPeek(record.id, route.peekId !== null);
+              }}
+            >
               {record.title}
             </Link>
             <InlineFacts>
@@ -369,7 +380,7 @@ export default function ChangeRegisterView({
       {
         key: "change",
         header: "Change",
-        width: proportional(2.2, { minWidth: 220 }),
+        width: proportional(2.0, { minWidth: 220 }),
         renderCell: (record) => {
           const requester = record.requester ? personName(record.requester) : UNKNOWN_MEMBER_LABEL;
           return renderChangeLinkCell(
@@ -381,7 +392,7 @@ export default function ChangeRegisterView({
       {
         key: "state",
         header: "State",
-        width: proportional(1.5, { minWidth: 184 }),
+        width: proportional(2.0, { minWidth: 245 }),
         renderCell: (record) => renderStateCell(record),
       },
       {
@@ -409,7 +420,7 @@ export default function ChangeRegisterView({
       {
         key: "change",
         header: "Change",
-        width: proportional(2.2, { minWidth: 220 }),
+        width: proportional(1.85, { minWidth: 220 }),
         renderCell: (record) => renderChangeLinkCell(
           record,
           `Change #${record.id} · ${CHANGE_TYPE_LABELS[record.changeType]} · ${record.systemName ?? CHANGE_CATEGORY_SHORT_LABELS[record.category]}`,
@@ -418,19 +429,19 @@ export default function ChangeRegisterView({
       {
         key: "requester",
         header: "Requester",
-        width: proportional(1, { minWidth: 130 }),
+        width: proportional(0.95, { minWidth: 120 }),
         renderCell: (record) => <Person person={record.requester} emptyLabel="Unknown member" />,
       },
       {
         key: "state",
         header: "State",
-        width: proportional(1.5, { minWidth: 184 }),
+        width: proportional(2.05, { minWidth: 256 }),
         renderCell: (record) => renderStateCell(record),
       },
       {
         key: "planned",
         header: "Planned",
-        width: proportional(1, { minWidth: 130 }),
+        width: proportional(1.05, { minWidth: 135 }),
         renderCell: (record) => (
           record.plannedAt
             ? <Text color="secondary"><DateText value={record.plannedAt} withTime /></Text>
@@ -440,7 +451,7 @@ export default function ChangeRegisterView({
       {
         key: "actual",
         header: "Actual",
-        width: proportional(1, { minWidth: 130 }),
+        width: proportional(1.05, { minWidth: 135 }),
         renderCell: (record) => (
           record.actualAt
             ? <Text><DateText value={record.actualAt} withTime /></Text>
@@ -450,7 +461,7 @@ export default function ChangeRegisterView({
       {
         key: "source",
         header: "Source",
-        width: proportional(1, { minWidth: 110 }),
+        width: proportional(0.85, { minWidth: 105 }),
         renderCell: (record) => <Text color="secondary">{CHANGE_SOURCE_LABELS[record.source]}</Text>,
       },
     ];

@@ -233,24 +233,43 @@ export function StatusMark(props: StatusMarkProps) {
         </HStack>
       );
     }
-    // Detail facts sit beside the badge: where one wraps below the badge, `.oc-facts-line` clips its leading "·".
-    // `form="badge"` keeps its separator purely decorative via CSS (`ui.css`) so wrapped detail text never carries
-    // a leading `·` in `textContent`; the other forms keep `.oc-fact-mark` so existing text assertions stay stable.
-    const includeDotText = props.form !== "badge";
+    if (props.form === "badge") {
+      // `form="badge"` keeps its detail as a fact beside the badge: where it wraps below, `.oc-facts-line` hides the
+      // decorative CSS "·" so wrapped detail text never begins with a separator (`ui.css`).
+      return (
+        <HStack
+          as="span"
+          vAlign="center"
+          wrap="wrap"
+          className="oc-status-text oc-facts-line"
+          data-status-form="badge"
+          data-status-tone={tone}
+          data-status-size={statusSize}
+        >
+          <span className="oc-fact">{badge}</span>
+          {detailItems.map((item, index) => (
+            <Text key={index} type={size} color="secondary" className="oc-fact">
+              {inWideRegister ? keepWholeUnitsInNode(item) : item}
+            </Text>
+          ))}
+        </HStack>
+      );
+    }
     return (
       <HStack
         as="span"
+        gap={1.5}
         vAlign="center"
         wrap="wrap"
-        className="oc-status-text oc-facts-line"
+        className="oc-status-text"
         data-status-form={props.form}
         data-status-tone={tone}
         data-status-size={statusSize}
       >
-        <span className="oc-fact">{badge}</span>
+        {badge}
         {detailItems.map((item, index) => (
-          <Text key={index} type={size} color="secondary" className="oc-fact">
-            {includeDotText && <span className="oc-fact-mark" aria-hidden="true">{" · "}</span>}
+          <Text key={index} type={size} color="secondary">
+            <span aria-hidden="true">{" · "}</span>
             {inWideRegister ? keepWholeUnitsInNode(item) : item}
           </Text>
         ))}
