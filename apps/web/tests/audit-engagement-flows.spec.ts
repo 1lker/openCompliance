@@ -1251,7 +1251,7 @@ test("signed-in reviewers show signed-in status on the team, and ReviewerStartLi
   await openRow.getByRole("link", { name: "FY2026 SOC 2 Type II", exact: true }).click();
   await expect(reviewerPage).toHaveURL(/engagement=eng-open/);
   await expect(reviewerPage.getByRole("heading", { name: "FY2026 SOC 2 Type II" })).toBeVisible();
-  await reviewerPage.getByRole("region", { name: "Overview", exact: true }).getByRole("link", { name: "Audit team", exact: true }).click();
+  await reviewerPage.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: "Audit team", exact: true }).click();
   const reviewerTeam = reviewerPage.getByRole("region", { name: "Audit team" });
   await expect(reviewerTeam.getByRole("listitem").filter({ hasText: "Priya Shah" })).toContainText(/signed in/i);
   await reviewerPage.close();
@@ -1449,7 +1449,7 @@ test("command dialogs and Raise nonconformity validate inline with disabled reas
 
   // 5. Raise nonconformity (ExceptionToNonconformityDrawer): default due date shown ONCE, inline validation + disabled reason.
   await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: /^Reviewer feedback/ }).click();
-  const ledger = detail.getByRole("region", { name: "Feedback ledger" });
+  const ledger = detail.getByRole("region", { name: "Reviewer feedback" });
   await ledger.getByRole("button", { name: /^Actions for / }).first().click();
   await page.getByRole("menuitem", { name: "Raise nonconformity" }).click();
   const ncDrawer = page.getByRole("dialog", { name: "Raise nonconformity" });
