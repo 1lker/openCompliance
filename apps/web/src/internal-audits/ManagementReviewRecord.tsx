@@ -755,9 +755,9 @@ export default function ManagementReviewRecord({
                               prefix="Due"
                             />
                           ) : action.completedAt ? (
-                            <span key="completed">
+                            <InlineFact key="completed">
                               Completed <DateText value={action.completedAt} withTime />
-                            </span>
+                            </InlineFact>
                           ) : null,
                         ]}
                       />
