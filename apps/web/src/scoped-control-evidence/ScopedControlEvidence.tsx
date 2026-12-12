@@ -368,7 +368,12 @@ export default function ScopedControlEvidence({
                       })}
                     </Rows>
                   ) : shown.counts.earlierScopeOnly > 0 ? (
-                    <EmptyState variant="first-use" placement="region" action={openControlsAction}>
+                    <EmptyState
+                      variant="first-use"
+                      placement="region"
+                      action={openControlsAction}
+                      hint="Update their current revisions on Controls to include them here."
+                    >
                       {`${shown.counts.earlierScopeOnly} applicable ${shown.counts.earlierScopeOnly === 1 ? "control has" : "controls have"} scope links only on earlier revisions`}
                     </EmptyState>
                   ) : (

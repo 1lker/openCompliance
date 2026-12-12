@@ -278,7 +278,10 @@ test("picks an exact saved scope including duplicate names and distinguishes evi
   await page.getByRole("option", { name: /Environment/ }).click();
 
   await expect(section).toContainText(`${duplicateScope.name} · Environment`);
-  await expect(section.getByRole("status").filter({ hasText: "2 applicable controls" })).toBeVisible();
+  const earlierScopeOnly = section.getByRole("status").filter({ hasText: "2 applicable controls" });
+  await expect(earlierScopeOnly).toBeVisible();
+  // The count, then the one line that says what to do about it.
+  await expect(earlierScopeOnly.locator(":scope > *")).toHaveCount(2);
   await expect(section.getByRole("link", { name: "Open Controls", exact: true })).toHaveAttribute("href", "/controls");
   expect(scopeReads.filter((cursor) => cursor !== null)).toEqual([primaryScope.id]);
   expect(readinessReads).toEqual([
