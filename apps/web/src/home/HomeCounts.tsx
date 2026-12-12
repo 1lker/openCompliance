@@ -1,5 +1,4 @@
-import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
+import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect } from "react";
@@ -11,7 +10,7 @@ import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { workspaceHref } from "../routes/paths";
 import { sessionScopeKey } from "../shared/access";
 import { DateText } from "../ui/DateText";
-import { DividerRows, InlineRow, Region, RowWithAction } from "../ui/layout";
+import { EmptyState, InlineFacts, ListRow, Region, Rows } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { DividerRowsSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckCounts } from "../WorkspaceOverview";
@@ -60,20 +59,20 @@ function FrameworkRowsSkeleton({ access }: { access: WorkspaceAccess }) {
 function NoChecks({ access }: { access: WorkspaceAccess }) {
   return (
     <EmptyState
-      isCompact
-      headingLevel={3}
-      title="No checks recorded yet"
-      description="Checks appear here once a connected source records them."
-      actions={isRoleRestricted(access, "github")
+      variant="first-use"
+      placement="region"
+      action={isRoleRestricted(access, "github")
         ? undefined
-        : <Link href={workspaceHref("github")} hasUnderline>Connect GitHub</Link>}
-    />
+        : <Button label="Connect GitHub" variant="ghost" href={workspaceHref("github")} />}
+    >
+      No checks recorded yet
+    </EmptyState>
   );
 }
 
 /**
- * One row per active framework: how ready it is, the percentage always with its count, linked to the framework.
- * With none active, activating one is the next step. A failed read is the page's one banner; these counts keep the
+ * One row per active framework, the whole row linked to the framework, with how ready it is as its meta line: the
+ * percentage always with its count. With none active, activating one is the next step. A failed read is the page's one banner; these counts keep the
  * earlier result, or say they have none. While they load, the skeleton keeps as many rows as this device last saw,
  * so the work queue beneath does not move when they arrive; the first time, it keeps one.
  */
@@ -87,39 +86,29 @@ function FrameworkCounts({ access, active, failed, loaded }: { access: Workspace
     if (isRoleRestricted(access, "frameworks")) return null;
     return (
       <EmptyState
-        isCompact
-        headingLevel={3}
-        title="No active framework"
-        description="Activate a framework to see how ready you are for it."
-        actions={<Link href={views.frameworks.href} hasUnderline>Activate a framework</Link>}
-      />
+        variant="first-use"
+        placement="region"
+        action={<Button label="Activate a framework" variant="ghost" href={views.frameworks.href} />}
+      >
+        No active framework
+      </EmptyState>
     );
   }
   return (
-    <DividerRows aria-label="Active frameworks">
+    <Rows aria-label="Active frameworks">
       {active.map((pack) => {
         const figure = pack.readiness;
-        const ready = figure && (
-          <InlineRow>
-            <Text color="secondary">Ready:</Text>
-            <Link
-              href={workspaceHref("frameworks", { pack: packKey(pack) })}
-              color="inherit"
-              label={`${pack.name} readiness: ${readinessWords(figure, "long")}`}
-            >
-              <Text hasTabularNumbers>{readinessWords(figure, "short")}</Text>
-            </Link>
-          </InlineRow>
-        );
         return (
-          <RowWithAction
+          <ListRow
             key={packKey(pack)}
-            summary={<Mark kind="framework" id={pack.framework}><Text>{pack.name}</Text></Mark>}
-            action={ready}
+            title={<Mark kind="framework" id={pack.framework}><Text>{pack.name}</Text></Mark>}
+            href={workspaceHref("frameworks", { pack: packKey(pack) })}
+            activateLabel={figure ? `${pack.name} readiness: ${readinessWords(figure, "long")}` : undefined}
+            meta={figure && <InlineFacts items={[`Ready ${readinessWords(figure, "short")}`]} />}
           />
         );
       })}
-    </DividerRows>
+    </Rows>
   );
 }
 

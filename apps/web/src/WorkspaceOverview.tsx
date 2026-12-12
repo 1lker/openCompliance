@@ -5,7 +5,7 @@ import { checkSubjectText, SELF_REPORTED } from "./evidence/CheckSourceFacts";
 import { evidenceHref } from "./overview-workflow/workflowState";
 import { workspaceHref } from "./routes/paths";
 import { DateText } from "./ui/DateText";
-import { DividerRows, InlineFacts, ItemLines, MachineText, Region, RowWithAction, Tile, TileGrid } from "./ui/layout";
+import { InlineFacts, ListRow, MachineText, Region, Rows, Tile, TileGrid } from "./ui/layout";
 import { CheckResultBadge } from "./ui/status/CheckResultBadge";
 import { isRoleRestricted } from "./workspace-session/selectors";
 import "./ui/icons";
@@ -103,7 +103,7 @@ export default function WorkspaceOverview({ overview }: { overview: Overview }) 
   );
 }
 
-/** The latest checks, newest first, each linked to its record on Evidence. */
+/** The latest checks, newest first, each row linked to its record on Evidence. */
 export function RecentChecks({ overview }: { overview: Overview }) {
   const { total, recentChecks } = overview;
   return (
@@ -111,46 +111,36 @@ export function RecentChecks({ overview }: { overview: Overview }) {
       title="Recent checks"
       headingId="recent-checks-heading"
       meta={`Showing ${recentChecks.length} of ${total}`}
-      actions={<Link href={workspaceHref("evidence")} hasUnderline>View all checks</Link>}
+      actions={<Link href={workspaceHref("evidence")} color="secondary">View all checks</Link>}
     >
-      <DividerRows as="ul" kind="log">
+      <Rows kind="log" aria-labelledby="recent-checks-heading">
         {recentChecks.map((check) => {
           const subject = !check.selfReported && check.provider === "github"
             ? <MachineText type="supporting" color="secondary"><bdi>{checkSubjectText(check)}</bdi></MachineText>
             : <Text type="supporting" color="secondary"><bdi>{checkSubjectText(check)}</bdi></Text>;
           return (
-            <RowWithAction
+            <ListRow
               key={check.id}
-              summary={(
-                <ItemLines
-                  lead={(
-                    <Link
-                      href={evidenceHref(check.id)}
-                      label={check.selfReported
-                        ? `${check.title} ${check.repository} ${SELF_REPORTED}`
-                        : `${check.title} ${check.repository}`}
-                      hasUnderline
-                    >
-                      {check.title}
-                    </Link>
-                  )}
-                  supporting={(
-                    <InlineFacts
-                      items={[
-                        subject,
-                        <Text key="time" type="supporting" color="secondary" hasTabularNumbers>
-                          <CheckTimestamp value={check.checkedAt} />
-                        </Text>,
-                      ]}
-                    />
-                  )}
+              title={check.title}
+              href={evidenceHref(check.id)}
+              activateLabel={check.selfReported
+                ? `${check.title} ${check.repository} ${SELF_REPORTED}`
+                : `${check.title} ${check.repository}`}
+              status={<CheckResultBadge result={check.status} />}
+              meta={(
+                <InlineFacts
+                  items={[
+                    subject,
+                    <Text key="time" type="supporting" color="secondary" hasTabularNumbers>
+                      <CheckTimestamp value={check.checkedAt} />
+                    </Text>,
+                  ]}
                 />
               )}
-              action={<CheckResultBadge result={check.status} />}
             />
           );
         })}
-      </DividerRows>
+      </Rows>
     </Region>
   );
 }
