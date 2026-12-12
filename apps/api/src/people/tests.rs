@@ -739,6 +739,24 @@ async fn email_only_profile_falls_back_across_members_assignments_activity_and_a
 
     // 4. Audit engagement dual-field parity (createdByDisplayName matches createdBy.displayName,
     // and reviewer team displayName falls back to contact_email).
+    let control = created(
+        &app,
+        "/api/controls",
+        &fallback,
+        json!({
+            "workspaceId": w,
+            "memberId": "m-fallback",
+            "requestId": "fallback-control-1",
+            "title": "Fallback access review",
+            "scope": "Production",
+            "objective": "Verify email-only profile fallback.",
+            "ownerMemberId": "m-fallback",
+            "applicability": "applicable",
+            "nextReviewOn": "2027-06-01"
+        }),
+    )
+    .await;
+    let control_id = control["control"]["id"].as_str().unwrap();
     let engagement = created(
         &app,
         "/api/audit-engagements",
@@ -754,7 +772,7 @@ async fn email_only_profile_falls_back_across_members_assignments_activity_and_a
             "accessEndsOn": "2999-12-31",
             "reviewerMemberId": "rev-only",
             "selections": [],
-            "vendorIds": []
+            "controlIds": [control_id]
         }),
     )
     .await;
