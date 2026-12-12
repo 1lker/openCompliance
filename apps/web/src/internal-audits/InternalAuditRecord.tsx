@@ -555,6 +555,7 @@ export default function InternalAuditRecord({
                           {finding.nonconformityIds.map((ncId) => (
                             <InlineFact key={ncId}>
                               <Link
+                                type="supporting"
                                 href={nonconformityHref(ncId, pinnedEngagementId ? { engagementId: pinnedEngagementId } : undefined)}
                               >
                                 Corrective action NC-{ncId}
