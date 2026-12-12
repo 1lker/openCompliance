@@ -1307,6 +1307,7 @@ mod assurance;
 mod candidates;
 mod document_versions;
 mod evidence_kinds;
+mod follow_up_notifications;
 mod handoff_package;
 mod iso27001_scoping;
 mod period;
@@ -1318,4 +1319,3 @@ mod team;
 
 mod github_window_sample;
 mod handoff_and_review;
-mod follow_up_notifications;

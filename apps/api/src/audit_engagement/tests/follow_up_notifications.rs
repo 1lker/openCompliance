@@ -107,7 +107,7 @@ async fn active_engagement_reviewers(
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn engagement_follow_up_and_invite_events_turn_state_and_time_order() {
+async fn engagement_follow_up_and_invite_events_and_turn_state() {
     let pool = crate::test_support::connect_and_migrate_env(
         "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
@@ -170,7 +170,8 @@ async fn engagement_follow_up_and_invite_events_turn_state_and_time_order() {
         "requestId": "inv-a-1",
         "person": { "kind": "member", "memberId": "auditor-a" },
     });
-    let (status, invited_a) = call(&app, &invite_path, &operator, Some(invite_a_body.clone())).await;
+    let (status, invited_a) =
+        call(&app, &invite_path, &operator, Some(invite_a_body.clone())).await;
     assert_eq!(status, StatusCode::OK, "{invited_a}");
 
     let rows = outbox_rows(&pool, &workspace).await;
@@ -208,7 +209,8 @@ async fn engagement_follow_up_and_invite_events_turn_state_and_time_order() {
         },
         "lead": false,
     });
-    let (status, invited_b) = call(&app, &invite_path, &operator, Some(invite_b_body.clone())).await;
+    let (status, invited_b) =
+        call(&app, &invite_path, &operator, Some(invite_b_body.clone())).await;
     assert_eq!(status, StatusCode::OK, "{invited_b}");
     let rows = outbox_rows(&pool, &workspace).await;
     assert_eq!(rows.len(), 2);
@@ -344,14 +346,20 @@ async fn engagement_follow_up_and_invite_events_turn_state_and_time_order() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(outbox_rows(&pool, &workspace).await.len(), 5);
 
+    let (status, page_open) = call(&app, &feedback_path, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{page_open}");
+    assert_eq!(page_open["followUpStates"][&fu_id], "waiting_on_operator");
+
     let (status, thread_open) = call(&app, &thread_path, &operator, None).await;
     assert_eq!(status, StatusCode::OK, "{thread_open}");
     assert_eq!(thread_open["resolved"], false);
+    assert_eq!(thread_open["answered"], false);
     assert_eq!(thread_open["turnState"], "waiting_on_operator");
     assert_eq!(thread_open["entries"], json!([]));
 
-    // 6. Operator answers twice -> each records 1 auditor_reply to eng1's invited reviewers only;
-    //    turnState moves to waiting_on_auditor and entries list in chronological (oldest-first) order.
+    // 6. Operator answers twice (including a sourceReference on PR #585's code path) -> each
+    //    records 1 auditor_reply to eng1's invited reviewers only; turnState moves to
+    //    waiting_on_reviewer.
     let reply1_body = json!({
         "workspaceId": workspace,
         "memberId": "manager",
@@ -359,6 +367,7 @@ async fn engagement_follow_up_and_invite_events_turn_state_and_time_order() {
         "action": "response",
         "followUpId": fu_id,
         "note": "First reply: attached ticket CHG-101.",
+        "sourceReference": "CHG-101",
     });
     let (status, reply1) = call(&app, &feedback_path, &operator, Some(reply1_body.clone())).await;
     assert_eq!(status, StatusCode::CREATED, "{reply1}");
@@ -378,7 +387,7 @@ async fn engagement_follow_up_and_invite_events_turn_state_and_time_order() {
         rows[5].recipient_scope.0,
         RecipientScope::engagement_reviewers(&eng1_id)
     );
-    assert_eq!(rows[5].payload.0["turnState"], "waiting_on_auditor");
+    assert_eq!(rows[5].payload.0["turnState"], "waiting_on_reviewer");
 
     // Verify that the engagement_reviewers scope includes only eng1's invited reviewers, never outsider or other-auditor.
     let eng1_reviewers = active_engagement_reviewers(&pool, &workspace, &eng1_id).await;
@@ -409,17 +418,25 @@ async fn engagement_follow_up_and_invite_events_turn_state_and_time_order() {
     let reply2_id = reply2["id"].as_str().unwrap().to_owned();
     assert_eq!(outbox_rows(&pool, &workspace).await.len(), 7);
 
+    let (status, page_answered) = call(&app, &feedback_path, &auditor_a, None).await;
+    assert_eq!(status, StatusCode::OK, "{page_answered}");
+    assert_eq!(
+        page_answered["followUpStates"][&fu_id],
+        "waiting_on_reviewer"
+    );
+
     let (status, thread_answered) = call(&app, &thread_path, &auditor_a, None).await;
     assert_eq!(status, StatusCode::OK, "{thread_answered}");
     assert_eq!(thread_answered["resolved"], false);
-    assert_eq!(thread_answered["turnState"], "waiting_on_auditor");
+    assert_eq!(thread_answered["answered"], true);
+    assert_eq!(thread_answered["turnState"], "waiting_on_reviewer");
     let entries = thread_answered["entries"].as_array().unwrap();
     assert_eq!(entries.len(), 2);
-    assert_eq!(entries[0]["id"], reply1_id);
-    assert_eq!(entries[1]["id"], reply2_id);
+    assert_eq!(entries[0]["id"], reply2_id);
+    assert_eq!(entries[1]["id"], reply1_id);
 
     // 7. Auditor resolves -> 1 auditor_resolved event to ProgramManagement;
-    //    turnState moves to resolved and entries remain oldest-first ending with resolution.
+    //    turnState moves to resolved.
     let resolve_body = json!({
         "workspaceId": workspace,
         "memberId": "auditor-a",
@@ -450,16 +467,21 @@ async fn engagement_follow_up_and_invite_events_turn_state_and_time_order() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(outbox_rows(&pool, &workspace).await.len(), 8);
 
+    let (status, page_resolved) = call(&app, &feedback_path, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{page_resolved}");
+    assert_eq!(page_resolved["followUpStates"][&fu_id], "resolved");
+
     let (status, thread_resolved) = call(&app, &thread_path, &operator, None).await;
     assert_eq!(status, StatusCode::OK, "{thread_resolved}");
     assert_eq!(thread_resolved["resolved"], true);
+    assert_eq!(thread_resolved["answered"], true);
     assert_eq!(thread_resolved["turnState"], "resolved");
     let entries = thread_resolved["entries"].as_array().unwrap();
     assert_eq!(entries.len(), 3);
-    assert_eq!(entries[0]["id"], reply1_id);
+    assert_eq!(entries[0]["id"], resolution_id);
+    assert_eq!(entries[0]["kind"], "resolution");
     assert_eq!(entries[1]["id"], reply2_id);
-    assert_eq!(entries[2]["id"], resolution_id);
-    assert_eq!(entries[2]["kind"], "resolution");
+    assert_eq!(entries[2]["id"], reply1_id);
 
     // 8. Refused actions record NO notification events.
     let count_before_refusals = outbox_rows(&pool, &workspace).await.len();
@@ -684,7 +706,6 @@ async fn check_level_follow_up_events_recipients_turn_state_and_refusals() {
     assert_eq!(status, StatusCode::CREATED, "{opened}");
     let fu_id = opened["followUps"][0]["id"].as_str().unwrap().to_owned();
     assert_eq!(opened["followUps"][0]["status"], "open");
-    assert_eq!(opened["followUps"][0]["turnState"], "waiting_on_operator");
 
     let rows = outbox_rows(&pool, &workspace).await;
     assert_eq!(rows.len(), base_count + 1);
@@ -703,6 +724,7 @@ async fn check_level_follow_up_events_recipients_turn_state_and_refusals() {
         ev_open.recipient_scope.0,
         RecipientScope::capability(Capability::ProgramManagement)
     );
+    assert_eq!(ev_open.payload.0["turnState"], "waiting_on_operator");
 
     // Replay emits nothing extra.
     let (status, _) = call(&app, open_path, &auditor_eng, Some(open_body)).await;
@@ -722,7 +744,6 @@ async fn check_level_follow_up_events_recipients_turn_state_and_refusals() {
         call(&app, &respond_path, &operator, Some(respond_body.clone())).await;
     assert_eq!(status, StatusCode::OK, "{responded}");
     assert_eq!(responded["followUps"][0]["status"], "responded");
-    assert_eq!(responded["followUps"][0]["turnState"], "waiting_on_auditor");
 
     let rows = outbox_rows(&pool, &workspace).await;
     assert_eq!(rows.len(), base_count + 2);
@@ -734,6 +755,7 @@ async fn check_level_follow_up_events_recipients_turn_state_and_refusals() {
         ev_reply.recipient_scope.0,
         RecipientScope::engagement_reviewers(&eng_id)
     );
+    assert_eq!(ev_reply.payload.0["turnState"], "waiting_on_reviewer");
     assert!(!active_engagement_reviewers(&pool, &workspace, &eng_id)
         .await
         .contains(&"outsider".to_owned()));
@@ -756,7 +778,6 @@ async fn check_level_follow_up_events_recipients_turn_state_and_refusals() {
         call(&app, &resolve_path, &auditor_eng, Some(resolve_body.clone())).await;
     assert_eq!(status, StatusCode::OK, "{resolved}");
     assert_eq!(resolved["followUps"][0]["status"], "resolved");
-    assert_eq!(resolved["followUps"][0]["turnState"], "resolved");
 
     let rows = outbox_rows(&pool, &workspace).await;
     assert_eq!(rows.len(), base_count + 3);
@@ -768,6 +789,7 @@ async fn check_level_follow_up_events_recipients_turn_state_and_refusals() {
         ev_res.recipient_scope.0,
         RecipientScope::capability(Capability::ProgramManagement)
     );
+    assert_eq!(ev_res.payload.0["turnState"], "resolved");
 
     // Replay of resolve emits nothing extra.
     let (status, _) = call(&app, &resolve_path, &auditor_eng, Some(resolve_body)).await;
@@ -844,6 +866,55 @@ async fn check_level_follow_up_events_recipients_turn_state_and_refusals() {
     assert_eq!(
         rows[base_count + 5].recipient_scope.0,
         RecipientScope::capability(Capability::ProgramManagement)
+    );
+
+    // If a standalone reviewer's grant is revoked before the operator answers, no reply event is
+    // recorded for that uninvited reviewer.
+    let (status, s2_opened) = call(
+        &app,
+        standalone_open,
+        &standalone_auditor,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "standalone-auditor",
+            "evidenceRevisionDigest": standalone_digest,
+            "requestId": "s-open-2",
+            "prompt": "Confirm backup encryption key rotation.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{s2_opened}");
+    let s2_fu_id = s2_opened["followUps"][0]["id"].as_str().unwrap().to_owned();
+    assert_eq!(outbox_rows(&pool, &workspace).await.len(), base_count + 7);
+
+    sqlx::query(
+        "DELETE FROM review_grants WHERE workspace_id = $1 AND member_id = $2 AND check_id = $3",
+    )
+    .bind(&workspace)
+    .bind("standalone-auditor")
+    .bind("chk-standalone")
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, _) = call(
+        &app,
+        &format!("{standalone_open}/{s2_fu_id}/responses"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "manager",
+            "evidenceRevisionDigest": standalone_digest,
+            "requestId": "s-resp-2",
+            "note": "Keys rotate annually.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        outbox_rows(&pool, &workspace).await.len(),
+        base_count + 7,
+        "reply to a reviewer whose check grant was revoked must emit no notification event"
     );
 
     // --- Part C: Refused check-level actions record NO notification events ---

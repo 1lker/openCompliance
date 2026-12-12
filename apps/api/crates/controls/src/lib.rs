@@ -28,8 +28,8 @@ use open_compliance_cloudflare::cloudflare;
 use open_compliance_connectors::{checks, connector_contract, test_settings};
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, capabilities, config, errors, evidence_store,
-    installation_identity, limits, oidc_provider, page_cursor, people, route_guard, valid_id,
-    validation,
+    installation_identity, limits, notification_events, oidc_provider, page_cursor, people,
+    route_guard, valid_id, validation,
 };
 use open_compliance_crowdstrike_falcon::crowdstrike_falcon;
 use open_compliance_datadog::datadog;
