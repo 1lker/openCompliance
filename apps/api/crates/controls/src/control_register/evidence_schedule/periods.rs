@@ -54,7 +54,8 @@ fn current_definition() -> String {
         "SELECT c.id,COALESCE(latest.revision,1) AS revision,
                 COALESCE(latest.definition,{ORIGINAL_DEFINITION}) AS definition,
                 COALESCE(latest.revised_by_member_id,c.created_by_member_id) AS revised_by_member_id,
-                c.created_at
+                c.created_at,
+                c.retired_at
          FROM program_controls c
          {LATEST_CONTROL_REVISION}
          WHERE c.workspace_id=$1 AND c.id=$2"
@@ -221,8 +222,14 @@ pub async fn list(
         "WITH control AS MATERIALIZED ({current}),
          periods AS (
             SELECT period AS range
-            FROM control_evidence_schedule_periods($1,$2,
-                     LEAST(COALESCE($4::date,{TODAY_UTC}),{TODAY_UTC},COALESCE($5::date-1,{TODAY_UTC}))) period
+            FROM control,
+                 LATERAL control_evidence_schedule_periods($1,$2,
+                     LEAST(
+                         COALESCE($4::date,{TODAY_UTC}),
+                         {TODAY_UTC},
+                         COALESCE($5::date-1,{TODAY_UTC}),
+                         COALESCE((control.retired_at AT TIME ZONE 'UTC')::date,{TODAY_UTC})
+                     )) period
             WHERE $3::date IS NULL OR upper(period)>$3::date
             ORDER BY lower(period) DESC LIMIT $6
          ), described AS (

@@ -27,6 +27,7 @@ use crate::{
     control_register::{
         ControlActivity, ControlDefinition, LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, invalid,
         not_found, positive_id, record_activity,
+        retirement::require_not_retired,
         revisions::{current_head, insert_revision, require_control},
     },
     errors,
@@ -516,6 +517,7 @@ pub async fn apply(
             },
         ));
     }
+    require_not_retired(connection, &member, control_id).await?;
     if input.library_version != library.version {
         return Err(errors::conflict(ErrorCode::LibraryChanged));
     }

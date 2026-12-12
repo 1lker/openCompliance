@@ -75504,6 +75504,14 @@
               }
             ]
           },
+          "latestFailedCheckAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Timestamp of the newest pinned failing check on the current revision, if any."
+          },
           "missingRequiredItems": {
             "type": "integer",
             "format": "int64",
@@ -89923,7 +89931,7 @@
               "insufficientCheckCount": {
                 "type": "integer",
                 "format": "int64",
-                "description": "Distinct covering checks whose pinned outcome is insufficient evidence."
+                "description": "Distinct covering checks whose pinned outcome is insufficient evidence or unreported custom rule."
               },
               "latestCheck": {
                 "oneOf": [
@@ -89951,6 +89959,13 @@
                   "null"
                 ],
                 "description": "The shipped item it was attached from; absent for items the team added."
+              },
+              "linkedCheckIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Distinct check IDs currently covering this item on the control's current revision."
               },
               "notApplicableReason": {
                 "type": [
@@ -129842,6 +129857,11 @@
               }
             ]
           },
+          "retiredControlCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Number of retired controls still mapped to this requirement when no active control is mapped."
+          },
           "state": {
             "$ref": "#/components/schemas/RequirementState"
           },
@@ -130051,6 +130071,11 @@
         "properties": {
           "identifier": {
             "type": "string"
+          },
+          "retiredControlCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Number of retired controls still mapped to this requirement when no active control covers it."
           },
           "state": {
             "$ref": "#/components/schemas/RequirementReadiness"

@@ -20,6 +20,7 @@ use crate::{
         ControlActivity, current_control_definitions_including_retired,
         evidence_schedule::periods::PersonRef,
         record_activity,
+        retirement::require_not_retired,
         revisions::{require_control, require_own_control},
     },
     errors::{self, conflict, forbidden, invalid},
@@ -209,6 +210,7 @@ pub async fn record(
             Json(EvidenceRequestResponse::seen_by(member, request)),
         ));
     }
+    require_not_retired(&mut tx, &member, control_id).await?;
     let request = by_id(&mut tx, &member, control_id, request_id).await?;
     let submission = request
         .submission

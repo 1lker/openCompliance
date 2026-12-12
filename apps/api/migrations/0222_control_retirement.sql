@@ -29,7 +29,7 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'audit_engagement_read', 'audit_engagement_created', 'audit_engagement_revoked',
     'audit_check_read', 'audit_report_read', 'audit_feedback_read', 'audit_feedback_recorded',
     'audit_handoff_exported', 'audit_manual_evidence_read', 'control_created', 'control_revised',
-    'control_retired',
+    'control_retired', 'control_scope_unlinked',
     'control_evidence_attached', 'control_manual_evidence_recorded',
     'applicability_statement_exported', 'audit_applicability_statement_read',
     'check_exception_proposed', 'check_exception_approved', 'check_exception_rejected',
@@ -161,6 +161,7 @@ ALTER TABLE access_events ADD CHECK (kind IN (
 ALTER TABLE access_events DROP CONSTRAINT access_events_control_target_check;
 ALTER TABLE access_events ADD CONSTRAINT access_events_control_target_check CHECK (
     CASE WHEN kind IN ('control_created', 'control_revised', 'control_retired',
+                      'control_scope_unlinked',
                       'control_evidence_attached', 'control_manual_evidence_recorded',
                       'control_evidence_requested', 'control_evidence_submitted',
                       'control_evidence_submission_reviewed', 'control_evidence_request_reassigned',
@@ -180,3 +181,72 @@ ALTER TABLE access_events ADD CONSTRAINT access_events_control_target_check CHEC
     ELSE control_id IS NULL AND control_revision IS NULL
     END
 );
+
+-- Cap schedule period generation at the UTC date a control was retired (when retired before the
+-- historical cut-off), so pre-retirement history stays intact while no post-retirement period
+-- ever opens.
+CREATE OR REPLACE FUNCTION control_evidence_schedule_periods_on(
+    workspace text, control bigint, through date, recorded_before timestamptz
+)
+RETURNS SETOF daterange LANGUAGE plpgsql STABLE AS $$
+DECLARE
+    schedule record;
+    since date;
+    retired_at timestamptz;
+    effective_through date;
+    listed_until date;
+    period daterange;
+BEGIN
+    SELECT c.evidence_schedule_since, c.retired_at INTO since, retired_at
+    FROM program_controls c
+    WHERE (c.workspace_id, c.id) = (workspace, control);
+    IF since IS NOT NULL AND (since::timestamp AT TIME ZONE 'UTC') >= recorded_before THEN
+        RETURN;
+    END IF;
+    effective_through := through;
+    IF retired_at IS NOT NULL AND retired_at < recorded_before THEN
+        effective_through := LEAST(effective_through, (retired_at AT TIME ZONE 'UTC')::date);
+    END IF;
+    FOR schedule IN
+        SELECT definition.evidence_interval,
+               definition.effective_on,
+               lead(definition.effective_on) OVER (ORDER BY definition.revision) AS ends_on
+        FROM (
+            SELECT 1 AS revision,
+                   (c.created_at AT TIME ZONE 'UTC')::date AS effective_on,
+                   CASE WHEN c.evidence_cadence = 'periodic_manual' THEN c.evidence_interval END AS evidence_interval
+            FROM program_controls c
+            WHERE (c.workspace_id, c.id) = (workspace, control)
+              AND c.created_at < recorded_before
+            UNION ALL
+            SELECT r.revision,
+                   (r.revised_at AT TIME ZONE 'UTC')::date,
+                   CASE WHEN r.definition->>'evidenceCadence' = 'periodic_manual'
+                        THEN r.definition->>'evidenceInterval' END
+            FROM program_control_revisions r
+            WHERE (r.workspace_id, r.control_id) = (workspace, control)
+              AND r.revised_at < recorded_before
+        ) definition
+        ORDER BY definition.revision
+    LOOP
+        CONTINUE WHEN schedule.evidence_interval IS NULL OR schedule.ends_on < since;
+        period := control_evidence_period(schedule.evidence_interval, greatest(schedule.effective_on, since));
+        IF lower(period) < listed_until THEN
+            period := daterange(
+                listed_until,
+                upper(control_evidence_period(schedule.evidence_interval, listed_until)),
+                '[)'
+            );
+        END IF;
+        WHILE schedule.ends_on IS NULL OR lower(period) <= schedule.ends_on LOOP
+            -- Periods only move forward, so none after this one starts by `effective_through`.
+            IF lower(period) > effective_through THEN
+                RETURN;
+            END IF;
+            RETURN NEXT period;
+            listed_until := upper(period);
+            period := control_evidence_period(schedule.evidence_interval, upper(period));
+        END LOOP;
+    END LOOP;
+END
+$$;

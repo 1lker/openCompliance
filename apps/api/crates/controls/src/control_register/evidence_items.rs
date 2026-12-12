@@ -233,7 +233,7 @@ pub(crate) fn item_state_with_fallback(
     (state, Some(due_on))
 }
 
-fn parse_interval(value: &str) -> Option<EvidenceInterval> {
+pub(crate) fn parse_interval(value: &str) -> Option<EvidenceInterval> {
     match value {
         "monthly" => Some(EvidenceInterval::Monthly),
         "quarterly" => Some(EvidenceInterval::Quarterly),
@@ -307,9 +307,13 @@ pub struct EvidenceItem {
     /// Distinct covering checks whose pinned outcome is failed.
     #[serde(default)]
     failed_check_count: i64,
-    /// Distinct covering checks whose pinned outcome is insufficient evidence.
+    /// Distinct covering checks whose pinned outcome is insufficient evidence or unreported custom rule.
     #[serde(default)]
     insufficient_check_count: i64,
+    /// Distinct check IDs currently covering this item on the control's current revision.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    linked_check_ids: Vec<String>,
     /// Who recorded the item's current revision (for a not applicable item, who marked it).
     revised_by: PersonRef,
     revised_at: DateTime<Utc>,
@@ -331,6 +335,7 @@ struct ItemRow {
     check_count: i64,
     failed_check_count: i64,
     insufficient_check_count: i64,
+    linked_check_ids: Vec<String>,
     latest_evidence_on: Option<NaiveDate>,
     control_interval: Option<String>,
     today: NaiveDate,
@@ -366,6 +371,7 @@ impl ItemRow {
             check_count: self.check_count,
             failed_check_count: self.failed_check_count,
             insufficient_check_count: self.insufficient_check_count,
+            linked_check_ids: self.linked_check_ids,
             revised_by: self.revised_by.0,
             revised_at: self.revised_at,
         }
@@ -499,6 +505,12 @@ fn item_query(filter: &str) -> String {
         covering_check_sql("i", "latest.definition", "current_rev.revision", "l", None);
     let latest_evidence_on =
         latest_covering_evidence_on_sql("i", "latest.definition", "current_rev.revision", None);
+    let not_reported = crate::custom_rules::check_not_reported(
+        "l.workspace_id",
+        "l.check_id",
+        "statement_timestamp()",
+        None,
+    );
     format!(
         "SELECT i.id::text AS id, i.library_item_id, latest.revision, latest.definition,
                 to_jsonb(latest.status) AS status, latest.not_applicable_reason,
@@ -507,6 +519,7 @@ fn item_query(filter: &str) -> String {
                 newest_check.linked_check AS latest_check, linked_checks.count AS check_count,
                 linked_checks.failed_count AS failed_check_count,
                 linked_checks.insufficient_count AS insufficient_check_count,
+                linked_checks.check_ids AS linked_check_ids,
                 {latest_evidence_on} AS latest_evidence_on,
                 control_interval.value AS control_interval,
                 {TODAY_UTC} AS today
@@ -552,7 +565,11 @@ fn item_query(filter: &str) -> String {
          CROSS JOIN LATERAL (
              SELECT count(*) AS count,
                     count(DISTINCT l.check_id) FILTER (WHERE l.result = 'failed') AS failed_count,
-                    count(DISTINCT l.check_id) FILTER (WHERE l.result = 'insufficient_evidence') AS insufficient_count
+                    count(DISTINCT l.check_id) FILTER (
+                        WHERE l.result = 'insufficient_evidence'
+                           OR (l.result = 'passed' AND ({not_reported}))
+                    ) AS insufficient_count,
+                    COALESCE(array_agg(DISTINCT l.check_id ORDER BY l.check_id), ARRAY[]::text[]) AS check_ids
              FROM control_evidence_links l
              WHERE {covering_check}
          ) linked_checks
@@ -1236,6 +1253,7 @@ pub async fn link_document(
             }),
         ));
     }
+    require_not_retired(&mut tx, &member, path.id).await?;
     if status == EvidenceItemStatus::Retired {
         return Err(conflict(ErrorCode::EvidenceItemRetired));
     }
@@ -1357,6 +1375,7 @@ pub async fn link_check(
             }),
         ));
     }
+    require_not_retired(&mut tx, &member, path.id).await?;
     if status == EvidenceItemStatus::Retired {
         return Err(conflict(ErrorCode::EvidenceItemRetired));
     }
@@ -1645,6 +1664,7 @@ pub async fn apply_library_changes(
             }),
         ));
     }
+    require_not_retired(&mut tx, &member, id).await?;
     if input.version != set.version {
         return Err(conflict(ErrorCode::LibraryChanged));
     }

@@ -835,6 +835,30 @@ async fn mapping_removal_period_prompt_and_periodic_item_interval_inheritance() 
     .await;
     assert_eq!(links_after["links"].as_array().unwrap().len(), 0);
 
+    // Deleting an external reference or scope link records control-scoped workspace activity (595-11).
+    let (status, activity) = call(
+        &app,
+        &format!("/api/workspace/activity?recordType=control&recordId={id}"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{activity}");
+    let event_kinds: Vec<&str> = activity["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|e| e["kind"].as_str())
+        .collect();
+    assert!(
+        event_kinds.contains(&"framework_requirement_unmapped"),
+        "expected framework_requirement_unmapped in control activity: {event_kinds:?}"
+    );
+    assert!(
+        event_kinds.contains(&"control_scope_unlinked"),
+        "expected control_scope_unlinked in control activity: {event_kinds:?}"
+    );
+
     // 3. Auto-generated period request uses concise period title instead of objective (C4-20).
     let (status, periods_page) = call(
         &app,
@@ -934,4 +958,1482 @@ async fn mapping_removal_period_prompt_and_periodic_item_interval_inheritance() 
         linked["item"]["dueOn"].is_string(),
         "periodic item with null interval should inherit control quarterly interval and compute dueOn (today={today}): {linked}"
     );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn retiring_mapped_control_drops_framework_coverage_instead_of_not_applicable() {
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let today = utc_day(&pool, 0).await;
+    let next_year = utc_day(&pool, 365).await;
+    let soc2 = "/api/framework-packs/shipped/aicpa-soc2-security/2017";
+
+    let (status, act) = call(
+        &app,
+        &format!("{soc2}/activation"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "act-soc2",
+            "active": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{act}");
+
+    // Control A: active passing control mapped to CC8.1.
+    let (status, ctrl_a) = call(
+        &app,
+        CONTROLS,
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "ctrl-a",
+            "title": "Change control A",
+            "objective": "Approve changes.",
+            "scope": "Production",
+            "ownerMemberId": "operator",
+            "applicability": "applicable",
+            "nextReviewOn": next_year
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{ctrl_a}");
+    let id_a = ctrl_a["control"]["id"].as_str().unwrap().to_owned();
+    record_manual_evidence(&app, &workspace, &operator, &id_a, "man-a", &today).await;
+
+    // Control B: active failing automated control mapped to CC6.1 (plus free-text SOC 2 citation).
+    let (status, ctrl_b) = call(
+        &app,
+        CONTROLS,
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "ctrl-b",
+            "title": "Access control B",
+            "objective": "Restrict production access.",
+            "scope": "Production",
+            "ownerMemberId": "operator",
+            "applicability": "applicable",
+            "nextReviewOn": next_year,
+            "evidenceCadence": "continuous_automated",
+            "automatedRule": "github.change-approval@1"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{ctrl_b}");
+    let id_b = ctrl_b["control"]["id"].as_str().unwrap().to_owned();
+
+    for (req_id, identifier, ctrl_id) in [
+        ("map-a", "CC8.1", id_a.as_str()),
+        ("map-b", "CC6.1", id_b.as_str()),
+    ] {
+        let (status, mapped) = call(
+            &app,
+            &format!("{soc2}/mappings"),
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "requestId": req_id,
+                "requirementIdentifier": identifier,
+                "controlId": ctrl_id
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{mapped}");
+    }
+    let (status, cited) = call(
+        &app,
+        &format!("{CONTROLS}/{id_b}/framework-references"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "expectedRevision": 1,
+            "framework": "soc2",
+            "edition": "2017",
+            "referenceCode": "CC6.2"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{cited}");
+
+    let (status, before_readiness) = call(&app, &format!("{soc2}/readiness"), Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{before_readiness}");
+    let before_na = before_readiness["readiness"]["figure"]["notApplicable"].as_i64().unwrap();
+    let before_met = before_readiness["readiness"]["figure"]["met"].as_i64().unwrap();
+    assert_eq!(before_met, 1);
+
+    // Before retirement, GapView lists Control B under CC6.1, unmappedCitations has Control B, and control-tests has it.
+    let (status, before_gaps) = call(&app, &format!("{soc2}/requirements"), Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{before_gaps}");
+    let cc6_before = before_gaps["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["identifier"] == "CC6.1")
+        .unwrap();
+    assert_eq!(cc6_before["state"], "mapped");
+    assert_eq!(cc6_before["controls"].as_array().unwrap().len(), 1);
+    assert!(
+        before_gaps["unmappedCitations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["controlId"] == id_b),
+        "expected Control B in unmappedCitations before retire: {before_gaps}"
+    );
+    let (status, before_tests) = call(
+        &app,
+        &format!("{soc2}/requirements/CC6.1/control-tests"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{before_tests}");
+    assert!(
+        !before_tests["tests"].as_array().unwrap().is_empty(),
+        "expected Control B automated rule in control-tests before retire: {before_tests}"
+    );
+
+    // Retire Control B.
+    let (status, retired) = call(
+        &app,
+        &format!("{CONTROLS}/{id_b}/retire"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "retire-b",
+            "reason": "Replaced by centralized IAM."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{retired}");
+
+    // After retirement: CC6.1 MUST stay not_met (never NotApplicable), with retiredControlCount = 1.
+    let (status, after_readiness) = call(&app, &format!("{soc2}/readiness"), Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{after_readiness}");
+    assert_eq!(
+        after_readiness["readiness"]["figure"]["notApplicable"].as_i64().unwrap(),
+        before_na,
+        "retiring the only mapped control must not mark requirement NotApplicable: {after_readiness}"
+    );
+    assert_eq!(
+        after_readiness["readiness"]["figure"]["met"].as_i64().unwrap(),
+        before_met
+    );
+    let cc6_gap = after_readiness["readiness"]["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["identifier"] == "CC6.1")
+        .expect("CC6.1 must remain in unmet requirements after retiring its only mapped control");
+    assert_eq!(cc6_gap["state"], "not_met");
+    assert_eq!(cc6_gap["retiredControlCount"], 1);
+
+    // GapView flips CC6.1 to no_control with retiredControlCount = 1 and drops Control B from unmappedCitations & control-tests.
+    let (status, after_gaps) = call(&app, &format!("{soc2}/requirements"), Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{after_gaps}");
+    let cc6_after = after_gaps["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["identifier"] == "CC6.1")
+        .unwrap();
+    assert_eq!(cc6_after["state"], "no_control");
+    assert!(cc6_after["controls"].as_array().unwrap().is_empty());
+    assert_eq!(cc6_after["retiredControlCount"], 1);
+    assert!(
+        !after_gaps["unmappedCitations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["controlId"] == id_b),
+        "retired control must leave unmappedCitations: {after_gaps}"
+    );
+    let (status, after_tests) = call(
+        &app,
+        &format!("{soc2}/requirements/CC6.1/control-tests"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{after_tests}");
+    assert!(
+        after_tests["tests"].as_array().unwrap().is_empty(),
+        "retired control must leave requirement control-tests: {after_tests}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn retiring_control_clears_work_queues_iso27001_and_caps_evidence_periods() {
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let today = utc_day(&pool, 0).await;
+    let next_year = utc_day(&pool, 365).await;
+    let iso_pack = "/api/framework-packs/shipped/iso-iec-27001/2022";
+
+    let (status, act) = call(
+        &app,
+        &format!("{iso_pack}/activation"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "act-iso",
+            "active": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{act}");
+
+    // Create a periodic monthly control backdated 120 days so multiple schedule periods exist.
+    let (status, created) = call(
+        &app,
+        CONTROLS,
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "ctrl-queue-retire",
+            "title": "Monthly legacy audit",
+            "objective": "Verify legacy cluster monthly.",
+            "scope": "Legacy cluster",
+            "ownerMemberId": "operator",
+            "applicability": "applicable",
+            "nextReviewOn": next_year,
+            "evidenceCadence": "periodic_manual",
+            "evidenceInterval": "monthly"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let id = created["control"]["id"].as_str().unwrap().to_owned();
+    let id_num: i64 = id.parse().unwrap();
+
+    sqlx::query(
+        "UPDATE program_controls SET created_at = statement_timestamp() - interval '120 days'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(id_num)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE program_control_revisions SET revised_at = statement_timestamp() - interval '120 days'
+         WHERE workspace_id = $1 AND control_id = $2",
+    )
+    .bind(&workspace)
+    .bind(id_num)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Map to ISO 27001 Annex A.5.1.
+    let (status, mapped) = call(
+        &app,
+        &format!("{iso_pack}/mappings"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "map-iso-a51",
+            "requirementIdentifier": "A.5.1",
+            "controlId": id
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{mapped}");
+
+    // Open an overdue evidence request.
+    let (status, req_created) = call(
+        &app,
+        &format!("{CONTROLS}/{id}/evidence-requests"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "ev-req-open",
+            "expectedRevision": 1,
+            "assigneeMemberId": "operator",
+            "prompt": "Provide legacy cluster log.",
+            "dueOn": today
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{req_created}");
+    let ev_req_id = req_created["request"]["id"].as_str().unwrap().to_owned();
+    let ev_req_num: i64 = ev_req_id.parse().unwrap();
+    sqlx::query(
+        "UPDATE control_evidence_requests SET due_on = (statement_timestamp() AT TIME ZONE 'UTC')::date - 5
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(ev_req_num)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Open a needs_work control-review remediation task.
+    let (status, reviewed) = call(
+        &app,
+        &format!("{CONTROLS}/{id}/reviews"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "rev-open-rem",
+            "expectedRevision": 1,
+            "outcome": "needs_work",
+            "note": "Needs logging update.",
+            "remediation": {
+                "ownerMemberId": "operator",
+                "severity": "high"
+            }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{reviewed}");
+    let review_id = reviewed["review"]["id"].as_str().unwrap().to_owned();
+    let rem_task_id = reviewed["review"]["remediationTaskId"].as_str().unwrap().to_owned();
+
+    // Before retirement: visible in My work, Needs attention, overdue readiness, remediations, and ISO 27001 readiness.
+    let (_, my_work_before) = call(&app, "/api/my-work", Some(&operator), None).await;
+    let has_item = |payload: &Value, kind: &str, item_id: &str| {
+        ["overdue", "dueSoon", "open"].iter().any(|group| {
+            payload["groups"][group]["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|item| item["kind"] == kind && item["id"] == item_id)
+        })
+    };
+    assert!(has_item(&my_work_before, "evidence_request", &ev_req_id));
+    assert!(has_item(&my_work_before, "remediation", &rem_task_id));
+
+    let (_, overdue_before) = call(
+        &app,
+        "/api/workspace/readiness/evidence-requests",
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert!(
+        overdue_before["requests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["id"] == ev_req_id),
+        "expected open overdue request before retire: {overdue_before}"
+    );
+    let (_, rems_before) = call(&app, "/api/remediations", Some(&operator), None).await;
+    assert!(
+        rems_before["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t["id"] == rem_task_id),
+        "expected open control_review remediation before retire: {rems_before}"
+    );
+    let (status, iso_before) = call(&app, "/api/iso-27001/readiness", Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{iso_before}");
+    let iso_controls_before = iso_before["controlsTotal"].as_i64().unwrap();
+    assert_eq!(iso_controls_before, 1);
+
+    // Retire the control and backdate retired_at to 70 days ago to test period capping.
+    let (status, retired) = call(
+        &app,
+        &format!("{CONTROLS}/{id}/retire"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "retire-queue-ctrl",
+            "reason": "Legacy cluster decommissioned."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{retired}");
+    sqlx::query(
+        "UPDATE program_controls SET retired_at = statement_timestamp() - interval '70 days'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(id_num)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let retired_utc_day: String = sqlx::query_scalar(
+        "SELECT (retired_at AT TIME ZONE 'UTC')::date::text FROM program_controls WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(id_num)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    // After retirement: gone from My work, Needs attention, overdue readiness, active remediations, and ISO 27001 active counts.
+    let (_, my_work_after) = call(&app, "/api/my-work", Some(&operator), None).await;
+    assert!(!has_item(&my_work_after, "evidence_request", &ev_req_id));
+    assert!(!has_item(&my_work_after, "remediation", &rem_task_id));
+
+    let (_, attention_after) = call(
+        &app,
+        "/api/workspace/readiness/needs-attention",
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert!(
+        !attention_after["groups"]["overdueEvidence"]["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["id"] == ev_req_id),
+        "retired control evidence request must leave Needs attention: {attention_after}"
+    );
+    assert!(
+        !attention_after["groups"]["openRemediations"]["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["id"] == rem_task_id),
+        "retired control remediation must leave Needs attention: {attention_after}"
+    );
+
+    let (_, overdue_after) = call(
+        &app,
+        "/api/workspace/readiness/evidence-requests",
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert!(
+        !overdue_after["requests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["id"] == ev_req_id),
+        "retired control request must leave overdue-request readiness: {overdue_after}"
+    );
+
+    let (_, rems_after) = call(&app, "/api/remediations", Some(&operator), None).await;
+    assert!(
+        !rems_after["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t["id"] == rem_task_id),
+        "retired control review remediation must leave default /api/remediations list: {rems_after}"
+    );
+    // Source-scoped history lookup on the control review still reads the remediation task.
+    let (status, source_rems) = call(
+        &app,
+        &format!("/api/remediations?sourceKind=control_review&sourceId={review_id}"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{source_rems}");
+    assert!(
+        source_rems["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t["id"] == rem_task_id),
+        "review history must still read its remediation task: {source_rems}"
+    );
+
+    let (status, iso_after) = call(&app, "/api/iso-27001/readiness", Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{iso_after}");
+    assert_eq!(iso_after["controlsTotal"].as_i64().unwrap(), 0);
+    assert_eq!(iso_after["controlsWithOwner"].as_i64().unwrap(), 0);
+
+    // Evidence periods stop at retired_at UTC date: zero periods start after retired_utc_day.
+    let (status, periods_after) = call(
+        &app,
+        &format!("{CONTROLS}/{id}/evidence-periods"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{periods_after}");
+    let periods = periods_after["periods"].as_array().unwrap();
+    assert!(!periods.is_empty(), "pre-retirement history periods must remain readable");
+    for period in periods {
+        let start = period["start"].as_str().unwrap();
+        assert!(
+            start <= retired_utc_day.as_str(),
+            "period starting {start} should not generate after retired_at UTC date {retired_utc_day}: {periods_after}"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn retired_control_rejects_all_write_routes_with_409_control_retired() {
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let second_op = sign_in(&pool, &app, &workspace, "second-op", Role::Operator).await;
+    let today = utc_day(&pool, 0).await;
+    let next_year = utc_day(&pool, 365).await;
+    let soc2 = "/api/framework-packs/shipped/aicpa-soc2-security/2017";
+    let retired_err = (StatusCode::CONFLICT, json!({"error": "control_retired"}));
+
+    let (status, act) = call(
+        &app,
+        &format!("{soc2}/activation"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "act-soc2-lock",
+            "active": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{act}");
+
+    let (status, created) = call(
+        &app,
+        CONTROLS,
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "ctrl-lock",
+            "title": "Locked control",
+            "objective": "Verify write lock.",
+            "scope": "Production",
+            "ownerMemberId": "operator",
+            "applicability": "applicable",
+            "nextReviewOn": next_year
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let id = created["control"]["id"].as_str().unwrap().to_owned();
+
+    // Seed check, item, open request, submitted request, framework mapping, citation, scope link, policy link, document.
+    let check_id = format!("chk-lock-{}", "7".repeat(59));
+    sqlx::query(
+        "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+         VALUES ($1, $2, 'Lock check', 'Synthetic', 'fixture/repo', statement_timestamp(), 'passed'::check_status, 'github.change-approval@1')",
+    )
+    .bind(&workspace)
+    .bind(&check_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, review) = call(&app, &format!("/api/checks/{check_id}/review"), Some(&operator), None).await;
+    let check_digest = review["evidenceRevisionDigest"].as_str().unwrap().to_owned();
+
+    let (status, item_resp) = call(
+        &app,
+        &format!("{CONTROLS}/{id}/evidence-items"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "lock-item-1",
+            "name": "Runbook",
+            "description": "Operations runbook.",
+            "type": "document",
+            "cadence": "kept_current",
+            "interval": null,
+            "providingRole": "Ops",
+            "need": "required",
+            "requiredWhen": null,
+            "rule": null
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{item_resp}");
+    let item_id = item_resp["item"]["id"].as_str().unwrap().to_owned();
+
+    let (status, open_req_resp) = call(
+        &app,
+        &format!("{CONTROLS}/{id}/evidence-requests"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "lock-evreq-open",
+            "expectedRevision": 1,
+            "assigneeMemberId": "operator",
+            "prompt": "Open request",
+            "dueOn": next_year
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{open_req_resp}");
+    let open_req_id = open_req_resp["request"]["id"].as_str().unwrap().to_owned();
+
+    let (status, sub_req_resp) = call(
+        &app,
+        &format!("{CONTROLS}/{id}/evidence-requests"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "lock-evreq-sub",
+            "expectedRevision": 1,
+            "assigneeMemberId": "operator",
+            "prompt": "Submitted request",
+            "dueOn": next_year
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{sub_req_resp}");
+    let sub_req_id = sub_req_resp["request"]["id"].as_str().unwrap().to_owned();
+    let (status, submitted) = call(
+        &app,
+        &format!("{CONTROLS}/{id}/evidence-requests/{sub_req_id}/submit"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "lock-sub-1",
+            "submission": {
+                "kind": "record",
+                "title": "Runbook PDF",
+                "documentReference": "runbook.pdf",
+                "documentDigest": format!("sha256:{}", "b".repeat(64)),
+                "evidenceOn": today
+            }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{submitted}");
+
+    let (status, fw_ref) = call(
+        &app,
+        &format!("{CONTROLS}/{id}/framework-references"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "expectedRevision": 1,
+            "framework": "nist_csf",
+            "edition": "2.0",
+            "referenceCode": "PR.AA-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{fw_ref}");
+    let ref_id = fw_ref["reference"]["id"].as_str().unwrap().to_owned();
+
+    let (status, scope_entry) = call(
+        &app,
+        "/api/program/scope",
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "lock-scope",
+            "kind": "system",
+            "name": "Core DB",
+            "description": "Primary database."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{scope_entry}");
+    let scope_id = scope_entry["entry"]["id"].as_str().unwrap().to_owned();
+    let (status, scope_link) = call(
+        &app,
+        &format!("{CONTROLS}/{id}/scope-links"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "expectedRevision": 1,
+            "scopeEntryId": scope_id
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{scope_link}");
+    let scope_link_id = scope_link["link"]["id"].as_str().unwrap().to_owned();
+
+    let (status, pol_created) = call(
+        &app,
+        "/api/program/policies",
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "lock-pol",
+            "title": "Security Policy",
+            "content": "Policy text."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{pol_created}");
+    let pol_id = pol_created["revision"]["policyId"].as_str().unwrap().to_owned();
+    let (status, pol_linked) = call(
+        &app,
+        &format!("/api/program/policies/{pol_id}/controls"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "lock-pol-link",
+            "controlIds": [id]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{pol_linked}");
+    let pol_link_id = pol_linked["links"][0]["id"].as_str().unwrap().to_owned();
+
+    let (status, mapped) = call(
+        &app,
+        &format!("{soc2}/mappings"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "lock-fw-map",
+            "requirementIdentifier": "CC8.1",
+            "controlId": id
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{mapped}");
+
+    let doc_id: i64 = sqlx::query_scalar(
+        "INSERT INTO evidence_documents (workspace_id, title, created_by_member_id, request_id)
+         VALUES ($1, 'Stored Runbook', 'operator', 'lock-doc') RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO evidence_document_versions
+            (workspace_id, document_id, version, file_name, content_type, size_bytes, digest, storage_key, uploaded_by_member_id, request_id)
+         VALUES ($1, $2, 1, 'runbook.pdf', 'application/pdf', 128, $3, 'lock/runbook.pdf', 'operator', 'lock-doc-v1')",
+    )
+    .bind(&workspace)
+    .bind(doc_id)
+    .bind(format!("sha256:{}", "c".repeat(64)))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Now retire the control.
+    let (status, retired) = call(
+        &app,
+        &format!("{CONTROLS}/{id}/retire"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "retire-lock-ctrl",
+            "reason": "Retired for write lock verification."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{retired}");
+
+    // Every single control-mutating write route must return 409 control_retired.
+    assert_eq!(
+        call(
+            &app,
+            &format!("{CONTROLS}/{id}/evidence-links"),
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "expectedRevision": 1,
+                "checkId": check_id,
+                "evidenceRevisionDigest": check_digest
+            })),
+        )
+        .await,
+        retired_err
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("{CONTROLS}/{id}/manual-evidence"),
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "requestId": "post-retire-man",
+                "expectedRevision": 1,
+                "title": "Late manual",
+                "documentReference": "late.pdf",
+                "documentDigest": format!("sha256:{}", "a".repeat(64)),
+                "evidenceOn": today
+            })),
+        )
+        .await,
+        retired_err
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("{CONTROLS}/{id}/document-pins"),
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "requestId": "post-retire-pin",
+                "documentId": doc_id.to_string(),
+                "version": 1,
+                "evidenceOn": today
+            })),
+        )
+        .await,
+        retired_err
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("{CONTROLS}/{id}/evidence-items"),
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "requestId": "post-retire-item",
+                "name": "Late item",
+                "description": "Blocked.",
+                "type": "document",
+                "cadence": "kept_current",
+                "interval": null,
+                "providingRole": "Ops",
+                "need": "required",
+                "requiredWhen": null,
+                "rule": null
+            })),
+        )
+        .await,
+        retired_err
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("{CONTROLS}/{id}/evidence-items/{item_id}/documents"),
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "requestId": "post-retire-item-doc",
+                "documentId": doc_id.to_string(),
+                "version": 1,
+                "evidenceOn": today
+            })),
+        )
+        .await,
+        retired_err
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("{CONTROLS}/{id}/evidence-items/{item_id}/checks"),
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "requestId": "post-retire-item-chk",
+                "checkId": check_id,
+                "evidenceRevisionDigest": check_digest
+            })),
+        )
+        .await,
+        retired_err
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("{CONTROLS}/{id}/evidence-requests"),
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "requestId": "post-retire-evreq",
+                "expectedRevision": 1,
+                "assigneeMemberId": "operator",
+                "prompt": "Blocked request",
+                "dueOn": next_year
+            })),
+        )
+        .await,
+        retired_err
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("{CONTROLS}/{id}/evidence-requests/{open_req_id}/submit"),
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "requestId": "post-retire-submit",
+                "submission": {
+                    "kind": "record",
+                    "title": "Blocked submit",
+                    "documentReference": "blocked.pdf",
+                    "documentDigest": format!("sha256:{}", "e".repeat(64)),
+                    "evidenceOn": today
+                }
+            })),
+        )
+        .await,
+        retired_err
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("{CONTROLS}/{id}/evidence-requests/{sub_req_id}/review"),
+            Some(&second_op),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "second-op",
+                "requestId": "post-retire-evrev",
+                "attempt": 1,
+                "review": { "kind": "accepted", "reason": "Blocked." }
+            })),
+        )
+        .await,
+        retired_err
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("{CONTROLS}/{id}/evidence-requests/{open_req_id}/reassign"),
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "requestId": "post-retire-reassign",
+                "assigneeMemberId": "second-op",
+                "reason": "Blocked."
+            })),
+        )
+        .await,
+        retired_err
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("{CONTROLS}/{id}/reviews"),
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "requestId": "post-retire-review",
+                "expectedRevision": 1,
+                "outcome": "no_change",
+                "note": "Blocked."
+            })),
+        )
+        .await,
+        retired_err
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("{CONTROLS}/{id}/framework-references"),
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "expectedRevision": 1,
+                "framework": "nist_csf",
+                "edition": "2.0",
+                "referenceCode": "PR.AA-02"
+            })),
+        )
+        .await,
+        retired_err
+    );
+    assert_eq!(
+        delete(
+            &app,
+            &format!("{CONTROLS}/{id}/framework-references/{ref_id}"),
+            Some(&operator),
+        )
+        .await,
+        retired_err
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("{CONTROLS}/{id}/scope-links"),
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "expectedRevision": 1,
+                "scopeEntryId": scope_id
+            })),
+        )
+        .await,
+        retired_err
+    );
+    assert_eq!(
+        delete(
+            &app,
+            &format!("{CONTROLS}/{id}/scope-links/{scope_link_id}"),
+            Some(&operator),
+        )
+        .await,
+        retired_err
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("/api/program/policies/{pol_id}/controls"),
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "requestId": "post-retire-pol-link",
+                "controlIds": [id]
+            })),
+        )
+        .await,
+        retired_err
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("/api/program/policies/{pol_id}/controls/{pol_link_id}/unlink"),
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "requestId": "post-retire-pol-unlink"
+            })),
+        )
+        .await,
+        retired_err
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("{soc2}/mappings"),
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "requestId": "post-retire-fw-map",
+                "requirementIdentifier": "CC6.1",
+                "controlId": id
+            })),
+        )
+        .await,
+        retired_err
+    );
+    assert_eq!(
+        delete(
+            &app,
+            &format!("{soc2}/mappings/CC8.1/{id}"),
+            Some(&operator),
+        )
+        .await,
+        retired_err
+    );
+    assert_eq!(
+        call(
+            &app,
+            "/api/controls/reassign-owner",
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "requestId": "post-retire-bulk-owner",
+                "controlIds": [id],
+                "ownerMemberId": "second-op"
+            })),
+        )
+        .await,
+        retired_err
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn health_latest_failed_check_at_item_linked_check_ids_and_readiness_parity() {
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let old_day = utc_day(&pool, -130).await;
+    let next_year = utc_day(&pool, 365).await;
+    let soc2 = "/api/framework-packs/shipped/aicpa-soc2-security/2017";
+
+    let (status, act) = call(
+        &app,
+        &format!("{soc2}/activation"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "act-soc2-parity",
+            "active": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{act}");
+
+    // 1. Check failed timestamp + multi-check linkedCheckIds (595-4 & 595-9).
+    let (status, created) = call(
+        &app,
+        CONTROLS,
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "ctrl-check-ts",
+            "title": "PR checks",
+            "objective": "Verify checks.",
+            "scope": "Repos",
+            "ownerMemberId": "operator",
+            "applicability": "applicable",
+            "nextReviewOn": next_year
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let cid = created["control"]["id"].as_str().unwrap().to_owned();
+
+    let (status, item_resp) = call(
+        &app,
+        &format!("{CONTROLS}/{cid}/evidence-items"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "auto-item-1",
+            "name": "Automated check",
+            "description": "Linked checks.",
+            "type": "automated",
+            "cadence": "continuous",
+            "interval": null,
+            "providingRole": "Eng",
+            "need": "required",
+            "requiredWhen": null,
+            "rule": null
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{item_resp}");
+    let auto_item_id = item_resp["item"]["id"].as_str().unwrap().to_owned();
+
+    let older_fail = format!("chk-old-fail-{}", "1".repeat(55));
+    let newer_insuff = format!("chk-new-ins-{}", "2".repeat(56));
+    sqlx::query(
+        "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+         VALUES
+           ($1, $2, 'Older failed', 'Synthetic', 'fixture/repo', statement_timestamp() - interval '2 days', 'failed'::check_status, 'github.change-approval@1'),
+           ($1, $3, 'Newer insufficient', 'Synthetic', 'fixture/repo', statement_timestamp(), 'insufficient_evidence'::check_status, 'github.change-approval@1')",
+    )
+    .bind(&workspace)
+    .bind(&older_fail)
+    .bind(&newer_insuff)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    for (req_id, chk) in [("lnk-1", older_fail.as_str()), ("lnk-2", newer_insuff.as_str())] {
+        let (_, rev) = call(&app, &format!("/api/checks/{chk}/review"), Some(&operator), None).await;
+        let digest = rev["evidenceRevisionDigest"].as_str().unwrap();
+        let (status, linked) = call(
+            &app,
+            &format!("{CONTROLS}/{cid}/evidence-items/{auto_item_id}/checks"),
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "requestId": req_id,
+                "checkId": chk,
+                "evidenceRevisionDigest": digest
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{linked}");
+    }
+
+    let current = read_current_from_revisions(&app, &operator, &cid).await;
+    assert_eq!(current["health"]["state"], "check_failed");
+    assert_eq!(current["health"]["latestCheckResult"], "insufficient_evidence");
+    assert!(current["health"]["latestFailedCheckAt"].is_string());
+    assert_ne!(
+        current["health"]["latestFailedCheckAt"],
+        current["health"]["latestCheckAt"],
+        "latestFailedCheckAt must report the failing check's timestamp, not the newer insufficient check: {current}"
+    );
+
+    let (status, items_page) = call(
+        &app,
+        &format!("{CONTROLS}/{cid}/evidence-items"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{items_page}");
+    let linked_ids: Vec<&str> = items_page["items"][0]["linkedCheckIds"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|v| v.as_str())
+        .collect();
+    assert!(linked_ids.contains(&older_fail.as_str()), "{items_page}");
+    assert!(linked_ids.contains(&newer_insuff.as_str()), "{items_page}");
+
+    // 2. Periodic item with interval: null inherits quarterly control interval in framework readiness (595-10a).
+    let (status, per_ctrl) = call(
+        &app,
+        CONTROLS,
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "ctrl-periodic-readiness",
+            "title": "Quarterly access review",
+            "objective": "Review access quarterly.",
+            "scope": "Production",
+            "ownerMemberId": "operator",
+            "applicability": "applicable",
+            "nextReviewOn": next_year,
+            "evidenceCadence": "periodic_manual",
+            "evidenceInterval": "quarterly"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{per_ctrl}");
+    let pid = per_ctrl["control"]["id"].as_str().unwrap().to_owned();
+
+    // Give the control current manual evidence today, plus a required periodic item with interval: null
+    // whose own linked document is 130 days old (> 1 quarter = stale).
+    let today = utc_day(&pool, 0).await;
+    record_manual_evidence(&app, &workspace, &operator, &pid, "man-today", &today).await;
+    let (status, per_item) = call(
+        &app,
+        &format!("{CONTROLS}/{pid}/evidence-items"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "per-item-1",
+            "name": "Quarterly review signoff",
+            "description": "Quarterly signoff export.",
+            "type": "document",
+            "cadence": "periodic",
+            "interval": null,
+            "providingRole": "IT",
+            "need": "required",
+            "requiredWhen": null,
+            "rule": null
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{per_item}");
+    let per_item_id = per_item["item"]["id"].as_str().unwrap().to_owned();
+
+    let doc_id: i64 = sqlx::query_scalar(
+        "INSERT INTO evidence_documents (workspace_id, title, created_by_member_id, request_id)
+         VALUES ($1, 'Old Q review', 'operator', 'old-q-doc') RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO evidence_document_versions
+            (workspace_id, document_id, version, file_name, content_type, size_bytes, digest, storage_key, uploaded_by_member_id, request_id)
+         VALUES ($1, $2, 1, 'old.pdf', 'application/pdf', 64, $3, 'old/old.pdf', 'operator', 'old-q-doc-v1')",
+    )
+    .bind(&workspace)
+    .bind(doc_id)
+    .bind(format!("sha256:{}", "d".repeat(64)))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, doc_linked) = call(
+        &app,
+        &format!("{CONTROLS}/{pid}/evidence-items/{per_item_id}/documents"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "link-old-doc",
+            "documentId": doc_id.to_string(),
+            "version": 1,
+            "evidenceOn": old_day
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{doc_linked}");
+    assert_eq!(doc_linked["item"]["state"], "stale");
+
+    let (status, mapped) = call(
+        &app,
+        &format!("{soc2}/mappings"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "map-periodic-parity",
+            "requirementIdentifier": "CC8.1",
+            "controlId": pid
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{mapped}");
+    let (status, readiness) = call(&app, &format!("{soc2}/readiness"), Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{readiness}");
+    assert!(
+        readiness["readiness"]["evidenceDocuments"]["missing"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["itemId"] == per_item_id && item["state"] == "stale"),
+        "framework readiness must inherit quarterly interval and flag stale periodic item: {readiness}"
+    );
+    assert!(
+        readiness["readiness"]["requirements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["identifier"] == "CC8.1" && r["state"] == "not_met"),
+        "CC8.1 must be not_met when periodic item inheriting control interval is stale: {readiness}"
+    );
+
+    // 3. Unreported custom-rule check counts in evidence item insufficientCheckCount (595-10b).
+    let (status, rule_resp) = call(
+        &app,
+        "/api/custom-rules",
+        Some(&operator),
+        Some(json!({
+            "requestId": "def-stale-rule",
+            "id": "backups.nightly-parity",
+            "title": "Nightly backup parity",
+            "description": "Nightly backup restore check.",
+            "passesWhen": "Restore succeeded.",
+            "failsWhen": "Restore failed.",
+            "cadenceHours": 24
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{rule_resp}");
+    let (_, token_page) = call(&app, "/api/api-tokens", Some(&operator), None).await;
+    let (status, tok_resp) = call(
+        &app,
+        "/api/api-tokens",
+        Some(&operator),
+        Some(json!({
+            "requestId": "tok-nr-parity",
+            "name": "Nightly backup script",
+            "scopes": ["push_check_results"],
+            "customRules": ["backups.nightly-parity"],
+            "expiresOn": token_page["expiry"]["defaultExpiresOn"]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{tok_resp}");
+    let api_token_id: i64 = tok_resp["token"]["id"].as_str().unwrap().parse().unwrap();
+
+    let stale_custom_chk = format!("chk-custom-nr-{}", "9".repeat(54));
+    sqlx::query(
+        "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+         VALUES ($1, $2, 'Nightly backup', 'Synthetic', 'db-1', statement_timestamp() - interval '72 hours', 'passed'::check_status, 'backups.nightly-parity@1')",
+    )
+    .bind(&workspace)
+    .bind(&stale_custom_chk)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO custom_rule_results
+            (workspace_id, check_id, rule_id, api_token_id, idempotency_key, request_digest, subject, reported_outcome, observed_at, received_at, coverage)
+         VALUES ($1, $2, 'backups.nightly-parity', $3, 'nr-idem-1', $4, 'db-1', 'passed'::check_status, statement_timestamp() - interval '72 hours', statement_timestamp() - interval '72 hours', 'complete')",
+    )
+    .bind(&workspace)
+    .bind(&stale_custom_chk)
+    .bind(api_token_id)
+    .bind([0u8; 32].as_slice())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, rev) = call(&app, &format!("/api/checks/{stale_custom_chk}/review"), Some(&operator), None).await;
+    let nr_digest = rev["evidenceRevisionDigest"].as_str().unwrap();
+    let (status, nr_ctrl) = call(
+        &app,
+        CONTROLS,
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "ctrl-nr-item",
+            "title": "Custom rule control",
+            "objective": "Verify nightly backups.",
+            "scope": "Databases",
+            "ownerMemberId": "operator",
+            "applicability": "applicable",
+            "nextReviewOn": next_year
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{nr_ctrl}");
+    let nr_id = nr_ctrl["control"]["id"].as_str().unwrap().to_owned();
+    let (status, nr_item) = call(
+        &app,
+        &format!("{CONTROLS}/{nr_id}/evidence-items"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "nr-item-1",
+            "name": "Nightly backup test",
+            "description": "Custom rule check.",
+            "type": "automated",
+            "cadence": "continuous",
+            "interval": null,
+            "providingRole": "Ops",
+            "need": "required",
+            "requiredWhen": null,
+            "rule": null
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{nr_item}");
+    let nr_item_id = nr_item["item"]["id"].as_str().unwrap().to_owned();
+    let (status, nr_linked) = call(
+        &app,
+        &format!("{CONTROLS}/{nr_id}/evidence-items/{nr_item_id}/checks"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "nr-link-1",
+            "checkId": stale_custom_chk,
+            "evidenceRevisionDigest": nr_digest
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{nr_linked}");
+    assert_eq!(
+        nr_linked["item"]["insufficientCheckCount"], 1,
+        "unreported custom-rule passed check must increment insufficientCheckCount: {nr_linked}"
+    );
+    let nr_current = read_current_from_revisions(&app, &operator, &nr_id).await;
+    assert_eq!(nr_current["health"]["state"], "check_insufficient");
+    assert_eq!(nr_current["health"]["notReportedChecks"], 1);
 }

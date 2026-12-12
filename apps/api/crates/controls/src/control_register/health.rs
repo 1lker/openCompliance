@@ -70,6 +70,10 @@ pub struct ControlHealth {
     /// Timestamp of that newest pinned check.
     #[schema(required = true)]
     pub latest_check_at: Option<DateTime<Utc>>,
+    /// Timestamp of the newest pinned failing check on the current revision, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub latest_failed_check_at: Option<DateTime<Utc>>,
     /// Distinct non-tombstoned checks pinned to the current revision whose worst outcome is failed.
     pub failed_checks: i64,
     /// Distinct non-tombstoned checks pinned to the current revision whose worst outcome is
@@ -200,6 +204,7 @@ pub(crate) fn health_join(
                 'evidenceDate', {freshness_on},
                 'latestCheckResult', latest_check.result,
                 'latestCheckAt', latest_check.checked_at,
+                'latestFailedCheckAt', pinned_checks.latest_failed_check_at,
                 'failedChecks', pinned_checks.failed_checks,
                 'insufficientChecks', pinned_checks.insufficient_checks,
                 'notReportedChecks', pinned_checks.not_reported_checks,
@@ -215,12 +220,14 @@ pub(crate) fn health_join(
             FROM (SELECT TRUE) _health_anchor
             CROSS JOIN LATERAL (
                 SELECT count(*) FILTER (WHERE per_check.result = 'failed')::bigint AS failed_checks,
+                       max(per_check.checked_at) FILTER (WHERE per_check.result = 'failed') AS latest_failed_check_at,
                        count(*) FILTER (WHERE per_check.result = 'insufficient_evidence')::bigint AS insufficient_checks,
                        count(*) FILTER (WHERE per_check.result = 'passed' AND per_check.not_reported)::bigint AS not_reported_checks,
                        count(*) FILTER (WHERE per_check.result = 'passed' AND NOT per_check.not_reported)::bigint AS passed_checks
                 FROM (
                     SELECT DISTINCT ON (link.check_id)
                            link.result,
+                           link.checked_at,
                            {not_reported} AS not_reported
                     FROM control_evidence_links link
                     WHERE (link.workspace_id, link.control_id, link.control_revision)

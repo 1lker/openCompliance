@@ -739,6 +739,7 @@ pub async fn reassign_owner_revision(
     owner_member_id: &str,
     request_id: &str,
 ) -> Result<Option<i32>, AppError> {
+    require_not_retired(connection, member, control_id).await?;
     let mut head = current_head(&mut *connection, member, control_id).await?;
     if head.definition.owner_member_id == owner_member_id {
         return Ok(None);
@@ -780,6 +781,7 @@ pub async fn move_next_review_revision(
     next_review_on: NaiveDate,
     request_id: &str,
 ) -> Result<i32, AppError> {
+    require_not_retired(connection, member, control_id).await?;
     let mut head = current_head(&mut *connection, member, control_id).await?;
     let next_rev = head
         .revision

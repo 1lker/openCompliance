@@ -29,6 +29,7 @@ use crate::{
         ControlQuery, PAGE_SIZE,
         framework_references::Framework,
         policies::links::PolicyStanding,
+        retirement::require_not_retired,
         revisions::{current_revision, require_control},
         starter_controls::adoption::{self as starter_adoption, NotAdoptedEntry},
     },
@@ -91,6 +92,10 @@ struct RequirementRow {
     details: Option<JsonColumn<RequirementDetails>>,
 }
 
+fn is_zero(value: &i64) -> bool {
+    *value == 0
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Requirement {
@@ -109,6 +114,10 @@ pub(crate) struct Requirement {
     #[serde(skip_serializing_if = "Option::is_none")]
     readiness: Option<RequirementReadiness>,
     controls: Vec<MappedControl>,
+    /// Number of retired controls still mapped to this requirement when no active control is mapped.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    #[schema(required = false)]
+    retired_control_count: i64,
     /// Starter controls for this requirement the team chose not to adopt.
     not_adopted: Vec<NotAdoptedEntry>,
     /// Policies currently linked to the mapped controls, each once.
@@ -205,7 +214,9 @@ pub async fn requirements(
          JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
          JOIN program_controls c ON (c.workspace_id, c.id) = (m.workspace_id, m.control_id)
          {CONTROL_SNAPSHOT}
-         WHERE m.workspace_id = $1 AND r.pack_id = $2 AND m.unmapped_at IS NULL
+         WHERE m.workspace_id = $1 AND r.pack_id = $2
+           AND m.unmapped_at IS NULL
+           AND c.retired_at IS NULL
          ORDER BY m.id"
     ))
     .bind(&member.workspace_id)
@@ -213,6 +224,23 @@ pub async fn requirements(
     .fetch_all(&mut *tx)
     .await
     .map_err(database_unavailable)?;
+    let retired_controls: HashMap<i64, i64> = sqlx::query_as::<_, (i64, i64)>(
+        "SELECT m.requirement_id, count(DISTINCT m.control_id)::bigint
+         FROM framework_requirement_mappings m
+         JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
+         JOIN program_controls c ON (c.workspace_id, c.id) = (m.workspace_id, m.control_id)
+         WHERE m.workspace_id = $1 AND r.pack_id = $2
+           AND m.unmapped_at IS NULL
+           AND c.retired_at IS NOT NULL
+         GROUP BY m.requirement_id",
+    )
+    .bind(&member.workspace_id)
+    .bind(pack.id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(database_unavailable)?
+    .into_iter()
+    .collect();
     let unmapped_citations = if pack.has_legacy_framework {
         sqlx::query_as::<_, UnmappedCitation>(&format!(
             "SELECT DISTINCT c.id::text AS control_id,
@@ -226,6 +254,7 @@ pub async fn requirements(
              LEFT JOIN framework_pack_requirements r
                ON (r.workspace_id, r.pack_id) = (p.workspace_id, p.id) AND upper(r.identifier) = f.reference_code
              WHERE p.workspace_id = $1 AND p.id = $2
+               AND c.retired_at IS NULL
                AND NOT EXISTS (
                    SELECT 1 FROM framework_requirement_mappings m
                    WHERE (m.workspace_id, m.requirement_id, m.control_id) = (r.workspace_id, r.id, c.id)
@@ -258,6 +287,7 @@ pub async fn requirements(
             .iter()
             .map(|mapping| (mapping.requirement_id, mapping.control_row_id))
             .collect(),
+        retired_controls: retired_controls.clone(),
     };
     let judged = readiness::compute_with_preloaded(
         &mut tx, &member, pack.id, &path, window, preloaded, true,
@@ -311,6 +341,11 @@ pub async fn requirements(
             }
         }
         let policies = requirement_policies.into_values().cloned().collect();
+        let retired_control_count = if controls.is_empty() {
+            retired_controls.get(&row.id).copied().unwrap_or(0)
+        } else {
+            0
+        };
         requirements.push(Requirement {
             identifier: row.identifier.clone(),
             title: row.title.clone(),
@@ -324,6 +359,7 @@ pub async fn requirements(
             state,
             readiness: judged.requirements.get(&row.id).copied(),
             controls,
+            retired_control_count,
             not_adopted: not_adopted.remove(&row.identifier).unwrap_or_default(),
             policies,
         });
@@ -553,6 +589,7 @@ pub async fn map(
         return Err(conflict(ErrorCode::RequirementIsSection));
     }
     require_control(&mut tx, &member, control_id, true).await?;
+    require_not_retired(&mut tx, &member, control_id).await?;
     let revision = current_revision(&mut tx, &member, control_id).await?;
     // Insert a new mapping or re-open an ended row in place, keeping its original mapped_at,
     // control_revision and mapped_by_member_id so undo and remapping never duplicate rows.
@@ -672,6 +709,7 @@ pub async fn unmap(
         return Err(conflict(ErrorCode::RequirementIsSection));
     }
     require_control(&mut tx, &member, control_id, true).await?;
+    require_not_retired(&mut tx, &member, control_id).await?;
     let mapping = sqlx::query_as::<_, Mapping>(&format!(
         "UPDATE framework_requirement_mappings m
          SET unmapped_at = statement_timestamp(), unmapped_by_member_id = $4

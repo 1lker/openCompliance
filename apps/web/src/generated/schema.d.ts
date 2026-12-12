@@ -12849,6 +12849,11 @@ export interface components {
             latestCheckAt: string | null;
             latestCheckResult: null | components["schemas"]["CheckStatus"];
             /**
+             * Format: date-time
+             * @description Timestamp of the newest pinned failing check on the current revision, if any.
+             */
+            latestFailedCheckAt?: string | null;
+            /**
              * Format: int64
              * @description Active required evidence items that are missing or stale.
              */
@@ -16703,13 +16708,15 @@ export interface components {
             id: string;
             /**
              * Format: int64
-             * @description Distinct covering checks whose pinned outcome is insufficient evidence.
+             * @description Distinct covering checks whose pinned outcome is insufficient evidence or unreported custom rule.
              */
             insufficientCheckCount?: number;
             latestCheck: null | components["schemas"]["LinkedEvidenceCheck"];
             latestDocument: null | components["schemas"]["LinkedEvidenceDocument"];
             /** @description The shipped item it was attached from; absent for items the team added. */
             libraryItemId: string | null;
+            /** @description Distinct check IDs currently covering this item on the control's current revision. */
+            linkedCheckIds?: string[];
             /** @description Why the item does not apply, while it is not applicable. */
             notApplicableReason: string | null;
             /** Format: date-time */
@@ -27686,6 +27693,11 @@ export interface components {
             /** @description Policies currently linked to the mapped controls, each once. */
             policies: components["schemas"]["PolicyStanding"][];
             readiness?: null | components["schemas"]["RequirementReadiness"];
+            /**
+             * Format: int64
+             * @description Number of retired controls still mapped to this requirement when no active control is mapped.
+             */
+            retiredControlCount?: number;
             state: components["schemas"]["RequirementState"];
             title: string;
         };
@@ -27770,6 +27782,11 @@ export interface components {
         /** @description A requirement that applies and is not met. */
         RequirementGap: {
             identifier: string;
+            /**
+             * Format: int64
+             * @description Number of retired controls still mapped to this requirement when no active control covers it.
+             */
+            retiredControlCount?: number;
             state: components["schemas"]["RequirementReadiness"];
             title: string;
         };

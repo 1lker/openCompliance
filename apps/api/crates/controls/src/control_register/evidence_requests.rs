@@ -10,6 +10,7 @@ use chrono::Datelike;
 
 use super::{
     ControlQuery, PAGE_SIZE,
+    retirement::require_not_retired,
     revisions::{current_revision, require_control, require_own_control},
 };
 use crate::{
@@ -187,6 +188,7 @@ pub async fn create(
         }
         (StatusCode::OK, saved)
     } else {
+        require_not_retired(&mut tx, &member, id).await?;
         eligible?;
         if current_revision(&mut tx, &member, id).await? != input.expected_revision {
             return Err(conflict(ErrorCode::RevisionChanged));

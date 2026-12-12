@@ -12,7 +12,7 @@ use sqlx::FromRow;
 use utoipa::ToSchema;
 
 use super::{
-    ControlQuery, PAGE_SIZE,
+    ControlActivity, ControlQuery, PAGE_SIZE, record_activity,
     retirement::{require_active_control, require_not_retired},
     revisions::{current_revision, require_control},
 };
@@ -279,6 +279,15 @@ pub async fn remove(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
+    let revision = current_revision(&mut tx, &member, id).await?;
+    record_activity(
+        &mut tx,
+        &member,
+        id,
+        revision,
+        ControlActivity::FrameworkRequirementUnmapped,
+    )
+    .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(FrameworkReferenceResponse {
         access: member,
