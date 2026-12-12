@@ -1065,14 +1065,20 @@ async fn retiring_mapped_control_drops_framework_coverage_instead_of_not_applica
     .await;
     assert_eq!(status, StatusCode::CREATED, "{cited}");
 
-    let (status, before_readiness) = call(&app, &format!("{soc2}/readiness"), Some(&operator), None).await;
+    let (status, before_readiness) =
+        call(&app, &format!("{soc2}/readiness"), Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK, "{before_readiness}");
-    let before_na = before_readiness["readiness"]["figure"]["notApplicable"].as_i64().unwrap();
-    let before_met = before_readiness["readiness"]["figure"]["met"].as_i64().unwrap();
+    let before_na = before_readiness["readiness"]["figure"]["notApplicable"]
+        .as_i64()
+        .unwrap();
+    let before_met = before_readiness["readiness"]["figure"]["met"]
+        .as_i64()
+        .unwrap();
     assert_eq!(before_met, 1);
 
     // Before retirement, GapView lists Control B under CC6.1, unmappedCitations has Control B, and control-tests has it.
-    let (status, before_gaps) = call(&app, &format!("{soc2}/requirements"), Some(&operator), None).await;
+    let (status, before_gaps) =
+        call(&app, &format!("{soc2}/requirements"), Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK, "{before_gaps}");
     let cc6_before = before_gaps["requirements"]
         .as_array()
@@ -1119,15 +1125,20 @@ async fn retiring_mapped_control_drops_framework_coverage_instead_of_not_applica
     assert_eq!(status, StatusCode::CREATED, "{retired}");
 
     // After retirement: CC6.1 MUST stay not_met (never NotApplicable), with retiredControlCount = 1.
-    let (status, after_readiness) = call(&app, &format!("{soc2}/readiness"), Some(&operator), None).await;
+    let (status, after_readiness) =
+        call(&app, &format!("{soc2}/readiness"), Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK, "{after_readiness}");
     assert_eq!(
-        after_readiness["readiness"]["figure"]["notApplicable"].as_i64().unwrap(),
+        after_readiness["readiness"]["figure"]["notApplicable"]
+            .as_i64()
+            .unwrap(),
         before_na,
         "retiring the only mapped control must not mark requirement NotApplicable: {after_readiness}"
     );
     assert_eq!(
-        after_readiness["readiness"]["figure"]["met"].as_i64().unwrap(),
+        after_readiness["readiness"]["figure"]["met"]
+            .as_i64()
+            .unwrap(),
         before_met
     );
     let cc6_gap = after_readiness["readiness"]["requirements"]
@@ -1140,7 +1151,8 @@ async fn retiring_mapped_control_drops_framework_coverage_instead_of_not_applica
     assert_eq!(cc6_gap["retiredControlCount"], 1);
 
     // GapView flips CC6.1 to no_control with retiredControlCount = 1 and drops Control B from unmappedCitations & control-tests.
-    let (status, after_gaps) = call(&app, &format!("{soc2}/requirements"), Some(&operator), None).await;
+    let (status, after_gaps) =
+        call(&app, &format!("{soc2}/requirements"), Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK, "{after_gaps}");
     let cc6_after = after_gaps["requirements"]
         .as_array()
@@ -1307,7 +1319,10 @@ async fn retiring_control_clears_work_queues_iso27001_and_caps_evidence_periods(
     .await;
     assert_eq!(status, StatusCode::CREATED, "{reviewed}");
     let review_id = reviewed["review"]["id"].as_str().unwrap().to_owned();
-    let rem_task_id = reviewed["review"]["remediationTaskId"].as_str().unwrap().to_owned();
+    let rem_task_id = reviewed["review"]["remediationTaskId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let rem_task_num: i64 = rem_task_id.parse().unwrap();
     sqlx::query(
         "UPDATE remediation_tasks
@@ -1324,13 +1339,15 @@ async fn retiring_control_clears_work_queues_iso27001_and_caps_evidence_periods(
     // Before retirement: visible in My work, Needs attention, overdue readiness, remediations, and ISO 27001 readiness.
     let (_, my_work_before) = call(&app, "/api/my-work", Some(&operator), None).await;
     let has_item = |payload: &Value, kind: &str, item_id: &str| {
-        ["overdue", "dueSoon", "upcoming", "waiting", "noDate"].iter().any(|group| {
-            payload["groups"][group]["items"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|item| item["kind"] == kind && item["id"] == item_id)
-        })
+        ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
+            .iter()
+            .any(|group| {
+                payload["groups"][group]["items"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|item| item["kind"] == kind && item["id"] == item_id)
+            })
     };
     assert!(has_item(&my_work_before, "evidence_request", &ev_req_id));
     assert!(has_item(&my_work_before, "remediation_task", &rem_task_id));
@@ -1514,7 +1531,10 @@ async fn retiring_control_clears_work_queues_iso27001_and_caps_evidence_periods(
     .await;
     assert_eq!(status, StatusCode::OK, "{periods_after}");
     let periods = periods_after["periods"].as_array().unwrap();
-    assert!(!periods.is_empty(), "pre-retirement history periods must remain readable");
+    assert!(
+        !periods.is_empty(),
+        "pre-retirement history periods must remain readable"
+    );
     for period in periods {
         let start = period["start"].as_str().unwrap();
         assert!(
@@ -1582,8 +1602,17 @@ async fn retired_control_rejects_all_write_routes_with_409_control_retired() {
     .execute(&pool)
     .await
     .unwrap();
-    let (_, review) = call(&app, &format!("/api/checks/{check_id}/review"), Some(&operator), None).await;
-    let check_digest = review["evidenceRevisionDigest"].as_str().unwrap().to_owned();
+    let (_, review) = call(
+        &app,
+        &format!("/api/checks/{check_id}/review"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    let check_digest = review["evidenceRevisionDigest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (status, item_resp) = call(
         &app,
@@ -1725,7 +1754,10 @@ async fn retired_control_rejects_all_write_routes_with_409_control_retired() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{pol_created}");
-    let pol_id = pol_created["revision"]["policyId"].as_str().unwrap().to_owned();
+    let pol_id = pol_created["revision"]["policyId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let (status, pol_linked) = call(
         &app,
         &format!("/api/program/policies/{pol_id}/controls"),
@@ -2196,8 +2228,17 @@ async fn health_latest_failed_check_at_item_linked_check_ids_and_readiness_parit
     .await
     .unwrap();
 
-    for (req_id, chk) in [("lnk-1", older_fail.as_str()), ("lnk-2", newer_insuff.as_str())] {
-        let (_, rev) = call(&app, &format!("/api/checks/{chk}/review"), Some(&operator), None).await;
+    for (req_id, chk) in [
+        ("lnk-1", older_fail.as_str()),
+        ("lnk-2", newer_insuff.as_str()),
+    ] {
+        let (_, rev) = call(
+            &app,
+            &format!("/api/checks/{chk}/review"),
+            Some(&operator),
+            None,
+        )
+        .await;
         let digest = rev["evidenceRevisionDigest"].as_str().unwrap();
         let (status, linked) = call(
             &app,
@@ -2217,11 +2258,13 @@ async fn health_latest_failed_check_at_item_linked_check_ids_and_readiness_parit
 
     let current = read_current_from_revisions(&app, &operator, &cid).await;
     assert_eq!(current["health"]["state"], "check_failed");
-    assert_eq!(current["health"]["latestCheckResult"], "insufficient_evidence");
+    assert_eq!(
+        current["health"]["latestCheckResult"],
+        "insufficient_evidence"
+    );
     assert!(current["health"]["latestFailedCheckAt"].is_string());
     assert_ne!(
-        current["health"]["latestFailedCheckAt"],
-        current["health"]["latestCheckAt"],
+        current["health"]["latestFailedCheckAt"], current["health"]["latestCheckAt"],
         "latestFailedCheckAt must report the failing check's timestamp, not the newer insufficient check: {current}"
     );
 
@@ -2418,7 +2461,13 @@ async fn health_latest_failed_check_at_item_linked_check_ids_and_readiness_parit
     .execute(&pool)
     .await
     .unwrap();
-    let (_, rev) = call(&app, &format!("/api/checks/{stale_custom_chk}/review"), Some(&operator), None).await;
+    let (_, rev) = call(
+        &app,
+        &format!("/api/checks/{stale_custom_chk}/review"),
+        Some(&operator),
+        None,
+    )
+    .await;
     let nr_digest = rev["evidenceRevisionDigest"].as_str().unwrap();
     let (status, nr_ctrl) = call(
         &app,

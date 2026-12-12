@@ -453,10 +453,7 @@ test(
       // 4. Evidence -> add a required evidence item on the control, upload a PDF document and link it.
       await clickStageAction(page, "Evidence", /\/controls$/);
       await openRecord(page, controlTitle);
-      await page
-        .getByRole("region", { name: "Evidence items", exact: true })
-        .getByRole("button", { name: "Add evidence", exact: true })
-        .click();
+      await page.getByRole("button", { name: "Add evidence", exact: true }).click();
       await page.getByRole("menuitem", { name: "Add item", exact: true }).click();
       const itemDrawer = page.getByRole("dialog", { name: "Add evidence item", exact: true });
       await expect(itemDrawer).toBeVisible();
@@ -502,7 +499,7 @@ test(
         .getByRole("region", { name: "Evidence items", exact: true })
         .getByRole("listitem")
         .filter({ hasText: evidenceItemName })
-        .getByRole("button", { name: "Link document", exact: true })
+        .getByRole("button", { name: new RegExp(`^${evidenceItemName}`) })
         .click();
       const linkDocDrawer = page.getByRole("dialog", { name: "Link document", exact: true });
       await expect(linkDocDrawer).toBeVisible();

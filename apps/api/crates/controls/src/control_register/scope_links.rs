@@ -12,8 +12,9 @@ use sqlx::FromRow;
 use utoipa::ToSchema;
 
 use super::{
-    ControlActivity, ControlQuery, PAGE_SIZE, record_activity,
+    ControlActivity, ControlQuery, PAGE_SIZE,
     program_scope::{ScopeEntry, lock_active_entry},
+    record_activity,
     retirement::{require_active_control, require_not_retired},
     revisions::{current_revision, require_control},
 };
@@ -250,7 +251,14 @@ pub async fn remove(
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     let revision = current_revision(&mut tx, &member, id).await?;
-    record_activity(&mut tx, &member, id, revision, ControlActivity::ScopeUnlinked).await?;
+    record_activity(
+        &mut tx,
+        &member,
+        id,
+        revision,
+        ControlActivity::ScopeUnlinked,
+    )
+    .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ScopeAssignmentResponse {
         access: member,

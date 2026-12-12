@@ -13,8 +13,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     control_register::{
-        ControlActivity, TEXT_MAX, record_activity,
-        retirement::require_not_retired,
+        ControlActivity, TEXT_MAX, record_activity, retirement::require_not_retired,
         revisions::require_control,
     },
     errors::{self, conflict, invalid},

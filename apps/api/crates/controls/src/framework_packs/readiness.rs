@@ -1105,7 +1105,10 @@ fn judge(reads: Reads) -> Judged {
         .into_iter()
         .filter_map(|item| {
             let control = controls.get(&item.control_id)?;
-            let fallback_interval = control.evidence_interval.as_deref().and_then(parse_interval);
+            let fallback_interval = control
+                .evidence_interval
+                .as_deref()
+                .and_then(parse_interval);
             let (state, due_on) = item_state_with_fallback(
                 &item.definition.0,
                 fallback_interval,

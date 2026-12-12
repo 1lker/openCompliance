@@ -63,6 +63,8 @@ pub(crate) struct MappedControl {
     requirement_id: i64,
     #[serde(skip)]
     control_row_id: i64,
+    #[serde(skip)]
+    retired: bool,
     control_id: String,
     title: String,
     owner_member_id: String,
@@ -204,8 +206,9 @@ pub async fn requirements(
     .fetch_all(&mut *tx)
     .await
     .map_err(database_unavailable)?;
-    let mappings = sqlx::query_as::<_, MappedControl>(&format!(
-        "SELECT m.requirement_id, m.control_id AS control_row_id, c.id::text AS control_id,
+    let all_mappings = sqlx::query_as::<_, MappedControl>(&format!(
+        "SELECT m.requirement_id, m.control_id AS control_row_id,
+                (c.retired_at IS NOT NULL) AS retired, c.id::text AS control_id,
                 COALESCE(latest.definition->>'title', c.title) AS title,
                 COALESCE(latest.definition->>'ownerMemberId', c.owner_member_id) AS owner_member_id,
                 COALESCE(latest.definition->>'applicability', c.applicability::text) AS applicability,
@@ -216,7 +219,6 @@ pub async fn requirements(
          {CONTROL_SNAPSHOT}
          WHERE m.workspace_id = $1 AND r.pack_id = $2
            AND m.unmapped_at IS NULL
-           AND c.retired_at IS NULL
          ORDER BY m.id"
     ))
     .bind(&member.workspace_id)
@@ -224,23 +226,22 @@ pub async fn requirements(
     .fetch_all(&mut *tx)
     .await
     .map_err(database_unavailable)?;
-    let retired_controls: HashMap<i64, i64> = sqlx::query_as::<_, (i64, i64)>(
-        "SELECT m.requirement_id, count(DISTINCT m.control_id)::bigint
-         FROM framework_requirement_mappings m
-         JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
-         JOIN program_controls c ON (c.workspace_id, c.id) = (m.workspace_id, m.control_id)
-         WHERE m.workspace_id = $1 AND r.pack_id = $2
-           AND m.unmapped_at IS NULL
-           AND c.retired_at IS NOT NULL
-         GROUP BY m.requirement_id",
-    )
-    .bind(&member.workspace_id)
-    .bind(pack.id)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(database_unavailable)?
-    .into_iter()
-    .collect();
+    let mut mappings = Vec::with_capacity(all_mappings.len());
+    let mut retired_ids: HashMap<i64, HashSet<i64>> = HashMap::new();
+    for mapping in all_mappings {
+        if mapping.retired {
+            retired_ids
+                .entry(mapping.requirement_id)
+                .or_default()
+                .insert(mapping.control_row_id);
+        } else {
+            mappings.push(mapping);
+        }
+    }
+    let retired_controls: HashMap<i64, i64> = retired_ids
+        .into_iter()
+        .map(|(req_id, ids)| (req_id, ids.len() as i64))
+        .collect();
     let unmapped_citations = if pack.has_legacy_framework {
         sqlx::query_as::<_, UnmappedCitation>(&format!(
             "SELECT DISTINCT c.id::text AS control_id,

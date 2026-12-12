@@ -412,7 +412,6 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/connectors/ConnectorInventory.tsx": { count: 1, reason: "Inventory selection save action error." },
   "src/controls/CheckLinkDrawer.tsx": { count: 2, reason: "Check-changed and control-revision conflict warnings." },
   "src/controls/ControlDefinitionForm.tsx": { count: 1, reason: "Control optimistic-concurrency conflict error." },
-  "src/controls/ControlDetailSection.tsx": { count: 1, reason: "Disconnected automated source connector warning on the Evidence tab." },
   "src/controls/ControlEvidenceRequests.tsx": { count: 1, reason: "Control revision conflict warning." },
   "src/controls/ControlEvidenceSubmission.tsx": { count: 1, reason: "Existing-evidence submission validation error." },
   "src/controls/ControlFrameworkReferences.tsx": { count: 1, reason: "Control revision conflict warning." },

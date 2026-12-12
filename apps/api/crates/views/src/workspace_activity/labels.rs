@@ -133,7 +133,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("control_created", "Control created"),
     ("control_revised", "Control revised"),
     ("control_retired", "Control retired"),
-    ("control_scope_unlinked", "Scope assignment removed from control"),
+    (
+        "control_scope_unlinked",
+        "Scope assignment removed from control",
+    ),
     ("control_evidence_attached", "Evidence linked to control"),
     (
         "control_manual_evidence_recorded",
