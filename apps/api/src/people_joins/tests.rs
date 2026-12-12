@@ -1612,8 +1612,7 @@ async fn run_bg_and_verify_offline_replay(
     expected_outcome_str: &str,
     expected_outcome: ContractOutcome,
 ) -> (Value, i64, Vec<u8>, Value) {
-    let (status, run_resp) =
-        post(deployment, "/api/people-joins/runs", operator, json!({})).await;
+    let (status, run_resp) = post(deployment, "/api/people-joins/runs", operator, json!({})).await;
     assert_eq!(status, StatusCode::CREATED, "{run_resp}");
     assert_eq!(
         run_resp["backgroundCheck"]["outcome"], expected_outcome_str,
@@ -1767,7 +1766,10 @@ async fn ian_558_acceptance_fixtures_csv_and_hris_fields_end_to_end_with_offline
         ContractOutcome::InsufficientEvidence,
     )
     .await;
-    assert_eq!(bad_run["backgroundCheck"]["reasons"], json!(["source_unavailable"]));
+    assert_eq!(
+        bad_run["backgroundCheck"]["reasons"],
+        json!(["source_unavailable"])
+    );
 
     // -------------------------------------------------------------------------
     // Fixture 2: On-time screening via raw text/csv Checkr-style export with
@@ -2109,7 +2111,14 @@ async fn ian_558_acceptance_fixtures_csv_and_hris_fields_end_to_end_with_offline
         outcome_category: Some("clear".to_owned()),
         completed_on: Some(screened_on),
     });
-    seed_hr_roster_at(&pool, &ws_direct, Provider::Rippling, 10, vec![alice_direct_pass]).await;
+    seed_hr_roster_at(
+        &pool,
+        &ws_direct,
+        Provider::Rippling,
+        10,
+        vec![alice_direct_pass],
+    )
+    .await;
     run_bg_and_verify_offline_replay(
         &deployment,
         &op_direct,
@@ -2127,7 +2136,14 @@ async fn ian_558_acceptance_fixtures_csv_and_hris_fields_end_to_end_with_offline
         outcome_category: Some("clear".to_owned()),
         completed_on: Some(late_date),
     });
-    seed_hr_roster_at(&pool, &ws_direct, Provider::Rippling, 1, vec![alice_direct_late]).await;
+    seed_hr_roster_at(
+        &pool,
+        &ws_direct,
+        Provider::Rippling,
+        1,
+        vec![alice_direct_late],
+    )
+    .await;
     run_bg_and_verify_offline_replay(
         &deployment,
         &op_direct,

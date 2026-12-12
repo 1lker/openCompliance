@@ -4333,8 +4333,14 @@ fn conflicting_hr_candidate_id_is_not_misreported_as_unmatched_import() {
     );
 
     // Offline replay agrees via both Receipt::replay() and portable::verify_judged.
-    let receipt =
-        Receipt::from_evaluated("ws-conflict-cand", now, now, inputs, run_settings, &evaluated);
+    let receipt = Receipt::from_evaluated(
+        "ws-conflict-cand",
+        now,
+        now,
+        inputs,
+        run_settings,
+        &evaluated,
+    );
     let replayed = receipt.replay();
     assert_eq!(
         replayed.background_check.outcome(),
@@ -4439,8 +4445,14 @@ fn confirmed_late_completed_screening_fails_even_when_accepted_outcomes_unset() 
     );
 
     // Offline replay agrees via both Receipt::replay() and portable::verify_judged.
-    let receipt =
-        Receipt::from_evaluated("ws-late-unset", now, now, late_inputs, run_settings, &evaluated);
+    let receipt = Receipt::from_evaluated(
+        "ws-late-unset",
+        now,
+        now,
+        late_inputs,
+        run_settings,
+        &evaluated,
+    );
     let replayed = receipt.replay();
     assert_eq!(replayed.background_check.outcome(), Outcome::Failed);
     assert_eq!(
