@@ -744,16 +744,65 @@ test("internal audit history diffs auditor affiliation, member linkage, conflict
     route.fulfill({ json: { access: operator, audit: { ...rev4, ...detail } } }));
   await page.route(/\/api\/internal-audits\/11\/revisions(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, revisions: [rev4, rev3, rev2, rev1], nextBefore: null } }));
+  await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        entries: [
+          {
+            id: "201",
+            kind: "system",
+            name: "Identity directory",
+            description: "Primary workforce identity directory.",
+            createdAt: "2026-10-01T09:00:00Z",
+            createdByMemberId: priya.id,
+            createdBy: priya,
+            revision: 1,
+            revisedAt: "2026-10-01T09:00:00Z",
+            revisedByMemberId: priya.id,
+            revisedBy: priya,
+            status: "active",
+            latestPeriodId: "1",
+            inScopeFrom: "2026-10-01",
+            retiredOn: null,
+            linkedControls: 1,
+            linkedRisks: 0,
+          },
+          {
+            id: "202",
+            kind: "system",
+            name: "Billing ledger",
+            description: "Core billing ledger.",
+            createdAt: "2026-10-01T09:00:00Z",
+            createdByMemberId: priya.id,
+            createdBy: priya,
+            revision: 1,
+            revisedAt: "2026-10-01T09:00:00Z",
+            revisedByMemberId: priya.id,
+            revisedBy: priya,
+            status: "active",
+            latestPeriodId: "2",
+            inScopeFrom: "2026-10-01",
+            retiredOn: null,
+            linkedControls: 1,
+            linkedRisks: 0,
+          },
+        ],
+        nextBefore: null,
+      },
+    }));
 
   await page.goto("/internal-audits?audit=11&tab=history");
   const rows = page.getByLabel("Internal audit revisions").getByRole("listitem");
   await expect(rows).toHaveCount(4);
 
-  // Rev 4 (link-only revision): shows Audited controls and Program scope entries diffs.
+  // Rev 4 (link-only revision): shows Audited controls and Program scope entries diffs,
+  // including resolving removed historical scope entries by name instead of raw IDs.
   const rev4Changes = rows.nth(0).getByLabel("Changed fields");
   await expect(rev4Changes).toContainText("Audited controls");
   await expect(rev4Changes).toContainText("Production change approval");
   await expect(rev4Changes).toContainText("Program scope entries");
+  await expect(rev4Changes).toContainText("Identity directory");
   await expect(rev4Changes).toContainText("Billing ledger");
   await expect(rows.nth(0)).not.toContainText("No fields changed.");
 

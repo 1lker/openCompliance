@@ -11,7 +11,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { scopeKinds } from "../program-scope/transport";
+import { listControls } from "../controls/transport";
+import { listScopeEntries, scopeKinds } from "../program-scope/transport";
+import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import {
@@ -32,7 +34,12 @@ import { RowWithAction } from "../ui/RowWithAction";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
-import { governanceKeys, internalAuditDetailQuery, useGovernanceRevisionHistory } from "./queries";
+import {
+  governanceKeys,
+  internalAuditDetailQuery,
+  useEveryGovernanceRecord,
+  useGovernanceRevisionHistory,
+} from "./queries";
 import { useFrameworkReferenceLabels } from "./frameworks";
 import { InternalAuditRevisionItem } from "./RevisionHistoryEntries";
 import { governanceHref, internalAuditHref, nonconformityHref, type AuditRecordTab } from "./route";
@@ -75,14 +82,6 @@ function InternalAuditHistory({
   revisionCount: number;
 }) {
   const [page, setPage] = useState(1);
-  const controlLabels = useMemo(
-    () => new Map(auditedControls.map((control) => [control.id, control.title])),
-    [auditedControls],
-  );
-  const scopeEntryLabels = useMemo(
-    () => new Map(scopeEntries.map((entry) => [entry.id, entry.name])),
-    [scopeEntries],
-  );
   const pinnedRevision = pinned?.revision;
   const pinnedEngagementId = pinned?.engagementId;
   const pinnedScope = useMemo<PinnedGovernanceRead | undefined>(
@@ -108,6 +107,52 @@ function InternalAuditHistory({
     totalCount: revisionCount,
     pageNumber: page,
   });
+
+  const needsControlLookup = useMemo(() => {
+    if (lacksViewCapability(access, "controls")) return false;
+    const known = new Set(auditedControls.map((control) => control.id));
+    return revisions.allRevisions.some((entry) => entry.auditedControlIds?.some((id) => !known.has(id)) ?? false);
+  }, [access, auditedControls, revisions.allRevisions]);
+
+  const needsScopeLookup = useMemo(() => {
+    if (!reachesSection(access, "scopedControlEvidence")) return false;
+    const known = new Set(scopeEntries.map((entry) => entry.id));
+    return revisions.allRevisions.some((entry) => entry.scopeEntryIds?.some((id) => !known.has(id)) ?? false);
+  }, [access, scopeEntries, revisions.allRevisions]);
+
+  const readControls = useCallback(
+    (before: string | null, signal: AbortSignal) =>
+      listControls(access, before, signal).then((result) => ({ items: result.controls, nextBefore: result.nextBefore })),
+    [access],
+  );
+  const readScopeEntries = useCallback(
+    (before: string | null, signal: AbortSignal) => listScopeEntries(access, before, signal),
+    [access],
+  );
+  const controlsLookup = useEveryGovernanceRecord(
+    governanceKeys.selectorControls(access),
+    readControls,
+    needsControlLookup,
+  );
+  const scopeEntriesLookup = useEveryGovernanceRecord(
+    governanceKeys.selectorScopeEntries(access),
+    readScopeEntries,
+    needsScopeLookup,
+  );
+
+  const controlLabels = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const control of controlsLookup.items) map.set(control.id, control.title);
+    for (const control of auditedControls) map.set(control.id, control.title);
+    return map;
+  }, [auditedControls, controlsLookup.items]);
+
+  const scopeEntryLabels = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const entry of scopeEntriesLookup.items) map.set(entry.id, entry.name);
+    for (const entry of scopeEntries) map.set(entry.id, entry.name);
+    return map;
+  }, [scopeEntries, scopeEntriesLookup.items]);
 
   return (
     <Region title="Revision history" meta={`${revisionCount}`}>

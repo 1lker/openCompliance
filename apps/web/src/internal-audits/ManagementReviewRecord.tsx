@@ -41,7 +41,13 @@ import {
   MANAGEMENT_REVIEW_INPUTS,
   SEVERITY_LABELS,
 } from "./constants";
-import { governanceKeys, managementReviewDetailQuery, useGovernanceRevisionHistory } from "./queries";
+import {
+  governanceKeys,
+  managementReviewDetailQuery,
+  useEveryGovernanceRecord,
+  useGovernanceRevisionHistory,
+} from "./queries";
+import { reachesSection } from "../workspace-session/capabilities";
 import { ManagementReviewRevisionItem } from "./RevisionHistoryEntries";
 import {
   governanceHref,
@@ -57,7 +63,13 @@ import {
   ReviewInputStatusText,
   ReviewStatusText,
 } from "./StatusBadges";
-import { completeManagementReview, completeManagementReviewAction, listManagementReviewRevisions } from "./transport";
+import {
+  completeManagementReview,
+  completeManagementReviewAction,
+  listInternalAudits,
+  listManagementReviewRevisions,
+  listNonconformities,
+} from "./transport";
 import {
   GovernanceApiError,
   type ManagementReview,
@@ -88,14 +100,6 @@ function ManagementReviewHistory({
   revisionCount: number;
 }) {
   const [page, setPage] = useState(1);
-  const auditLabels = useMemo(
-    () => new Map(linkedAudits.map((audit) => [audit.id, `IA-${audit.id} · ${audit.title}`])),
-    [linkedAudits],
-  );
-  const nonconformityLabels = useMemo(
-    () => new Map(linkedNonconformities.map((nc) => [nc.id, `NC-${nc.id} · ${nc.title}`])),
-    [linkedNonconformities],
-  );
   const isScopedView = access.role === "reviewer" || Boolean(pinned?.engagementId);
   const pinnedRevision = pinned?.revision;
   const pinnedEngagementId = pinned?.engagementId;
@@ -122,6 +126,58 @@ function ManagementReviewHistory({
     totalCount: revisionCount,
     pageNumber: page,
   });
+
+  const needsAuditLookup = useMemo(() => {
+    if (access.role !== "reviewer" && !reachesSection(access, "internalAuditsRegister")) return false;
+    const known = new Set(linkedAudits.map((audit) => audit.id));
+    return revisions.allRevisions.some((entry) => entry.internalAuditIds?.some((id) => !known.has(id)) ?? false);
+  }, [access, linkedAudits, revisions.allRevisions]);
+
+  const needsNonconformityLookup = useMemo(() => {
+    const known = new Set(linkedNonconformities.map((nc) => nc.id));
+    return revisions.allRevisions.some((entry) => entry.nonconformityIds?.some((id) => !known.has(id)) ?? false);
+  }, [linkedNonconformities, revisions.allRevisions]);
+
+  const readAudits = useCallback(
+    (before: string | null, signal: AbortSignal) =>
+      listInternalAudits(access, { before }, signal).then((result) => ({
+        items: result.audits,
+        nextBefore: result.nextBefore,
+      })),
+    [access],
+  );
+  const readNonconformities = useCallback(
+    (before: string | null, signal: AbortSignal) =>
+      listNonconformities(access, { before }, signal).then((result) => ({
+        items: result.nonconformities,
+        nextBefore: result.nextBefore,
+      })),
+    [access],
+  );
+  const auditsLookup = useEveryGovernanceRecord(
+    governanceKeys.selectorAudits(access),
+    readAudits,
+    needsAuditLookup,
+  );
+  const nonconformitiesLookup = useEveryGovernanceRecord(
+    governanceKeys.selectorNonconformities(access),
+    readNonconformities,
+    needsNonconformityLookup,
+  );
+
+  const auditLabels = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const audit of auditsLookup.items) map.set(audit.id, `IA-${audit.id} · ${audit.title}`);
+    for (const audit of linkedAudits) map.set(audit.id, `IA-${audit.id} · ${audit.title}`);
+    return map;
+  }, [auditsLookup.items, linkedAudits]);
+
+  const nonconformityLabels = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const nc of nonconformitiesLookup.items) map.set(nc.id, `NC-${nc.id} · ${nc.title}`);
+    for (const nc of linkedNonconformities) map.set(nc.id, `NC-${nc.id} · ${nc.title}`);
+    return map;
+  }, [linkedNonconformities, nonconformitiesLookup.items]);
 
   return (
     <Region title="Revision history" meta={`${revisionCount}`}>
