@@ -298,8 +298,7 @@ impl AuditFeedbackAction {
                 positive_id(follow_up_id)?;
                 normalize_message(note)?;
                 if let Some(reference) = source_reference.as_mut() {
-                    *reference =
-                        multiline_text(reference, 512, ErrorCode::InvalidSourceReference)?;
+                    *reference = multiline_text(reference, 512, ErrorCode::InvalidSourceReference)?;
                     if !valid_reference(reference) {
                         return Err(invalid_code(ErrorCode::InvalidSourceReference));
                     }

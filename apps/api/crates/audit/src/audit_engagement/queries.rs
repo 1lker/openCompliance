@@ -12,9 +12,10 @@ use super::{
     AuditEngagement, AuditEngagementDetail, AuditEngagementPage, AuditTarget, ENGAGEMENT_FIELDS,
     ENGAGEMENT_STATE_SQL, EngagementFrameworkReadiness, MAX_SELECTIONS, PAGE_SIZE, PEOPLE_SQL,
     PinnedSelection, ReviewEvidenceKind, ReviewKindSummary, ReviewSummary, SCOPE,
-    applicability_statement, assurance::assurance_sql, controls, document_versions,
-    engagement_in_scope, event, github_window_sample, governance_records, handoff, iso27001_soa,
-    manual_evidence, named_selections,
+    applicability_statement,
+    assurance::assurance_sql,
+    controls, document_versions, engagement_in_scope, event, github_window_sample,
+    governance_records, handoff, iso27001_soa, manual_evidence, named_selections,
     period::{PERIOD_STATE_SQL, PeriodState},
     policies, policy_rosters, prowler, risk_snapshots, risks, team,
 };

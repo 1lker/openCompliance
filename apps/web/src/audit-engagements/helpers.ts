@@ -17,7 +17,6 @@ import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { formatDate } from "../ui/format";
 import type { PersonRecord } from "../ui/Person";
 import { personName } from "../ui/personName";
-import { dayBefore } from "./assurance";
 import {
   EngagementApiError,
   type AuditEngagement,
@@ -387,7 +386,9 @@ export function auditFeedbackAttachmentHref(engagementId: string, feedbackId: st
 
 /** Converts an API half-open exclusive `periodUntil` date to the last included calendar day. */
 export function lastIncludedDay(periodUntil: string): string {
-  return isValidIsoDate(periodUntil) ? dayBefore(periodUntil) : periodUntil;
+  if (!isValidIsoDate(periodUntil)) return periodUntil;
+  const [y, m, d] = periodUntil.split("-").map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
 }
 
 export function isExternalReport(value: unknown): value is ExternalReport {

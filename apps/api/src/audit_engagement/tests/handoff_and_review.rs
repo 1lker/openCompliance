@@ -144,7 +144,8 @@ async fn operator_check_review_surfaces_engagement_disposition_and_follow_ups() 
     assert_eq!(status, StatusCode::OK, "{released}");
 
     // Reviewer sees status, repository, and checkedAt on pinned check selection.
-    let (status, rev_detail) = call(&app, &format!("{ENGAGEMENTS}/{eng_id}"), &reviewer, None).await;
+    let (status, rev_detail) =
+        call(&app, &format!("{ENGAGEMENTS}/{eng_id}"), &reviewer, None).await;
     assert_eq!(status, StatusCode::OK, "{rev_detail}");
     let sel0 = &rev_detail["selections"][0];
     assert_eq!(sel0["kind"], "check");
@@ -195,7 +196,10 @@ async fn operator_check_review_surfaces_engagement_disposition_and_follow_ups() 
     assert_eq!(eng_reviews[0]["engagementId"], eng_id);
     assert_eq!(eng_reviews[0]["engagementTitle"], "Q1 Change Review");
     assert_eq!(eng_reviews[0]["matchesCurrentRevision"], true);
-    assert_eq!(eng_reviews[0]["disposition"]["disposition"], "exception_noted");
+    assert_eq!(
+        eng_reviews[0]["disposition"]["disposition"],
+        "exception_noted"
+    );
     assert_eq!(
         eng_reviews[0]["disposition"]["rationale"],
         "Missing second approval on hotfix commit."
@@ -390,7 +394,13 @@ async fn follow_up_turn_state_and_response_attachments_enforce_scope_and_redacti
     let fu_id = fu["id"].as_str().unwrap().to_owned();
 
     // Initial state: waiting_on_operator.
-    let (_, ledger1) = call(&app, &format!("{ENGAGEMENTS}/{eng_id}/feedback"), &operator, None).await;
+    let (_, ledger1) = call(
+        &app,
+        &format!("{ENGAGEMENTS}/{eng_id}/feedback"),
+        &operator,
+        None,
+    )
+    .await;
     assert_eq!(ledger1["followUpStates"][&fu_id], "waiting_on_operator");
     let (_, thread1) = call(
         &app,
@@ -471,7 +481,13 @@ async fn follow_up_turn_state_and_response_attachments_enforce_scope_and_redacti
 
     // Turn state advances to waiting_on_reviewer for both operator and reviewer.
     for cookie in [&operator, &reviewer] {
-        let (_, ledger) = call(&app, &format!("{ENGAGEMENTS}/{eng_id}/feedback"), cookie, None).await;
+        let (_, ledger) = call(
+            &app,
+            &format!("{ENGAGEMENTS}/{eng_id}/feedback"),
+            cookie,
+            None,
+        )
+        .await;
         assert_eq!(ledger["followUpStates"][&fu_id], "waiting_on_reviewer");
         let (_, thread) = call(
             &app,
@@ -544,8 +560,7 @@ async fn follow_up_turn_state_and_response_attachments_enforce_scope_and_redacti
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    let (status, _) =
-        raw_request(&app, Method::GET, &att_path, &reviewer, None, Vec::new()).await;
+    let (status, _) = raw_request(&app, Method::GET, &att_path, &reviewer, None, Vec::new()).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
 
@@ -678,7 +693,13 @@ async fn engagement_list_filters_by_search_and_state_and_reports_progress() {
     assert_eq!(status, StatusCode::CREATED);
 
     // Search filter matches title case-insensitively and escapes literal '%'.
-    let (status, by_q) = call(&app, &format!("{ENGAGEMENTS}?q=surveillance"), &operator, None).await;
+    let (status, by_q) = call(
+        &app,
+        &format!("{ENGAGEMENTS}?q=surveillance"),
+        &operator,
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{by_q}");
     let items = by_q["engagements"].as_array().unwrap();
     assert_eq!(items.len(), 1, "{by_q}");

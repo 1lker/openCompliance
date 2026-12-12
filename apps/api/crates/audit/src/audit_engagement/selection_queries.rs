@@ -119,10 +119,9 @@ pub(super) async fn named_selections(
     let mut out = Vec::with_capacity(checks.len() + reports.len());
     for row in checks {
         let mut title = row.title;
-        let mut status = row
-            .status
-            .as_deref()
-            .and_then(|value| serde_json::from_value::<CheckStatus>(serde_json::Value::String(value.to_owned())).ok());
+        let mut status = row.status.as_deref().and_then(|value| {
+            serde_json::from_value::<CheckStatus>(serde_json::Value::String(value.to_owned())).ok()
+        });
         let mut repository = row.repository;
         let mut checked_at = row
             .checked_at
