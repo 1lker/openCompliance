@@ -1124,7 +1124,7 @@ test("Share with audit engagement drawer stays open and shows updated list after
 
   await page.goto("/vulnerabilities/810");
   await expect(page.getByRole("heading", { name: vuln.title, level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: "Manage engagements", exact: true }).click();
+  await page.getByRole("button", { name: "Share with audit engagement", exact: true }).click();
 
   const drawer = page.getByRole("dialog", { name: "Share with audit engagement" });
   await expect(drawer).toBeVisible();
@@ -1632,4 +1632,93 @@ test("Add vulnerability pre-fills Owner with the signed-in operator and flags ev
     scannerName: null,
     externalKey: null,
   });
+});
+
+test("toggles work status between Open and In progress immediately with an Undo toast and no dialog", async ({ page }) => {
+  await routeBaseSession(page, operatorA);
+  let current = makeVulnerability({
+    id: "901",
+    title: "Unpatched OpenSSH daemon on bastion",
+    status: "open",
+  });
+  const updateBodies: Record<string, unknown>[] = [];
+
+  await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: operatorA,
+        vulnerabilities: [current],
+        nextBefore: null,
+        summary: summarize([current]),
+      },
+    }),
+  );
+
+  await page.route(/\/api\/vulnerabilities\/901(?:\?|$)/, (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      updateBodies.push(body);
+      const nextStatus = body.status === "in_progress" ? "in_progress" : "open";
+      current = {
+        ...current,
+        status: nextStatus,
+        updatedAt: `2026-12-12T05:0${updateBodies.length}:00Z`,
+      };
+      return route.fulfill({ status: 200, json: { access: operatorA, vulnerability: current } });
+    }
+    return route.fulfill({ json: makeDetail(operatorA, current) });
+  });
+
+  // 1. From the register peek, Mark in progress runs immediately with no confirm dialog and offers Undo.
+  await page.goto("/vulnerabilities");
+  const table = page.getByRole("table", { name: "Vulnerabilities" });
+  await table.getByRole("link", { name: current.title, exact: true }).click();
+  const peek = page.getByRole("dialog", { name: current.title });
+  await expect(peek).toBeVisible();
+
+  await peek.getByRole("button", { name: `More actions for ${current.title}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Mark in progress", exact: true }).click();
+
+  await expect(page.getByRole("dialog", { name: "Mark in progress" })).toHaveCount(0);
+  await expect.poll(() => updateBodies.length).toBe(1);
+  expect(updateBodies[0]?.status).toBe("in_progress");
+  await expect(peek).toContainText("In progress");
+
+  // Reverse menu action uses the single label "Return to open" (never "Mark open").
+  await peek.getByRole("button", { name: `More actions for ${current.title}`, exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Return to open", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Mark open", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // Closing the peek leaves the Undo toast active on the register, and clicking Undo reverts the status to Open.
+  await page.keyboard.press("Escape");
+  await expect(peek).toHaveCount(0);
+  const undoFromRegister = notifications(page).getByRole("button", { name: "Undo", exact: true });
+  await expect(undoFromRegister).toBeVisible();
+  await undoFromRegister.click();
+
+  await expect.poll(() => updateBodies.length).toBe(2);
+  expect(updateBodies[1]?.status).toBe("open");
+  await expect(table.getByRole("row", { name: new RegExp(current.title) })).toContainText("Open");
+
+  // 2. On the record page, Return to open runs immediately with no confirm dialog and Undo restores In progress.
+  current = { ...current, status: "in_progress" };
+  await page.goto("/vulnerabilities/901");
+  await expect(page.getByRole("heading", { name: current.title, level: 1 })).toBeVisible();
+
+  await page.getByRole("button", { name: `More actions for ${current.title}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Return to open", exact: true }).click();
+
+  await expect(page.getByRole("dialog", { name: "Return to open" })).toHaveCount(0);
+  await expect.poll(() => updateBodies.length).toBe(3);
+  expect(updateBodies[2]?.status).toBe("open");
+  await expect(page.getByLabel("Vulnerability key facts")).toContainText("Open");
+
+  const undoOnRecord = notifications(page).getByRole("button", { name: "Undo", exact: true });
+  await expect(undoOnRecord).toBeVisible();
+  await undoOnRecord.click();
+
+  await expect.poll(() => updateBodies.length).toBe(4);
+  expect(updateBodies[3]?.status).toBe("in_progress");
+  await expect(page.getByLabel("Vulnerability key facts")).toContainText("In progress");
 });
