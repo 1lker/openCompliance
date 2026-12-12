@@ -275,7 +275,7 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     label: "Snowflake",
     resources: "Account and users",
     category: "cloud",
-    setup: { href: null, label: "Open setup guide", guideAnchor: "snowflake-setup" },
+    setup: { view: null, href: null, label: "Open setup guide", guideAnchor: "snowflake-setup" },
   },
   people_joins: {
     label: "People joins",

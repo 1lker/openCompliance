@@ -645,11 +645,11 @@ pub const SHIPPED: &[CatalogRule] = &[
     linear::ACCESS_CATALOG,
     snyk::rules::CATALOG[0],
     snyk::rules::CATALOG[1],
+    snowflake::CATALOG[0],
+    snowflake::CATALOG[1],
     people_joins::CATALOG[0],
     people_joins::CATALOG[1],
     people_joins::CATALOG[2],
-    snowflake::CATALOG[0],
-    snowflake::CATALOG[1],
 ];
 
 /// Rules whose recorded checks can be replayed offline.
