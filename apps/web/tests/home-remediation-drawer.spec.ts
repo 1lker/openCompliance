@@ -301,7 +301,7 @@ test("Home opens an external-finding remediation row in the unified drawer with 
   });
 
   await page.goto("/");
-  const row = queue(page).getByRole("row").filter({ hasText: TASK_TITLE });
+  const row = queue(page).getByRole("listitem").filter({ hasText: TASK_TITLE });
   await row.getByRole("link", { name: TASK_TITLE, exact: true }).click();
 
   const drawer = page.getByRole("dialog", { name: TASK_TITLE });
@@ -325,7 +325,7 @@ test("Home opens an external-finding remediation row in the unified drawer with 
   await expect(dialog).toHaveCount(0);
   await expect(drawer).toHaveCount(0);
   await expect(notifications(page)).toContainText("Fix sent back");
-  await expect(queue(page).getByRole("row").filter({ hasText: TASK_TITLE })).toHaveCount(0);
+  await expect(queue(page).getByRole("listitem").filter({ hasText: TASK_TITLE })).toHaveCount(0);
   expect(sentBack).toEqual([{ workspaceId: "northwind", memberId: "mia", reason }]);
 });
 
@@ -352,7 +352,7 @@ test("Home opens a sent-back and recorded external-finding remediation row for i
   });
 
   await page.goto("/");
-  await queue(page).getByRole("row").filter({ hasText: TASK_TITLE }).getByRole("link", { name: TASK_TITLE, exact: true }).click();
+  await queue(page).getByRole("listitem").filter({ hasText: TASK_TITLE }).getByRole("link", { name: TASK_TITLE, exact: true }).click();
 
   const drawer = page.getByRole("dialog", { name: TASK_TITLE });
   const historyList = drawer.getByRole("list", { name: "Task history" });
@@ -404,7 +404,7 @@ test("Home opens a closed_without_proof remediation task in the drawer without t
   await page.route(new RegExp(`/api/remediations/${TASK_ID}(?:\\?|$)`), (route) => route.fulfill({ json: closedTask }));
 
   await page.goto("/");
-  await queue(page).getByRole("row").filter({ hasText: TASK_TITLE }).getByRole("link", { name: TASK_TITLE, exact: true }).click();
+  await queue(page).getByRole("listitem").filter({ hasText: TASK_TITLE }).getByRole("link", { name: TASK_TITLE, exact: true }).click();
 
   const drawer = page.getByRole("dialog", { name: TASK_TITLE });
   await expect(drawer.getByRole("alert")).toHaveCount(0);
@@ -506,7 +506,7 @@ test("vendor finding remediation opens in place from Home and My work, shows Ope
 
   // Home: clicking the row title opens the drawer in place without navigating to /vendors, and sends the fix back.
   await page.goto("/");
-  await queue(page).getByRole("row").filter({ hasText: VENDOR_TASK_TITLE }).getByRole("link", { name: VENDOR_TASK_TITLE, exact: true }).click();
+  await queue(page).getByRole("listitem").filter({ hasText: VENDOR_TASK_TITLE }).getByRole("link", { name: VENDOR_TASK_TITLE, exact: true }).click();
   await expect(page).toHaveURL("/");
   const homeDrawer = page.getByRole("dialog", { name: VENDOR_TASK_TITLE });
   await expect(homeDrawer.getByText("Vendor finding remediation", { exact: true })).toBeVisible();
@@ -520,7 +520,7 @@ test("vendor finding remediation opens in place from Home and My work, shows Ope
   await sendBackDialog.getByLabel("Reason").fill("Bridge letter must cover Q4 dates.");
   await sendBackDialog.getByRole("button", { name: "Send back", exact: true }).click();
   await expect(homeDrawer).toHaveCount(0);
-  await expect(queue(page).getByRole("row").filter({ hasText: VENDOR_TASK_TITLE })).toHaveCount(0);
+  await expect(queue(page).getByRole("listitem").filter({ hasText: VENDOR_TASK_TITLE })).toHaveCount(0);
   expect(sentBack).toEqual([{
     workspaceId: "northwind",
     memberId: "mia",
