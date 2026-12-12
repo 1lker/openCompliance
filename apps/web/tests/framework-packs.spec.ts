@@ -2097,7 +2097,8 @@ test("gap view keeps an open non-section parent requirement across filter update
   await expect(page).toHaveURL(/requirement=DORA-ART-6(&|$)/);
   await expect(parentDetail).toBeVisible();
 
-  await page.getByRole("button", { name: `Map ${inventory.title} to DORA-ART-6(4)` }).click();
+  await page.getByRole("region", { name: "Unmapped citations" }).getByRole("button", { name: `Actions for ${inventory.title}` }).click();
+  await page.getByRole("menuitem", { name: "Map to DORA-ART-6(4)", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Map control", exact: true });
   await drawer.getByRole("button", { name: "Map control", exact: true }).click();
   await expect(drawer).toBeHidden();

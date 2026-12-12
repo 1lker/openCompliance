@@ -132,9 +132,7 @@ export default function ClausesSection({
       renderCell: (obj) => (
         <ItemLines
           lead={canManageObjectives ? (
-            <TableRowButton onClick={() => setDrawerMode({ kind: "edit", objective: obj })}>
-              {obj.title}
-            </TableRowButton>
+            <TableRowButton label={obj.title} onClick={() => setDrawerMode({ kind: "edit", objective: obj })} />
           ) : obj.title}
           body={(
             <TightStack>
@@ -205,9 +203,7 @@ export default function ClausesSection({
       renderCell: (obj) => (
         <ItemLines
           lead={canManageObjectives ? (
-            <TableRowButton onClick={() => setDrawerMode({ kind: "edit", objective: obj })}>
-              {obj.title}
-            </TableRowButton>
+            <TableRowButton label={obj.title} onClick={() => setDrawerMode({ kind: "edit", objective: obj })} />
           ) : obj.title}
           supporting={(
             <TightStack>
