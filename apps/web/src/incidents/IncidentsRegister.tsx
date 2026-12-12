@@ -363,7 +363,7 @@ export default function IncidentsRegister({
           <InlineRow>
             <InlineFacts>
               <InlineFact><MachineText as="span" type="supporting">{incident.reference}</MachineText></InlineFact>
-              <InlineFact>{severityLabel(incident.severity, page?.settings)}</InlineFact>
+              <InlineFact><IncidentSeverityText severity={incident.severity} settings={page?.settings} /></InlineFact>
               {incident.isExercise && <InlineFact>Exercise</InlineFact>}
             </InlineFacts>
             <Person person={incident.owner} operator={incident.ownerActive ? undefined : false} inline />
