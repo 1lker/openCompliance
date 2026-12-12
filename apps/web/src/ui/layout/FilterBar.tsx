@@ -27,6 +27,7 @@ import {
   type ReactNode,
 } from "react";
 import { useIsNarrow } from "../breakpoints";
+import { DateField, type DateFieldProps } from "../DateField";
 import "../ui.css";
 import "./page.css";
 
@@ -219,6 +220,11 @@ function enhancePopoverFilter(child: ReactNode): ReactNode {
       patch.formatValue = formatMultiFilterValue;
     }
     return cloneElement(child as ReactElement<MultiSelectorProps>, patch);
+  }
+  if (child.type === DateField) {
+    // Folded into the popover a date field names itself like the selectors do; its default placeholder
+    // replaces the one that stood in for the label in the toolbar.
+    return cloneElement(child as ReactElement<DateFieldProps>, { isLabelHidden: false, placeholder: undefined });
   }
   return child;
 }

@@ -223,7 +223,8 @@ test("gates Close incident when breach decisions are pending, hides the closing 
   await page.goto("/incidents/202?tab=details");
   await expect(page.getByRole("tab", { name: "Details", exact: true })).toHaveAttribute("aria-selected", "true");
 
-  await page.getByRole("button", { name: "Close incident", exact: true }).click();
+  await page.getByRole("button", { name: /^More actions for/ }).first().click();
+  await page.getByRole("menuitem", { name: "Close incident", exact: true }).click();
   const blockedDrawer = page.getByRole("dialog", { name: "Close incident", exact: true });
   await expect(blockedDrawer).toBeVisible();
 
@@ -263,7 +264,8 @@ test("gates Close incident when breach decisions are pending, hides the closing 
   await expect(page).toHaveURL(/\/incidents\/202\?tab=details$/);
   await expect(page.getByRole("tab", { name: "Details", exact: true })).toHaveAttribute("aria-selected", "true");
 
-  await page.getByRole("button", { name: "Close incident", exact: true }).click();
+  await page.getByRole("button", { name: /^More actions for/ }).first().click();
+  await page.getByRole("menuitem", { name: "Close incident", exact: true }).click();
   const unlockedDrawer = page.getByRole("dialog", { name: "Close incident", exact: true });
   await expect(unlockedDrawer).toBeVisible();
   await unlockedDrawer.getByRole("textbox", { name: /^Root cause/ }).fill("Signed export URL TTL was misconfigured.");
