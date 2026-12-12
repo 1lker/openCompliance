@@ -291,9 +291,9 @@ fn merge_detection_host_scans(hosts: &mut [QualysHost], host_scans: &[DetectionH
     if hosts.is_empty() || host_scans.is_empty() {
         return;
     }
-    let mut by_id: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut by_id: BTreeMap<String, usize> = BTreeMap::new();
     for (idx, host) in hosts.iter().enumerate() {
-        by_id.insert(host.id.as_str(), idx);
+        by_id.insert(host.id.clone(), idx);
     }
     for scan in host_scans {
         let Some(&idx) = by_id.get(scan.host_id.as_str()) else {
