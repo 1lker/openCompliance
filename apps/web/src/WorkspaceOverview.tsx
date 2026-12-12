@@ -65,16 +65,21 @@ export function CheckCounts({ access, overview }: { access?: WorkspaceAccess | n
   const canOpenEvidence = !access || !isRoleRestricted(access, "evidence");
   return (
     <TileGrid maxColumns={counts.length === 3 ? 3 : 4} aria-label="Check results">
-      {counts.map(({ result, count }) => (
-        <StatTile
-          key={result}
-          label={<ResultLabel result={result} count={count} />}
-          value={<CountText count={count} total={total} noun={noun} />}
-          {...(canOpenEvidence
-            ? { href: workspaceHref("evidence", { result }), linkLabel: `${resultWords[result]}: ${count} of ${total} ${noun}` }
-            : {})}
-        />
-      ))}
+      {counts.map(({ result, count }) => {
+        const label = <ResultLabel result={result} count={count} />;
+        const value = <CountText count={count} total={total} noun={noun} />;
+        return canOpenEvidence ? (
+          <StatTile
+            key={result}
+            label={label}
+            value={value}
+            href={workspaceHref("evidence", { result })}
+            linkLabel={`${resultWords[result]}: ${count} of ${total} ${noun}`}
+          />
+        ) : (
+          <StatTile key={result} label={label} value={value} />
+        );
+      })}
     </TileGrid>
   );
 }
