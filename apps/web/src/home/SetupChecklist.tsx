@@ -6,7 +6,7 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { packHref } from "../framework-packs/pack-display";
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { workspaceHref } from "../routes/paths";
-import { DividerRow, DividerRows, InlineFacts, InlineRow, ItemLines, Region, RowWithAction } from "../ui/layout";
+import { InlineFacts, ListRow, Region, Rows } from "../ui/layout";
 import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
 import { SetupStageText, type SetupStageState } from "../ui/status/SetupStageText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
@@ -45,8 +45,8 @@ const stageTitles: Record<StageKey, string> = {
 const stepWords: Record<StepKey, { one: string; several: string; none: string; noneMapped?: string }> = {
   frameworks_active: { one: "framework active", several: "frameworks active", none: "No framework to activate" },
   scope_recorded: {
-    one: "scope kind recorded: systems, entities, environments",
-    several: "scope kinds recorded: systems, entities, environments",
+    one: "scope kind recorded",
+    several: "scope kinds recorded",
     none: "No scope kind",
   },
   applicability_recorded: {
@@ -254,33 +254,37 @@ function stageState(stage: SetupStage): SetupStageState {
   return started ? "in_progress" : "not_started";
 }
 
+/**
+ * One stage: its name and state, and its counts on lines of their own. The row opens the page where the stage's next
+ * step is done; a member whose capabilities do not reach that page reads who does it instead, and a stage with no step
+ * to do opens nothing.
+ */
 function StageRow({ stage, checklist, access }: { stage: SetupStage; checklist: Checklist; access: WorkspaceAccess }) {
   const open = stage.steps.find(isOpen);
   const action = open && actionOf(open, checklist);
+  const reaches = action && !lacksViewCapability(access, action.view);
   const facts = stage.steps.flatMap((step) => stepFacts(step, checklist));
   const title = stageTitles[stage.key];
-  const headingId = `setup-stage-${stage.key}`;
-  const summary = (
-    <ItemLines
-      lead={(
-        <InlineRow>
-          <Text as="span" type="label" id={headingId}>{title}</Text>
-          <SetupStageText state={stageState(stage)} />
-        </InlineRow>
-      )}
-      supporting={(
+  return (
+    <ListRow
+      title={title}
+      status={<SetupStageText state={stageState(stage)} />}
+      href={reaches ? action.href : undefined}
+      activateLabel={reaches ? `${title}: ${action.label}` : undefined}
+      body={(
         <InlineFacts
-          items={facts.map((fact, index) => (
-            <Text key={index} type="supporting" color="secondary" hasTabularNumbers>{fact}</Text>
-          ))}
+          items={[
+            ...facts.map((fact, index) => <Text key={index} type="supporting" color="secondary" hasTabularNumbers>{fact}</Text>),
+            action && !reaches && (
+              <Text key="other-role" type="supporting" color="secondary">
+                {action.otherRole ?? "An operator with access to it does this."}
+              </Text>
+            ),
+          ]}
         />
       )}
     />
   );
-  const act = action && (lacksViewCapability(access, action.view)
-    ? <Text type="supporting" color="secondary">{action.otherRole ?? "An operator with access to it does this."}</Text>
-    : <Link href={action.href} color="inherit">{action.label}</Link>);
-  return <RowWithAction summary={summary} action={act} />;
 }
 
 /**
@@ -336,7 +340,6 @@ export default function SetupChecklist({ access, onAccessChange }: {
         `${done} of ${stages.length} stages done`,
         failed && loadedAt && <LoadedAt value={loadedAt} />,
       ])}
-      description="Each stage is counted from what the workspace records, and opens the page where its work is done."
       actions={frameworkActive ? <Link href={workspaceHref("frameworks")} color="secondary">View readiness</Link> : undefined}
     >
       {!data ? (
@@ -346,13 +349,11 @@ export default function SetupChecklist({ access, onAccessChange }: {
           <DividerRowsSkeleton as="ol" label="Loading the setup checklist" rows={9} />
         )
       ) : (
-        <DividerRows as="ol" aria-labelledby={HEADING_ID}>
+        <Rows aria-labelledby={HEADING_ID}>
           {stages.map((stage) => (
-            <DividerRow key={stage.key} aria-labelledby={`setup-stage-${stage.key}`}>
-              <StageRow stage={stage} checklist={data} access={access} />
-            </DividerRow>
+            <StageRow key={stage.key} stage={stage} checklist={data} access={access} />
           ))}
-        </DividerRows>
+        </Rows>
       )}
     </Region>
   );
