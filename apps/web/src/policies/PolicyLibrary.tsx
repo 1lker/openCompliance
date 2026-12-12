@@ -14,12 +14,13 @@ import { TITLE_MAX } from "../shared/limits";
 import StarterControlsDrawer from "../starter-controls/StarterControlsDrawer";
 import { starterKeys } from "../starter-controls/queries";
 import { readLibrary } from "../starter-controls/transport";
-import { useIsAutoHeightViewport } from "../ui/breakpoints";
+import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import { Page, PageFailure, Region, SelectionToolbarFrame } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { personName } from "../ui/personName";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -32,14 +33,21 @@ import {
   rememberOpenedPolicy,
   setPolicyRecordHandoff,
 } from "./policyHandoff";
-import PolicyRegister from "./PolicyRegister";
-import { parsePoliciesRoute, policyListSearch, policyRecordSearch } from "./policyRoute";
+import PolicyPeek from "./PolicyPeek";
+import PolicyRegister, { type PolicyOwnerOption } from "./PolicyRegister";
+import { parsePoliciesRoute, policyListSearch, policyRecordSearch, type PolicyRecordTab } from "./policyRoute";
 import { policyLinkKeys, useLinkQuery } from "./queries";
 import RequiredPolicies, { type CreatedFromRow, type RequiredPoliciesState } from "./RequiredPolicies";
 import TemplateDrawer from "./TemplateDrawer";
 import { entryOfControl, templateForEntry } from "./templatePlan";
 import { listPolicyTemplates } from "./templatesTransport";
-import { reassignPolicyOwners, type BulkPolicyOwnerOutcome, type Policy } from "./transport";
+import {
+  reassignPolicyOwners,
+  type BulkPolicyOwnerOutcome,
+  type Policy,
+  type PolicyReviewFilter,
+  type PolicyState,
+} from "./transport";
 import { usePolicyLibrary } from "./usePolicyLibrary";
 
 type BulkTarget = { id: string; title: string };
@@ -71,6 +79,10 @@ export default function PolicyLibrary({
   const route = useMemo(() => parsePoliciesRoute(search), [search]);
   const routeQuery = route.kind === "list" ? route.q : "";
   const [activeQuery, setActiveQuery] = useState(() => routeQuery.trim());
+  const [stateFilter, setStateFilter] = useState<PolicyState[]>([]);
+  const [ownerFilter, setOwnerFilter] = useState<string[]>([]);
+  const [reviewFilter, setReviewFilter] = useState<PolicyReviewFilter[]>([]);
+  const [peekId, setPeekId] = useState<string | null>(null);
   const prevRouteQuery = useRef(routeQuery);
 
   useEffect(() => {
@@ -88,11 +100,20 @@ export default function PolicyLibrary({
     { maxLength: TITLE_MAX },
   );
 
-  const vm = usePolicyLibrary(access, onAccessChange, activeQuery);
+  const hasFacetFilters = stateFilter.length > 0 || ownerFilter.length > 0 || reviewFilter.length > 0;
+  const hasAnyFilter = activeQuery !== "" || hasFacetFilters;
+
+  const vm = usePolicyLibrary(access, onAccessChange, {
+    q: activeQuery,
+    state: stateFilter,
+    owner: ownerFilter,
+    review: reviewFilter,
+  });
   const { records } = vm;
   const canManagePolicies = reachesSection(access, "managePolicies");
   const canBulkReassign = reachesSection(access, "reassignPolicyOwners");
   const isAutoHeight = useIsAutoHeightViewport();
+  const narrow = useIsNarrow();
   const required = useLinkQuery(
     policyLinkKeys.required(access),
     (signal) => listRequiredPolicies(access, signal),
@@ -103,7 +124,8 @@ export default function PolicyLibrary({
   const templates = useLinkQuery(policyLinkKeys.templates(access), (signal) => listPolicyTemplates(access, signal), undefined, canUseTemplates);
   const library = useLinkQuery(starterKeys.library(access), (signal) => readLibrary(access, signal), undefined, canUseTemplates);
   const toast = useActionToast();
-  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(`${sessionKey}:${activeQuery}`);
+  const filterKey = JSON.stringify([activeQuery, stateFilter, ownerFilter, reviewFilter]);
+  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(`${sessionKey}:${filterKey}`);
   const [linkStart, setLinkStart] = useState<LinkStart>();
   /** Set while the template drawer is open; `id` is the template a required-policy row started it on. */
   const [templateStart, setTemplateStart] = useState<{ id?: string }>();
@@ -118,7 +140,7 @@ export default function PolicyLibrary({
   const actionsUnavailableId = useId();
   const newButton = useRef<HTMLButtonElement>(null);
   const policiesTableRef = useRef<HTMLTableElement>(null);
-  const rows = useRef(new Map<string, HTMLButtonElement | null>());
+  const rows = useRef(new Map<string, HTMLAnchorElement | null>());
   const focusedReturn = useRef(false);
   const wasCreating = useRef(false);
   const pendingTableFocus = useRef(false);
@@ -128,6 +150,48 @@ export default function PolicyLibrary({
   const hasLoadedOnce = loadedScopeRef.current === scopeKey;
   const cursor = records.page?.nextBefore ?? null;
   const policies = records.page?.items ?? EMPTY_POLICIES;
+
+  // Combine workspace-wide policy owners from the server with owners observed on loaded rows so
+  // page-2+ owners stay selectable on page 1 and direct empty-search URLs still show the Owner filter.
+  const [knownOwners, setKnownOwners] = useState<{ scope: string; entries: Map<string, string> }>(() => ({
+    scope: scopeKey,
+    entries: new Map(),
+  }));
+  useEffect(() => {
+    setKnownOwners((previous) => {
+      const base = previous.scope === scopeKey ? previous.entries : new Map<string, string>();
+      let changed = previous.scope !== scopeKey;
+      const next = new Map(base);
+      for (const owner of vm.owners) {
+        const label = personName(owner);
+        if (next.get(owner.id) !== label) {
+          next.set(owner.id, label);
+          changed = true;
+        }
+      }
+      for (const policy of policies) {
+        const label = policy.owner ? personName(policy.owner) : policy.ownerMemberId;
+        if (next.get(policy.ownerMemberId) !== label) {
+          next.set(policy.ownerMemberId, label);
+          changed = true;
+        }
+      }
+      return changed ? { scope: scopeKey, entries: next } : previous;
+    });
+  }, [policies, scopeKey, vm.owners]);
+
+  const ownerOptions: PolicyOwnerOption[] = useMemo(() => {
+    const map = new Map<string, string>(knownOwners.scope === scopeKey ? knownOwners.entries : undefined);
+    for (const owner of vm.owners) {
+      map.set(owner.id, personName(owner));
+    }
+    for (const policy of policies) {
+      map.set(policy.ownerMemberId, policy.owner ? personName(policy.owner) : policy.ownerMemberId);
+    }
+    return [...map.entries()]
+      .map(([value, label]) => ({ value, label }))
+      .sort((left, right) => left.label.localeCompare(right.label));
+  }, [knownOwners, policies, scopeKey, vm.owners]);
 
   /** Whether the workspace has a policy at all; no search says it has none. Unknown until the unsearched list is read. */
   const hasPolicies = vm.hasPolicies === true;
@@ -140,6 +204,9 @@ export default function PolicyLibrary({
     access.role,
     canBulkReassign,
     activeQuery,
+    stateFilter,
+    ownerFilter,
+    reviewFilter,
   ]);
   const [shownSelectionScope, setShownSelectionScope] = useState(selectionScopeKey);
   if (shownSelectionScope !== selectionScopeKey) {
@@ -189,8 +256,8 @@ export default function PolicyLibrary({
     [canBulkReassign, selection],
   );
 
-  const rowRef = useCallback((id: string) => (button: HTMLButtonElement | null) => {
-    rows.current.set(id, button);
+  const rowRef = useCallback((id: string) => (link: HTMLAnchorElement | null) => {
+    rows.current.set(id, link);
   }, []);
 
   useEffect(() => {
@@ -222,9 +289,13 @@ export default function PolicyLibrary({
     wasCreating.current = vm.creating;
   }, [vm.creating]);
 
-  const handleClearQuery = () => {
+  const handleClearFilters = () => {
     searchBox.reset("");
     setActiveQuery("");
+    setStateFilter([]);
+    setOwnerFilter([]);
+    setReviewFilter([]);
+    setPeekId(null);
     onNavigateSearch(policyListSearch(""), { replace: true, settled: true });
   };
 
@@ -275,10 +346,12 @@ export default function PolicyLibrary({
     // WebKit does not focus a clicked button, and the drawer returns focus to what had it.
     opener.focus();
     toast.clearFailures();
+    setPeekId(null);
     setTemplateStart({ id });
   };
-  const selectPolicy = (policy: Policy) => {
+  const selectPolicy = (policy: Policy, tab?: PolicyRecordTab) => {
     if (!vm.canChoose) return;
+    setPeekId(null);
     const publication = policy.latestPublishedRevision !== null && policy.lastPublishedAt !== null
       ? { revision: policy.latestPublishedRevision, publishedAt: policy.lastPublishedAt }
       : undefined;
@@ -288,8 +361,13 @@ export default function PolicyLibrary({
       publication,
     });
     rememberOpenedPolicy(sessionKey, policy.id, activeQuery);
-    onNavigateSearch(policyRecordSearch(policy.id), { replace: false, settled: true });
+    onNavigateSearch(policyRecordSearch(policy.id, { tab }), { replace: false, settled: true });
   };
+
+  const peekIndex = peekId ? policies.findIndex((policy) => policy.id === peekId) : -1;
+  const peekPolicy = !narrow && peekIndex >= 0 ? policies[peekIndex]! : null;
+  const previousPeekId = peekIndex > 0 ? policies[peekIndex - 1]!.id : null;
+  const nextPeekId = peekIndex >= 0 && peekIndex + 1 < policies.length ? policies[peekIndex + 1]!.id : null;
 
   if (records.status === "unavailable") {
     return (
@@ -302,13 +380,13 @@ export default function PolicyLibrary({
       </Page>
     );
   }
-  const initialWaiting = !hasLoadedOnce && activeQuery === "" && !records.page && (
+  const initialWaiting = !hasLoadedOnce && !hasAnyFilter && !records.page && (
     records.status === "loading" || (canManagePolicies && requiredState.status === "loading")
   );
   if (initialWaiting) return <WorkspacePending view="policies" />;
 
   const policiesLoadFailed = !records.page && records.status === "error";
-  const bothSectionsFailed = policiesLoadFailed && activeQuery === "" && (!canManagePolicies || requiredState.status === "error");
+  const bothSectionsFailed = policiesLoadFailed && !hasAnyFilter && (!canManagePolicies || requiredState.status === "error");
 
   const actionsUnavailableText = canUseTemplates && canManagePolicies
     ? "Start from template and New policy are unavailable until the register loads."
@@ -339,7 +417,7 @@ export default function PolicyLibrary({
           ref={newButton}
           isDisabled={!vm.canChoose}
           aria-describedby={policiesLoadFailed ? actionsUnavailableId : undefined}
-          onClick={vm.create}
+          onClick={() => { setPeekId(null); vm.create(); }}
         />
       )}
     </>
@@ -374,84 +452,113 @@ export default function PolicyLibrary({
     />
   ) : undefined;
 
-  const overlays = canManagePolicies || canUseTemplates ? (
-    <>
-      <OverlayPresence value={canBulkReassign ? bulkTargetIds : null}>
-        {(activeTargetIds) => (
-          <OwnerBatchDialog
-            register={policyOwnerBatch}
-            isOpen
-            access={access}
-            selectedIds={activeTargetIds}
-            onClose={() => setBulkTargets(null)}
-            onSuccess={handleBulkReassignSuccess}
-            onAccessChange={onAccessChange}
-            returnFocusFallbackRef={policiesTableRef}
-          />
-        )}
-      </OverlayPresence>
-      <OverlayPresence value={canManagePolicies ? (linkStart ?? null) : null}>
-        {(activeStart) => (
-          <LinkControlsDrawer access={access} isOpen
-            start={activeStart} onClose={() => setLinkStart(undefined)} onScopeFailure={required.rejectScope}
-            onLinked={(links) => {
-              setLinkStart(undefined);
-              markSaved(links[0]?.policy.policyId);
-              toast.done(`${links[0]?.policy.title ?? "Policy"} linked to ${links.length === 1 ? links[0]?.controlTitle : `${links.length} controls`}.`);
-            }} />
-        )}
-      </OverlayPresence>
-      <OverlayPresence value={canManagePolicies ? (starterEntry ?? null) : null}>
-        {(activeEntryId) => (
-          <StarterControlsDrawer access={access} search={search} openOn="controls"
-            entryId={activeEntryId}
-            onClose={({ controlIds }) => {
-              if (controlIds[0] !== undefined) setCreatedFromRow({ controlId: controlIds[0], entryId: activeEntryId });
-              setStarterEntry(undefined);
-              required.refetch();
-            }}
-            onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
-        )}
-      </OverlayPresence>
-      <OverlayPresence value={canUseTemplates ? (templateStart ?? null) : null}>
-        {(activeTemplate) => (
-          <TemplateDrawer access={access} isOpen initialId={activeTemplate.id}
-            templates={templates} library={library} onClose={() => setTemplateStart(undefined)} onScopeFailure={required.rejectScope}
-            onSaved={() => void records.load(null)}
-            onCreated={(draft) => {
-              setTemplateStart(undefined);
-              setPolicyRecordHandoff(sessionKey, draft.revision.policyId, {
-                title: draft.revision.title,
-                minimum: draft.revision.revision,
-                receipt: { revision: draft.revision, message: `${draft.template.title} draft saved.` },
-                templateDraft: draft,
-              });
-              rememberOpenedPolicy(sessionKey, draft.revision.policyId, activeQuery);
-              onNavigateSearch(policyRecordSearch(draft.revision.policyId), { replace: false, settled: true });
-            }} />
-        )}
-      </OverlayPresence>
-      <OverlayPresence value={canManagePolicies && vm.creating}>
-        <PolicyDraftForm
-          busy={vm.writing}
-          error={vm.error}
-          onCancel={vm.cancel}
-          returnFocusFallbackRef={newButton}
-          onSave={(draft) => {
-            vm.createDraft(draft, (revision) => {
-              setPolicyRecordHandoff(sessionKey, revision.policyId, {
-                title: revision.title,
-                minimum: revision.revision,
-                receipt: { revision, message: `Draft revision ${revision.revision} saved.` },
-              });
-              rememberOpenedPolicy(sessionKey, revision.policyId, activeQuery);
-              onNavigateSearch(policyRecordSearch(revision.policyId), { replace: false, settled: true });
-            });
+  const peekOverlay = (
+    <OverlayPresence value={!vm.creating && !templateStart && !linkStart && !starterEntry && !bulkTargetIds ? peekPolicy : null}>
+      {(activePolicy) => (
+        <PolicyPeek
+          access={access}
+          policy={activePolicy}
+          isOpen
+          canManage={canManagePolicies}
+          focusKey={activePolicy.id}
+          hasNavigation={policies.length > 1}
+          onPrevious={previousPeekId ? () => setPeekId(previousPeekId) : undefined}
+          onNext={nextPeekId ? () => setPeekId(nextPeekId) : undefined}
+          onClose={() => setPeekId(null)}
+          onOpenFullRecord={selectPolicy}
+          onOwnerChanged={() => {
+            markSaved(activePolicy.id);
+            vm.refreshAfterBulk();
           }}
+          onAuthFailure={records.rejectScope}
         />
-      </OverlayPresence>
+      )}
+    </OverlayPresence>
+  );
+
+  const overlays = (
+    <>
+      {peekOverlay}
+      {(canManagePolicies || canUseTemplates) && (
+        <>
+          <OverlayPresence value={canBulkReassign ? bulkTargetIds : null}>
+            {(activeTargetIds) => (
+              <OwnerBatchDialog
+                register={policyOwnerBatch}
+                isOpen
+                access={access}
+                selectedIds={activeTargetIds}
+                onClose={() => setBulkTargets(null)}
+                onSuccess={handleBulkReassignSuccess}
+                onAccessChange={onAccessChange}
+                returnFocusFallbackRef={policiesTableRef}
+              />
+            )}
+          </OverlayPresence>
+          <OverlayPresence value={canManagePolicies ? (linkStart ?? null) : null}>
+            {(activeStart) => (
+              <LinkControlsDrawer access={access} isOpen
+                start={activeStart} onClose={() => setLinkStart(undefined)} onScopeFailure={required.rejectScope}
+                onLinked={(links) => {
+                  setLinkStart(undefined);
+                  markSaved(links[0]?.policy.policyId);
+                  toast.done(`${links[0]?.policy.title ?? "Policy"} linked to ${links.length === 1 ? links[0]?.controlTitle : `${links.length} controls`}.`);
+                }} />
+            )}
+          </OverlayPresence>
+          <OverlayPresence value={canManagePolicies ? (starterEntry ?? null) : null}>
+            {(activeEntryId) => (
+              <StarterControlsDrawer access={access} search={search} openOn="controls"
+                entryId={activeEntryId}
+                onClose={({ controlIds }) => {
+                  if (controlIds[0] !== undefined) setCreatedFromRow({ controlId: controlIds[0], entryId: activeEntryId });
+                  setStarterEntry(undefined);
+                  required.refetch();
+                }}
+                onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
+            )}
+          </OverlayPresence>
+          <OverlayPresence value={canUseTemplates ? (templateStart ?? null) : null}>
+            {(activeTemplate) => (
+              <TemplateDrawer access={access} isOpen initialId={activeTemplate.id}
+                templates={templates} library={library} onClose={() => setTemplateStart(undefined)} onScopeFailure={required.rejectScope}
+                onSaved={() => void records.load(null)}
+                onCreated={(draft) => {
+                  setTemplateStart(undefined);
+                  setPolicyRecordHandoff(sessionKey, draft.revision.policyId, {
+                    title: draft.revision.title,
+                    minimum: draft.revision.revision,
+                    receipt: { revision: draft.revision, message: `${draft.template.title} draft saved.` },
+                    templateDraft: draft,
+                  });
+                  rememberOpenedPolicy(sessionKey, draft.revision.policyId, activeQuery);
+                  onNavigateSearch(policyRecordSearch(draft.revision.policyId), { replace: false, settled: true });
+                }} />
+            )}
+          </OverlayPresence>
+          <OverlayPresence value={canManagePolicies && vm.creating}>
+            <PolicyDraftForm
+              busy={vm.writing}
+              error={vm.error}
+              onCancel={vm.cancel}
+              returnFocusFallbackRef={newButton}
+              onSave={(draft) => {
+                vm.createDraft(draft, (revision) => {
+                  setPolicyRecordHandoff(sessionKey, revision.policyId, {
+                    title: revision.title,
+                    minimum: revision.revision,
+                    receipt: { revision, message: `Draft revision ${revision.revision} saved.` },
+                  });
+                  rememberOpenedPolicy(sessionKey, revision.policyId, activeQuery);
+                  onNavigateSearch(policyRecordSearch(revision.policyId), { replace: false, settled: true });
+                });
+              }}
+            />
+          </OverlayPresence>
+        </>
+      )}
     </>
-  ) : undefined;
+  );
 
   if (bothSectionsFailed) {
     return (
@@ -501,7 +608,7 @@ export default function PolicyLibrary({
       {/* All policies waits below the required policies' skeleton, so their rows arriving never push it down the page. */}
       {(!canManagePolicies || requiredState.status !== "loading") && (
         <Region title="All policies" headingId="all-policies-heading">
-          {(records.page || activeQuery !== "" || hasLoadedOnce) && (
+          {(records.page || hasAnyFilter || hasLoadedOnce) && (
             <PolicyRegister
               policies={policies}
               hasPage={records.page !== undefined}
@@ -509,12 +616,21 @@ export default function PolicyLibrary({
               hasOlder={cursor !== null}
               query={searchBox.draft}
               activeQuery={activeQuery}
+              stateFilter={stateFilter}
+              ownerFilter={ownerFilter}
+              reviewFilter={reviewFilter}
+              ownerOptions={ownerOptions}
               onQueryChange={searchBox.onChange}
               onQueryKeyDown={searchBox.onKeyDown}
-              onClearQuery={handleClearQuery}
+              onStateFilterChange={(next) => { setPeekId(null); setStateFilter(next); }}
+              onOwnerFilterChange={(next) => { setPeekId(null); setOwnerFilter(next); }}
+              onReviewFilterChange={(next) => { setPeekId(null); setReviewFilter(next); }}
+              onClearFilters={handleClearFilters}
               canOpen={vm.canChoose}
               canManage={canManagePolicies}
-              onOpen={selectPolicy}
+              peekId={peekPolicy?.id ?? null}
+              onPeek={(policy) => { if (vm.canChoose) setPeekId(policy.id); }}
+              onOpen={(policy) => selectPolicy(policy)}
               rowRef={rowRef}
               recentlySavedRowId={recentlySavedRowId}
               onRecentlySavedEnd={clearSaved}
@@ -525,7 +641,7 @@ export default function PolicyLibrary({
               notice={skippedBanner}
             />
           )}
-          {!(records.status === "loading" && !records.page && (activeQuery !== "" || hasLoadedOnce)) && (
+          {!(records.status === "loading" && !records.page && (hasAnyFilter || hasLoadedOnce)) && (
             <ScopePageActions
               label="policies"
               status={records.status}

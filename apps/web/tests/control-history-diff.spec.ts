@@ -119,7 +119,7 @@ async function mockControlRecord(
     });
   });
   await page.route("**/api/controls/*/policies*", (route) =>
-    route.fulfill({ json: { access: operator, policies: [] } }),
+    route.fulfill({ json: { access: operator, links: [], nextBefore: null } }),
   );
   await page.route("**/api/controls/*/reviews*", (route) =>
     route.fulfill({

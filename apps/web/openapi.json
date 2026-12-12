@@ -41358,7 +41358,7 @@
             }
           }
         },
-        "x-required-capability": "participant"
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
       }
     },
     "/api/policy-acknowledgements/{id}": {
@@ -41440,7 +41440,7 @@
             }
           }
         },
-        "x-required-capability": "participant"
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
       }
     },
     "/api/policy-acknowledgements/{id}/acknowledge": {
@@ -41552,7 +41552,7 @@
             }
           }
         },
-        "x-required-capability": "participant"
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
       }
     },
     "/api/processing-activities": {
@@ -43746,6 +43746,33 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Comma-separated lifecycle states: draft, in_review, changes_requested, approved, in_force, superseded, retired. in_force matches every policy with an in-force revision even when a newer draft exists.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "owner",
+            "in": "query",
+            "description": "Comma-separated owner member IDs",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "review",
+            "in": "query",
+            "description": "Comma-separated review schedule buckets: overdue, scheduled, none",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -43760,7 +43787,7 @@
             }
           },
           "400": {
-            "description": "Invalid cursor or search",
+            "description": "Invalid cursor, search or filter",
             "content": {
               "application/json": {
                 "schema": {
@@ -120355,6 +120382,13 @@
               "null"
             ]
           },
+          "owners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonRef"
+            },
+            "description": "Distinct owners across all policies in the workspace, for the register Owner filter."
+          },
           "policies": {
             "type": "array",
             "items": {
@@ -120537,6 +120571,13 @@
           },
           "createdByMemberId": {
             "type": "string"
+          },
+          "editedByMemberIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Members who edited this draft revision in place, in addition to the original author."
           },
           "policyId": {
             "type": "string"
@@ -125038,7 +125079,6 @@
           "memberId",
           "requestId",
           "expectedRevision",
-          "nextReviewOn",
           "note"
         ],
         "properties": {
@@ -125051,9 +125091,12 @@
             "type": "string"
           },
           "nextReviewOn": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date",
-            "description": "A future UTC date."
+            "description": "A future UTC date. Omit when the policy has a review interval so the server computes the\nnext review date from today (UTC) plus that interval."
           },
           "note": {
             "type": "string"
@@ -131200,13 +131243,19 @@
           "requestId",
           "expectedRevision",
           "title",
-          "content",
-          "changeClass"
+          "content"
         ],
         "properties": {
           "changeClass": {
-            "$ref": "#/components/schemas/PolicyChangeClass",
-            "description": "Material changes require re-acknowledgement; minor changes need a reason."
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PolicyChangeClass",
+                "description": "Material changes require re-acknowledgement; minor changes need a reason.\nOptional while no revision of this policy has been published, or when editing a draft in place."
+              }
+            ]
           },
           "changeReason": {
             "type": [
@@ -131221,6 +131270,10 @@
           "expectedRevision": {
             "type": "integer",
             "format": "int32"
+          },
+          "inPlace": {
+            "type": "boolean",
+            "description": "When true, updates the current unpublished draft revision in place without bumping the revision number."
           },
           "memberId": {
             "type": "string"
@@ -140975,16 +141028,18 @@
         "type": "object",
         "required": [
           "workspaceId",
-          "memberId",
-          "ownerMemberId"
+          "memberId"
         ],
         "properties": {
           "memberId": {
             "type": "string"
           },
           "ownerMemberId": {
-            "type": "string",
-            "description": "An operator in the same workspace."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An operator in the same workspace. Omit to keep the current owner unchanged."
           },
           "reviewIntervalMonths": {
             "type": [
@@ -140992,7 +141047,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "Months between reviews; used for the next review date when an approval does not give one."
+            "description": "Months between reviews; null clears the interval. Used by the server to compute the next\nreview date for an in-force revision."
           },
           "workspaceId": {
             "type": "string"

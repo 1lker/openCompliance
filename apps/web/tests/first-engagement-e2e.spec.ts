@@ -520,7 +520,10 @@ test(
 
       // 5. People -> assign policy acknowledgement to the participant and have them acknowledge it.
       await clickStageAction(page, "People", /\/policies$/);
-      await page.getByRole("button", { name: policyTitle, exact: true }).click();
+      await page.getByRole("link", { name: policyTitle, exact: true }).click();
+      if ((page.viewportSize()?.width ?? 1440) >= 640) {
+        await page.getByRole("dialog", { name: policyTitle }).getByRole("link", { name: "Open full record", exact: true }).click();
+      }
       await expect(page.getByRole("heading", { level: 1, name: policyTitle, exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Acknowledgements", exact: true }).click();
       const peopleRead = page.waitForResponse(
