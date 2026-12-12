@@ -266,7 +266,7 @@ pub(crate) async fn add_reviewer(
         == 1;
     if changed {
         let audit_event_id = event_returning_id(
-            &mut **tx,
+            tx,
             actor,
             "audit_reviewer_invited",
             AuditTarget::TeamRecord(&engagement.id, member),
