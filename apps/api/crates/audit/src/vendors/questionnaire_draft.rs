@@ -16,7 +16,7 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    Tier, VendorStatus,
+    DataShared, Tier, VendorStatus,
     questions::{self, AnswerType, QuestionSet, ReviewQuestion},
     reviews::{self, DocumentVersionRef, ExaminedDocument},
 };
@@ -174,11 +174,26 @@ fn normalize_answer(
     }
 }
 
-fn normalize_draft(
+#[derive(FromRow)]
+struct DraftVendorScope {
+    status: VendorStatus,
+    data_shared: DataShared,
+    tier: Option<Tier>,
+    #[sqlx(json(nullable))]
+    tier_answers: Option<BTreeMap<String, String>>,
+}
+
+/// Validates stored or submitted questionnaire answers against this vendor's active questionnaire:
+/// every answered question ID must belong to the active questionnaire for `(tier, data_shared,
+/// tier_answers)` (evaluated with the answers' own gate responses), and every value must be
+/// allowed for that question.
+pub(super) fn validate_answers_for_vendor(
     set: &QuestionSet,
+    tier: Tier,
+    data_shared: DataShared,
+    tier_answers: Option<&BTreeMap<String, String>>,
     answers: BTreeMap<String, QuestionnaireDraftAnswer>,
-    excluded_rule_ids: Vec<String>,
-) -> Result<(BTreeMap<String, QuestionnaireDraftAnswer>, Vec<String>), AppError> {
+) -> Result<(BTreeMap<String, QuestionnaireDraftAnswer>, BTreeSet<String>), AppError> {
     let mut normalized_answers = BTreeMap::new();
     for (question_id, value) in answers {
         let trimmed_id = question_id.trim();
@@ -188,13 +203,47 @@ fn normalize_draft(
         }
     }
 
+    let scalar_answers: BTreeMap<String, String> = normalized_answers
+        .iter()
+        .filter_map(|(id, value)| match value {
+            QuestionnaireDraftAnswer::Scalar(v) => Some((id.clone(), v.clone())),
+            QuestionnaireDraftAnswer::Multi(_) => None,
+        })
+        .collect();
+    let (_, applicable_questions) =
+        set.for_vendor(tier, data_shared, tier_answers, &scalar_answers);
+    let applicable_ids: BTreeSet<String> = applicable_questions
+        .into_iter()
+        .map(|question| question.id().to_owned())
+        .collect();
+
+    for id in normalized_answers.keys() {
+        if !applicable_ids.contains(id) {
+            return Err(invalid());
+        }
+    }
+
+    Ok((normalized_answers, applicable_ids))
+}
+
+fn normalize_draft_for_vendor(
+    set: &QuestionSet,
+    tier: Tier,
+    data_shared: DataShared,
+    tier_answers: Option<&BTreeMap<String, String>>,
+    answers: BTreeMap<String, QuestionnaireDraftAnswer>,
+    excluded_rule_ids: Vec<String>,
+) -> Result<(BTreeMap<String, QuestionnaireDraftAnswer>, Vec<String>), AppError> {
+    let (normalized_answers, applicable_ids) =
+        validate_answers_for_vendor(set, tier, data_shared, tier_answers, answers)?;
+
     let mut excluded_set = BTreeSet::new();
     for rule_id in excluded_rule_ids {
         let trimmed = rule_id.trim();
         if trimmed.is_empty() {
             continue;
         }
-        if set.question(trimmed).is_none() {
+        if !applicable_ids.contains(trimmed) {
             return Err(invalid());
         }
         excluded_set.insert(trimmed.to_owned());
@@ -310,8 +359,6 @@ pub async fn save(
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_session(&member, &input.workspace_id, &input.member_id)?;
     let set = questions::shipped()?;
-    let (answers, excluded_rule_ids) =
-        normalize_draft(set, input.answers, input.excluded_rule_ids)?;
     if let Some(doc) = input.questionnaire.as_ref() {
         doc.ids()?;
     }
@@ -328,20 +375,30 @@ pub async fn save(
         return Err(not_found());
     }
 
-    let (status, tier) = sqlx::query_as::<_, (VendorStatus, Option<Tier>)>(
-        "SELECT status, tier FROM vendor_current WHERE (workspace_id, vendor_id) = ($1, $2)",
+    let scope = sqlx::query_as::<_, DraftVendorScope>(
+        "SELECT status, data_shared, tier, tier_answers
+         FROM vendor_current
+         WHERE (workspace_id, vendor_id) = ($1, $2)",
     )
     .bind(&member.workspace_id)
     .bind(vendor_id)
     .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    if status == VendorStatus::Ended {
+    if scope.status == VendorStatus::Ended {
         return Err(conflict(ErrorCode::VendorEnded));
     }
-    if tier.is_none() {
-        return Err(conflict(ErrorCode::TierRequired));
-    }
+    let tier = scope
+        .tier
+        .ok_or_else(|| conflict(ErrorCode::TierRequired))?;
+    let (answers, excluded_rule_ids) = normalize_draft_for_vendor(
+        set,
+        tier,
+        scope.data_shared,
+        scope.tier_answers.as_ref(),
+        input.answers,
+        input.excluded_rule_ids,
+    )?;
 
     let locked_docs =
         reviews::lock_versions_ordered(&mut tx, &member, &[input.questionnaire.as_ref()]).await?;

@@ -25,6 +25,7 @@ use crate::{
     access::{self, Member},
     control_register::starter_controls::library,
     errors::{self, conflict, invalid, not_found},
+    limits::TITLE_MAX,
     validation::positive_id,
 };
 
@@ -132,7 +133,7 @@ pub(crate) struct ReviewQuestion {
     conditional_on: Option<QuestionCondition>,
     evidence_expected: String,
     finding_trigger: String,
-    /// Concise finding title (up to 80 characters) prefilled when this question triggers a finding.
+    /// Concise finding title prefilled when this question triggers a finding.
     #[serde(default)]
     #[schema(required = false)]
     finding_title: String,
@@ -142,6 +143,10 @@ pub(crate) struct ReviewQuestion {
 }
 
 impl ReviewQuestion {
+    pub(super) fn id(&self) -> &str {
+        &self.id
+    }
+
     pub(super) fn answer_type(&self) -> AnswerType {
         self.answer_type
     }
@@ -421,9 +426,9 @@ fn validate(
                 "question '{id}': text, evidenceExpected, findingTrigger and findingTitle must not be empty"
             ));
         }
-        if question.finding_title.chars().count() > 80 {
+        if question.finding_title.chars().count() > TITLE_MAX {
             problems.push(format!(
-                "question '{id}': findingTitle must be at most 80 characters"
+                "question '{id}': findingTitle must be at most {TITLE_MAX} characters"
             ));
         }
         if question.sources.is_empty()
@@ -778,7 +783,7 @@ mod tests {
             let title = question.finding_title.trim();
             assert!(!title.is_empty(), "{}: empty findingTitle", question.id);
             assert!(
-                title.chars().count() <= 80,
+                title.chars().count() <= TITLE_MAX,
                 "{}: findingTitle too long ({}): {title}",
                 question.id,
                 title.chars().count()
@@ -800,9 +805,10 @@ mod tests {
         assert_refused_by(&empty, &[&q0, "findingTitle"]);
 
         let overlong = problems_after(|set| {
-            set["questions"][0]["findingTitle"] = json!("x".repeat(81));
+            set["questions"][0]["findingTitle"] = json!("x".repeat(TITLE_MAX + 1));
         });
-        assert_refused_by(&overlong, &[&q0, "80 characters"]);
+        let limit_phrase = format!("{TITLE_MAX} characters");
+        assert_refused_by(&overlong, &[&q0, &limit_phrase]);
     }
 
     #[test]

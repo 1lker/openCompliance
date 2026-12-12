@@ -538,6 +538,8 @@ pub async fn record(
         binding: &input.revision,
         digest: request_digest("review", &input)?,
         kind: VendorChange::Reviewed,
+        reopen_reason: None,
+        require_active_owner: false,
     };
     let (status, revision) = match begin_revision(
         &mut tx,
@@ -561,7 +563,7 @@ pub async fn record(
                 return Err(errors::invalid_code(ErrorCode::ReviewDateInFuture));
             }
             let questionnaire_answers = if input.use_questionnaire_draft {
-                sqlx::query_scalar::<
+                let saved_draft = sqlx::query_scalar::<
                     _,
                     sqlx::types::Json<
                         BTreeMap<String, super::questionnaire_draft::QuestionnaireDraftAnswer>,
@@ -576,8 +578,21 @@ pub async fn record(
                 .fetch_optional(&mut *tx)
                 .await
                 .map_err(errors::database_unavailable)?
-                .map(|sqlx::types::Json(answers)| answers)
-                .filter(|answers| !answers.is_empty())
+                .map(|sqlx::types::Json(answers)| answers);
+                match saved_draft {
+                    Some(raw) if !raw.is_empty() => {
+                        let (validated, _) =
+                            super::questionnaire_draft::validate_answers_for_vendor(
+                                super::questions::shipped()?,
+                                tier,
+                                draft.data_shared,
+                                draft.tier_answers.as_ref(),
+                                raw,
+                            )?;
+                        (!validated.is_empty()).then_some(validated)
+                    }
+                    _ => None,
+                }
             } else {
                 None
             };
@@ -629,6 +644,7 @@ pub async fn record(
                 revision,
                 change.kind,
                 &draft,
+                None,
                 &change.binding.binding.request_id,
                 &change.digest,
             )
@@ -673,6 +689,9 @@ pub async fn record(
                 .await
                 .map_err(errors::database_input)?;
             }
+            // Recording a review completes the current review cycle and clears the submitting
+            // operator's in-progress questionnaire draft atomically (whether or not its answers
+            // were snapshotted onto the review; the Review drawer surfaces any saved draft first).
             sqlx::query(
                 "DELETE FROM vendor_review_questionnaire_drafts
                  WHERE (workspace_id, vendor_id, member_id) = ($1, $2, $3)",

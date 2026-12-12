@@ -131,6 +131,7 @@ pub async fn create(
         1,
         VendorChange::Created,
         &draft,
+        None,
         &input.binding.request_id,
         &digest,
     )
@@ -182,6 +183,8 @@ pub async fn edit(
             binding: &input.revision,
             digest,
             kind: VendorChange::Edited,
+            reopen_reason: None,
+            require_active_owner: false,
         },
         |mut draft, _, _| {
             draft.require_open()?;
@@ -226,6 +229,8 @@ pub async fn answer_tier(
             binding: &input.revision,
             digest,
             kind: VendorChange::Tiered,
+            reopen_reason: None,
+            require_active_owner: false,
         },
         |mut draft, today, _| {
             draft.require_open()?;
@@ -278,6 +283,8 @@ pub async fn approve(
             binding: &input.revision,
             digest,
             kind: VendorChange::Approved,
+            reopen_reason: None,
+            require_active_owner: false,
         },
         |mut draft, _, member| {
             if draft.status != VendorStatus::Proposed {
@@ -328,6 +335,8 @@ pub async fn start_use(
             binding: &input.revision,
             digest,
             kind: VendorChange::InUse,
+            reopen_reason: None,
+            require_active_owner: false,
         },
         |mut draft, _, _| {
             if draft.status != VendorStatus::Approved {
@@ -376,6 +385,8 @@ pub async fn offboard(
             binding: &input.revision,
             digest,
             kind: VendorChange::Ended,
+            reopen_reason: None,
+            require_active_owner: false,
         },
         |mut draft, _, _| {
             draft.require_open()?;
@@ -427,6 +438,8 @@ pub async fn change_owner(
             binding: &input.revision,
             digest,
             kind: VendorChange::Edited,
+            reopen_reason: None,
+            require_active_owner: true,
         },
         |mut draft, _, _| {
             draft.require_open()?;
@@ -442,8 +455,8 @@ pub async fn change_owner(
     params(("id" = String, Path, description = "Vendor ID")), request_body = ReopenVendor,
     responses(
         (status = 200, description = "Original revision for the exact request", body = VendorResponse),
-        (status = 201, description = "Ended vendor reopened as proposed; its history and tier stay", body = VendorResponse),
-        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 201, description = "Ended vendor reopened as proposed with its recorded reason; its history and tier stay", body = VendorResponse),
+        (status = 400, description = "Invalid request or missing reason", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
         (status = 404, description = "Vendor unavailable in this workspace", body = ApiError),
@@ -459,8 +472,10 @@ pub async fn reopen(
     payload: Result<Json<ReopenVendor>, JsonRejection>,
 ) -> Result<(StatusCode, Json<VendorResponse>), AppError> {
     let writer = writer(&state, &headers).await?;
-    let Json(input) = payload.map_err(|_| invalid())?;
+    let Json(mut input) = payload.map_err(|_| invalid())?;
+    input.reason = text(&input.reason, TEXT_MAX)?;
     let digest = request_digest("reopen", &input)?;
+    let reason = input.reason.clone();
     revise(
         writer,
         window,
@@ -469,6 +484,8 @@ pub async fn reopen(
             binding: &input.revision,
             digest,
             kind: VendorChange::Reopened,
+            reopen_reason: Some(&reason),
+            require_active_owner: false,
         },
         |mut draft, _, _| {
             if draft.status != VendorStatus::Ended {

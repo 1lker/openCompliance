@@ -24,7 +24,7 @@ pub(super) fn vendor_fields(due: &str) -> String {
          {review_state} AS review_state,
          v.approved_by_member_id,{approver} AS approved_by,v.approved_on,
          v.approval_conditions,v.dpa_exemption_reason,v.ended_on,v.data_disposition,
-         v.disposition_confirmation,v.legal_entity,v.website,v.trust_page_url,
+         v.disposition_confirmation,v.reopen_reason,v.legal_entity,v.website,v.trust_page_url,
          v.security_page_url,v.dpa_url,v.subprocessors_url,created.catalog_vendor_id,
          certificate.certificate_name,certificate.certificate_expires_on,
          {certificate_state} AS certificate_state,

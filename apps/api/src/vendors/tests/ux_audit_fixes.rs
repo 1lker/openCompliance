@@ -24,7 +24,12 @@ async fn reopening_an_ended_vendor_resets_to_proposed_and_unblocks_questionnaire
 
     // Reopening a non-ended vendor is refused with 409 vendor_not_ended.
     let (status, refused) = fx
-        .change(&in_use, "reopen", "reopen-early", json!({}))
+        .change(
+            &in_use,
+            "reopen",
+            "reopen-early",
+            json!({ "reason": "Testing early reopen refusal." }),
+        )
         .await;
     assert_eq!(status, StatusCode::CONFLICT, "{refused}");
     assert_eq!(refused["error"], "vendor_not_ended");
@@ -120,6 +125,7 @@ async fn reopening_an_ended_vendor_resets_to_proposed_and_unblocks_questionnaire
             "memberId": "auditor",
             "requestId": "rev-reopen",
             "expectedRevision": ended["revision"],
+            "reason": "Reviewer attempt.",
         })),
     )
     .await;
@@ -136,6 +142,7 @@ async fn reopening_an_ended_vendor_resets_to_proposed_and_unblocks_questionnaire
             "memberId": "other",
             "requestId": "other-reopen",
             "expectedRevision": ended["revision"],
+            "reason": "Foreign workspace attempt.",
         })),
     )
     .await;
@@ -151,6 +158,7 @@ async fn reopening_an_ended_vendor_resets_to_proposed_and_unblocks_questionnaire
             "memberId": "priya",
             "requestId": "reopen-stale",
             "expectedRevision": 1,
+            "reason": "Stale attempt.",
         })),
     )
     .await;
@@ -163,6 +171,7 @@ async fn reopening_an_ended_vendor_resets_to_proposed_and_unblocks_questionnaire
         "memberId": "priya",
         "requestId": "reopen-ok",
         "expectedRevision": ended["revision"],
+        "reason": "Re-engaging vendor for 2027 payroll.",
     });
     let (status, reopened_res) = call(
         &fx.app,
@@ -175,6 +184,10 @@ async fn reopening_an_ended_vendor_resets_to_proposed_and_unblocks_questionnaire
     let reopened = &reopened_res["vendor"];
     assert_eq!(reopened["status"], "proposed");
     assert_eq!(reopened["change"], "reopened");
+    assert_eq!(
+        reopened["reopenReason"],
+        "Re-engaging vendor for 2027 payroll."
+    );
     assert_eq!(reopened["tier"], "high");
     assert!(reopened["endedOn"].is_null());
     assert!(reopened["dataDisposition"].is_null());
@@ -546,7 +559,7 @@ async fn certificate_documented_and_question_finding_titles_are_returned() {
     assert_eq!(status, StatusCode::CREATED, "{with_doc}");
     assert_eq!(with_doc["vendor"]["certificateDocumented"], true);
 
-    // Every returned review question carries a concise findingTitle (<= 80 chars).
+    // Every returned review question carries a non-empty findingTitle within TITLE_MAX.
     let id = with_doc["vendor"]["id"].as_str().unwrap();
     let (status, qs) = call(
         &fx.app,
@@ -560,7 +573,7 @@ async fn certificate_documented_and_question_finding_titles_are_returned() {
     assert!(!questions.is_empty());
     for q in questions {
         let title = q["findingTitle"].as_str().unwrap();
-        assert!(!title.is_empty() && title.chars().count() <= 80, "{q}");
+        assert!(!title.is_empty() && title.chars().count() <= TITLE_MAX, "{q}");
     }
 }
 

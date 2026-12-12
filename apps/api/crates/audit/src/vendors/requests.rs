@@ -306,6 +306,8 @@ pub struct ChangeVendorOwner {
 pub struct ReopenVendor {
     #[serde(flatten)]
     pub(super) revision: VendorRevisionBinding,
+    /// Why the ended vendor is being reopened, up to 2,000 characters.
+    pub(super) reason: String,
 }
 
 pub(super) fn optional_catalog_vendor_id(value: Option<&str>) -> Result<Option<String>, AppError> {

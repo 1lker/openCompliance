@@ -321,6 +321,10 @@ pub(crate) struct Vendor {
     data_disposition: Option<DataDisposition>,
     #[schema(required = true)]
     disposition_confirmation: Option<String>,
+    /// Why an ended vendor was reopened, recorded on `reopened` revisions only.
+    #[schema(required = false)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reopen_reason: Option<String>,
     /// The legal entity the organisation contracts with.
     #[schema(required = true)]
     legal_entity: Option<String>,
