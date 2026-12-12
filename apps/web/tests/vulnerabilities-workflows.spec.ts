@@ -1689,9 +1689,10 @@ test("toggles work status between Open and In progress immediately with an Undo 
   await expect(page.getByRole("menuitem", { name: "Return to open", exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Mark open", exact: true })).toHaveCount(0);
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("menuitem", { name: "Return to open", exact: true })).toHaveCount(0);
 
   // Closing the peek leaves the Undo toast active on the register, and clicking Undo reverts the status to Open.
-  await page.keyboard.press("Escape");
+  await peek.getByRole("button", { name: "Close", exact: true }).click();
   await expect(peek).toHaveCount(0);
   const undoFromRegister = notifications(page).getByRole("button", { name: "Undo", exact: true });
   await expect(undoFromRegister).toBeVisible();

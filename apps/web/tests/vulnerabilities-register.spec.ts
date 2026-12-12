@@ -337,7 +337,7 @@ test(
 
     // Empty state links directly to scanner connectors and Add vulnerability.
     const emptyMain = page.getByRole("main");
-    await expect(emptyMain.getByRole("button", { name: "Add vulnerability", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add vulnerability", exact: true })).toHaveCount(2);
     await expect(emptyMain.getByRole("link", { name: "Snyk", exact: true })).toHaveAttribute("href", "/snyk");
     await expect(emptyMain.getByRole("link", { name: "CrowdStrike Falcon", exact: true })).toHaveAttribute("href", "/crowdstrike-falcon");
     await expect(emptyMain.getByRole("link", { name: "Defender for Endpoint", exact: true })).toHaveAttribute("href", "/microsoft-defender-endpoint");
