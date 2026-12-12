@@ -128,7 +128,8 @@ async function pauseClock(page: Page) {
 }
 
 /** A result tile: the whole tile is its link, so a pointer clicks the tile rather than the link inside it. */
-const tileOf = (results: Locator, link: Locator) => results.locator(":scope > *").filter({ has: link });
+const tileOf = (results: Locator, linkName: string) =>
+  results.locator(":scope > *").filter({ has: results.page().getByRole("link", { name: linkName, exact: true }) });
 
 const checkRows = (page: Page) => page.getByRole("table", { name: "Checks", exact: true }).getByRole("link");
 
@@ -209,7 +210,7 @@ test("each Home result count opens Evidence filtered to that result with matchin
   await expect(results.locator('[data-status-tone="success"] .oc-status-badge')).toHaveCount(1);
 
   // Open the Failed tile -> /evidence?result=failed with the exact 2 failed checks.
-  await tileOf(results, failedLink).click();
+  await tileOf(results, "Failed: 2 of 7 checks").click();
   await expect(page).toHaveURL((url) => url.pathname === "/evidence" && url.searchParams.get("result") === "failed");
   await expect(page.getByRole("combobox", { name: "Result" })).toContainText("Failed");
   await expect(checkRows(page)).toHaveCount(2);
@@ -224,7 +225,7 @@ test("each Home result count opens Evidence filtered to that result with matchin
   await expect(notApplicableLink).toBeVisible();
 
   // Open the Not applicable tile -> /evidence?result=not_applicable with the exact 1 check.
-  await tileOf(results, notApplicableLink).click();
+  await tileOf(results, "Not applicable: 1 of 7 checks").click();
   await expect(page).toHaveURL((url) => url.pathname === "/evidence" && url.searchParams.get("result") === "not_applicable");
   await expect(page.getByRole("combobox", { name: "Result" })).toContainText("Not applicable");
   await expect(checkRows(page)).toHaveCount(1);
