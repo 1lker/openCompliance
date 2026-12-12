@@ -41,12 +41,12 @@ import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { OwnerField } from "../ui/people/OwnerField";
 import { Person, type PersonRecord } from "../ui/Person";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { vendorHref } from "../vendors/route";
 import {
-  ChangeOwnerDialog,
   ChangeReviewIntervalDialog,
   MarkReviewedDialog,
 } from "./ActivityReviewDialog";
@@ -63,6 +63,7 @@ import {
   DpiaStatusText,
   MissingLegalBasisText,
 } from "./ProcessingActivityStatus";
+import { useActivityOwnerSave } from "./ownerSave";
 import {
   useChangeActivityStatusMutation,
   useDpiaRecordsQuery,
@@ -98,7 +99,6 @@ import {
 type RecordOverlay =
   | "edit"
   | "review"
-  | "owner"
   | "interval"
   | "screen"
   | "dpia"
@@ -895,6 +895,7 @@ export default function ProcessingActivityRecordPage({
   const fromParam = new URLSearchParams(search).get("from") ?? undefined;
   const backHref = registerBreadcrumbHref(search);
 
+  const ownerSave = useActivityOwnerSave(access);
   const [overlay, setOverlay] = useState<RecordOverlay>(null);
   const [linkedPeek, setLinkedPeek] = useState<LinkedRecordPeekTarget | null>(null);
   const [statusError, setStatusError] = useState("");
@@ -1009,7 +1010,6 @@ export default function ProcessingActivityRecordPage({
     activity.status === "active"
       ? [
           { label: "Mark reviewed", onClick: () => openOverlay("review") },
-          { label: "Change owner", onClick: () => openOverlay("owner") },
           { label: "Change review interval", onClick: () => openOverlay("interval") },
           { label: "Screen for DPIA", onClick: () => openOverlay("screen") },
           ...(displayDpiaStatus === "required" || displayDpiaStatus === "completed" || currentDpiaForDrawer !== null
@@ -1080,16 +1080,6 @@ export default function ProcessingActivityRecordPage({
 
       <OverlayPresence value={overlay === "review"}>
         <MarkReviewedDialog
-          access={access}
-          activity={activity}
-          onClose={() => setOverlay(null)}
-          onSaved={() => setOverlay(null)}
-          onAccessChange={onAccessChange}
-        />
-      </OverlayPresence>
-
-      <OverlayPresence value={overlay === "owner"}>
-        <ChangeOwnerDialog
           access={access}
           activity={activity}
           onClose={() => setOverlay(null)}
@@ -1201,7 +1191,14 @@ export default function ProcessingActivityRecordPage({
             <Text>{processingRoleLabels[activity.role]}</Text>
           </MetadataListItem>
           <MetadataListItem label="Owner">
-            <Person person={activity.ownerActive ? activity.owner : null} />
+            <OwnerField
+              access={access}
+              owner={activity.ownerActive ? activity.owner : null}
+              canChange={activity.status === "active"}
+              onSave={(memberId, requestId) => ownerSave.save(activity, memberId, requestId)}
+              onReload={() => ownerSave.reload(activity.id)}
+              onAuthFailure={onAccessChange}
+            />
           </MetadataListItem>
           <MetadataListItem label="DPIA">
             <DpiaStatusText status={displayDpiaStatus} stale={activity.dpiaScreeningStale} />

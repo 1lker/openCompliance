@@ -1609,7 +1609,7 @@ test(
       { workspaceId: privacyOperator.workspaceId, memberId: privacyOperator.memberId, ownerMemberId: priya.id },
     ]);
 
-    await systemsList.getByRole("button", { name: "Open task", exact: true }).nth(1).click();
+    await systemsList.getByRole("button", { name: /Open task$/ }).nth(1).click();
     const taskDrawer = page.getByRole("dialog", { name: "DSR-2026-012 · Support CRM" });
     await expect(taskDrawer).toBeVisible();
     await expect(taskDrawer).toContainText("DSR-2026-012");
@@ -1878,7 +1878,7 @@ test(
     await page.goto("/data-subject-requests?request=214");
     const systemsList = page.getByRole("list", { name: "Affected systems" });
     await expect(systemsList).toBeVisible();
-    await expect(systemsList.getByRole("button", { name: /Open task|Review fix/ })).toHaveCount(0);
+    await expect(systemsList.getByRole("button", { name: /(Open task|Review fix)$/ })).toHaveCount(0);
     expect(adminRemediationCalls).toBe(0);
 
     const billingRow = systemsList.getByRole("listitem").filter({ hasText: "Customer billing service" });
@@ -1943,9 +1943,9 @@ test(
 
     await page.goto("/data-subject-requests?request=214");
     const crmRow = systemsList.getByRole("listitem").filter({ hasText: "Support CRM" });
-    await expect(systemsList.getByRole("button", { name: /Open task|Review fix/ })).toHaveCount(1);
-    await expect(crmRow.getByRole("button", { name: "Open task", exact: true })).toBeVisible();
-    await crmRow.getByRole("button", { name: "Open task", exact: true }).click();
+    await expect(systemsList.getByRole("button", { name: /(Open task|Review fix)$/ })).toHaveCount(1);
+    await expect(crmRow.getByRole("button", { name: /Open task$/ })).toBeVisible();
+    await crmRow.getByRole("button", { name: /Open task$/ }).click();
     const contributorDrawer = page.getByRole("dialog", { name: "DSR-2026-014 · Support CRM" });
     await expect(contributorDrawer).toBeVisible();
     await contributorDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -1959,7 +1959,7 @@ test(
     );
 
     await page.goto("/data-subject-requests?request=214");
-    await expect(systemsList.getByRole("button", { name: /Open task|Review fix/ })).toHaveCount(0);
+    await expect(systemsList.getByRole("button", { name: /(Open task|Review fix)$/ })).toHaveCount(0);
     await expect(billingRow).toContainText("No owner");
     await expect(billingRow).not.toContainText("Ada Lin");
     await expect(billingRow).not.toContainText(/No longer an operator|Left the workspace/);
