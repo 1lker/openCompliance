@@ -2409,6 +2409,7 @@ async fn an_emptied_parameter_leaves_its_test_undecided_and_the_connector_loads(
         ("WORKSPACE", "northwind"),
         ("TENANT_ID", TENANT),
         ("SUBSCRIPTIONS", SUBSCRIPTION),
+        ("USE_AZURE_CLI", "true"),
     ];
     let mut values = base.to_vec();
     values.extend([
@@ -2445,6 +2446,7 @@ fn a_refused_setting_is_named() {
         ("WORKSPACE", "northwind"),
         ("TENANT_ID", TENANT),
         ("SUBSCRIPTIONS", SUBSCRIPTION),
+        ("USE_AZURE_CLI", "true"),
     ];
     let client = ("CLIENT_ID", "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340");
     for (extra, named) in [
@@ -2454,10 +2456,18 @@ fn a_refused_setting_is_named() {
         ),
         (vec![("SUBSCRIPTIONS", "production")], "SUBSCRIPTIONS"),
         (vec![("WORKSPACE", "demo")], "WORKSPACE"),
-        (vec![client], "CLIENT_ID"),
-        (vec![("CLIENT_SECRET_FILE", "/run/secrets/a")], "CLIENT_ID"),
+        (vec![("USE_AZURE_CLI", "maybe")], "USE_AZURE_CLI"),
+        (vec![("USE_AZURE_CLI", "false"), client], "CLIENT_ID"),
         (
             vec![
+                ("USE_AZURE_CLI", "false"),
+                ("CLIENT_SECRET_FILE", "/run/secrets/a"),
+            ],
+            "CLIENT_ID",
+        ),
+        (
+            vec![
+                ("USE_AZURE_CLI", "false"),
                 client,
                 ("CLIENT_SECRET_FILE", "/run/secrets/a"),
                 ("CLIENT_CERTIFICATE_FILE", "/run/secrets/b"),
