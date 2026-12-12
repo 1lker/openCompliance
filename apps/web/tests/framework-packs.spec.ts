@@ -718,7 +718,7 @@ test("readiness and missing lists render policy gap states, unknown fallbacks, s
     checks: { met: 0, total: 0, missing: [] },
   };
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
-  await expect(readiness).toContainText(/\b1 not applicable\b/);
+  await expect(readiness.getByText(/\b1 not applicable\b/)).toBeVisible();
   const excludedItem = page.getByRole("treeitem", { name: /A\.5\.9/ });
   await expect(excludedItem).toContainText("Not applicable");
   await excludedItem.click();
