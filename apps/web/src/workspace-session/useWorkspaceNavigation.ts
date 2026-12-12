@@ -20,6 +20,7 @@ import {
   clearScheduledScrollRestore,
   readHistoryEntryKey,
   scheduleScrollRestore,
+  surfaceKey,
 } from "../routes/scrollRestoration";
 import { firstAllowedSettingsHref } from "../settings/sections";
 import type { ArrivalBackLinkData } from "../ui/layout/PageHostContext";
@@ -31,6 +32,7 @@ import {
   readArrivalOrigin,
   sameArrivalOrigin,
   scrubHistoryArrivalOrigin,
+  shouldPreserveArrivalOrigin,
   writeArrivalOriginToHistory,
   type ArrivalOrigin,
   type NavAreaKey,
@@ -612,7 +614,6 @@ export function useWorkspaceNavigation(
     const fromHref = `${prevPath}${prevRawSearch}`;
     const currentView = parseView(prevSearch);
     const targetView = parseView(targetSearch);
-    const currentArea = areaOfView(currentView);
     const targetArea = areaOfView(targetView);
     const currentScope = sessionScopeRef.current;
     const existingArrival =
@@ -635,15 +636,19 @@ export function useWorkspaceNavigation(
         fromHref,
       };
     } else if (existingArrival !== null) {
-      if (targetArea === existingArrival.area) {
-        pendingArrivalRef.current = { kind: "clear", replace, fromEntryKey, fromHref };
-      } else if (targetArea === currentArea) {
-        const nextArrival: ArrivalOrigin = replace
-          ? existingArrival
-          : { ...existingArrival, depth: existingArrival.depth + 1 };
+      if (
+        targetArea !== existingArrival.area
+        && shouldPreserveArrivalOrigin({
+          replace,
+          currentView,
+          targetView,
+          currentSurface: surfaceKey(prevPath, prevRawSearch),
+          targetSurface: surfaceKey(targetUrl.pathname, targetUrl.search),
+        })
+      ) {
         pendingArrivalRef.current = {
           kind: "stamp",
-          origin: nextArrival,
+          origin: existingArrival,
           targetArea,
           replace,
           fromEntryKey,
@@ -877,7 +882,7 @@ export function useWorkspaceNavigation(
       return;
     }
     setRestoreSelectionFocus(true);
-    visit(hrefForViewSearch(nextSearch), true);
+    visit(hrefForViewSearch(nextSearch), true, { kind: "clear" });
   }, [bumpNavRevision, visit]);
 
   return {

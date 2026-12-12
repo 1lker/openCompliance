@@ -15,6 +15,8 @@ pub mod errors;
 pub mod evidence_store;
 pub mod installation_identity;
 pub mod limits;
+pub mod net_guard;
+pub mod notification_events;
 pub mod oidc_provider;
 pub mod oidc_store;
 pub mod page_cursor;
@@ -23,6 +25,7 @@ pub mod request_id;
 pub mod route_guard;
 #[cfg(any(test, feature = "test-support"))]
 pub mod scratch_database;
+pub mod secret_wipe;
 mod security_headers;
 pub mod server_secret;
 pub mod signin_throttle;

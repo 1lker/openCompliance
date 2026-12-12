@@ -9,28 +9,13 @@
 use std::{fmt, fs, io::Read, path::Path};
 
 use rustix::fs::{FileType, Mode, OFlags};
-use zeroize::Zeroize;
+
+pub use open_compliance_core::secret_wipe::{wipe_bytes, wipe_string};
 
 /// Maximum bytes read from an operator-managed credential file, traced to the existing 64 KiB
 /// `portable::MAX_BYTES` constant on `main` (holds tokens, client secrets, and RSA private-key +
 /// X.509 certificate PEM bundles without unbounded reads).
 pub const MAX_CREDENTIAL_FILE_BYTES: u64 = crate::connector_contract::portable::MAX_BYTES as u64;
-
-/// Overwrites every byte in `bytes` with zero via `zeroize` so the optimizer cannot eliminate the
-/// wipe on `Drop` or error paths.
-pub fn wipe_bytes(bytes: &mut [u8]) {
-    bytes.zeroize();
-}
-
-/// Overwrites every byte of `value`'s buffer, spare capacity included, with zero via `zeroize`, in
-/// place and without reallocating, so the optimizer cannot eliminate the wipe on `Drop` or error
-/// paths. The string keeps its length as NUL characters.
-pub fn wipe_string(value: &mut String) {
-    let mut bytes = std::mem::take(value).into_bytes();
-    bytes.spare_capacity_mut().zeroize();
-    bytes.as_mut_slice().zeroize();
-    *value = String::from_utf8(bytes).unwrap_or_default();
-}
 
 /// Why an operator-managed credential file could not be read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -127,7 +127,7 @@ function StatementExportDialog({ access, statement, entries, onAccessError, onCl
         />
       )}
       <Facts placement="stack">
-        <MetadataListItem label="Format">JSON (format version 1)</MetadataListItem>
+        <MetadataListItem label="Format">JSON</MetadataListItem>
         <MetadataListItem label="Controls">
           <Text hasTabularNumbers>
             {statement.entryCount} {statement.entryCount === 1 ? "pinned control revision" : "pinned control revisions"}

@@ -59,7 +59,7 @@ ALTER TABLE access_events
         REFERENCES program_risk_lifecycle_events (workspace_id, risk_id, id);
 
 -- Restate access_events_kind_check with the exact union of every kind on main
--- (0201_owner_change_activity.sql) plus 'risk_closed', 'risk_reopened',
+-- (0204_notifications_foundation.sql) plus 'risk_closed', 'risk_reopened',
 -- and 'risk_treatment_item_cancelled'.
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
@@ -189,7 +189,12 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'people_joins_training_imported',
     'people_joins_collected',
     'framework_requirement_mapped', 'framework_requirement_unmapped',
-    'policy_owner_changed', 'risk_revised', 'risk_closed', 'risk_reopened'
+    'policy_owner_changed', 'risk_revised',
+    'notification_email_updated', 'notification_email_removed',
+    'notification_destination_created', 'notification_destination_updated',
+    'notification_destination_removed', 'notification_destination_secret_rotated',
+    'notification_settings_updated', 'notification_delivery_retried',
+    'risk_closed', 'risk_reopened'
 ));
 
 -- Restate access_events_risk_acceptance_target_check (from 0201_owner_change_activity.sql):

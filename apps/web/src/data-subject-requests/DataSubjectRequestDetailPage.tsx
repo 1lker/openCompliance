@@ -1,7 +1,6 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -19,13 +18,13 @@ import { ContentStack, Facts, Page, PageFailure, PageHeaderMenu } from "../ui/la
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { Person } from "../ui/Person";
+import { OwnerField } from "../ui/people/OwnerField";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
+import { meets } from "../workspace-session/capabilities";
 import { dsrKeys, getDataSubjectRequest } from "./api";
 import {
   AnonymiseRequestDialog,
-  ChangeOwnerDialog,
   ExtendDeadlineDialog,
   PauseClockDialog,
   RecordOutcomeDialog,
@@ -44,7 +43,16 @@ import {
   CloseSystemTaskDialog,
   ReassignSystemTaskOwnerDialog,
 } from "./DsrTaskDialogs";
-import { canAcceptDsr, dsrFullTitle, formatRightTypes, isDsrClosed, openSystemTaskCount } from "./format";
+import {
+  DSR_PRIMARY_ACTION_LABELS,
+  dsrFullTitle,
+  dsrPrimaryAction,
+  formatRightTypes,
+  hasIdentifyingValues,
+  isDsrClosed,
+  openSystemTaskCount,
+} from "./format";
+import { useDsrOwnerSave } from "./ownerSave";
 import type {
   DataSubjectRequestDetail,
   DataSubjectRequestDetailResponse,
@@ -58,28 +66,8 @@ type ActiveDialog =
   | "extend"
   | "accept"
   | "response"
-  | "owner"
   | "anonymise"
   | null;
-type PrimaryActionKind = "resume" | "identity" | "accept" | "response" | null;
-
-function primaryActionFor(request: DataSubjectRequestDetail, canManage: boolean): PrimaryActionKind {
-  if (!canManage || isDsrClosed(request)) return null;
-  if (request.clockPaused) return "resume";
-  if (request.identityVerificationStatus === "pending" || request.identityVerificationStatus === "requested") {
-    return "identity";
-  }
-  if (canAcceptDsr(request)) return "accept";
-  if (openSystemTaskCount(request) > 0) return null;
-  return "response";
-}
-
-const PRIMARY_LABELS: Record<Exclude<PrimaryActionKind, null>, string> = {
-  resume: "Resume clock",
-  identity: "Verify identity",
-  accept: "Accept request",
-  response: "Record response",
-};
 
 function canPauseForVerification(request: DataSubjectRequestDetail): boolean {
   return (
@@ -114,6 +102,7 @@ export function DataSubjectRequestDetailPage({
   const host = usePageHostContext();
   const queryClient = useQueryClient();
   const toast = useActionToast();
+  const ownerSave = useDsrOwnerSave(access);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [dialog, setDialog] = useState<ActiveDialog>(null);
   const [editing, setEditing] = useState(false);
@@ -166,19 +155,22 @@ export function DataSubjectRequestDetailPage({
         <EmptyState
           headingLevel={2}
           title="Request not found"
-          description="It may not exist in this workspace, or it may not be shared with your engagement."
+          description={
+            access.role === "reviewer"
+              ? "It may not exist in this workspace, or it may not be shared with your engagement."
+              : "It may not exist in this workspace."
+          }
           actions={(
-            <Link
+            <Button
+              label="Back to data subject requests"
+              variant="secondary"
               href={backHref}
-              hasUnderline
               onClick={(event) => {
                 if (!isPlainLinkClick(event)) return;
                 event.preventDefault();
                 onBack();
               }}
-            >
-              Back to data subject requests
-            </Link>
+            />
           )}
         />
       </Page>
@@ -213,7 +205,18 @@ export function DataSubjectRequestDetailPage({
   const { canManage, canReadRequesterDetails, settings } = detailResponse;
   const closed = isDsrClosed(request);
   const hasOpenTasks = openSystemTaskCount(request) > 0;
-  const primary = primaryActionFor(request, canManage);
+  const primary = dsrPrimaryAction(request, canManage);
+  const canReadAllTasks = meets(access, "contribution:workspace");
+  const canReadAssignedTasks = meets(access, "contribution:assigned_work");
+  const nextOpenTask = canManage && !closed && hasOpenTasks
+    ? (request.affectedSystems.find((system) => {
+      const task = system.remediationTask;
+      if (!task || task.status === "verified") return false;
+      return canReadAllTasks || (canReadAssignedTasks && task.owner?.id === access.memberId);
+    })?.remediationTask ?? null)
+    : null;
+  const canAnonymizeStoredDetails =
+    !request.anonymisedAt && (!canReadRequesterDetails || hasIdentifyingValues(request.requesterDetails));
 
   function handleSaved(updated: DataSubjectRequestDetail, message: string) {
     setDialog(null);
@@ -242,7 +245,6 @@ export function DataSubjectRequestDetailPage({
     ? !closed
       ? [
         { label: "Edit request", onClick: () => setEditing(true) },
-        { label: "Change owner", onClick: () => setDialog("owner") },
         ...(primary !== "identity"
           ? [{ label: "Update identity verification", onClick: () => setDialog("identity") }]
           : []),
@@ -256,8 +258,8 @@ export function DataSubjectRequestDetailPage({
           ? [{ label: "Record response", onClick: () => setDialog("response") }]
           : []),
       ]
-      : !request.anonymisedAt
-        ? [{ label: "Anonymise requester details", variant: "destructive" as const, onClick: () => setDialog("anonymise") }]
+      : canAnonymizeStoredDetails
+        ? [{ label: "Anonymize requester details", variant: "destructive" as const, onClick: () => setDialog("anonymise") }]
         : []
     : [];
 
@@ -316,15 +318,6 @@ export function DataSubjectRequestDetailPage({
         access={access}
         request={request}
         isOpen={dialog === "response"}
-        onClose={() => setDialog(null)}
-        onSaved={handleSaved}
-        onAccessChange={onAccessChange}
-      />
-
-      <ChangeOwnerDialog
-        access={access}
-        request={request}
-        isOpen={dialog === "owner"}
         onClose={() => setDialog(null)}
         onSaved={handleSaved}
         onAccessChange={onAccessChange}
@@ -390,9 +383,15 @@ export function DataSubjectRequestDetailPage({
       headingRef={headingRef}
       primaryAction={primary ? (
         <Button
-          label={PRIMARY_LABELS[primary]}
+          label={DSR_PRIMARY_ACTION_LABELS[primary]}
           variant="primary"
           onClick={() => setDialog(primary)}
+        />
+      ) : nextOpenTask ? (
+        <Button
+          label={nextOpenTask.status === "fixed" ? "Review system fix" : "Open system task"}
+          variant="primary"
+          onClick={() => setOpenTaskId(nextOpenTask.id)}
         />
       ) : undefined}
       secondaryActions={menuItems.length > 0 ? (
@@ -428,7 +427,14 @@ export function DataSubjectRequestDetailPage({
             />
           </MetadataListItem>
           <MetadataListItem label="Owner">
-            <Person person={request.owner} />
+            <OwnerField
+              access={access}
+              owner={request.owner}
+              canChange={canManage && !closed}
+              onSave={(memberId) => ownerSave.save(request.id, memberId, onChanged)}
+              onReload={() => ownerSave.reload(request.id)}
+              onAuthFailure={onAccessChange}
+            />
           </MetadataListItem>
         </Facts>
       )}
@@ -447,12 +453,14 @@ export function DataSubjectRequestDetailPage({
         canReadRequesterDetails={canReadRequesterDetails}
         canManage={canManage}
         onVerifyIdentity={() => setDialog("identity")}
+        onEditRequest={canManage && !closed ? () => setEditing(true) : undefined}
       />
 
       <DsrDetailWorkflowSection
         access={access}
         request={request}
         canManage={canManage}
+        onEditRequest={canManage && !closed ? () => setEditing(true) : undefined}
         onOpenTask={(taskId) => setOpenTaskId(taskId)}
         onReassignSystemTask={(system) => setReassignSystem(system)}
         onCloseSystemTask={(system) => setCloseSystem(system)}
@@ -471,6 +479,7 @@ export function DataSubjectRequestDetailPage({
         key={request.id}
         access={access}
         request={request}
+        canReadRequesterDetails={canReadRequesterDetails}
         settings={settings}
         onAccessChange={onAccessChange}
       />

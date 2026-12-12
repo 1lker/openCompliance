@@ -6,8 +6,11 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { MouseEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { controlRecordHref } from "../controls/links";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { Facts, InlineFact, InlineFacts, PageFailure, Rows } from "../ui/layout";
+import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
@@ -15,7 +18,7 @@ import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { useStatementDetail } from "./queries";
 import { statementPageHref } from "./route";
 import StatementExportAction from "./StatementExportAction";
-import { applicabilityLabels, implementationLabels, type Statement } from "./transport";
+import { applicabilityLabels, implementationLabels, type Statement, type StatementEntry } from "./transport";
 
 function isPlainLeftClick(event: MouseEvent) {
   return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
@@ -34,6 +37,7 @@ export default function StatementPeek({
   onNext,
   hasNavigation,
   onOpenRecord,
+  onOpenControl,
   onAccessChange,
   onScopeError,
   recordHref,
@@ -46,11 +50,13 @@ export default function StatementPeek({
   onNext?: () => void;
   hasNavigation?: boolean;
   onOpenRecord: (id: string) => void;
+  onOpenControl?: (entry: StatementEntry, statement: Statement) => void;
   onAccessChange: (error?: ApiError) => void;
   onScopeError: (failure: unknown) => void;
   recordHref?: (id: string) => string;
 }) {
   const detail = useStatementDetail(access, statementId, onAccessChange, initialStatement);
+  const isNarrow = useIsNarrow();
   const resolveRecordHref = recordHref ?? statementPageHref;
   const matchesStatement = detail.data?.statement.id === statementId;
   const statement = matchesStatement
@@ -156,7 +162,21 @@ export default function StatementPeek({
                   {entries.map((entry) => (
                     <ListItem
                       key={entry.controlId}
-                      label={<Text>{entry.controlTitle}</Text>}
+                      label={(
+                        <OriginScope origin={statement.title}>
+                          <Link
+                            href={controlRecordHref(entry.controlId, { revision: entry.controlRevision })}
+                            hasUnderline
+                            onClick={!isNarrow && onOpenControl ? (event) => {
+                              if (!isPlainLeftClick(event)) return;
+                              event.preventDefault();
+                              onOpenControl(entry, statement);
+                            } : undefined}
+                          >
+                            {entry.controlTitle}
+                          </Link>
+                        </OriginScope>
+                      )}
                       description={(
                         <InlineFacts>
                           <InlineFact>Revision {entry.controlRevision}</InlineFact>

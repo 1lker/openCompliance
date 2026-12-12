@@ -8,10 +8,10 @@ export const COMPLETE_RUN_COUNT_LABEL = "With a complete test run";
 
 /** The rule behind that count, the section's first sentence. */
 export const COUNTING_RULE =
-  "A requirement counts here when the latest run of a connected connector's test for it read its whole scope.";
+  `"${COMPLETE_RUN_COUNT_LABEL}" counts requirements whose connected test read its whole scope on its latest run.`;
 
 /** A test the count includes, as the connector's panel says it. */
-export const COUNTED_TEST = "Counts here: its latest run read its whole scope.";
+export const COUNTED_TEST = `Counts toward "${COMPLETE_RUN_COUNT_LABEL}": its latest run read its whole scope.`;
 
 /** What a framework or a requirement shows when no test maps to it directly. */
 export const NO_AUTOMATED_TEST = "No automated test yet";

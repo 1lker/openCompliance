@@ -4471,3 +4471,218 @@ async fn accepted_dsr_post_acceptance_invariants_update_workflow_deadline_sync_a
     assert_eq!(st, StatusCode::CONFLICT, "{err}");
     assert_eq!(err["error"], "remediation_conflict");
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn same_day_pause_and_mixed_period_export_counts_stay_consistent() {
+    let pool = setup_pool().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let cookie = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "priya",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    let today: NaiveDate = sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+    let period_from = today.checked_sub_days(Days::new(75)).unwrap();
+    let period_until = today;
+
+    // 1. Open on-track request paused and resumed on the exact same UTC day (0 days paused).
+    let on_track_received = today.checked_sub_days(Days::new(2)).unwrap();
+    let mut paused_body = create_body(
+        &workspace,
+        "priya",
+        "dsr-same-day-pause",
+        &on_track_received.to_string(),
+    );
+    paused_body["requesterRef"] = json!("DSR-2026-PAUSE0");
+    paused_body["requesterDetails"] = Value::Null;
+    let (st, created_paused) =
+        send_json(&app, Method::POST, BASE, Some(&cookie), Some(paused_body)).await;
+    assert_eq!(st, StatusCode::CREATED, "{created_paused}");
+    let paused_id = created_paused["request"]["id"].as_str().unwrap().to_owned();
+    assert!(
+        created_paused["request"].get("requesterDetails").is_none(),
+        "request logged without PII should omit requesterDetails: {created_paused}"
+    );
+
+    let (st, paused_resp) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{paused_id}/pause"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "reason": "identity_verification_wait",
+            "pausedOn": today.to_string(),
+            "note": "Waiting on same-day account confirmation"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{paused_resp}");
+
+    let (st, resumed_resp) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{paused_id}/resume"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "resumedOn": today.to_string()
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{resumed_resp}");
+    assert_eq!(resumed_resp["request"]["clockPaused"], false);
+    assert_eq!(resumed_resp["request"]["totalPausedDays"], 0);
+    let pauses = resumed_resp["request"]["pauses"].as_array().unwrap();
+    assert_eq!(pauses.len(), 1);
+    assert_eq!(pauses[0]["pausedDays"], 0);
+
+    // 2. Open overdue request (received 60 days ago, still open).
+    let overdue_received = today.checked_sub_days(Days::new(60)).unwrap();
+    let mut overdue_body = create_body(
+        &workspace,
+        "priya",
+        "dsr-open-overdue",
+        &overdue_received.to_string(),
+    );
+    overdue_body["requesterRef"] = json!("DSR-2026-OVERDUE");
+    let (st, created_overdue) =
+        send_json(&app, Method::POST, BASE, Some(&cookie), Some(overdue_body)).await;
+    assert_eq!(st, StatusCode::CREATED, "{created_overdue}");
+
+    // 3. Closed on-time request with no requester details.
+    let closed_on_time_received = today.checked_sub_days(Days::new(20)).unwrap();
+    let closed_on_time_responded = today.checked_sub_days(Days::new(15)).unwrap();
+    let mut on_time_body = create_body(
+        &workspace,
+        "priya",
+        "dsr-closed-ontime",
+        &closed_on_time_received.to_string(),
+    );
+    on_time_body["requesterRef"] = json!("DSR-2026-ONTIME");
+    on_time_body["requesterDetails"] = Value::Null;
+    let (st, created_on_time) =
+        send_json(&app, Method::POST, BASE, Some(&cookie), Some(on_time_body)).await;
+    assert_eq!(st, StatusCode::CREATED, "{created_on_time}");
+    let on_time_id = created_on_time["request"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (st, closed_on_time) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{on_time_id}/response"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "outcome": "fulfilled",
+            "respondedOn": closed_on_time_responded.to_string()
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{closed_on_time}");
+    assert!(closed_on_time["request"].get("requesterDetails").is_none());
+
+    // Editing a closed request is refused with 409 request_already_closed.
+    let (st, edit_closed_err) = send_json(
+        &app,
+        Method::PUT,
+        &format!("{BASE}/{on_time_id}"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "intakeChannel": "email",
+            "processingRole": "controller",
+            "requesterType": "customer_user",
+            "requestTypes": ["access"],
+            "summary": "Attempted post-closure edit.",
+            "ownerMemberId": "priya",
+            "affectedSystemIds": []
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT, "{edit_closed_err}");
+    assert_eq!(edit_closed_err["error"], "request_already_closed");
+
+    // 4. Closed late request.
+    let closed_late_received = today.checked_sub_days(Days::new(70)).unwrap();
+    let closed_late_responded = today.checked_sub_days(Days::new(10)).unwrap();
+    let mut late_body = create_body(
+        &workspace,
+        "priya",
+        "dsr-closed-late",
+        &closed_late_received.to_string(),
+    );
+    late_body["requesterRef"] = json!("DSR-2026-LATE");
+    let (st, created_late) =
+        send_json(&app, Method::POST, BASE, Some(&cookie), Some(late_body)).await;
+    assert_eq!(st, StatusCode::CREATED, "{created_late}");
+    let late_id = created_late["request"]["id"].as_str().unwrap().to_owned();
+    let (st, _) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{late_id}/response"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "outcome": "fulfilled",
+            "respondedOn": closed_late_responded.to_string()
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    // Period export counts every state bucket so they add up to totalReceived, AND counts
+    // the same-day (0-day) pause in pausedCount.
+    let (exp_st, exported) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/export"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "periodFrom": period_from.to_string(),
+            "periodUntil": period_until.to_string()
+        })),
+    )
+    .await;
+    assert_eq!(exp_st, StatusCode::OK, "{exported}");
+    let summary = &exported["timelinessSummary"];
+    let total = summary["totalReceived"].as_i64().unwrap();
+    let closed_on_time_count = summary["closedOnTime"].as_i64().unwrap();
+    let closed_late_count = summary["closedLate"].as_i64().unwrap();
+    let open_on_track = summary["openOnTrack"].as_i64().unwrap();
+    let open_due_soon = summary["openDueSoon"].as_i64().unwrap();
+    let open_overdue = summary["openOverdue"].as_i64().unwrap();
+    assert_eq!(total, 4);
+    assert_eq!(exported["rows"].as_array().unwrap().len(), 4);
+    assert_eq!(closed_on_time_count, 1);
+    assert_eq!(closed_late_count, 1);
+    assert_eq!(open_on_track, 1);
+    assert_eq!(open_due_soon, 0);
+    assert_eq!(open_overdue, 1);
+    assert_eq!(
+        closed_on_time_count + closed_late_count + open_on_track + open_due_soon + open_overdue,
+        total
+    );
+    assert_eq!(
+        summary["pausedCount"], 1,
+        "same-day (0-day) pause must still be counted in pausedCount: {summary}"
+    );
+}

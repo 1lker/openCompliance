@@ -188,7 +188,7 @@ async function routeWorkspace(
   );
 
   await page.goto("/applicability-statements");
-  await expect(page.getByRole("heading", { name: "Statement of Applicability", exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Applicability statements", exact: true, level: 1 })).toBeVisible();
   return { writes, catalogCursors };
 }
 
@@ -208,6 +208,9 @@ test("opens a two-step drawer, filters controls with the record picker, preserve
   await expect(drawer.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
 
   const titleInput = drawer.getByRole("textbox", { name: /^Title/ });
+  // D4-25: opening the untouched drawer must not show a premature validation error.
+  await expect(titleInput).not.toHaveAttribute("aria-invalid", "true");
+  await expect(drawer.getByText("Enter a title of up to 160 characters.")).toHaveCount(0);
   await titleInput.fill(`  ${createdHeader.title}  `);
   await expect(continueButton).toBeEnabled();
   await continueButton.click();
@@ -281,6 +284,8 @@ test("supports paging, bulk select, earlier revision pinning, and per-control ra
 
   const table = drawer.getByRole("table");
   await table.getByRole("checkbox", { name: revisedControl.title, exact: true }).check();
+  await table.getByRole("checkbox", { name: excludedControl.title, exact: true }).check();
+  await drawer.getByRole("tab", { name: /^Notes & revisions/ }).click();
 
   await drawer.getByRole("button", { name: /^Selected control/ }).click();
   await page.getByRole("option", { name: new RegExp(revisedControl.title) }).click();
@@ -294,6 +299,7 @@ test("supports paging, bulk select, earlier revision pinning, and per-control ra
   await drawer.getByRole("combobox", { name: /^Implementation status/ }).click();
   await page.getByRole("option", { name: "Not implemented", exact: true }).click();
 
+  await drawer.getByRole("tab", { name: "Select controls", exact: true }).click();
   await drawer.getByRole("checkbox", { name: /^Select all 30 shown$/ }).check();
   await expect(trayCount(drawer)).toContainText("30 selected");
   await drawer.getByRole("button", { name: "Load more controls", exact: true }).click();
@@ -359,8 +365,15 @@ test("keeps input across save failures, validates field limits, and retries fail
   const drawer = await openDrawer(page);
 
   const titleInput = drawer.getByRole("textbox", { name: /^Title/ });
+  // Untouched open stays valid; editing and clearing or exceeding 160 chars reports the error on blur.
+  await expect(titleInput).not.toHaveAttribute("aria-invalid", "true");
+  await titleInput.fill("Temporary");
+  await titleInput.fill("");
+  await titleInput.blur();
+  await expect(titleInput).toHaveAttribute("aria-invalid", "true");
   await titleInput.fill("x".repeat(161));
   await titleInput.blur();
+  await expect(titleInput).toHaveAttribute("aria-invalid", "true");
   await expect(drawer.getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
 
   await titleInput.fill(createdHeader.title);
@@ -372,12 +385,14 @@ test("keeps input across save failures, validates field limits, and retries fail
   await expect(drawer.getByRole("table").getByRole("checkbox", { name: revisedControl.title, exact: true })).toBeVisible();
 
   await drawer.getByRole("table").getByRole("checkbox", { name: revisedControl.title, exact: true }).check();
-  await drawer.getByRole("button", { name: /^Selected control/ }).click();
-  await page.getByRole("option", { name: new RegExp(revisedControl.title) }).click();
+  await drawer.getByRole("tab", { name: /^Notes & revisions/ }).click();
   await drawer.getByRole("textbox", { name: /^Statement rationale/ }).fill("r".repeat(1001));
+  // Switching back to Select controls before submitting auto-switches to Notes & revisions on error.
+  await drawer.getByRole("tab", { name: "Select controls", exact: true }).click();
   await drawer.getByRole("button", { name: "Save statement", exact: true }).click();
   expect(writes).toHaveLength(0);
   await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole("textbox", { name: /^Statement rationale/ })).toBeVisible();
 
   await drawer.getByRole("textbox", { name: /^Statement rationale/ }).fill("Approved scope note.");
   await drawer.getByRole("button", { name: "Save statement", exact: true }).click();
