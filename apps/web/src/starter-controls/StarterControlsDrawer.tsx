@@ -512,7 +512,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
         ))}
       </Stepper>
       <Heading level={3} ref={stepHeading} tabIndex={-1}>
-        {`Step ${stepIndex + 1} of ${STARTER_STEPS.length}: ${stepLabels[step]}`}
+        {stepLabels[step]}
       </Heading>
       {step === "frameworks" && mappingUpdates.length > 0 && (
         <RowWithAction

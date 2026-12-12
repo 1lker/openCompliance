@@ -232,14 +232,13 @@ pub async fn read(
 
     let mut treatment_items_open = 0_i64;
     let mut treatment_items_in_progress = 0_i64;
-    let mut treatment_items_completed = 0_i64;
     let mut overdue_treatment_item_count = 0_i64;
     let mut items_by_risk: HashMap<i64, Vec<TraceTreatmentItem>> = HashMap::new();
     for row in &treatment_item_rows {
         match row.status {
             RiskTreatmentItemStatus::Open => treatment_items_open += 1,
             RiskTreatmentItemStatus::InProgress => treatment_items_in_progress += 1,
-            RiskTreatmentItemStatus::Completed => treatment_items_completed += 1,
+            RiskTreatmentItemStatus::Completed => {}
         }
         if row.overdue {
             overdue_treatment_item_count += 1;
@@ -272,14 +271,6 @@ pub async fn read(
         .as_ref()
         .map(|comp| comp.policy_gaps.iter().filter(|gap| gap.required).count() as i64)
         .unwrap_or(0);
-    let figure_controls_met = computed
-        .as_ref()
-        .map(|comp| comp.report.figure().met)
-        .unwrap_or(0);
-    let figure_controls_applicable = computed
-        .as_ref()
-        .map(|comp| comp.report.figure().applicable)
-        .unwrap_or(0);
 
     let clauses = build_clauses(ClauseInputs {
         computed: computed.as_ref(),
@@ -288,11 +279,8 @@ pub async fn read(
         soa_summary: &soa_summary,
         objectives_summary: &objectives_summary,
         required_policies_missing,
-        figure_controls_met,
-        figure_controls_applicable,
         treatment_items_open,
         treatment_items_in_progress,
-        treatment_items_completed,
         overdue_treatment_item_count,
         mitigate_risk_count: mitigate_risks.len(),
     });

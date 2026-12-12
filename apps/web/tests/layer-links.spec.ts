@@ -703,7 +703,7 @@ test("toast View link navigates inside the app and dismisses the toast promptly"
   await page.getByRole("button", { name: "Actions for GDPR", exact: true }).click();
   await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
   const confirm = page.getByRole("alertdialog", { name: "Activate GDPR?" });
-  await confirm.getByRole("button", { name: "Activate framework", exact: true }).click();
+  await confirm.getByRole("button", { name: "Activate GDPR", exact: true }).click();
 
   const viewLink = notifications(page).getByRole("link", { name: "View", exact: true });
   await expect(viewLink).toBeVisible();

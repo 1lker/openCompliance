@@ -11,6 +11,8 @@ export const packKeys = {
   list: (access: WorkspaceAccess) => [...packKeys.all(access), "list"] as const,
   /** Requirements, mapped controls, and coverage counts for one active framework pack. */
   gaps: (access: WorkspaceAccess, pack: PackKey) => [...packKeys.all(access), "gaps", packKey(pack)] as const,
+  /** Read-only requirement tree preview for an inactive framework pack. */
+  preview: (access: WorkspaceAccess, pack: PackKey) => [...packKeys.all(access), "preview", packKey(pack)] as const,
   /** Keyed by the mapped controls too, so mapping a control reads the tests again. */
   controlTests: (access: WorkspaceAccess, pack: PackKey, identifier: string, controlIds: string[]) =>
     [...packKeys.all(access), "control-tests", packKey(pack), identifier, ...controlIds] as const,
@@ -83,6 +85,15 @@ export function gapsQuery(access: WorkspaceAccess, pack: PackKey) {
   return queryOptions({
     queryKey: packKeys.gaps(access, pack),
     queryFn: ({ signal }) => readGaps(access, pack, withRequestTimeout(signal)),
+  });
+}
+
+/** Read-only requirement tree of an inactive framework pack, without activating it. */
+export function previewGapsQuery(access: WorkspaceAccess, pack: PackKey) {
+  return queryOptions({
+    queryKey: packKeys.preview(access, pack),
+    queryFn: ({ signal }) => readGaps(access, pack, withRequestTimeout(signal), { preview: true }),
+    staleTime: PACKS_STALE_TIME_MS,
   });
 }
 
