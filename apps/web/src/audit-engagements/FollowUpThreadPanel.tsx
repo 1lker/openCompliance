@@ -331,7 +331,7 @@ export function FollowUpThreadPanel({
             description="This follow-up could not be found in the current engagement."
             headingLevel={3}
             isCompact
-            actions={<Button label="Back to feedback ledger" variant="secondary" onClick={onClose} />}
+            actions={<Button label="Back to reviewer feedback" variant="secondary" onClick={onClose} />}
           />
         )}
 
