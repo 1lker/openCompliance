@@ -1,7 +1,7 @@
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { DateText } from "../ui/DateText";
-import { InlineRow, TightStack } from "../ui/layout";
+import { InlineFacts, TightStack } from "../ui/layout";
 import { DueText } from "../ui/status/DueText";
 import { StatusMark, type StatusTextSize } from "../ui/status/StatusMark";
 import { ControlHealthMark } from "./ControlHealthMark";
@@ -70,12 +70,7 @@ export function NextReview({
   const interval = showInterval ? formatReviewInterval(control.reviewIntervalMonths) : null;
   if (!interval) return due;
   if (!stacked) {
-    return (
-      <InlineRow>
-        {due}
-        <Text type="supporting" color="secondary">{interval}</Text>
-      </InlineRow>
-    );
+    return <InlineFacts tone="body" items={[due, interval]} />;
   }
   return (
     <TightStack>
