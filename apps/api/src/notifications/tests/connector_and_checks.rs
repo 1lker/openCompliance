@@ -42,9 +42,7 @@ use crate::{
             ImportedCheckResult, ImportedCollection, ImportedCollectionRun, ImportedRuleIdentity,
             record_in_tx,
         },
-        store::{
-            self, CheckAlertSubject, check_failed_dedupe_key, emit_check_failed_if_eligible,
-        },
+        store::{self, CheckAlertSubject, check_failed_dedupe_key, emit_check_failed_if_eligible},
     },
     email_domain::resolver::{Answer, DnsResolver, Dnssec, Read as DnsRead},
     github_approval::{ApprovalSnapshot, CommitSha, Review, ReviewState},
@@ -1102,7 +1100,10 @@ async fn active_exception_and_open_remediation_suppress_check_failed_events() {
         count_before_post_expiry_fail + 1,
         "a failing transition after exception expiry must emit 1 check_failed event"
     );
-    assert_eq!(rows_after_expiry.last().unwrap().target_id, post_expiry_fail_id);
+    assert_eq!(
+        rows_after_expiry.last().unwrap().target_id,
+        post_expiry_fail_id
+    );
 
     // Direct approved exception expiry (check_exception_proposals + check_exception_decisions):
     // suppressed while expires_at > statement_timestamp(), emits once expired.
@@ -2154,9 +2155,7 @@ async fn cross_workspace_isolation_for_health_checks_exceptions_and_remediation(
         None,
     );
     let mut tx = pool.begin().await.unwrap();
-    let remed_id_a = store::record(&mut tx, &ws_a, &first_remed_a)
-        .await
-        .unwrap();
+    let remed_id_a = store::record(&mut tx, &ws_a, &first_remed_a).await.unwrap();
     tx.commit().await.unwrap();
     let (status, task) = call_session(
         &app,
@@ -2435,8 +2434,14 @@ async fn email_domain_multi_domain_run_shares_one_batch_key() {
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
     }
-    let (status, body) =
-        call_session(&email_app, Method::POST, "/api/email-domains/run", &admin, None).await;
+    let (status, body) = call_session(
+        &email_app,
+        Method::POST,
+        "/api/email-domains/run",
+        &admin,
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::ACCEPTED, "{body}");
     for _ in 0..100 {
         let done: i64 =
