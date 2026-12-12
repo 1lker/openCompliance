@@ -405,8 +405,16 @@
   cursor: pointer;
 }
 
-.workspace-tab-bar-item:hover {
-  background-color: var(--color-overlay-hover);
+/* Only a real pointer hovers: a tap on a phone must not leave the hover fill behind. */
+@media (hover: hover) {
+  .workspace-tab-bar-item:hover {
+    background-color: var(--color-overlay-hover);
+  }
+
+  .workspace-tab-bar-item[aria-current="page"]:hover,
+  .workspace-tab-bar-item[data-selected="true"]:hover {
+    background-image: linear-gradient(var(--color-overlay-hover), var(--color-overlay-hover));
+  }
 }
 
 .workspace-tab-bar-item:focus-visible {
@@ -418,11 +426,6 @@
 .workspace-tab-bar-item[aria-current="page"],
 .workspace-tab-bar-item[data-selected="true"] {
   background-color: var(--color-overlay-pressed);
-}
-
-.workspace-tab-bar-item[aria-current="page"]:hover,
-.workspace-tab-bar-item[data-selected="true"]:hover {
-  background-image: linear-gradient(var(--color-overlay-hover), var(--color-overlay-hover));
 }
 
 @media (forced-colors: active) {
