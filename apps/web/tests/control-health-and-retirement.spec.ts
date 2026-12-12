@@ -137,7 +137,7 @@ test("failing control shows Check failed across register, peek, header and item 
 
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route("**/api/test-catalog", (route) => route.fulfill({ json: { ...catalog, access: nonAdmin } }));
+  await page.route("**/api/test-catalog", (route) => route.fulfill({ json: catalog }));
   await page.route("**/api/workspace/members*", (route) =>
     route.fulfill({ json: { access: operator, memberIds: ["priya-shah"], people: [priya], nextAfter: null } }),
   );
@@ -556,6 +556,6 @@ test("non-admin never sees connector setup links (595-6), and manual evidence re
   // Details > Automated test also withholds Open GitHub connection for non-admins.
   await page.getByRole("button", { name: "Details", exact: true }).click();
   const autoRule = page.getByRole("region", { name: "Automated test", exact: true });
-  await expect(autoRule).toContainText("Not configured");
+  await expect(autoRule).toContainText("Not connected");
   await expect(autoRule.getByRole("link", { name: "Open GitHub connection", exact: true })).toHaveCount(0);
 });

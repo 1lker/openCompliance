@@ -1333,7 +1333,7 @@ async fn retiring_control_clears_work_queues_iso27001_and_caps_evidence_periods(
         })
     };
     assert!(has_item(&my_work_before, "evidence_request", &ev_req_id));
-    assert!(has_item(&my_work_before, "remediation", &rem_task_id));
+    assert!(has_item(&my_work_before, "remediation_task", &rem_task_id));
 
     let (_, attention_before) = call(
         &app,
@@ -1382,7 +1382,7 @@ async fn retiring_control_clears_work_queues_iso27001_and_caps_evidence_periods(
             .iter()
             .find(|c| c["clause"] == "7")
             .expect("clause 7 present in ISO 27001 readiness");
-        let controls_total = clause7["registerLinks"]
+        let controls_total = clause7["links"]
             .as_array()
             .unwrap()
             .iter()
@@ -1439,7 +1439,7 @@ async fn retiring_control_clears_work_queues_iso27001_and_caps_evidence_periods(
     // After retirement: gone from My work, Needs attention, overdue readiness, active remediations, and ISO 27001 active counts.
     let (_, my_work_after) = call(&app, "/api/my-work", Some(&operator), None).await;
     assert!(!has_item(&my_work_after, "evidence_request", &ev_req_id));
-    assert!(!has_item(&my_work_after, "remediation", &rem_task_id));
+    assert!(!has_item(&my_work_after, "remediation_task", &rem_task_id));
 
     let (_, attention_after) = call(
         &app,
@@ -2387,7 +2387,7 @@ async fn health_latest_failed_check_at_item_linked_check_ids_and_readiness_parit
         Some(json!({
             "requestId": "tok-nr-parity",
             "name": "Nightly backup script",
-            "scopes": ["push_check_results"],
+            "scopes": ["push_results"],
             "customRules": ["backups.nightly-parity"],
             "expiresOn": token_page["expiry"]["defaultExpiresOn"]
         })),

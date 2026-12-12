@@ -163,6 +163,7 @@ pub async fn attach(
     let Json(input) = payload.map_err(|_| invalid())?;
     let entry_id = input.validate(&member)?;
     require_control(&mut tx, &member, id, true).await?;
+    require_not_retired(&mut tx, &member, id).await?;
     lock_active_entry(&mut tx, &member, entry_id).await?;
     let existing = sqlx::query_as::<_, ScopeAssignment>(&format!(
         "SELECT {FIELDS} FROM control_scope_links link {JOIN}
@@ -179,7 +180,6 @@ pub async fn attach(
     let (status, link) = if let Some(link) = existing {
         (StatusCode::OK, link)
     } else {
-        require_not_retired(&mut tx, &member, id).await?;
         if current_revision(&mut tx, &member, id).await? != input.expected_revision {
             return Err(conflict(ErrorCode::RevisionChanged));
         }

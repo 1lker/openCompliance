@@ -191,6 +191,7 @@ pub async fn attach(
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.normalize(&member)?;
     require_control(&mut tx, &member, id, true).await?;
+    require_not_retired(&mut tx, &member, id).await?;
 
     let existing = sqlx::query_as::<_, FrameworkReference>(&format!(
         "SELECT {FIELDS} FROM control_framework_references
@@ -210,7 +211,6 @@ pub async fn attach(
     let (status, reference) = if let Some(reference) = existing {
         (StatusCode::OK, reference)
     } else {
-        require_not_retired(&mut tx, &member, id).await?;
         if current_revision(&mut tx, &member, id).await? != input.expected_revision {
             return Err(conflict(ErrorCode::RevisionChanged));
         }
