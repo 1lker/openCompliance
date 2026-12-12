@@ -18,6 +18,7 @@ export { RegisterTable, type RegisterTableKind, type RegisterTableProps } from "
 export {
   DividerRow,
   DividerRows,
+  FoldedRows,
   ListRow,
   RowHoverActions,
   Rows,

@@ -847,13 +847,7 @@ test("Fixes in progress recovers from a load error on Home's Retry banner and wi
   await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
 });
 
-<<<<<<< HEAD
-test("the GitHub coverage and GitHub schedule share Home's one banner and one Retry", async ({ page }) => {
-  await routeHomeBase(page, operator);
-  let down = true;
-  const reads = { coverage: 0, schedule: 0 };
-=======
-test("a compliance manager's control evidence, GitHub coverage and GitHub schedule share Home's one banner and one Retry", async ({ page }) => {
+test("a compliance manager's GitHub coverage and GitHub schedule share Home's one banner and one Retry", async ({ page }) => {
   // A member who cannot open the GitHub page keeps both GitHub regions on Home; whoever can opens them there.
   const manager: WorkspaceAccess = {
     ...operator,
@@ -867,14 +861,7 @@ test("a compliance manager's control evidence, GitHub coverage and GitHub schedu
   };
   await routeHomeBase(page, manager);
   let down = true;
-  const reads = { scope: 0, coverage: 0, schedule: 0 };
-  await page.route(/\/api\/program\/scope(?:\?|$)/, (route) => {
-    reads.scope += 1;
-    return down
-      ? route.fulfill({ status: 503, json: { error: "unavailable" } })
-      : route.fulfill({ json: { access: manager, entries: [], nextBefore: null } });
-  });
->>>>>>> fix/home-pilot-gh
+  const reads = { coverage: 0, schedule: 0 };
   await page.route("**/api/connectors/github/coverage", (route) => {
     reads.coverage += 1;
     return down

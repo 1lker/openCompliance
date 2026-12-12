@@ -1,3 +1,4 @@
+import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Link } from "@astryxdesign/core/Link";
 import { List } from "@astryxdesign/core/List";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -125,6 +126,18 @@ export function DividerRows({
         ))}
       </VStack>
     </SizeProvider>
+  );
+}
+
+/**
+ * Rows that need no decision, folded behind one quiet trigger at the end of a list ("3 stages done"): Astryx
+ * `Collapsible`, closed by default, its chevron at the start so the trigger text starts on the list's left edge.
+ */
+export function FoldedRows({ label, children }: { label: string; children?: ReactNode }) {
+  return (
+    <Collapsible defaultIsOpen={false} chevronPosition="start" trigger={<Text color="secondary">{label}</Text>}>
+      {children}
+    </Collapsible>
   );
 }
 
