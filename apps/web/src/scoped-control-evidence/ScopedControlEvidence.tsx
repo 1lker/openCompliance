@@ -351,9 +351,10 @@ export default function ScopedControlEvidence({
                                     key="owner"
                                     person={control.owner}
                                     operator={control.ownerActive}
-                                    secondary={`Owner · Revision ${control.revision}`}
+                                    secondary="Owner"
                                     inline
                                   />,
+                                  `Revision ${control.revision}`,
                                   control.freshness && (
                                     <FreshnessText key="freshness" state={control.freshness.state} date={control.freshness.date} />
                                   ),

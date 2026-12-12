@@ -52,7 +52,7 @@ function FrameworkRowsSkeleton({ access }: { access: WorkspaceAccess }) {
   const label = "Loading active frameworks";
   const remembered = rememberedFrameworkRows(access);
   if (remembered === 0) return <RegionSkeleton label={label} rows={isRoleRestricted(access, "frameworks") ? 1 : 3} />;
-  return <DividerRowsSkeleton label={label} rows={remembered ?? 1} lines={1} />;
+  return <DividerRowsSkeleton label={label} rows={remembered ?? 1} />;
 }
 
 /** No check is recorded yet: checks come from a connected source, so connecting GitHub is the next step. */
