@@ -425,3 +425,56 @@ test("names the Send test recipients for email-only, webhook-only, and combined 
     await expect(banner).toHaveCount(0);
   }
 });
+
+test("decodes policy acknowledgement reminders and unknown delivery kinds without breaking the log", async ({ page }) => {
+  await mockSession(page);
+  const deliveriesWithReminderAndUnknown: Delivery[] = [
+    {
+      id: 62,
+      event: "policy_acknowledgement_reminder",
+      channel: "email",
+      recipientMemberId: "amara-osei",
+      recipientName: "Amara Osei",
+      status: "sent",
+      attempts: 1,
+      failure: null,
+      createdAt: "2026-12-11T09:15:00Z",
+      nextAttemptAt: null,
+      finishedAt: "2026-12-11T09:15:02Z",
+    },
+    {
+      id: 61,
+      event: "future_notification_event",
+      channel: "webhook",
+      recipientMemberId: "daniel-okafor",
+      recipientName: "Daniel Okafor",
+      status: "sent",
+      attempts: 1,
+      failure: null,
+      createdAt: "2026-12-11T09:10:00Z",
+      nextAttemptAt: null,
+      finishedAt: "2026-12-11T09:10:01Z",
+    },
+    populatedDeliveries[0]!,
+  ];
+  await page.route(notificationsPath, (route) =>
+    route.fulfill({ json: makeLog({ deliveries: deliveriesWithReminderAndUnknown }) }));
+
+  await page.goto("/notifications");
+
+  const table = page.getByRole("table", { name: "Delivery log" });
+  await expect(table).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Could not load notifications" })).toHaveCount(0);
+  await expect(table.getByRole("row")).toHaveCount(deliveriesWithReminderAndUnknown.length + 1);
+
+  const reminderRow = table.getByRole("row").filter({ hasText: "Amara Osei" });
+  await expect(reminderRow).toContainText("Policy acknowledgement reminder");
+  await expect(reminderRow).not.toContainText("policy_acknowledgement_reminder");
+
+  const unknownRow = table.getByRole("row").filter({ hasText: "Daniel Okafor" });
+  await expect(unknownRow).toBeVisible();
+  await expect(unknownRow.getByRole("cell").first()).toContainText(/\S/);
+  await expect(unknownRow).not.toContainText("future_notification_event");
+
+  await expect(table.getByRole("row").filter({ hasText: "Priya Shah" })).toContainText("Daily digest");
+});
