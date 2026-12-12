@@ -768,19 +768,11 @@ test("single-fact dialogs from MoreMenu mark an overdue activity reviewed, chang
     note: "Confirmed processors and retention schedule.",
   });
 
-  // 2. Change owner updates owner in a single-fact dialog.
-  await page.getByRole("button", { name: "More actions for Payroll administration" }).click();
-  await page.getByRole("menuitem", { name: "Change owner" }).click();
-  const ownerDialog = page.getByRole("dialog", { name: "Change owner" });
-  await expect(ownerDialog).toBeVisible();
-  await expect(chosenPerson(ownerDialog, "Owner")).toContainText("Priya Shah");
-  await ownerDialog.getByRole("button", { name: "Clear selection" }).click();
-  const ownerInput = ownerDialog.getByRole("combobox", { name: /^Owner/ });
-  await ownerInput.click();
+  // 2. The owner is chosen in the record's facts and saves at once.
+  await page.getByRole("combobox", { name: "Owner: Priya Shah" }).click();
+  await page.getByRole("dialog", { name: "Owner" }).getByRole("combobox").fill("Daniel");
   await page.getByRole("option", { name: /^Daniel Okafor/ }).click();
-  await ownerDialog.getByRole("button", { name: "Save owner", exact: true }).click();
-  await expect(ownerDialog).toBeHidden();
-  await expect(page.getByText("Daniel Okafor").first()).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Owner: Daniel Okafor" })).toBeVisible();
   expect(ownerBodies).toHaveLength(1);
   expect(ownerBodies[0]).toMatchObject({ expectedRevision: 2, ownerMemberId: "daniel" });
 

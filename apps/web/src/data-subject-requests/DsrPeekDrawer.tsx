@@ -28,7 +28,6 @@ import {
   formatRightTypes,
   intakeChannelLabel,
   isDsrClosed,
-  processingRoleLabel,
   type DsrPrimaryActionKind,
 } from "./format";
 import { useDsrOwnerSave } from "./ownerSave";
@@ -161,8 +160,7 @@ export function DsrPeekDrawer({
               </MetadataListItem>
               <MetadataListItem label="Received">
                 <Text>
-                  <DateText value={record.receivedOn} /> · {intakeChannelLabel(record.intakeChannel)} ·{" "}
-                  {processingRoleLabel(record.processingRole)}
+                  <DateText value={record.receivedOn} /> · {intakeChannelLabel(record.intakeChannel)}
                 </Text>
               </MetadataListItem>
               <MetadataListItem label="Identity verification">
@@ -195,19 +193,10 @@ export function DsrPeekDrawer({
           </PeekBlock>
 
           {detail && (
-            <PeekBlock title="Progress and privacy scope">
+            <PeekBlock title="Progress">
               <Text hasTabularNumbers>
-                {`${countCompletedSteps(detail.steps)} of 5 workflow steps completed · ${detail.affectedSystems.length === 1 ? "1 affected system" : `${detail.affectedSystems.length} affected systems`}`}
+                {`${countCompletedSteps(detail.steps)} of 5 steps · ${detail.affectedSystems.length === 1 ? "1 affected system" : `${detail.affectedSystems.length} affected systems`}${detail.anonymisedAt ? " · Requester details anonymized" : ""}`}
               </Text>
-              {detail.anonymisedAt ? (
-                <Text color="secondary">
-                  Identifying requester details have been anonymized; the deadline audit trail is retained.
-                </Text>
-              ) : !detailQuery.data?.canReadRequesterDetails ? (
-                <Text color="secondary">
-                  Identifying requester details are restricted to members with privacy access.
-                </Text>
-              ) : null}
             </PeekBlock>
           )}
         </>

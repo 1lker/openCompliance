@@ -3,7 +3,7 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
-import { Actions, ContentStack, Facts, MachineText, Region, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, Region, TightStack } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
 import {
   hasIdentifyingValues,
@@ -18,7 +18,6 @@ export type DsrDetailRequesterSectionProps = {
   request: DataSubjectRequestDetail;
   canReadRequesterDetails: boolean;
   canManage: boolean;
-  onVerifyIdentity: () => void;
   onEditRequest?: () => void;
 };
 
@@ -31,7 +30,6 @@ export function DsrDetailRequesterSection({
   request,
   canReadRequesterDetails,
   canManage,
-  onVerifyIdentity,
   onEditRequest,
 }: DsrDetailRequesterSectionProps) {
   const closed = isDsrClosed(request);
@@ -41,17 +39,10 @@ export function DsrDetailRequesterSection({
       ? "Privacy-restricted details"
       : "Pseudonymized view";
 
-  const actions = canManage && !closed ? (
-    <Button label="Update verification" variant="secondary" onClick={onVerifyIdentity} />
-  ) : undefined;
-
   return (
-    <Region title="Requester and identity verification" meta={meta} actions={actions}>
+    <Region title="Requester and identity verification" meta={meta}>
       <ContentStack>
         <Facts placement="page">
-          <MetadataListItem label="Requester reference">
-            <MachineText>{request.requesterRef}</MachineText>
-          </MetadataListItem>
           <MetadataListItem label="Requester category">
             {requesterTypeLabel(request.requesterType)}
           </MetadataListItem>
@@ -69,7 +60,7 @@ export function DsrDetailRequesterSection({
         </Facts>
 
         <TightStack>
-          <Heading level={3}>Restricted identifying details</Heading>
+          <Heading level={3} weight="semibold">Restricted identifying details</Heading>
           {request.anonymisedAt ? (
             <Text color="secondary">
               Identifying details were permanently anonymized on <DateText value={request.anonymisedAt} withTime />.
