@@ -44,6 +44,8 @@ export default function RiskPeek({
   isOpen: boolean;
   disabled: boolean;
   canManage: boolean;
+  /** Not read since the peek dropped its "Record sections" block; kept so existing callers still compile. */
+  canReadHistory?: boolean;
   searchQuery?: string;
   focusKey?: string | null;
   onClose: () => void;
