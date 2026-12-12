@@ -1,6 +1,38 @@
+import {
+  MultiSelector,
+  type MultiSelectorProps,
+  type MultiSelectorSelectedItem,
+} from "@astryxdesign/core/MultiSelector";
 import { Text } from "@astryxdesign/core/Text";
-import type { ReactNode } from "react";
+import { Children, cloneElement, Fragment, isValidElement, type ReactElement, type ReactNode } from "react";
 import "../ui.css";
+
+/**
+ * Default trigger label for filter-bar `MultiSelector` controls: show the chosen option's own label when
+ * one option is selected ("Open"), and the compact count when multiple options are checked ("2 selected").
+ */
+export function formatMultiFilterValue(items: readonly MultiSelectorSelectedItem[]): string {
+  return items.length === 1 ? (items[0]?.label ?? "1 selected") : `${items.length} selected`;
+}
+
+function enhanceFilterChildren(nodes: ReactNode): ReactNode {
+  return Children.map(nodes, (child) => {
+    if (!isValidElement(child)) return child;
+    if (child.type === Fragment) {
+      const fragmentProps = child.props as { children?: ReactNode };
+      return cloneElement(child, undefined, enhanceFilterChildren(fragmentProps.children));
+    }
+    if (child.type === MultiSelector) {
+      const props = child.props as MultiSelectorProps;
+      if (props.formatValue === undefined && (props.triggerDisplay === undefined || props.triggerDisplay === "count")) {
+        return cloneElement(child as ReactElement<MultiSelectorProps>, {
+          formatValue: formatMultiFilterValue,
+        });
+      }
+    }
+    return child;
+  });
+}
 
 export type FilterBarProps = {
   /** Accessible name for `role="search"`. */
@@ -29,7 +61,7 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
   return (
     <div role={label ? "search" : undefined} aria-label={label} className="oc-filter-bar">
       <div className="oc-filter-bar-controls">
-        {children}
+        {enhanceFilterChildren(children)}
       </div>
       {(countNode || endContent) && (
         <div className="oc-filter-bar-end">

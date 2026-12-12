@@ -96699,7 +96699,9 @@
           "revisedAt",
           "createdByMemberId",
           "createdAt",
-          "findingsCount"
+          "findingsCount",
+          "auditedControlIds",
+          "scopeEntryIds"
         ],
         "properties": {
           "areasCovered": {
@@ -96714,6 +96716,12 @@
               "null"
             ],
             "format": "date"
+          },
+          "auditedControlIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "auditor": {
             "oneOf": [
@@ -96841,6 +96849,12 @@
           },
           "scope": {
             "type": "string"
+          },
+          "scopeEntryIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "status": {
             "$ref": "#/components/schemas/InternalAuditStatus"
@@ -104917,7 +104931,9 @@
           "createdByMemberId",
           "createdAt",
           "actionsCount",
-          "openActionsCount"
+          "openActionsCount",
+          "internalAuditIds",
+          "nonconformityIds"
         ],
         "properties": {
           "actionsCount": {
@@ -104971,6 +104987,18 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ReviewInputItem"
+            }
+          },
+          "internalAuditIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "nonconformityIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           },
           "notApplicableCount": {
