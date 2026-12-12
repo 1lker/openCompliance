@@ -8,6 +8,7 @@ import { Fragment, useEffect, useRef, useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { PlaceLegalHoldDrawer } from "../evidence-retention/PlaceLegalHoldDrawer";
 import { useRecordRetentionStatus } from "../evidence-retention/queries";
+import { KEPT_INDEFINITELY } from "../evidence-retention/types";
 import { RetentionScopeError } from "../evidence-retention/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
@@ -127,7 +128,7 @@ function DocumentVersionRow({
           items={[
             retentionDueAt
               ? <Fragment key="due">Retention due <DateText value={retentionDueAt} withTime /></Fragment>
-              : "Retention not set",
+              : KEPT_INDEFINITELY,
             holderSummary,
           ]}
         />

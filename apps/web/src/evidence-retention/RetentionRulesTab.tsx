@@ -7,11 +7,10 @@ import { personName } from "../ui/personName";
 import {
   EVIDENCE_CLASS_LABELS,
   formatRetentionDays,
+  KEPT_INDEFINITELY,
   type RetentionOverviewResponse,
   type RetentionRuleSummary,
 } from "./types";
-
-const KEPT_INDEFINITELY = "Kept indefinitely";
 
 function recordCountText(count: number): string {
   return `${count.toLocaleString()} ${count === 1 ? "record" : "records"}`;
