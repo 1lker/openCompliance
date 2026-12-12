@@ -751,3 +751,275 @@ async fn completed_internal_audit_locks_status_and_preserves_completer_attributi
     assert_eq!(final_read["audit"]["completedBy"]["id"], "op-a");
     assert_eq!(final_read["audit"]["completedAt"], completed_at);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn governance_revision_summaries_return_per_revision_link_ids_and_respect_reviewer_scope() {
+    let pool = pool().await;
+    let app = signed_app(&pool);
+    let workspace = access::random_token().unwrap();
+    let priya = sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+    let ines = sign_in_as(&pool, &app, &workspace, "ines", Role::Reviewer, &[]).await;
+    let today = today(&pool).await;
+
+    let ctrl1 = create_control(
+        &app,
+        &workspace,
+        ("priya", &priya),
+        "priya",
+        days_ahead(today, 90),
+        "rev-links-ctrl-1",
+        "Access review control",
+    )
+    .await;
+    let ctrl2 = create_control(
+        &app,
+        &workspace,
+        ("priya", &priya),
+        "priya",
+        days_ahead(today, 90),
+        "rev-links-ctrl-2",
+        "Change approval control",
+    )
+    .await;
+
+    let mut scope_ids = Vec::new();
+    for (req, name) in [("rev-links-scope-1", "Checkout"), ("rev-links-scope-2", "Ledger")] {
+        let (status, body) = post(
+            &app,
+            "/api/program/scope",
+            &priya,
+            json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "requestId": req,
+                "kind": "system",
+                "name": name,
+                "description": "Synthetic scope entry"
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        scope_ids.push(body["entry"]["id"].as_str().unwrap().to_owned());
+    }
+
+    // Internal audit rev 1 links ctrl1 and scope1; rev 2 changes only links to [ctrl1, ctrl2] and [scope2].
+    let (status, audit1_res) = post(
+        &app,
+        "/api/internal-audits",
+        &priya,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "rev-links-ia-1",
+            "title": "Primary Internal Audit",
+            "scope": "Core production services",
+            "criteria": "ISO/IEC 27001:2022 clause 9.2",
+            "plannedDate": today,
+            "auditorName": "Nadia Okafor",
+            "independenceNote": "External auditor.",
+            "auditedControlIds": [&ctrl1],
+            "scopeEntryIds": [&scope_ids[0]]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{audit1_res}");
+    let audit1_id = audit1_res["audit"]["id"].as_str().unwrap().to_owned();
+
+    let (status, audit1_rev2) = post(
+        &app,
+        &format!("/api/internal-audits/{audit1_id}/revisions"),
+        &priya,
+        json!({
+            "expectedRevision": 1,
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "rev-links-ia-1-r2",
+            "title": "Primary Internal Audit",
+            "scope": "Core production services",
+            "criteria": "ISO/IEC 27001:2022 clause 9.2",
+            "plannedDate": today,
+            "status": "planned",
+            "auditorName": "Nadia Okafor",
+            "independenceNote": "External auditor.",
+            "auditedControlIds": [&ctrl1, &ctrl2],
+            "scopeEntryIds": [&scope_ids[1]]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{audit1_rev2}");
+
+    let (status, ia_revs) = get(
+        &app,
+        &format!("/api/internal-audits/{audit1_id}/revisions"),
+        &priya,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{ia_revs}");
+    let revs = ia_revs["revisions"].as_array().unwrap();
+    assert_eq!(revs.len(), 2, "{ia_revs}");
+    assert_eq!(revs[0]["revision"], 2);
+    assert_eq!(revs[0]["auditedControlIds"], json!([&ctrl1, &ctrl2]));
+    assert_eq!(revs[0]["scopeEntryIds"], json!([&scope_ids[1]]));
+    assert_eq!(revs[1]["revision"], 1);
+    assert_eq!(revs[1]["auditedControlIds"], json!([&ctrl1]));
+    assert_eq!(revs[1]["scopeEntryIds"], json!([&scope_ids[0]]));
+
+    // Second internal audit and two corrective actions for management review link diffs and scope filtering.
+    let (status, audit2_res) = post(
+        &app,
+        "/api/internal-audits",
+        &priya,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "rev-links-ia-2",
+            "title": "Unshared Internal Audit",
+            "scope": "Internal tooling",
+            "criteria": "ISO/IEC 27001:2022 clause 9.2",
+            "plannedDate": today,
+            "auditorName": "Nadia Okafor",
+            "independenceNote": "External auditor."
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{audit2_res}");
+    let audit2_id = audit2_res["audit"]["id"].as_str().unwrap().to_owned();
+
+    let mut nc_ids = Vec::new();
+    for (req, title) in [
+        ("rev-links-nc-1", "Shared Corrective Action"),
+        ("rev-links-nc-2", "Unshared Corrective Action"),
+    ] {
+        let (status, nc_res) = post(
+            &app,
+            "/api/nonconformities",
+            &priya,
+            json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "requestId": req,
+                "sourceKind": "incident",
+                "title": title,
+                "description": "Synthetic gap",
+                "severity": "medium",
+                "ownerMemberId": "priya"
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{nc_res}");
+        nc_ids.push(nc_res["nonconformity"]["id"].as_str().unwrap().to_owned());
+    }
+
+    // Management review rev 1 links [audit1] and [nc1]; rev 2 changes only links to [audit1, audit2] and [nc1, nc2].
+    let (status, mr_res) = post(
+        &app,
+        "/api/management-reviews",
+        &priya,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "rev-links-mr-1",
+            "title": "Q4 Management Review",
+            "reviewDate": today,
+            "attendees": [{ "memberId": "priya", "name": "Priya", "roleTitle": "ISMS Manager" }],
+            "inputs": complete_inputs_json(),
+            "internalAuditIds": [&audit1_id],
+            "nonconformityIds": [&nc_ids[0]]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{mr_res}");
+    let mr_id = mr_res["review"]["id"].as_str().unwrap().to_owned();
+
+    let (status, mr_rev2) = post(
+        &app,
+        &format!("/api/management-reviews/{mr_id}/revisions"),
+        &priya,
+        json!({
+            "expectedRevision": 1,
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "rev-links-mr-1-r2",
+            "title": "Q4 Management Review",
+            "reviewDate": today,
+            "attendees": [{ "memberId": "priya", "name": "Priya", "roleTitle": "ISMS Manager" }],
+            "inputs": complete_inputs_json(),
+            "internalAuditIds": [&audit1_id, &audit2_id],
+            "nonconformityIds": [&nc_ids[0], &nc_ids[1]]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{mr_rev2}");
+
+    let (status, mr_revs_op) = get(
+        &app,
+        &format!("/api/management-reviews/{mr_id}/revisions"),
+        &priya,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{mr_revs_op}");
+    let op_revs = mr_revs_op["revisions"].as_array().unwrap();
+    assert_eq!(op_revs.len(), 2, "{mr_revs_op}");
+    assert_eq!(op_revs[0]["revision"], 2);
+    assert_eq!(
+        op_revs[0]["internalAuditIds"],
+        json!([&audit1_id, &audit2_id])
+    );
+    assert_eq!(op_revs[0]["nonconformityIds"], json!([&nc_ids[0], &nc_ids[1]]));
+    assert_eq!(op_revs[1]["revision"], 1);
+    assert_eq!(op_revs[1]["internalAuditIds"], json!([&audit1_id]));
+    assert_eq!(op_revs[1]["nonconformityIds"], json!([&nc_ids[0]]));
+
+    // Pin the review, audit1, and nc1 (leaving audit2 and nc2 unshared) for reviewer ines.
+    let (status, eng) = post(
+        &app,
+        "/api/audit-engagements",
+        &priya,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "rev-links-eng",
+            "title": "Scoped Link Check",
+            "reviewerMemberId": "ines",
+            "periodFrom": days_ago(today, 10),
+            "periodUntil": days_ahead(today, 1),
+            "accessStartsOn": today,
+            "accessEndsOn": days_ahead(today, 10),
+            "selections": [],
+            "internalAuditIds": [&audit1_id],
+            "managementReviewIds": [&mr_id],
+            "nonconformityIds": [&nc_ids[0]]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{eng}");
+    let eng_id = eng["id"].as_str().unwrap().to_owned();
+    let (status, _) = post(
+        &app,
+        &format!("/api/audit-engagements/{eng_id}/release"),
+        &priya,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, mr_revs_rev) = get(
+        &app,
+        &format!("/api/management-reviews/{mr_id}/revisions"),
+        &ines,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{mr_revs_rev}");
+    let rev_rows = mr_revs_rev["revisions"].as_array().unwrap();
+    assert_eq!(rev_rows.len(), 2, "{mr_revs_rev}");
+    assert_eq!(rev_rows[0]["internalAuditIds"], json!([&audit1_id]));
+    assert_eq!(rev_rows[0]["nonconformityIds"], json!([&nc_ids[0]]));
+    assert_eq!(rev_rows[1]["internalAuditIds"], json!([&audit1_id]));
+    assert_eq!(rev_rows[1]["nonconformityIds"], json!([&nc_ids[0]]));
+
+    let (status, mr_list_rev) = get(&app, "/api/management-reviews", &ines).await;
+    assert_eq!(status, StatusCode::OK, "{mr_list_rev}");
+    assert_eq!(mr_list_rev["reviews"][0]["internalAuditIds"], json!([&audit1_id]));
+    assert_eq!(mr_list_rev["reviews"][0]["nonconformityIds"], json!([&nc_ids[0]]));
+}

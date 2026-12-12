@@ -220,6 +220,10 @@ pub struct ManagementReviewSummary {
     pub created_at: DateTime<Utc>,
     pub actions_count: i64,
     pub open_actions_count: i64,
+    #[sqlx(json)]
+    pub internal_audit_ids: Vec<String>,
+    #[sqlx(json)]
+    pub nonconformity_ids: Vec<String>,
 }
 
 impl NamesPeople for ManagementReviewSummary {
@@ -649,7 +653,7 @@ async fn validate_references(
     Ok(())
 }
 
-fn summary_select() -> String {
+fn summary_select(audit_link_filter: &str, nonconformity_link_filter: &str) -> String {
     format!(
         "r.review_id::text AS id,
          r.revision,
@@ -680,7 +684,21 @@ fn summary_select() -> String {
          (SELECT count(*) FROM management_review_actions act
           WHERE (act.workspace_id, act.review_id) = (r.workspace_id, r.review_id)
             AND act.created_in_revision <= r.revision
-            AND (act.completed_in_revision IS NULL OR act.completed_in_revision > r.revision)) AS open_actions_count",
+            AND (act.completed_in_revision IS NULL OR act.completed_in_revision > r.revision)) AS open_actions_count,
+         COALESCE((
+             SELECT jsonb_agg(link.audit_id::text ORDER BY link.audit_id)
+             FROM management_review_revision_audits link
+             WHERE (link.workspace_id, link.review_id, link.revision)
+                 = (r.workspace_id, r.review_id, r.revision)
+               {audit_link_filter}
+         ), '[]'::jsonb) AS internal_audit_ids,
+         COALESCE((
+             SELECT jsonb_agg(link.nonconformity_id::text ORDER BY link.nonconformity_id)
+             FROM management_review_revision_nonconformities link
+             WHERE (link.workspace_id, link.review_id, link.revision)
+                 = (r.workspace_id, r.review_id, r.revision)
+               {nonconformity_link_filter}
+         ), '[]'::jsonb) AS nonconformity_ids",
         overdue = date_overdue("r.review_date"),
         completed_by = person_json("r.workspace_id", "r.completed_by_member_id"),
         revised_by = person_json("r.workspace_id", "r.revised_by_member_id"),
@@ -924,7 +942,7 @@ async fn load_detail(
            AND ($3::integer IS NULL OR r.revision = $3)
          ORDER BY r.revision DESC
          LIMIT 1",
-        fields = summary_select(),
+        fields = summary_select("", ""),
     ))
     .bind(workspace_id)
     .bind(review_id)
@@ -1154,7 +1172,7 @@ pub async fn selected_for_engagement(
             = (selected.workspace_id, selected.review_id, selected.review_revision)
          WHERE selected.workspace_id = $1 AND selected.engagement_id = $2
          ORDER BY m.id",
-        fields = summary_select(),
+        fields = summary_select("", ""),
     ))
     .bind(workspace_id)
     .bind(engagement_id)
@@ -1254,6 +1272,25 @@ pub async fn list(
         .await
         .map_err(errors::database_unavailable)?;
 
+        let audit_link_filter = format!(
+            "AND EXISTS (
+                 SELECT 1 FROM audit_engagement_internal_audits sel
+                 WHERE (sel.workspace_id, sel.audit_id) = (link.workspace_id, link.audit_id)
+                   AND {reviewed}
+                   AND ($3::text IS NULL OR sel.engagement_id = $3)
+             )",
+            reviewed = reviewed_by("sel", "$2"),
+        );
+        let nc_link_filter = format!(
+            "AND EXISTS (
+                 SELECT 1 FROM audit_engagement_nonconformities sel
+                 WHERE (sel.workspace_id, sel.nonconformity_id)
+                     = (link.workspace_id, link.nonconformity_id)
+                   AND {reviewed}
+                   AND ($3::text IS NULL OR sel.engagement_id = $3)
+             )",
+            reviewed = reviewed_by("sel", "$2"),
+        );
         let rows = sqlx::query_as::<_, ManagementReviewSummary>(&format!(
             "{cte}
              SELECT {fields}
@@ -1266,7 +1303,7 @@ pub async fn list(
                AND ($5::bigint IS NULL OR m.id < $5)
              ORDER BY m.id DESC
              LIMIT $6",
-            fields = summary_select(),
+            fields = summary_select(&audit_link_filter, &nc_link_filter),
         ))
         .bind(&member.workspace_id)
         .bind(&member.member_id)
@@ -1319,7 +1356,7 @@ pub async fn list(
                AND ($4::bigint IS NULL OR m.id < $4)
              ORDER BY m.id DESC
              LIMIT $5",
-            fields = summary_select(),
+            fields = summary_select("", ""),
         ))
         .bind(&member.workspace_id)
         .bind(engagement_id)
@@ -1571,7 +1608,45 @@ pub async fn list_revisions(
         }
     }
 
-    let mut revisions = sqlx::query_as::<_, ManagementReviewSummary>(&format!(
+    let (audit_link_filter, nc_link_filter, scope_param) = match scope {
+        ReadScope::Operator => (String::new(), String::new(), None),
+        ReadScope::Reviewer(member) => (
+            format!(
+                "AND EXISTS (
+                    SELECT 1 FROM audit_engagement_internal_audits sel
+                    WHERE (sel.workspace_id, sel.audit_id) = (link.workspace_id, link.audit_id)
+                      AND {reviewed}
+                )",
+                reviewed = reviewed_by("sel", "$6"),
+            ),
+            format!(
+                "AND EXISTS (
+                    SELECT 1 FROM audit_engagement_nonconformities sel
+                    WHERE (sel.workspace_id, sel.nonconformity_id)
+                        = (link.workspace_id, link.nonconformity_id)
+                      AND {reviewed}
+                )",
+                reviewed = reviewed_by("sel", "$6"),
+            ),
+            Some(member.member_id.as_str()),
+        ),
+        ReadScope::Engagement(engagement_id) => (
+            "AND EXISTS (
+                SELECT 1 FROM audit_engagement_internal_audits sel
+                WHERE (sel.workspace_id, sel.engagement_id, sel.audit_id)
+                    = (link.workspace_id, $6, link.audit_id)
+            )"
+            .to_owned(),
+            "AND EXISTS (
+                SELECT 1 FROM audit_engagement_nonconformities sel
+                WHERE (sel.workspace_id, sel.engagement_id, sel.nonconformity_id)
+                    = (link.workspace_id, $6, link.nonconformity_id)
+            )"
+            .to_owned(),
+            Some(engagement_id),
+        ),
+    };
+    let sql = format!(
         "SELECT {fields}
          FROM management_reviews m
          JOIN management_review_revisions r
@@ -1581,16 +1656,21 @@ pub async fn list_revisions(
            AND ($4::integer IS NULL OR r.revision < $4)
          ORDER BY r.revision DESC
          LIMIT $5",
-        fields = summary_select(),
-    ))
-    .bind(&member.workspace_id)
-    .bind(review_id)
-    .bind(max_rev)
-    .bind(before)
-    .bind((PAGE_SIZE + 1) as i64)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?;
+        fields = summary_select(&audit_link_filter, &nc_link_filter),
+    );
+    let mut revisions_query = sqlx::query_as::<_, ManagementReviewSummary>(&sql)
+        .bind(&member.workspace_id)
+        .bind(review_id)
+        .bind(max_rev)
+        .bind(before)
+        .bind((PAGE_SIZE + 1) as i64);
+    if let Some(param) = scope_param {
+        revisions_query = revisions_query.bind(param);
+    }
+    let mut revisions = revisions_query
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
 
     let next_before = if revisions.len() > PAGE_SIZE {
         revisions.truncate(PAGE_SIZE);
