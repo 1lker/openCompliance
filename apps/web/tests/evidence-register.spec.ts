@@ -88,18 +88,21 @@ test("lists every request with counts that add up and filters overdue requests t
   const queries = await mockRegister(page);
   await page.goto("/evidence?section=requests");
   await expect(table(page).getByRole("row")).toHaveCount(rows.length + 1);
-  const byState = page.getByRole("link", { name: /^(Overdue|Stale|Due soon|Never provided|Collected): / });
-  // Only states with non-zero counts are linked; Due soon (0) stays plain muted text.
-  await expect(byState).toHaveCount(4);
-  const shown = await byState.allTextContents();
-  expect(shown.map((entry) => Number(entry.match(/\d+$/)?.[0] ?? 0)).reduce((sum, value) => sum + value, 0)).toBe(rows.length);
-  await expect(page.getByRole("group", { name: "Requests by state" })).toContainText("Due soon 0");
-  await expect(page.getByRole("link", { name: "Overdue: 2 requests", exact: true })).toHaveAttribute("href", /state=overdue/);
+  // No duplicate state-counts strip above the filter bar; counts live inside the State filter options.
+  await expect(page.getByRole("group", { name: "Requests by state" })).toHaveCount(0);
+  await expect(table(page).getByRole("columnheader", { name: "Owner", exact: true })).toHaveCount(0);
+  await expect(table(page).getByRole("row", { name: new RegExp(rows[1]!.prompt) })).toContainText("Dana Lee");
   await expect(page.getByRole("link", { name: "Requests", exact: true })).toHaveAttribute("aria-current", "page");
 
   await page.getByRole("combobox", { name: "State" }).click();
-  await page.getByRole("option", { name: "Overdue", exact: true }).click();
+  const stateOptions = page.getByRole("option");
+  await expect(stateOptions).toHaveCount(5);
+  const shown = await stateOptions.allTextContents();
+  expect(shown.map((entry) => Number(entry.match(/\((\d+)\)$/)?.[1] ?? 0)).reduce((sum, value) => sum + value, 0)).toBe(rows.length);
+  await expect(page.getByRole("option", { name: "Due soon (0)", exact: true })).toBeVisible();
+  await page.getByRole("option", { name: "Overdue (2)", exact: true }).click();
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("combobox", { name: "State" })).toContainText("Overdue");
   await expect(page).toHaveURL(/state=overdue/);
   await page.getByRole("combobox", { name: "Owner" }).click();
   await page.getByRole("option", { name: "No owner", exact: true }).click();
@@ -337,9 +340,9 @@ test("choosing a second state keeps the filter open and the list on screen", asy
   await page.goto("/evidence?section=requests");
   await expect(table(page).getByRole("row")).toHaveCount(rows.length + 1);
   await page.getByRole("combobox", { name: "State" }).click();
-  await page.getByRole("option", { name: "Overdue", exact: true }).click();
+  await page.getByRole("option", { name: "Overdue (2)", exact: true }).click();
   await expect(page).toHaveURL(/state=overdue(&|$)/);
-  await page.getByRole("option", { name: "Stale", exact: true }).click();
+  await page.getByRole("option", { name: "Stale (1)", exact: true }).click();
   await expect(page).toHaveURL(/state=overdue%2Cstale|state=overdue,stale/);
   await page.keyboard.press("Escape");
   await expect(table(page).getByRole("row")).toHaveCount(4);
@@ -785,4 +788,13 @@ test("bulk toolbar mutations refresh an open request peek, and peek and row More
   await expect(peek).toContainText("28 Feb 2027");
   await expect(peek).toContainText("Row menu extension.");
   expect(dueWrites.map((write) => write.dueOn)).toEqual(["2027-01-10", "2027-02-14", "2027-02-28"]);
+});
+
+test("an empty register keeps Request evidence once in the header and opens the create drawer from it", async ({ page }) => {
+  await mockRegister(page, () => []);
+  await page.goto("/evidence?section=requests");
+  await expect(page.getByRole("status").filter({ hasText: /No evidence requests/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Request evidence", exact: true })).toHaveCount(1);
+  await page.getByRole("button", { name: "Request evidence", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Request evidence", exact: true })).toBeVisible();
 });

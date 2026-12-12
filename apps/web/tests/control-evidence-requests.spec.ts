@@ -259,7 +259,8 @@ test("records new custody against the request's historical revision through only
   await form.getByRole("button", { name: "Submit evidence", exact: true }).press("Enter");
   await expect(notifications(page).getByText("Evidence submitted.", { exact: true })).toBeVisible();
   await expect(panel).toContainText(truncateMiddle(exact.documentDigest));
-  await expect(panel).toContainText("Control revision 1");
+  await expect(panel).toContainText("Revision 1");
+  await expect(panel).not.toContainText("Control revision 1");
   expect(writes).toHaveLength(1);
   expect(writes[0]).toEqual({ workspaceId: assignee.workspaceId, memberId: assignee.memberId, requestId: writes[0]?.requestId, submission: exact });
   expect(standaloneWrites).toBe(0);
@@ -480,6 +481,8 @@ test("names the requester, submitter and reviewer instead of showing member IDs"
   await expect(row.getByText(priya.displayName).filter({ hasText: /Requested/ })).toHaveCount(1);
   await expect(row.getByText(daniel.displayName).filter({ hasText: /Submitted/ })).toHaveCount(1);
   await expect(row.getByText(priya.displayName).filter({ hasText: /Reviewed/ })).toHaveCount(1);
+  await expect(row).not.toContainText("Revision 1");
+  await expect(row).not.toContainText("Control revision 1");
   for (const member of [requester.memberId, assignee.memberId]) {
     await expect(row.locator("code").filter({ hasText: member })).toHaveCount(0);
   }
@@ -548,7 +551,8 @@ test("requests a historical follow-up and visits and submits its exact linked de
   await form.getByRole("button", { name: "Submit evidence", exact: true }).press("Enter");
   await expect(form).toHaveCount(0);
   await expect(notifications(page).getByText("Evidence submitted.", { exact: true })).toBeVisible();
-  await expect(linked).toContainText("Control revision 1");
+  await expect(linked).toContainText("Revision 1");
+  await expect(linked).not.toContainText("Control revision 1");
   expect(childWrite?.submission.kind).toBe("record");
   await openRowAction(linked, child.prompt, "Open parent request");
   await expect(linked).toContainText(open.prompt);
@@ -802,8 +806,27 @@ test("the focused evidence request page retries a load failure and renders revie
     ...followedUp,
     assignee: daniel,
     requestedBy: priya,
-    submission: { ...followedUp.submission!, submittedBy: daniel },
+    submission: { ...followedUp.submission!, attempt: 2, submittedBy: daniel },
     review: { ...followedUp.review!, reviewedBy: priya },
+    history: [{
+      submission: {
+        attempt: 1,
+        submittedAt: "2026-12-06T09:00:00Z",
+        submittedByMemberId: assignee.memberId,
+        submittedBy: daniel,
+        manualEvidenceId: null,
+        evidence: proposed({ ...originalEvidence, title: "Initial draft receipt" }),
+      },
+      review: {
+        decision: "returned",
+        reason: "Missing approval timestamp.",
+        manualEvidenceId: null,
+        reviewedAt: "2026-12-06T12:00:00Z",
+        reviewedByMemberId: requester.memberId,
+        reviewedBy: priya,
+        followUpRequestId: null,
+      },
+    }],
   };
   await mockWorkspace(page, () => requester);
   await page.route("**/api/controls/17/revisions", (route) =>
@@ -823,6 +846,11 @@ test("the focused evidence request page retries a load failure and renders revie
   const submission = region.getByRole("region", { name: "Submission", exact: true });
   await expect(submission.getByRole("heading", { level: 2, name: "Submission", exact: true })).toBeVisible();
   await expect(submission.getByText(daniel.displayName)).toContainText(/Submitted/);
+  await expect(region.locator("dl").first()).toContainText("Revision 1");
+  await expect(submission).not.toContainText("Control revision 1");
+  const history = region.getByRole("region", { name: "History", exact: true });
+  await expect(history).toContainText("Initial draft receipt");
+  await expect(history).not.toContainText("Control revision 1");
   const review = region.getByRole("region", { name: "Internal review", exact: true });
   await expect(review.getByRole("heading", { level: 2, name: "Internal review", exact: true })).toBeVisible();
   await expect(review.getByText(priya.displayName).filter({ hasText: /Reviewed/ })).toHaveCount(1);

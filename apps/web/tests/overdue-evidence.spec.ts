@@ -131,7 +131,8 @@ test("opens an exact overdue request by keyboard and submits evidence to its pin
   await form.getByLabel("File checksum").fill("a".repeat(64));
   await form.getByRole("button", { name: "Submit evidence", exact: true }).press("Enter");
   await expect(notifications(page).getByText("Evidence submitted.", { exact: true })).toBeVisible();
-  await expect(entry).toContainText("Control revision 1");
+  await expect(entry).toContainText("Revision 1");
+  await expect(entry).not.toContainText("Control revision 1");
   await expect(entry).toContainText(truncateMiddle(digest));
   await expect(entry).not.toContainText(digest);
   await entry.getByRole("button", { name: "Copy SHA-256 hash", exact: true }).click();

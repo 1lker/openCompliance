@@ -100,7 +100,7 @@ export function RequestHistory({ request, canDownload, level }: {
           description={(
             <TightStack>
               <SubmittedBy submission={submission} />
-              <ManualEvidenceDetails evidence={submission.evidence} file={submission.document} canDownload={canDownload} />
+              <ManualEvidenceDetails evidence={submission.evidence} file={submission.document} canDownload={canDownload} hideControlRevision />
               <ReviewFacts review={review} />
             </TightStack>
           )} />
@@ -170,7 +170,7 @@ export default function EvidenceRequestFacts({ request, hideSubmission, canDownl
           <SubmittedBy submission={request.submission} />
           <Text type="supporting" weight="semibold">{request.submission.evidence.title}</Text>
           <ManualEvidenceDetails evidence={request.submission.evidence} file={request.submission.document}
-            canDownload={canDownload} />
+            canDownload={canDownload} hideControlRevision />
         </TightStack>
       )}
       {request.review && (

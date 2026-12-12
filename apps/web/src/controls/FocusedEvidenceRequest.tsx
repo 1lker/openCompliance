@@ -624,7 +624,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
             <Heading level={3}>{request.submission.evidence.title}</Heading>
             <SubmittedBy submission={request.submission} />
             <ManualEvidenceDetails evidence={request.submission.evidence} file={request.submission.document}
-              canDownload={access.role === "operator"} />
+              canDownload={access.role === "operator"} hideControlRevision />
           </TightStack>
         </Region>
       )}

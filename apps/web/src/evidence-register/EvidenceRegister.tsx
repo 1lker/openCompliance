@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
@@ -47,7 +46,6 @@ import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   FilterBar,
-  InlineFact,
   InlineFacts,
   InlineRow,
   ItemLines,
@@ -60,7 +58,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { NO_OWNER_LABEL, Person } from "../ui/Person";
+import { NO_OWNER_LABEL } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -126,25 +124,29 @@ function groupRequirements(requirements: RegisterRequest["requirements"]): strin
   return grouped.map((entry) => `${entry.framework} ${entry.identifiers.join(", ")}`);
 }
 
-/**
- * The request's prompt (opens in-place peek), then one supporting line: its control and grouped
- * framework requirements (plus owner and last submitted below 640 px where those columns collapse).
- */
+/** Supporting facts shared by desktop and narrow rows: control, owner, grouped requirements, and (on narrow rows) submission date. */
+function requestMetaItems(request: RegisterRequest, includeSubmitted: boolean) {
+  const owner = request.assigneeActive ? personName(request.assignee) : NO_OWNER_LABEL;
+  return [
+    request.controlTitle,
+    owner,
+    ...groupRequirements(request.requirements),
+    includeSubmitted && request.lastSubmittedAt ? <>Submitted <DateText value={request.lastSubmittedAt} /></> : null,
+  ];
+}
+
+/** The request's prompt (opens in-place peek) over its muted supporting facts (control, owner, grouped framework requirements). */
 function RequestTitle({
   request,
   peekHref,
   selected,
   onOpenPeek,
-  narrow = false,
 }: {
   request: RegisterRequest;
   peekHref: string;
   selected: boolean;
   onOpenPeek: () => void;
-  narrow?: boolean;
 }) {
-  const requirements = groupRequirements(request.requirements);
-  const owner = narrow ? [request.assigneeActive ? personName(request.assignee) : NO_OWNER_LABEL] : [];
   return (
     <ItemLines
       lead={(
@@ -161,16 +163,7 @@ function RequestTitle({
           {request.prompt}
         </Link>
       )}
-      supporting={(
-        <InlineFacts
-          items={[
-            request.controlTitle,
-            ...requirements,
-            ...owner,
-            narrow && request.lastSubmittedAt ? <>Submitted <DateText value={request.lastSubmittedAt} /></> : null,
-          ]}
-        />
-      )}
+      supporting={<InlineFacts items={requestMetaItems(request, false)} />}
     />
   );
 }
@@ -202,8 +195,6 @@ function NarrowRow({
   onOpenPeek: () => void;
   menuItems: MenuItem[];
 }) {
-  const requirements = groupRequirements(request.requirements);
-  const owner = request.assigneeActive ? personName(request.assignee) : NO_OWNER_LABEL;
   return (
     <ItemLines>
       <InlineRow justify="between" vAlign="start" wrap="nowrap" fill="start">
@@ -223,78 +214,12 @@ function NarrowRow({
           <MoreMenu label={`More actions for ${request.prompt}`} alignment="end" items={menuItems} />
         )}
       </InlineRow>
-      <InlineFacts
-        items={[
-          request.controlTitle,
-          ...requirements,
-          owner,
-          request.lastSubmittedAt ? <>Submitted <DateText value={request.lastSubmittedAt} /></> : null,
-        ]}
-      />
+      <InlineFacts items={requestMetaItems(request, true)} />
       <InlineRow>
         <EvidenceRequestStateText state={request.state} />
         <DueText date={request.dueOn} state="none" prefix="Due" />
       </InlineRow>
     </ItemLines>
-  );
-}
-
-/**
- * Compact inline state filter strip: non-zero states filter in quiet primary ink with underline on
- * hover/focus only, the active state toggles off, and zeros render as muted text.
- */
-function StateCounts({
-  page,
-  filters,
-  onSelectState,
-}: {
-  page: RegisterPage;
-  filters: RegisterFilters;
-  onSelectState: (next: RegisterState[]) => void;
-}) {
-  const counts: Record<RegisterState, number> = {
-    overdue: page.counts.overdue,
-    stale: page.counts.stale,
-    due_soon: page.counts.dueSoon,
-    never_provided: page.counts.neverProvided,
-    collected: page.counts.collected,
-  };
-  return (
-    <InlineRow role="group" aria-label="Requests by state">
-      <InlineFacts tone="body" separator="space">
-        {REGISTER_STATES.map((state) => {
-          const label = EVIDENCE_REQUEST_STATE_LABELS[state];
-          const count = counts[state];
-          const active = filters.state.length === 1 && filters.state[0] === state;
-          const nextStates: RegisterState[] = active ? [] : [state];
-          return (
-            <InlineFact key={state}>
-              {count > 0 || active ? (
-                <Link
-                  href={hrefForViewSearch(registerSearch({ ...filters, state: nextStates }))}
-                  aria-label={`${label}: ${requestCount(count)}`}
-                  aria-current={active ? "true" : undefined}
-                  hasUnderline={false}
-                  color="primary"
-                  weight={active ? "semibold" : undefined}
-                  onClick={(event) => {
-                    if (!isPlainLinkClick(event)) return;
-                    event.preventDefault();
-                    onSelectState(nextStates);
-                  }}
-                >
-                  {label} <Text as="span" color="inherit" hasTabularNumbers weight={active ? "semibold" : undefined}>{count}</Text>
-                </Link>
-              ) : (
-                <Text as="span" color="secondary" hasTabularNumbers>
-                  {label} {count}
-                </Text>
-              )}
-            </InlineFact>
-          );
-        })}
-      </InlineFacts>
-    </InlineRow>
   );
 }
 
@@ -332,10 +257,25 @@ function Filters({
     + (filters.owner.length > 0 ? 1 : 0)
     + (filters.framework.length > 0 ? 1 : 0)
     + (filters.control.length > 0 ? 1 : 0);
+  const stateCounts: Record<RegisterState, number> = {
+    overdue: page.counts.overdue,
+    stale: page.counts.stale,
+    due_soon: page.counts.dueSoon,
+    never_provided: page.counts.neverProvided,
+    collected: page.counts.collected,
+  };
   const facetControls = (
     <>
       <MultiSelector label="State" isLabelHidden placeholder="All states" hasClear value={filters.state}
-        options={REGISTER_STATES.map((state) => ({ value: state, label: EVIDENCE_REQUEST_STATE_LABELS[state] }))}
+        formatValue={(items) => (
+          items.length === 1
+            ? (EVIDENCE_REQUEST_STATE_LABELS[items[0]!.value as RegisterState] ?? items[0]!.label)
+            : `${items.length} selected`
+        )}
+        options={REGISTER_STATES.map((state) => ({
+          value: state,
+          label: `${EVIDENCE_REQUEST_STATE_LABELS[state]} (${stateCounts[state]})`,
+        }))}
         onChange={(values) => onFilter("state", values)} />
       <MultiSelector label="Owner" isLabelHidden placeholder="All owners" hasClear value={filters.owner}
         options={[{ value: NO_OWNER, label: NO_OWNER_LABEL },
@@ -351,13 +291,7 @@ function Filters({
     </>
   );
   return (
-    <FilterBar
-      count={(
-        <Text type="supporting" color="secondary" aria-live="polite" hasTabularNumbers>
-          {countText}
-        </Text>
-      )}
-    >
+    <FilterBar label="Filter evidence requests" count={countText}>
       <TextInput
         label="Search requests"
         isLabelHidden
@@ -640,7 +574,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     {
       key: "request",
       header: "Request",
-      width: proportional(3.2, { minWidth: 0 }),
+      width: proportional(5.3, { minWidth: 0 }),
       renderCell: (request) => {
         const target = { controlId: request.controlId, id: request.id };
         return (
@@ -652,12 +586,6 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
           />
         );
       },
-    },
-    {
-      key: "owner",
-      header: "Owner",
-      width: proportional(1.4, { minWidth: 0 }),
-      renderCell: (request) => <Person person={request.assigneeActive ? request.assignee : null} />,
     },
     {
       key: "state",
@@ -807,47 +735,50 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     </>
   );
 
+  const filterToolbar = page ? (
+    <SelectionToolbarSlot
+      filterBar={(
+        <Filters
+          page={page}
+          filters={filters}
+          searchDraft={searchDraft}
+          narrow={narrow}
+          onSearchChange={(value) => setSearchDraft(capRegisterSearch(value))}
+          onFilter={(facet, values) => onNavigateSearch(registerSearch({ ...filters, [facet]: values }), { settled: true })}
+        />
+      )}
+      selectionToolbar={!isAutoHeight ? (toolbar || undefined) : undefined}
+    />
+  ) : undefined;
+
   return (
     <Page
       type="register"
       tabs={<EvidenceSections current="requests" hasDivider={false} />}
+      toolbar={filterToolbar}
       primaryAction={canManage ? <Button label="Request evidence" variant="primary" onClick={() => setCreating(true)} /> : undefined}
       notice={notice}
       overlays={overlays}
     >
       {page ? (
         <ContentStack>
-          <StateCounts
-            page={page}
-            filters={filters}
-            onSelectState={(state) => onNavigateSearch(registerSearch({ ...filters, state }), { settled: true })}
-          />
-          <SelectionToolbarSlot
-            filterBar={(
-              <Filters
-                page={page}
-                filters={filters}
-                searchDraft={searchDraft}
-                narrow={narrow}
-                onSearchChange={(value) => setSearchDraft(capRegisterSearch(value))}
-                onFilter={(facet, values) => onNavigateSearch(registerSearch({ ...filters, [facet]: values }), { settled: true })}
-              />
-            )}
-            selectionToolbar={!isAutoHeight ? (toolbar || undefined) : undefined}
-          />
           {rows.length === 0 ? (
             !onFirstPage && page.matching > 0 ? (
-              <EmptyState isCompact title="No requests on this page" headingLevel={2}
-                description="The requests changed since this page was read; they start again on the first page."
-                actions={<Link href={hrefForViewSearch(registerSearch(filters))}>Go to the first page</Link>} />
+              <InlineRow role="status">
+                <Text color="secondary">No requests on this page.</Text>
+                <Link href={hrefForViewSearch(registerSearch(filters))}>Go to the first page</Link>
+              </InlineRow>
             ) : narrowed ? (
-              <EmptyState isCompact title="No requests match" description="Change or clear the search and filters to see more requests." headingLevel={2}
-                actions={<Button label="Clear filters" variant="secondary"
-                  onClick={() => onNavigateSearch(registerSearch(EMPTY_REGISTER_FILTERS), { settled: true })} />} />
+              <InlineRow role="status">
+                <Text color="secondary">No requests match.</Text>
+                <Button
+                  label="Clear filters"
+                  variant="ghost"
+                  onClick={() => onNavigateSearch(registerSearch(EMPTY_REGISTER_FILTERS), { settled: true })}
+                />
+              </InlineRow>
             ) : (
-              <EmptyState isCompact title="No evidence requests yet" headingLevel={2}
-                description="Ask an operator or participant to provide evidence for a control with a due date."
-                actions={canManage ? <Button label="Request evidence" variant="secondary" onClick={() => setCreating(true)} /> : undefined} />
+              <Text as="p" role="status" color="secondary">No evidence requests yet.</Text>
             )
           ) : (
             <RegisterTable

@@ -447,7 +447,6 @@ export default function ControlEvidenceRequests({
     const canReassign = waiting && meets(access, MANAGE_CONTROL_REQUIRES);
     const canReview = changesControl(access, control);
     const subject = selected?.kind === "review" && reviewSubject?.id === request.id ? reviewSubject : undefined;
-    const caption = `evidence-request-${request.id}`;
     const showReviewTrigger = Boolean(canReview && request.submission && !request.review && selected?.kind !== "review");
     const reviewHeadingId = `evidence-request-review-${request.id}`;
 
@@ -481,7 +480,7 @@ export default function ControlEvidenceRequests({
       assigneeText,
       requesterText,
       request.controlTitle !== control.title ? request.controlTitle : null,
-      `Revision ${request.controlRevision}`,
+      request.controlRevision !== control.revision ? `Revision ${request.controlRevision}` : null,
       request.period ? `Covers ${formatDate(request.period.start)} – ${formatDate(request.period.end)}` : null,
       request.period?.reassignedFromMemberId
         ? "Asked of the control owner because the named assignee is no longer an active operator"
@@ -501,7 +500,7 @@ export default function ControlEvidenceRequests({
     return (
       <ListRow
         key={request.id}
-        title={<WrittenText id={caption} as="span" weight="semibold">{request.prompt}</WrittenText>}
+        title={<WrittenText as="span" weight="semibold">{request.prompt}</WrittenText>}
         href={evidenceRequestHref(control.id, request.id)}
         status={<EvidenceRequestStatus request={request} />}
         meta={(
@@ -514,7 +513,7 @@ export default function ControlEvidenceRequests({
                 <ScopeRecordTime key="requester" label="Requested by" member={request.requestedByMemberId} timestamp={request.requestedAt} />
               ),
               request.controlTitle !== control.title && request.controlTitle,
-              `Revision ${request.controlRevision}`,
+              request.controlRevision !== control.revision && `Revision ${request.controlRevision}`,
               request.period && (
                 <>Covers <DateText value={request.period.start} /> – <DateText value={request.period.end} /></>
               ),
@@ -543,7 +542,7 @@ export default function ControlEvidenceRequests({
                 )}
                 <Text type="supporting" weight="semibold">{request.submission.evidence.title}</Text>
                 <ManualEvidenceDetails evidence={request.submission.evidence} file={request.submission.document}
-                  canDownload={access.role === "operator"} />
+                  canDownload={access.role === "operator"} hideControlRevision />
               </TightStack>
             )}
             {request.review && (
