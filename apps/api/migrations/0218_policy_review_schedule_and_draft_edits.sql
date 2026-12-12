@@ -79,8 +79,8 @@ CROSS JOIN LATERAL (
 WHERE lifecycle.state = 'in_force';
 
 -- Snapshot the original creation request digest before the first in-place edit modifies
--- a revision > 1 so exact retries of the creation request keep replaying idempotently
--- without overwriting created_by_member_id.
+-- any draft revision (revision 1 or revision > 1) so exact retries of the creation request
+-- keep replaying idempotently without overwriting created_by_member_id.
 ALTER TABLE program_policy_revisions
     ADD COLUMN creation_digest bytea CHECK (creation_digest IS NULL OR octet_length(creation_digest) = 32);
 
