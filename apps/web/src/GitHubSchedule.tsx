@@ -16,7 +16,7 @@ import { useHomeRead } from "./home/homeReads";
 import ScheduleDrawer, { DEFAULT_INTERVAL_HOURS, isInterval } from "./github-schedule/ScheduleDrawer";
 import { DateText } from "./ui/DateText";
 import { useActionToast } from "./ui/feedback";
-import { Actions, ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ItemLines, Region, RowWithAction } from "./ui/layout";
+import { Actions, ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ItemLines, PageFailure, Region, RowWithAction } from "./ui/layout";
 import { focusAfterClosingModals, OverlayPresence } from "./ui/overlay/OverlayPresence";
 import { ConnectionSkeletonBody, PendingBox } from "./ui/states/PageSkeleton";
 import "./ui/icons";
@@ -164,12 +164,18 @@ function RunRow({ run, onBackfill }: { run: Run; onBackfill?: () => void }) {
   );
 }
 
+/**
+ * `home` reports a failed first read to Home's one banner; `connector` is the GitHub page, which has no such banner, so
+ * the region carries its own failure.
+ */
 export default function GitHubSchedule({
   access,
   onAccessChange,
+  placement = "home",
 }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
+  placement?: "home" | "connector";
 }) {
   const { workspaceId, memberId } = access;
   // The session this schedule was opened with, presets included: a change of presets alone is a new session.
@@ -316,7 +322,7 @@ export default function GitHubSchedule({
     }
   }
 
-  // A failed first read is the page's one banner; its Retry reads the schedule again.
+  // On Home a failed first read is the page's one banner; its Retry reads the schedule again.
   const retryInitial = useCallback(() => {
     setInitialError(false);
     setAttempt((current) => current + 1);
@@ -382,14 +388,16 @@ export default function GitHubSchedule({
   return (
     <Region
       title="GitHub schedule"
-      mark={{ kind: "connector", id: "github" }}
+      mark={placement === "home" ? { kind: "connector", id: "github" } : undefined}
       headingId="github-schedule-heading"
       isFocusTarget
       actions={scheduleActions}
     >
       {!summary ? (
         initialError ? (
-          <Text color="secondary">Not available</Text>
+          placement === "connector"
+            ? <PageFailure kind="load" title="Could not load the GitHub schedule" onRetry={retryInitial} />
+            : <Text color="secondary">Not available</Text>
         ) : (
           <PendingBox label="Loading GitHub schedule">
             <ConnectionSkeletonBody />

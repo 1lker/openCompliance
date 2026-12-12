@@ -451,7 +451,7 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/framework-packs/ImportPackDrawer.tsx": { count: 1, reason: "Framework pack import validation problems error." },
   "src/github-connection/ConnectionVerification.tsx": { count: 1, reason: "Live GitHub connection verify action warning." },
   "src/github-connection/CreateGitHubApp.tsx": { count: 2, reason: "One-time private key warning and GitHub App return action error." },
-  "src/github-connection/RecordedGitHubCoverage.tsx": { count: 1, reason: "Home section scope-withdrawal unavailable notice." },
+  "src/github-connection/RecordedGitHubCoverage.tsx": { count: 1, reason: "Scope-withdrawal unavailable notice of the recorded coverage region." },
   "src/github-connection/SettingsTests.tsx": { count: 1, reason: "Missing GitHub App permissions notice." },
   "src/gitlab-connection/GitLabConnection.tsx": { count: 6, reason: "Connector disconnected, run failure, token expiry/revocation, undecided projects, and unset labels notices." },
   "src/google-cloud/GoogleCloudConnection.tsx": { count: 3, reason: "Connector credential, missing-permission, and partial-run notices." },

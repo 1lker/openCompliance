@@ -14,6 +14,7 @@ import {
   settingsTestsPath,
 } from "./support/githubRepositories";
 import { expectNotSetUp } from "./support/notSetUp";
+import { routeQuietGitHubRegions } from "./support/githubPage";
 import { dismissToasts, expectOneToastOnly } from "./support/toast";
 
 const connectionPath = "**/api/connectors/github";
@@ -50,6 +51,7 @@ const reachable = {
 test.beforeEach(async ({ page }) => {
   await routeRepositories(page, () => reportOf([]));
   await routeOperatorSession(page);
+  await routeQuietGitHubRegions(page, () => scope);
 });
 
 test("records one scoped pull request and opens its exact evidence", { tag: "@narrow" }, async ({ page }) => {
@@ -342,6 +344,7 @@ test("hides prior verification when the workspace session changes ahead of the c
     json: { ...reachable, coverage: { checkpoint, lastWindow: completeWindow } },
   }));
   await routeRepositories(page, () => ({ ...reportOf([]), workspaceId: access.workspaceId, memberId: access.memberId }));
+  await routeQuietGitHubRegions(page, () => access);
 
   try {
     await page.goto("/?view=github");

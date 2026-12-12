@@ -25,8 +25,10 @@ import {
   type SelectedRepository,
 } from "./github-connection/RepositorySelect";
 import SettingsTests, { SettingsTestsDrawer } from "./github-connection/SettingsTests";
+import RecordedGitHubCoverage from "./github-connection/RecordedGitHubCoverage";
 import { useRepositories } from "./github-connection/useRepositories";
 import { useSettingsTests } from "./github-connection/useSettingsTests";
+import GitHubSchedule from "./GitHubSchedule";
 import GitHubWindow from "./GitHubWindow";
 import { evidenceHref } from "./WorkspaceOverview";
 import { DateText } from "./ui/DateText";
@@ -238,6 +240,7 @@ function ConfiguredView({
   onHealthChanged: () => void;
   onConnectorChange: (next: Connector) => void;
 }) {
+  const { access, onAccessChange } = useWorkspaceRoute();
   const settingsTests = useSettingsTests(connection, signal, onAccessFailure, onHealthChanged);
   const repositories = useRepositories(connection, signal, onAccessFailure, onHealthChanged, settingsTests.reload);
   const toast = useActionToast();
@@ -388,6 +391,12 @@ function ConfiguredView({
         onSelectRepository={setDecidingRepositoryId}
       />
       <SettingsTests tests={settingsTests} blocked={blocked} />
+      {access && (
+        <>
+          <GitHubSchedule access={access} onAccessChange={onAccessChange} placement="connector" />
+          <RecordedGitHubCoverage access={access} onAccessChange={onAccessChange} placement="connector" />
+        </>
+      )}
       <ConnectionVerification
         scope={connection}
         signal={signal}

@@ -847,17 +847,41 @@ test("Fixes in progress recovers from a load error on Home's Retry banner and wi
   await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
 });
 
+<<<<<<< HEAD
 test("the GitHub coverage and GitHub schedule share Home's one banner and one Retry", async ({ page }) => {
   await routeHomeBase(page, operator);
   let down = true;
   const reads = { coverage: 0, schedule: 0 };
+=======
+test("a compliance manager's control evidence, GitHub coverage and GitHub schedule share Home's one banner and one Retry", async ({ page }) => {
+  // A member who cannot open the GitHub page keeps both GitHub regions on Home; whoever can opens them there.
+  const manager: WorkspaceAccess = {
+    ...operator,
+    presets: ["compliance_manager"],
+    capabilities: [
+      { capability: "program_management", reach: "workspace" },
+      { capability: "contribution", reach: "workspace" },
+      { capability: "approval", reach: "workspace" },
+      { capability: "test_settings", reach: "workspace" },
+    ],
+  };
+  await routeHomeBase(page, manager);
+  let down = true;
+  const reads = { scope: 0, coverage: 0, schedule: 0 };
+  await page.route(/\/api\/program\/scope(?:\?|$)/, (route) => {
+    reads.scope += 1;
+    return down
+      ? route.fulfill({ status: 503, json: { error: "unavailable" } })
+      : route.fulfill({ json: { access: manager, entries: [], nextBefore: null } });
+  });
+>>>>>>> fix/home-pilot-gh
   await page.route("**/api/connectors/github/coverage", (route) => {
     reads.coverage += 1;
     return down
       ? route.fulfill({ status: 503, json: { error: "unavailable" } })
       : route.fulfill({
         json: {
-          workspaceId: operator.workspaceId, memberId: operator.memberId, configured: false, repository: null,
+          workspaceId: manager.workspaceId, memberId: manager.memberId, configured: false, repository: null,
           scopeStatus: "not_configured", lastVerifiedAt: null, asOf: "2026-12-03T09:00:00Z", coverage: null,
           cadence: null, freshness: "unknown",
         },
@@ -869,13 +893,13 @@ test("the GitHub coverage and GitHub schedule share Home's one banner and one Re
       ? route.fulfill({ status: 503, json: { error: "unavailable" } })
       : route.fulfill({
         json: {
-          workspaceId: operator.workspaceId, memberId: operator.memberId, configured: false,
+          workspaceId: manager.workspaceId, memberId: manager.memberId, configured: false,
           requiresScopeRefresh: false, schedule: null, runs: [], nextBefore: null,
         },
       });
   });
   await page.route("**/api/workspace/activity*", (route) => route.fulfill({
-    json: { access: operator, events: sixEvents.slice(0, 5), nextBefore: null },
+    json: { access: manager, events: sixEvents.slice(0, 5), nextBefore: null },
   }));
 
   await page.goto("/");

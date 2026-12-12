@@ -95,12 +95,12 @@ export default function OperatorHome({
                 onAccessChange={onAccessChange}
               />
             )}
-            {reachesSection(access, "githubCoverage") && (
+            {reachesSection(access, "githubCoverage") && lacksViewCapability(access, "github") && (
               <RecordedGitHubCoverage key={`coverage:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
             )}
           </>
         )}
-        {reachesSection(access, "githubSchedule") && (
+        {reachesSection(access, "githubSchedule") && lacksViewCapability(access, "github") && (
           <GitHubSchedule key={`schedule:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
         )}
       </Page>

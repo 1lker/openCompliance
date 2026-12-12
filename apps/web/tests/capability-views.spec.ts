@@ -13,6 +13,7 @@ import {
   READ_VENDOR_CATALOG_REQUIRES, sectionRequirements, viewRequirements,
 } from "../src/workspace-session/capabilities";
 import { routeChecks } from "./support/checkRoutes";
+import { routeGitHubPage } from "./support/githubPage";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 import { notifications } from "./support/toast";
@@ -836,27 +837,61 @@ const managerAndAdministrator: WorkspaceAccess = {
   capabilities: [{ capability: "workspace_administration", reach: "workspace" }, ...complianceManager.capabilities!],
 };
 
-for (const [access, administers] of [[complianceManager, false], [managerAndAdministrator, true]] as const) {
-  test(`Home shows GitHub's schedule to a ${access.presets?.join(", ")} with ${administers ? "its" : "none of its"} administration`, async ({ page }) => {
-    await signedInAs(page, access);
-    await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(access) }));
-    await page.route(/\/api\/overview(?:\?|$)/, (route) => route.fulfill({ json: {
-      access, total: 0, passed: 0, failed: 0, insufficientEvidence: 0, tenantCount: 0, repositoryCount: 1,
-      latestCheckedAt: null, recentChecks: [],
-    } }));
-    await githubConnected(page, access);
-    await page.goto("/");
-    const schedule = page.getByRole("region", { name: "GitHub schedule" });
-    await expect(schedule.getByRole("heading", { name: "Run history" })).toBeVisible();
-    const coverage = page.getByRole("region", { name: "Recorded GitHub coverage" });
-    await expect(coverage.getByRole("heading", { name: "Recorded GitHub coverage" })).toBeVisible();
-    const shown = administers ? 1 : 0;
-    await expect(schedule.getByRole("button", { name: "Edit schedule" })).toHaveCount(shown);
-    await expect(schedule.getByRole("button", { name: "Disable schedule" })).toHaveCount(shown);
-    await expect(schedule.getByRole("button", { name: "Backfill a shorter window" })).toHaveCount(shown);
-    await expect(coverage.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(shown);
+test("Home shows GitHub's schedule to a compliance_manager with none of its administration", async ({ page }) => {
+  const access = complianceManager;
+  await signedInAs(page, access);
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(access) }));
+  await page.route(/\/api\/overview(?:\?|$)/, (route) => route.fulfill({ json: {
+    access, total: 0, passed: 0, failed: 0, insufficientEvidence: 0, tenantCount: 0, repositoryCount: 1,
+    latestCheckedAt: null, recentChecks: [],
+  } }));
+  await githubConnected(page, access);
+  await page.goto("/");
+  const schedule = page.getByRole("region", { name: "GitHub schedule" });
+  await expect(schedule.getByRole("heading", { name: "Run history" })).toBeVisible();
+  const coverage = page.getByRole("region", { name: "Recorded GitHub coverage" });
+  await expect(coverage.getByRole("heading", { name: "Recorded GitHub coverage" })).toBeVisible();
+  await expect(schedule.getByRole("button", { name: "Edit schedule" })).toHaveCount(0);
+  await expect(schedule.getByRole("button", { name: "Disable schedule" })).toHaveCount(0);
+  await expect(schedule.getByRole("button", { name: "Backfill a shorter window" })).toHaveCount(0);
+  await expect(coverage.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(0);
+});
+
+test("GitHub's schedule and coverage are on the GitHub page for a member who administers the workspace, not on Home", async ({ page }) => {
+  const access = managerAndAdministrator;
+  await signedInAs(page, access);
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(access) }));
+  await page.route(/\/api\/overview(?:\?|$)/, (route) => route.fulfill({ json: {
+    access, total: 1, passed: 1, failed: 0, insufficientEvidence: 0, tenantCount: 0, repositoryCount: 1,
+    latestCheckedAt: "2026-12-03T09:00:00Z",
+    recentChecks: [{ id: "chk-1", title: "Change approval", repository: "northwind/payments", checkedAt: "2026-12-03T09:00:00Z", status: "passed" }],
+  } }));
+  await routeGitHubPage(page, () => ({ workspaceId: access.workspaceId, memberId: access.memberId }));
+  await githubConnected(page, access);
+  const homeReads: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (githubReads.some((pattern) => pattern.test(pathname))) homeReads.push(pathname);
   });
-}
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Coverage", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "GitHub schedule" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Recorded GitHub coverage" })).toHaveCount(0);
+  expect(homeReads).toEqual([]);
+
+  await page.goto("/github");
+  const schedule = page.getByRole("region", { name: "GitHub schedule" });
+  await expect(schedule.getByRole("heading", { name: "Run history" })).toBeVisible();
+  const coverage = page.getByRole("region", { name: "Recorded GitHub coverage" });
+  await expect(coverage.getByRole("heading", { name: "Recorded GitHub coverage" })).toBeVisible();
+  await expect(schedule.getByRole("button", { name: "Edit schedule" })).toHaveCount(1);
+  await expect(schedule.getByRole("button", { name: "Disable schedule" })).toHaveCount(1);
+  await expect(schedule.getByRole("button", { name: "Backfill a shorter window" })).toHaveCount(1);
+  // The coverage region is on the GitHub page, so it names no link back to it.
+  await expect(coverage.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(0);
+  await expect(coverage.getByRole("link", { name: "GitHub schedule", exact: true })).toHaveCount(1);
+});
 
 test("a control owner opens checks without reading follow-up drafts or GitHub remediation", async ({ page }) => {
   const insufficient = {
