@@ -38,7 +38,7 @@ pub const CONTENT_MAX: usize = 16_000;
 /// Maximum number of target identifiers accepted in one batch audience or reminder request.
 pub const MAX_BATCH_IDS: usize = 500;
 
-const REVISION_SELECT: &str = concat!("SELECT draft.policy_id::text AS policy_id,draft.revision,draft.title,draft.content,
+const REVISION_SELECT_BODY: &str = concat!("draft.policy_id::text AS policy_id,draft.revision,draft.title,draft.content,
     draft.created_at,draft.created_by_member_id,lifecycle.state,",
     person_sql!("draft.workspace_id", "draft.created_by_member_id"), " AS created_by,
     COALESCE((
@@ -591,7 +591,7 @@ pub async fn history(
     let before = query.before.as_deref().map(revision_number).transpose()?;
     require_policy(&mut tx, &member, id, false).await?;
     let mut revisions = sqlx::query_as::<_, PolicyRevision>(&format!(
-        "{REVISION_SELECT} AND ($3::integer IS NULL OR draft.revision<$3) ORDER BY draft.revision DESC LIMIT $4"
+        "SELECT {REVISION_SELECT_BODY} AND ($3::integer IS NULL OR draft.revision<$3) ORDER BY draft.revision DESC LIMIT $4"
     ))
     .bind(&member.workspace_id)
     .bind(id)
@@ -659,13 +659,13 @@ pub async fn create(
             insert_revision(&mut tx, &member, id, 1, &title, &content, None).await?,
         )
     } else {
-        let (id, saved_creation_digest): (i64, Option<Vec<u8>>) = sqlx::query_as(
-            "SELECT policy.id, rev.creation_digest
-             FROM program_policies policy
-             JOIN program_policy_revisions rev
-               ON (rev.workspace_id, rev.policy_id, rev.revision) = (policy.workspace_id, policy.id, 1)
-             WHERE policy.workspace_id=$1 AND policy.created_by_member_id=$2 AND policy.request_id=$3
-             FOR SHARE OF policy",
+        // Lock the policy row first in its own statement, then read `creation_digest` and
+        // revision 1 together from a single post-lock snapshot after any concurrent in-place
+        // edit commits (see `access::session_holder`).
+        let id: i64 = sqlx::query_scalar(
+            "SELECT id FROM program_policies
+             WHERE workspace_id=$1 AND created_by_member_id=$2 AND request_id=$3
+             FOR SHARE",
         )
         .bind(&member.workspace_id)
         .bind(&member.member_id)
@@ -673,7 +673,8 @@ pub async fn create(
         .fetch_one(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
-        let saved = revision(&mut tx, &member, id, 1).await?;
+        let (saved, saved_creation_digest) =
+            revision_with_creation_digest(&mut tx, &member, id, 1).await?;
         let matches = if let Some(saved_digest) = saved_creation_digest {
             let incoming = creation_policy_digest(&title, &content)?;
             saved_digest.as_slice() == incoming.as_slice()
@@ -1123,13 +1124,20 @@ async fn summary(
         .ok_or_else(not_found)
 }
 
+#[derive(FromRow)]
+struct PolicyRevisionWithCreationDigest {
+    #[sqlx(flatten)]
+    revision: PolicyRevision,
+    creation_digest: Option<Vec<u8>>,
+}
+
 async fn revision(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
     number: i32,
 ) -> Result<PolicyRevision, AppError> {
-    sqlx::query_as(&format!("{REVISION_SELECT} AND draft.revision=$3"))
+    sqlx::query_as(&format!("SELECT {REVISION_SELECT_BODY} AND draft.revision=$3"))
         .bind(&member.workspace_id)
         .bind(id)
         .bind(number)
@@ -1137,6 +1145,25 @@ async fn revision(
         .await
         .map_err(errors::database_unavailable)?
         .ok_or_else(not_found)
+}
+
+async fn revision_with_creation_digest(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    number: i32,
+) -> Result<(PolicyRevision, Option<Vec<u8>>), AppError> {
+    let row: PolicyRevisionWithCreationDigest = sqlx::query_as(&format!(
+        "SELECT draft.creation_digest,{REVISION_SELECT_BODY} AND draft.revision=$3"
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(number)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
+    Ok((row.revision, row.creation_digest))
 }
 
 async fn record_event(

@@ -2979,3 +2979,218 @@ async fn policy_list_filters_state_in_force_and_draft_review_buckets_csv_validat
         );
     }
 }
+
+struct InterleavedCreateReplayCase<'a> {
+    workspace: &'a str,
+    alice: &'a str,
+    bob: &'a str,
+    create_request_id: &'a str,
+    edit_request_id: &'a str,
+    title: &'a str,
+    initial_content: &'a str,
+    edited_content: &'a str,
+    replay_content: &'a str,
+}
+
+async fn wait_for_blocked_pid(
+    pool: &PgPool,
+    blocker_pid: i32,
+    query_pattern: &str,
+    task: &tokio::task::JoinHandle<(StatusCode, Value)>,
+    label: &str,
+) -> i32 {
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            let waiting_pid: Option<i32> = sqlx::query_scalar(
+                "SELECT pid FROM pg_stat_activity
+                 WHERE wait_event_type = 'Lock'
+                   AND query LIKE $2
+                   AND $1 = ANY(pg_blocking_pids(pid))
+                 LIMIT 1",
+            )
+            .bind(blocker_pid)
+            .bind(query_pattern)
+            .fetch_optional(pool)
+            .await
+            .unwrap();
+            if let Some(pid) = waiting_pid {
+                return pid;
+            }
+            assert!(
+                !task.is_finished(),
+                "{label} finished without waiting on blocker pid {blocker_pid}"
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("timed out waiting for {label} to block on pid {blocker_pid}"))
+}
+
+async fn run_interleaved_create_replay(
+    pool: &PgPool,
+    app: &Router,
+    case: InterleavedCreateReplayCase<'_>,
+) -> (StatusCode, Value, String) {
+    let (status, created) = call(
+        app,
+        POLICIES,
+        Some(case.alice),
+        Some(json!({
+            "workspaceId": case.workspace,
+            "memberId": "alice",
+            "requestId": case.create_request_id,
+            "title": case.title,
+            "content": case.initial_content
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let id = created["revision"]["policyId"].as_str().unwrap().to_owned();
+    let id_num = id.parse::<i64>().unwrap();
+    let revisions_path = format!("{POLICIES}/{id}/revisions");
+
+    // Hold FOR SHARE on revision 1 only so Bob's first in-place edit acquires FOR UPDATE on
+    // `program_policies` and then pauses right before updating `program_policy_revisions`.
+    let mut tx_pause = pool.begin().await.unwrap();
+    let pause_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_pause)
+        .await
+        .unwrap();
+    let locked: i32 = sqlx::query_scalar(
+        "SELECT 1 FROM program_policy_revisions
+         WHERE workspace_id = $1 AND policy_id = $2 AND revision = 1
+         FOR SHARE",
+    )
+    .bind(case.workspace)
+    .bind(id_num)
+    .fetch_one(&mut *tx_pause)
+    .await
+    .unwrap();
+    assert_eq!(locked, 1);
+
+    let edit_task = tokio::spawn({
+        let app = app.clone();
+        let path = revisions_path;
+        let cookie = case.bob.to_owned();
+        let body = json!({
+            "workspaceId": case.workspace,
+            "memberId": "bob",
+            "requestId": case.edit_request_id,
+            "expectedRevision": 1,
+            "title": case.title,
+            "content": case.edited_content,
+            "inPlace": true
+        });
+        async move { call(&app, &path, Some(&cookie), Some(body)).await }
+    });
+
+    let revise_pid = wait_for_blocked_pid(
+        pool,
+        pause_pid,
+        "%program_policy_revisions%",
+        &edit_task,
+        "first in-place edit",
+    )
+    .await;
+
+    // While Bob holds FOR UPDATE on `program_policies` with `creation_digest` still NULL, start
+    // Alice's creation replay so it must block on `program_policies` until Bob commits.
+    let replay_task = tokio::spawn({
+        let app = app.clone();
+        let cookie = case.alice.to_owned();
+        let body = json!({
+            "workspaceId": case.workspace,
+            "memberId": "alice",
+            "requestId": case.create_request_id,
+            "title": case.title,
+            "content": case.replay_content
+        });
+        async move { call(&app, POLICIES, Some(&cookie), Some(body)).await }
+    });
+
+    wait_for_blocked_pid(
+        pool,
+        revise_pid,
+        "%program_policies%",
+        &replay_task,
+        "create replay",
+    )
+    .await;
+
+    tx_pause.rollback().await.unwrap();
+
+    let (edit_status, edited) = tokio::time::timeout(std::time::Duration::from_secs(5), edit_task)
+        .await
+        .expect("in-place edit timed out after pause release")
+        .unwrap();
+    assert_eq!(edit_status, StatusCode::OK, "{edited}");
+    assert_eq!(edited["revision"]["createdByMemberId"], "alice");
+    assert_eq!(edited["revision"]["content"], case.edited_content);
+
+    let (replay_status, replay_body) =
+        tokio::time::timeout(std::time::Duration::from_secs(5), replay_task)
+            .await
+            .expect("create replay timed out after in-place edit commit")
+            .unwrap();
+    (replay_status, replay_body, id)
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn create_replay_interleaved_with_first_in_place_edit_of_revision_one() {
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let alice = sign_in(&pool, &app, &workspace, "alice", Role::Operator).await;
+    let bob = sign_in(&pool, &app, &workspace, "bob", Role::Operator).await;
+
+    let (exact_status, exact_body, exact_id) = run_interleaved_create_replay(
+        &pool,
+        &app,
+        InterleavedCreateReplayCase {
+            workspace: &workspace,
+            alice: &alice,
+            bob: &bob,
+            create_request_id: "race-create-exact",
+            edit_request_id: "race-edit-exact",
+            title: "Incident response policy",
+            initial_content: "Initial draft by Alice.",
+            edited_content: "Edited in place by Bob.",
+            replay_content: "Initial draft by Alice.",
+        },
+    )
+    .await;
+
+    let (conflict_status, conflict_body, _) = run_interleaved_create_replay(
+        &pool,
+        &app,
+        InterleavedCreateReplayCase {
+            workspace: &workspace,
+            alice: &alice,
+            bob: &bob,
+            create_request_id: "race-create-conflict",
+            edit_request_id: "race-edit-conflict",
+            title: "Incident response policy",
+            initial_content: "Second initial draft by Alice.",
+            edited_content: "Second draft edited by Bob.",
+            replay_content: "Second draft edited by Bob.",
+        },
+    )
+    .await;
+
+    assert_eq!(
+        (exact_status, conflict_status, conflict_body),
+        (
+            StatusCode::OK,
+            StatusCode::CONFLICT,
+            json!({"error": "request_id_reused"})
+        ),
+        "exact replay body: {exact_body}"
+    );
+    assert_eq!(exact_body["revision"]["policyId"], exact_id);
+    assert_eq!(exact_body["revision"]["revision"], 1);
+    assert_eq!(exact_body["revision"]["createdByMemberId"], "alice");
+    assert_eq!(exact_body["revision"]["editedByMemberIds"], json!(["bob"]));
+    assert_eq!(exact_body["revision"]["content"], "Edited in place by Bob.");
+}
