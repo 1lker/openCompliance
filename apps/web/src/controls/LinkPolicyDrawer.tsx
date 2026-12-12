@@ -21,6 +21,7 @@ import {
 export default function LinkPolicyDrawer({
   access,
   controlId,
+  controlTitle,
   linkedPolicyIds,
   isOpen,
   onClose,
@@ -29,6 +30,7 @@ export default function LinkPolicyDrawer({
 }: {
   access: WorkspaceAccess;
   controlId: string;
+  controlTitle?: string;
   linkedPolicyIds: ReadonlySet<string>;
   isOpen: boolean;
   onClose: () => void;
@@ -155,7 +157,7 @@ export default function LinkPolicyDrawer({
     <FormDrawer
       isOpen={isOpen}
       title="Link policy"
-      subtitle="Counts for the requirements this control is mapped to."
+      subtitle={controlTitle}
       size="wide"
       onClose={onClose}
       onSubmit={() => void submit()}

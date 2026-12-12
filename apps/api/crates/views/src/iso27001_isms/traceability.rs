@@ -71,6 +71,7 @@ pub(super) async fn build_traceability(
          WHERE link.workspace_id = $1
            AND link.risk_id = ANY($2)
            AND link.unlinked_at IS NULL
+           AND c.retired_at IS NULL
          ORDER BY link.risk_id ASC, link.control_id ASC, link.id DESC"
     ))
     .bind(workspace_id)

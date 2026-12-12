@@ -551,10 +551,11 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
   }
 
   const { control, request } = record;
+  const isRetired = Boolean(control.retirement);
   const waiting = awaitsSubmission(request);
-  const canSubmit = waiting && request.assigneeActive && request.assigneeMemberId === access.memberId;
-  const canReassign = waiting && meets(access, MANAGE_CONTROL_REQUIRES);
-  const canReview = Boolean(changesControl(access, control) && request.submission && !request.review);
+  const canSubmit = !isRetired && waiting && request.assigneeActive && request.assigneeMemberId === access.memberId;
+  const canReassign = !isRetired && waiting && meets(access, MANAGE_CONTROL_REQUIRES);
+  const canReview = !isRetired && Boolean(changesControl(access, control) && request.submission && !request.review);
   const loadingReview = action?.kind === "review" && !reviewSubject && busy;
   const reviewLoadFailed = action?.kind === "review" && !reviewSubject && !busy && Boolean(error);
   const onAuthFailure = (failure?: ApiError) => { void rejectReadScope(failure ?? new ControlScopeError()); };

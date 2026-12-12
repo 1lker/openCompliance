@@ -1,8 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -16,7 +13,7 @@ import { isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
-import { PageFailure, Region, Rows, TightStack } from "../ui/layout";
+import { ListRow, PageFailure, Region, Rows } from "../ui/layout";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { lacksViewCapability, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
@@ -24,16 +21,18 @@ import LinkPolicyDrawer from "./LinkPolicyDrawer";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 
 /** The policies linked to a control, with in-place linking and unlinking through the Policies link API. */
-export default function ControlPolicies({ access, controlId, onAccessError }: {
+export default function ControlPolicies({ access, controlId, controlTitle, isRetired = false, onAccessError }: {
   access: WorkspaceAccess;
   controlId: string;
+  controlTitle?: string;
+  isRetired?: boolean;
   onAccessError: (failure: unknown) => boolean;
 }) {
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const sectionLevel = useControlSectionLevel();
   const subsectionLevel = useControlSubsectionLevel();
-  const canManage = meets(access, MANAGE_CONTROL_REQUIRES);
+  const canManage = !isRetired && meets(access, MANAGE_CONTROL_REQUIRES);
   const canOpenPolicies = !lacksViewCapability(access, "policies");
   const [linking, setLinking] = useState(false);
   const linkButton = useRef<HTMLButtonElement>(null);
@@ -124,6 +123,7 @@ export default function ControlPolicies({ access, controlId, onAccessError }: {
         <LinkPolicyDrawer
           access={access}
           controlId={controlId}
+          controlTitle={controlTitle}
           linkedPolicyIds={linkedPolicyIds}
           isOpen
           onClose={() => setLinking(false)}
@@ -159,30 +159,19 @@ export default function ControlPolicies({ access, controlId, onAccessError }: {
       {current.length > 0 && (
         <Rows aria-label="Linked policies">
           {current.map((link) => (
-            <ListItem
+            <ListRow
               key={link.id}
-              label={canOpenPolicies ? (
-                <Link href={policyRecordHref(link.policy.policyId)} hasUnderline>
-                  {link.policy.title}
-                </Link>
-              ) : (
-                <Text as="span" weight="semibold" dir="auto">{link.policy.title}</Text>
-              )}
-              description={(
-                <TightStack>
-                  <PolicyStatus state={link.policy.state} revision={link.policy.currentRevision} />
-                  <InForceNote policy={link.policy} />
-                </TightStack>
-              )}
-              endContent={canManage ? (
-                <MoreMenu
-                  label={`More actions for ${link.policy.title}`}
+              title={<Text as="span" dir="auto">{link.policy.title}</Text>}
+              status={<PolicyStatus state={link.policy.state} revision={link.policy.currentRevision} size="supporting" />}
+              href={canOpenPolicies ? policyRecordHref(link.policy.policyId) : undefined}
+              meta={link.policy.state === "in_force" ? undefined : <InForceNote policy={link.policy} />}
+              menu={canManage ? (
+                <Button
+                  label="Unlink"
+                  variant="ghost"
+                  aria-label={`Unlink ${link.policy.title}`}
                   isDisabled={busy || linking}
-                  items={[{
-                    label: "Unlink",
-                    variant: "destructive",
-                    onClick: () => void unlink(link),
-                  }]}
+                  onClick={() => void unlink(link)}
                 />
               ) : undefined}
             />

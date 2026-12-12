@@ -190,7 +190,10 @@ test("lists each evidence period of a quarterly control with the skipped quarter
   await mockWorkspace(page);
   await page.goto(`/?view=controls&control=${accessReview.id}&revision=1`);
   await expect(page.getByRole("heading", { level: 1, name: accessReview.title, exact: true })).toBeVisible();
-  await expect(page.getByText("Recurring evidence · Every quarter · 14 days of grace")).toBeVisible();
+  const periodsRegion = page.getByRole("region", { name: "Evidence periods", exact: true });
+  await expect(periodsRegion).toContainText("Recurring evidence");
+  await expect(periodsRegion).toContainText("Every quarter");
+  await expect(periodsRegion).toContainText("14 days of grace");
   const table = page.getByRole("table", { name: "Evidence periods" });
   await expect(table).toBeVisible();
   const rows = table.getByRole("row");

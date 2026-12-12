@@ -1,4 +1,7 @@
+import type { WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
+import { lacksViewCapability } from "../workspace-session/capabilities";
+import type { WorkspaceView } from "../workspace-session/types";
 import type { ConnectorProvider } from "./transport";
 
 export type ConnectorCategory = "cloud" | "identity" | "code" | "devices" | "people" | "security";
@@ -29,12 +32,16 @@ type ProviderDisplay = {
   /** Which operational category this connector belongs to in the directory filter. */
   category: ConnectorCategory;
   /**
-   * Where an operator connects it: its screen in the app (null when it has no standalone screen yet),
-   * and its section of the setup guide as GitHub anchors the heading (null while the guide has no section
-   * for it, so the link opens the guide's top).
+   * Where an operator connects it: its workspace view and screen href (null when it has no
+   * standalone screen yet), and its section of the setup guide as GitHub anchors the heading
+   * (null while the guide has no section for it, so the link opens the guide's top).
    */
-  setup: { href: string | null; label: string; guideAnchor: string | null };
+  setup: { view: WorkspaceView | null; href: string | null; label: string; guideAnchor: string | null };
 };
+
+function connectorSetup(view: WorkspaceView, label: string, guideAnchor: string | null): ProviderDisplay["setup"] {
+  return { view, href: workspaceHref(view), label, guideAnchor };
+}
 
 /** What the Connectors page says of a connector the server does not set up for this workspace. */
 export const NOT_ENABLED = "Not enabled on this server";
@@ -48,231 +55,227 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     label: "GitHub",
     resources: "Repositories",
     category: "code",
-    setup: { href: workspaceHref("github"), label: "Open GitHub connection", guideAnchor: "github-app-setup" },
+    setup: connectorSetup("github", "Open GitHub connection", "github-app-setup"),
   },
   google_workspace: {
     label: "Google Workspace",
     resources: "Customer and users",
     category: "identity",
-    setup: { href: workspaceHref("google-workspace"), label: "Open Google Workspace", guideAnchor: "google-workspace-setup" },
+    setup: connectorSetup("google-workspace", "Open Google Workspace", "google-workspace-setup"),
   },
   google_cloud: {
     label: "Google Cloud",
     resources: "Projects",
     category: "cloud",
-    setup: { href: workspaceHref("google-cloud"), label: "Open Google Cloud", guideAnchor: "google-cloud-setup" },
+    setup: connectorSetup("google-cloud", "Open Google Cloud", "google-cloud-setup"),
   },
   slack: {
     label: "Slack",
     resources: "Workspace",
     category: "identity",
-    setup: { href: workspaceHref("slack"), label: "Open Slack", guideAnchor: "slack-setup" },
+    setup: connectorSetup("slack", "Open Slack", "slack-setup"),
   },
   email_domain: {
     label: "Email domains",
     resources: "Domains",
     category: "security",
-    setup: { href: workspaceHref("email-domains"), label: "Open Email domains", guideAnchor: "email-domain-setup" },
+    setup: connectorSetup("email-domains", "Open Email domains", "email-domain-setup"),
   },
   azure: {
     label: "Azure",
     resources: "Subscriptions",
     category: "cloud",
-    setup: { href: workspaceHref("azure"), label: "Open Azure connection", guideAnchor: "azure-setup" },
+    setup: connectorSetup("azure", "Open Azure connection", "azure-setup"),
   },
   aws: {
     label: "AWS",
     resources: "Account and Regions",
     category: "cloud",
-    setup: { href: workspaceHref("aws"), label: "Open AWS account", guideAnchor: "aws-account-setup" },
+    setup: connectorSetup("aws", "Open AWS account", "aws-account-setup"),
   },
   entra: {
     label: "Microsoft Entra ID",
     resources: "Tenant",
     category: "identity",
-    setup: { href: workspaceHref("entra"), label: "Open Entra connection", guideAnchor: "microsoft-entra-id-setup" },
+    setup: connectorSetup("entra", "Open Entra connection", "microsoft-entra-id-setup"),
   },
   okta: {
     label: "Okta",
     resources: "Org",
     category: "identity",
-    setup: { href: workspaceHref("okta"), label: "Open Okta", guideAnchor: "okta-setup" },
+    setup: connectorSetup("okta", "Open Okta", "okta-setup"),
   },
   rippling: {
     label: "Rippling",
     resources: "Company",
     category: "people",
-    setup: { href: workspaceHref("rippling"), label: "Open Rippling", guideAnchor: "rippling-setup" },
+    setup: connectorSetup("rippling", "Open Rippling", "rippling-setup"),
   },
   jumpcloud: {
     label: "JumpCloud",
     resources: "Organization",
     category: "identity",
-    setup: { href: workspaceHref("jumpcloud"), label: "Open JumpCloud", guideAnchor: "jumpcloud-setup" },
+    setup: connectorSetup("jumpcloud", "Open JumpCloud", "jumpcloud-setup"),
   },
   supabase: {
     label: "Supabase",
     resources: "Organization and projects",
     category: "cloud",
-    setup: { href: workspaceHref("supabase"), label: "Open Supabase", guideAnchor: "supabase-setup" },
+    setup: connectorSetup("supabase", "Open Supabase", "supabase-setup"),
   },
   vercel: {
     label: "Vercel",
     resources: "Team",
     category: "cloud",
-    setup: { href: workspaceHref("vercel"), label: "Open Vercel", guideAnchor: "vercel-setup" },
+    setup: connectorSetup("vercel", "Open Vercel", "vercel-setup"),
   },
   cloudflare: {
     label: "Cloudflare",
     resources: "Account and zones",
     category: "cloud",
-    setup: { href: workspaceHref("cloudflare"), label: "Open Cloudflare", guideAnchor: "cloudflare-setup" },
+    setup: connectorSetup("cloudflare", "Open Cloudflare", "cloudflare-setup"),
   },
   netlify: {
     label: "Netlify",
     resources: "Team",
     category: "cloud",
-    setup: { href: workspaceHref("netlify"), label: "Open Netlify", guideAnchor: "netlify-setup" },
+    setup: connectorSetup("netlify", "Open Netlify", "netlify-setup"),
   },
   heroku: {
     label: "Heroku",
     resources: "Account",
     category: "cloud",
-    setup: { href: workspaceHref("heroku"), label: "Open Heroku", guideAnchor: "heroku-setup" },
+    setup: connectorSetup("heroku", "Open Heroku", "heroku-setup"),
   },
   render: {
     label: "Render",
     resources: "Workspace",
     category: "cloud",
-    setup: { href: workspaceHref("render"), label: "Open Render", guideAnchor: "render-setup" },
+    setup: connectorSetup("render", "Open Render", "render-setup"),
   },
   digitalocean: {
     label: "DigitalOcean",
     resources: "Team",
     category: "cloud",
-    setup: { href: workspaceHref("digitalocean"), label: "Open DigitalOcean", guideAnchor: "digitalocean-setup" },
+    setup: connectorSetup("digitalocean", "Open DigitalOcean", "digitalocean-setup"),
   },
   mongodb_atlas: {
     label: "MongoDB Atlas",
     resources: "Organization",
     category: "cloud",
-    setup: { href: workspaceHref("mongodb-atlas"), label: "Open MongoDB Atlas", guideAnchor: "mongodb-atlas-setup" },
+    setup: connectorSetup("mongodb-atlas", "Open MongoDB Atlas", "mongodb-atlas-setup"),
   },
   intune: {
     label: "Microsoft Intune",
     resources: "Tenant",
     category: "devices",
-    setup: { href: workspaceHref("intune"), label: "Open Microsoft Intune", guideAnchor: "microsoft-intune-setup" },
+    setup: connectorSetup("intune", "Open Microsoft Intune", "microsoft-intune-setup"),
   },
   jamf_pro: {
     label: "Jamf Pro",
     resources: "Server",
     category: "devices",
-    setup: { href: workspaceHref("jamf-pro"), label: "Open Jamf Pro", guideAnchor: "jamf-pro-setup" },
+    setup: connectorSetup("jamf-pro", "Open Jamf Pro", "jamf-pro-setup"),
   },
   kandji: {
     label: "Kandji (Iru)",
     resources: "Tenant",
     category: "devices",
-    setup: { href: workspaceHref("kandji"), label: "Open Kandji (Iru)", guideAnchor: "kandji-iru-setup" },
+    setup: connectorSetup("kandji", "Open Kandji (Iru)", "kandji-iru-setup"),
   },
   azure_devops: {
     label: "Azure DevOps",
     resources: "Organization and repositories",
     category: "code",
-    setup: { href: workspaceHref("azure-devops"), label: "Open Azure DevOps", guideAnchor: "azure-devops-services-setup" },
+    setup: connectorSetup("azure-devops", "Open Azure DevOps", "azure-devops-services-setup"),
   },
   bitbucket: {
     label: "Bitbucket Cloud",
     resources: "Workspace and repositories",
     category: "code",
-    setup: { href: workspaceHref("bitbucket"), label: "Open Bitbucket Cloud", guideAnchor: "bitbucket-cloud-setup" },
+    setup: connectorSetup("bitbucket", "Open Bitbucket Cloud", "bitbucket-cloud-setup"),
   },
   gitlab: {
     label: "GitLab",
     resources: "Instance and projects",
     category: "code",
-    setup: { href: workspaceHref("gitlab"), label: "Open GitLab", guideAnchor: "gitlab-setup" },
+    setup: connectorSetup("gitlab", "Open GitLab", "gitlab-setup"),
   },
   crowdstrike_falcon: {
     label: "CrowdStrike Falcon",
     resources: "Tenant",
     category: "security",
-    setup: { href: workspaceHref("crowdstrike-falcon"), label: "Open CrowdStrike Falcon", guideAnchor: "crowdstrike-falcon-setup" },
+    setup: connectorSetup("crowdstrike-falcon", "Open CrowdStrike Falcon", "crowdstrike-falcon-setup"),
   },
   microsoft_defender_endpoint: {
     label: "Microsoft Defender for Endpoint",
     resources: "Tenant",
     category: "security",
-    setup: {
-      href: workspaceHref("microsoft-defender-endpoint"),
-      label: "Open Microsoft Defender for Endpoint",
-      guideAnchor: "microsoft-defender-for-endpoint-setup",
-    },
+    setup: connectorSetup(
+      "microsoft-defender-endpoint",
+      "Open Microsoft Defender for Endpoint",
+      "microsoft-defender-for-endpoint-setup",
+    ),
   },
   datadog: {
     label: "Datadog",
     resources: "Site",
     category: "security",
-    setup: { href: workspaceHref("datadog"), label: "Open Datadog", guideAnchor: "datadog-setup" },
+    setup: connectorSetup("datadog", "Open Datadog", "datadog-setup"),
   },
   knowbe4: {
     label: "KnowBe4",
     resources: "Account",
     category: "people",
-    setup: {
-      href: workspaceHref("knowbe4"),
-      label: "Open KnowBe4",
-      guideAnchor: "knowbe4-setup",
-    },
+    setup: connectorSetup("knowbe4", "Open KnowBe4", "knowbe4-setup"),
   },
   onepassword: {
     label: "1Password",
     resources: "Account",
     category: "identity",
-    setup: { href: workspaceHref("onepassword"), label: "Open 1Password", guideAnchor: "1password-setup" },
+    setup: connectorSetup("onepassword", "Open 1Password", "1password-setup"),
   },
   pagerduty: {
     label: "PagerDuty",
     resources: "Account and services",
     category: "security",
-    setup: { href: workspaceHref("pagerduty"), label: "Open PagerDuty", guideAnchor: "pagerduty-setup" },
+    setup: connectorSetup("pagerduty", "Open PagerDuty", "pagerduty-setup"),
   },
   bamboohr: {
     label: "BambooHR",
     resources: "Company",
     category: "people",
-    setup: { href: workspaceHref("bamboohr"), label: "Open BambooHR", guideAnchor: "bamboohr-setup" },
+    setup: connectorSetup("bamboohr", "Open BambooHR", "bamboohr-setup"),
   },
   deel: {
     label: "Deel",
     resources: "Organization",
     category: "people",
-    setup: { href: workspaceHref("deel"), label: "Open Deel", guideAnchor: "deel-setup" },
+    setup: connectorSetup("deel", "Open Deel", "deel-setup"),
   },
   jira: {
     label: "Jira Cloud",
     resources: "Site and projects",
     category: "code",
-    setup: { href: workspaceHref("jira"), label: "Open Jira Cloud", guideAnchor: "jira-cloud-setup" },
+    setup: connectorSetup("jira", "Open Jira Cloud", "jira-cloud-setup"),
   },
   linear: {
     label: "Linear",
     resources: "Workspace and teams",
     category: "code",
-    setup: { href: workspaceHref("linear"), label: "Open Linear", guideAnchor: "linear-setup" },
+    setup: connectorSetup("linear", "Open Linear", "linear-setup"),
   },
   snyk: {
     label: "Snyk",
     resources: "Organizations and repositories",
     category: "security",
-    setup: { href: workspaceHref("snyk"), label: "Open Snyk", guideAnchor: "snyk-setup" },
+    setup: connectorSetup("snyk", "Open Snyk", "snyk-setup"),
   },
   people_joins: {
     label: "People joins",
     resources: "HR roster, screening and training imports",
     category: "people",
-    setup: { href: null, label: "Open setup guide", guideAnchor: "people-joins-setup" },
+    setup: { view: null, href: null, label: "Open setup guide", guideAnchor: "people-joins-setup" },
   },
   tenable_vm: {
     label: "Tenable VM",
@@ -287,6 +290,13 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     setup: { href: null, label: "Open setup guide", guideAnchor: "qualys-vmdr-setup" },
   },
 };
+
+/** Whether the signed-in member has capability to open this connector's setup screen. */
+export function canOpenProviderSetup(access: WorkspaceAccess, provider: string | null | undefined): boolean {
+  if (access.role !== "operator" || !provider || !Object.hasOwn(providerDisplay, provider)) return false;
+  const view = providerDisplay[provider as ConnectorProvider].setup.view;
+  return view !== null && !lacksViewCapability(access, view);
+}
 
 /** The connector whose own screen is at this address; that screen's title carries the connector's mark. */
 export function providerOfScreen(href: string): ConnectorProvider | undefined {
