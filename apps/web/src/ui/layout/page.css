@@ -148,7 +148,7 @@
 @media (hover: hover) and (width >= 40rem) {
   .oc-register-table tbody tr .oc-row-hover-actions,
   .oc-divider-row .oc-row-hover-actions,
-  li:has(.oc-list-row) .oc-row-hover-actions {
+  .oc-list-row-item .oc-row-hover-actions {
     opacity: 0;
   }
 
@@ -156,25 +156,47 @@
   .oc-register-table tbody tr:has([aria-expanded="true"]) .oc-row-hover-actions,
   .oc-divider-row:is(:hover, :focus-within) .oc-row-hover-actions,
   .oc-divider-row:has([aria-expanded="true"]) .oc-row-hover-actions,
-  li:has(.oc-list-row):is(:hover, :focus-within) .oc-row-hover-actions,
-  li:has(.oc-list-row):has([aria-expanded="true"]) .oc-row-hover-actions {
+  .oc-list-row-item:is(:hover, :focus-within) .oc-row-hover-actions,
+  .oc-list-row-item:has([aria-expanded="true"]) .oc-row-hover-actions {
     opacity: 1;
   }
 }
 
 /*
- * Shared ListRow inside Rows (IAN-857 R5 + Addendum 1): full-width body on narrow viewports with
- * the "⋯" menu on the title line, single-line truncating metadata line, ink-coloured non-underlined
- * row links that never break mid-word, and whole-row hover/click affordance.
+ * Shared ListRow inside Rows (IAN-857 R5 + Addendum 1): valid <li> block row with zero dead
+ * padding around the click target, full-width body on narrow viewports with the "⋯" menu on the
+ * title line, single-line truncating metadata line preserving "·" separators, and ink-coloured
+ * non-underlined row links.
  */
-li:has(.oc-list-row[data-interactive="true"]) {
+.oc-list-row-item {
+  list-style: none;
+  padding-block: var(--spacing-3);
+  border-block-end: 1px solid var(--color-border);
+}
+
+.oc-list-row-item[data-rows-kind="log"] {
+  padding-block: var(--spacing-2);
+}
+
+.oc-list-row-item[data-rows-kind="settings"] {
+  padding-block: var(--spacing-4);
+}
+
+.oc-list-row-item:last-child {
+  border-block-end: 0;
+}
+
+.oc-list-row-item[data-interactive="true"] {
   cursor: pointer;
-  border-radius: var(--radius-md);
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
-li:has(.oc-list-row[data-interactive="true"]):is(:hover, :focus-within:has(:focus-visible)) {
+.oc-list-row-item[data-interactive="true"]:is(:hover, :focus-within:has(:focus-visible)) {
   background-color: var(--color-overlay-hover);
+}
+
+.oc-list-row-item[data-current="true"] {
+  background-color: var(--color-overlay-pressed);
 }
 
 .oc-list-row {
@@ -255,8 +277,6 @@ button.oc-list-row-trigger {
   min-inline-size: 0;
   max-inline-size: 100%;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .oc-list-row-meta > * {
@@ -264,9 +284,17 @@ button.oc-list-row-trigger {
   max-inline-size: 100%;
 }
 
-.oc-list-row-meta .oc-person-text,
-.oc-list-row-meta .oc-inline-facts {
+.oc-list-row-meta .oc-person {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.oc-list-row-meta > span,
+.oc-list-row-meta .oc-facts-line,
+.oc-list-row-meta .oc-person-text {
   display: block;
+  flex: 1 1 auto;
   min-inline-size: 0;
   max-inline-size: 100%;
   overflow: hidden;
@@ -274,9 +302,29 @@ button.oc-list-row-trigger {
   white-space: nowrap;
 }
 
-.oc-list-row-meta .oc-inline-facts > * {
+.oc-list-row-meta .oc-person-lead,
+.oc-list-row-meta .oc-person-name {
   display: inline;
   white-space: nowrap;
+}
+
+.oc-list-row-meta .oc-facts-line .oc-fact {
+  display: inline;
+  position: static;
+  margin-inline-start: 0;
+  padding-inline-start: 0;
+  white-space: nowrap;
+}
+
+.oc-list-row-meta .oc-facts-line .oc-fact:not(:has(> .oc-fact-mark))::before {
+  content: "· ";
+  content: "· " / "";
+  position: static;
+  inline-size: auto;
+}
+
+.oc-list-row-meta .oc-facts-line:not(.oc-person-inline) > .oc-fact:first-child:not(:has(> .oc-fact-mark))::before {
+  content: none;
 }
 
 .oc-list-row-body {
