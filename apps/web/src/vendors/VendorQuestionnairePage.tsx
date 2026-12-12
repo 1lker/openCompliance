@@ -25,14 +25,15 @@ import {
   ContentStack,
   DividerRow,
   DividerRows,
+  type FactItem,
   Facts,
   InlineRow,
+  NotFound,
   Page,
   PageFailure,
   PageHeaderMenu,
   Region,
   TightStack,
-  type FactItem,
 } from "../ui/layout";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
@@ -364,16 +365,9 @@ export function VendorQuestionnairePage({
 
   if (state.status === "missing") {
     return (
-      <Page type="record" hideHeader>
-        <ContentStack>
-          {resolvedCrumbs}
-          <EmptyState
-            headingLevel={1}
-            title="Vendor not found"
-            description="It may not exist, or it may not be shared with you."
-            actions={<Link href={listHref} hasUnderline>Back to vendors</Link>}
-          />
-        </ContentStack>
+      <Page type="record" title="Vendor" breadcrumbs={crumbs}>
+        <NotFound headingLevel={2} hint="It may not exist, or it may not be shared with you."
+          action={<Link href={listHref}>Back to vendors</Link>}>Vendor not found</NotFound>
       </Page>
     );
   }

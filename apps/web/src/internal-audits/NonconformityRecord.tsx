@@ -22,6 +22,7 @@ import {
   InlineFact,
   InlineFacts,
   InlineRow,
+  NotFound,
   Page,
   PageFailure,
   Rows,
@@ -228,16 +229,14 @@ export default function NonconformityRecord({
 
   if (detailQuery.error instanceof ApiError && detailQuery.error.status === 404) {
     return (
-      <Page type="record" hideHeader overlays={overlays}>
-        <ContentStack>
-          {crumbs}
-          <EmptyState
-            headingLevel={1}
-            title="Corrective action not found"
-            description="It may not exist or may not be shared with you."
-            actions={<Button label="Back to corrective actions" variant="secondary" onClick={onBack} />}
-          />
-        </ContentStack>
+      <Page type="record" title="Corrective action" breadcrumbs={crumbs} overlays={overlays}>
+        <NotFound
+          headingLevel={2}
+          hint="It may not exist or may not be shared with you."
+          action={<Button label="Back to corrective actions" variant="ghost" onClick={onBack} />}
+        >
+          Corrective action not found
+        </NotFound>
       </Page>
     );
   }

@@ -23,6 +23,7 @@ import {
   InlineFacts,
   InlineRow,
   ListRow,
+  NotFound,
   Page,
   PageFailure,
   Rows,
@@ -409,16 +410,14 @@ export default function ManagementReviewRecord({
 
   if (detailQuery.error instanceof ApiError && detailQuery.error.status === 404) {
     return (
-      <Page type="record" hideHeader overlays={overlays}>
-        <ContentStack>
-          {crumbs}
-          <EmptyState
-            headingLevel={1}
-            title="Management review not found"
-            description="It may not exist or may not be shared with you."
-            actions={<Button label="Back to management reviews" variant="secondary" onClick={onBack} />}
-          />
-        </ContentStack>
+      <Page type="record" title="Management review" breadcrumbs={crumbs} overlays={overlays}>
+        <NotFound
+          headingLevel={2}
+          hint="It may not exist or may not be shared with you."
+          action={<Button label="Back to management reviews" variant="ghost" onClick={onBack} />}
+        >
+          Management review not found
+        </NotFound>
       </Page>
     );
   }

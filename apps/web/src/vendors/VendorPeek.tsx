@@ -1,10 +1,9 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import type { MouseEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { ContentStack, Facts, NavigationRoot, PageFailure } from "../ui/layout";
+import { ContentStack, Facts, NavigationRoot, NotFound, PageFailure } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { OwnerField } from "../ui/people/OwnerField";
@@ -117,12 +116,7 @@ export function VendorPeek({
       footer={footer}
     >
       {missing ? (
-        <EmptyState
-          isCompact
-          headingLevel={2}
-          title="Vendor not found"
-          description="It may not exist, or it may not be shared with you."
-        />
+        <NotFound headingLevel={3} hint="It may not exist, or it may not be shared with you.">Vendor not found</NotFound>
       ) : !vendor && state.status === "failed" ? (
         <PageFailure
           kind="load"

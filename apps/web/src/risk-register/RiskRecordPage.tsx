@@ -1,6 +1,5 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
@@ -11,7 +10,7 @@ import { iso27001Href } from "../iso27001-isms/route";
 import { MemberPerson } from "../people/useMemberPeople";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { useRecordTitle } from "../ui/documentTitle";
-import { ContentStack, Facts, InlineFacts, MachineText, Page, PageFailure, PageHeaderMenu, Region } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, MachineText, NotFound, Page, PageFailure, PageHeaderMenu, Region } from "../ui/layout";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -102,9 +101,8 @@ export default function RiskRecordPage({
   if (status === "missing") {
     return (
       <Page type="record" title="Risk" breadcrumbs={crumbs("Not found")} overlays={overlays}>
-        <EmptyState headingLevel={2} title="Risk not found"
-          description="It may not exist in this workspace."
-          actions={<Link href={listHref}>Back to risks</Link>} />
+        <NotFound headingLevel={2} hint="It may not exist in this workspace."
+          action={<Link href={listHref}>Back to risks</Link>}>Risk not found</NotFound>
       </Page>
     );
   }

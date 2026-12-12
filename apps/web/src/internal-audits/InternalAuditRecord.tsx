@@ -23,6 +23,7 @@ import {
   InlineFacts,
   InlineRow,
   ListRow,
+  NotFound,
   Page,
   PageFailure,
   Rows,
@@ -277,16 +278,14 @@ export default function InternalAuditRecord({
 
   if (detailQuery.error instanceof ApiError && detailQuery.error.status === 404) {
     return (
-      <Page type="record" hideHeader overlays={overlays}>
-        <ContentStack>
-          {crumbs}
-          <EmptyState
-            headingLevel={1}
-            title="Internal audit not found"
-            description="It may not exist or may not be shared with you."
-            actions={<Button label="Back to internal audits" variant="secondary" onClick={onBack} />}
-          />
-        </ContentStack>
+      <Page type="record" title="Internal audit" breadcrumbs={crumbs} overlays={overlays}>
+        <NotFound
+          headingLevel={2}
+          hint="It may not exist or may not be shared with you."
+          action={<Button label="Back to internal audits" variant="ghost" onClick={onBack} />}
+        >
+          Internal audit not found
+        </NotFound>
       </Page>
     );
   }

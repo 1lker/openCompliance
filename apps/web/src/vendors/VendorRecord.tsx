@@ -19,10 +19,12 @@ import { useRecordTitle } from "../ui/documentTitle";
 import {
   Actions,
   ContentStack,
+  type FactItem,
   Facts,
   InlineFacts,
   InlineRow,
   ItemLines,
+  NotFound,
   Page,
   PageFailure,
   PageHeaderMenu,
@@ -30,7 +32,6 @@ import {
   Rows,
   TabPanel,
   TightStack,
-  type FactItem,
 } from "../ui/layout";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
@@ -136,13 +137,9 @@ export function VendorRecord({
   );
   if (state.status === "missing") {
     return (
-      <Page type="record" hideHeader overlays={overlays}>
-        <ContentStack>
-          {resolvedCrumbs}
-          <EmptyState headingLevel={1} title="Vendor not found"
-            description="It may not exist, or it may not be shared with you."
-            actions={<Link href={backHref} hasUnderline>Back to vendors</Link>} />
-        </ContentStack>
+      <Page type="record" title="Vendor" breadcrumbs={crumbs} overlays={overlays}>
+        <NotFound headingLevel={2} hint="It may not exist, or it may not be shared with you."
+          action={<Link href={backHref}>Back to vendors</Link>}>Vendor not found</NotFound>
       </Page>
     );
   }
