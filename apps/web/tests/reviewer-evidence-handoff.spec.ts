@@ -638,6 +638,12 @@ test(
       await expect(notifications(revPage).getByText("Follow-up opened.", { exact: true })).toBeVisible();
       await expect(revPage.getByText(/Waiting on operator/)).toBeVisible();
 
+      // The reviewer's list row keeps the engagement, the review state and the open follow-up.
+      const reviewerChecks = revPage.getByRole("region", { name: "Shared checks", exact: true });
+      await expect(reviewerChecks).toContainText("H1 2026 SOC 2 Type II");
+      await expect(reviewerChecks).toContainText("Exception noted");
+      await expect(reviewerChecks).toContainText("1 follow-up awaiting operator");
+
       // 3. Operator sees the reviewer's exception and follow-up on /evidence?check=chk-1 and in My work.
       await opPage.goto(`/evidence?check=${sharedCheck.id}`);
       const reviewRegion = opPage.getByRole("region", { name: "Independent review", exact: true });
@@ -1167,6 +1173,8 @@ test(
     );
 
     const sharedChecksRegion = page.getByRole("region", { name: "Shared checks", exact: true });
+    await expect(sharedChecksRegion).toContainText("H1 2026 SOC 2 Type II");
+    await expect(sharedChecksRegion).toContainText("Q2 ISO 27001 Surveillance");
     await sharedChecksRegion.getByRole("link", { name: sharedCheck.title }).nth(1).click();
     await expect(page.getByRole("link", { name: "Open in engagement" })).toHaveAttribute(
       "href",
