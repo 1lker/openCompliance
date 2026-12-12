@@ -490,7 +490,7 @@ test(
     // Stacked MemberPerson in ControlPeek with operator={false} (no person object).
     await row.getByRole("link", { name: control.title }).click();
     const peek = page.getByRole("dialog", { name: control.title, exact: true });
-    const peekOwner = peek.locator(".oc-person").filter({ hasText: "Unknown member" });
+    const peekOwner = peek.locator(".oc-person-text").filter({ hasText: "Unknown member" });
     await expect(peekOwner).toHaveCount(1);
     await expect(peekOwner.locator(".oc-fact")).toHaveCount(1);
     const peekSelected = await selectElementText(peekOwner);
