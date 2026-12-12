@@ -1844,6 +1844,27 @@ async fn document_version_withdrawal_requires_non_empty_reason() {
         ok["selection"]["withdrawnReason"],
         "Replaced by Q2 signed export"
     );
+
+    let (status, activity) = call(
+        &app,
+        "/api/workspace/activity?kind=audit_record_withdrawn",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{activity}");
+    let withdrawn_events: Vec<&Value> = activity["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["kind"] == "audit_record_withdrawn")
+        .collect();
+    assert_eq!(withdrawn_events.len(), 1, "{withdrawn_events:?}");
+    let expected_target = format!("{doc_id}:v1");
+    let detail = &withdrawn_events[0]["lifecycleEvent"];
+    assert_eq!(detail["targetKind"], "document_version", "{detail}");
+    assert_eq!(detail["targetRef"], expected_target, "{detail}");
+    assert_eq!(detail["reason"], "Replaced by Q2 signed export", "{detail}");
 }
 
 #[tokio::test]

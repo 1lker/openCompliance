@@ -97,6 +97,8 @@ type World = {
   nextFeedbackId: number;
   createdPayloads: Array<Record<string, unknown>>;
   listQueries: Array<{ q: string | null; state: string | null }>;
+  reviewerSessionChecks: number;
+  resolutionErrorCode: "audit_record_withdrawn" | "unredacted_export_restricted" | "role_not_allowed" | null;
 };
 
 const emptyGroup: WorkGroup = { total: 0, items: [], nextCursor: null };
@@ -133,6 +135,8 @@ function buildWorld(): World {
     nextFeedbackId: 10,
     createdPayloads: [],
     listQueries: [],
+    reviewerSessionChecks: 0,
+    resolutionErrorCode: null,
   };
 }
 
@@ -190,7 +194,12 @@ async function mountWorld(page: Page, world: World, access: WorkspaceAccess) {
       : [],
   };
 
-  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+  await page.route("**/api/session", (route) => {
+    if (access.role === "reviewer") {
+      world.reviewerSessionChecks += 1;
+    }
+    return route.fulfill({ json: access });
+  });
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/overview", (route) => route.fulfill({ json: overview }));
   await page.route("**/api/external-findings*", (route) =>
@@ -491,6 +500,9 @@ async function mountWorld(page: Page, world: World, access: WorkspaceAccess) {
       sourceReference?: string | null;
       attachment?: { documentId: string; version: number } | null;
     };
+    if (body.action === "resolution" && world.resolutionErrorCode) {
+      return route.fulfill({ status: 403, json: { error: world.resolutionErrorCode } });
+    }
     const id = String(world.nextFeedbackId++);
     const authorName = access.role === "operator" ? "Priya Shah" : "Marco Ruiz";
     const recordedAt = new Date(Date.UTC(2026, 5, 20, 10, world.nextFeedbackId, 0)).toISOString();
@@ -702,8 +714,57 @@ test(
       expect(revPromptIdx).toBeGreaterThanOrEqual(0);
       expect(revPromptIdx).toBeLessThan(revFirstIdx);
       expect(revFirstIdx).toBeLessThan(revSecondIdx);
+
+      // Record-level 403 on Resolve follow-up renders inline without resetting the session.
+      world.resolutionErrorCode = "audit_record_withdrawn";
+      const revSessionsBeforeResolve403 = world.reviewerSessionChecks;
+      const withdrawnResolveResponse = revPage.waitForResponse(
+        (res) => res.url().includes("/api/audit-engagements/eng-live-1/feedback")
+          && res.request().method() === "POST"
+          && res.status() === 403,
+      );
+      await revThread.getByRole("button", { name: "Resolve follow-up", exact: true }).click();
+      await withdrawnResolveResponse;
+      await expect(revThread.getByText("Access to this record has been withdrawn.", { exact: true })).toBeVisible();
+      await expect(revThread).toBeVisible();
+      expect(world.reviewerSessionChecks).toBe(revSessionsBeforeResolve403);
+
+      world.resolutionErrorCode = "unredacted_export_restricted";
+      const restrictedResolveResponse = revPage.waitForResponse(
+        (res) => res.url().includes("/api/audit-engagements/eng-live-1/feedback")
+          && res.request().method() === "POST"
+          && res.status() === 403,
+      );
+      await revThread.getByRole("button", { name: "Resolve follow-up", exact: true }).click();
+      await restrictedResolveResponse;
+      await expect(
+        revThread.getByText("This engagement requires a redacted copy before resolving this follow-up.", { exact: true }),
+      ).toBeVisible();
+      await expect(revThread).toBeVisible();
+      expect(world.reviewerSessionChecks).toBe(revSessionsBeforeResolve403);
+      world.resolutionErrorCode = null;
+
       await revThread.getByRole("button", { name: "Back to feedback", exact: true }).click();
       await expect(revThread).toHaveCount(0);
+
+      // A real session 403 (role_not_allowed) on Resolve follow-up still routes through onAuthFailure -> View unavailable.
+      await revLedger.getByRole("button", { name: `View thread for ${sharedCheck.title}`, exact: true }).first().click();
+      await expect(revThread).toBeVisible();
+      world.resolutionErrorCode = "role_not_allowed";
+      const revSessionsBeforeRoleResolve = world.reviewerSessionChecks;
+      const roleResolveResponse = revPage.waitForResponse(
+        (res) => res.url().includes("/api/audit-engagements/eng-live-1/feedback")
+          && res.request().method() === "POST"
+          && res.status() === 403,
+      );
+      const roleSessionRevalidation = revPage.waitForResponse(
+        (res) => new URL(res.url()).pathname === "/api/session" && res.status() === 200,
+      );
+      await revThread.getByRole("button", { name: "Resolve follow-up", exact: true }).click();
+      await Promise.all([roleResolveResponse, roleSessionRevalidation]);
+      await expect(revPage.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+      expect(world.reviewerSessionChecks).toBeGreaterThan(revSessionsBeforeRoleResolve);
+      world.resolutionErrorCode = null;
     } finally {
       await operatorContext.close();
       await reviewerContext.close();
@@ -722,6 +783,8 @@ test(
     const redactedDigest = `sha256:${"c".repeat(64)}`;
     const withdrawnDigest = `sha256:${"d".repeat(64)}`;
     const liveDigest = `sha256:${"e".repeat(64)}`;
+    const restrictedDigest = `sha256:${"f".repeat(64)}`;
+    const forbiddenDigest = `sha256:${"1".repeat(64)}`;
     const redactionSummary = {
       id: "red-1",
       originalDigest: digestA,
@@ -837,6 +900,24 @@ test(
               repository: "northwind/payments",
               checkedAt: "2026-03-14T10:15:00Z",
             },
+            {
+              kind: "check",
+              checkId: "chk-restricted",
+              evidenceRevisionDigest: restrictedDigest,
+              title: "Live check restricted mid-session",
+              status: "passed",
+              repository: "northwind/payments",
+              checkedAt: "2026-03-14T10:15:00Z",
+            },
+            {
+              kind: "check",
+              checkId: "chk-forbidden",
+              evidenceRevisionDigest: forbiddenDigest,
+              title: "Live check role refused",
+              status: "passed",
+              repository: "northwind/payments",
+              checkedAt: "2026-03-14T10:15:00Z",
+            },
           ],
         },
       }),
@@ -849,6 +930,12 @@ test(
       revisionRequests.push(pathname);
       if (pathname.includes("/chk-live/") && triggerMidSession403) {
         return route.fulfill({ status: 403, json: { error: "audit_record_withdrawn" } });
+      }
+      if (pathname.includes("/chk-restricted/")) {
+        return route.fulfill({ status: 403, json: { error: "unredacted_export_restricted" } });
+      }
+      if (pathname.includes("/chk-forbidden/")) {
+        return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
       }
       if (pathname.includes("/chk-redacted/")) {
         return route.fulfill({
@@ -894,9 +981,46 @@ test(
     // 3. Mid-session 403 audit_record_withdrawn renders inline without resetting session or calling /api/session again.
     triggerMidSession403 = true;
     const sessionsBefore403 = sessionChecks;
+    const withdrawnResponse = page.waitForResponse(
+      (res) => res.url().includes("/chk-live/revisions/") && res.status() === 403,
+    );
     await page.getByRole("link", { name: "Live check withdrawn mid-session" }).click();
-    await expect(page.getByText(/withdrawn/i).first()).toBeVisible();
+    await withdrawnResponse;
+    await expect(page.getByRole("alert").getByText("Access to this record has been withdrawn", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Shared checks", exact: true })).toBeVisible();
     expect(sessionChecks).toBe(sessionsBefore403);
+    expect(legacyCheckRequests).toEqual([]);
+
+    // 4. Mid-session 403 unredacted_export_restricted renders inline without resetting session or calling /api/session again.
+    const sessionsBeforeRestricted = sessionChecks;
+    const restrictedResponse = page.waitForResponse(
+      (res) => res.url().includes("/chk-restricted/revisions/") && res.status() === 403,
+    );
+    await page.getByRole("link", { name: "Live check restricted mid-session" }).click();
+    await restrictedResponse;
+    await expect(
+      page.getByRole("alert").getByText(
+        "This engagement restricts connector check receipts to redacted derivatives, and no redacted derivative is available for this check yet",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Shared checks", exact: true })).toBeVisible();
+    expect(sessionChecks).toBe(sessionsBeforeRestricted);
+    expect(legacyCheckRequests).toEqual([]);
+
+    // 5. Real session 403 (role_not_allowed) still triggers the refusal view and session revalidation.
+    const sessionsBeforeRoleRefusal = sessionChecks;
+    const roleRefusalResponse = page.waitForResponse(
+      (res) => res.url().includes("/chk-forbidden/revisions/") && res.status() === 403,
+    );
+    const sessionRevalidation = page.waitForResponse(
+      (res) => new URL(res.url()).pathname === "/api/session" && res.status() === 200,
+    );
+    await page.getByRole("link", { name: "Live check role refused" }).click();
+    await Promise.all([roleRefusalResponse, sessionRevalidation]);
+    await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Shared checks", exact: true })).toHaveCount(0);
+    expect(sessionChecks).toBeGreaterThan(sessionsBeforeRoleRefusal);
     expect(legacyCheckRequests).toEqual([]);
   },
 );

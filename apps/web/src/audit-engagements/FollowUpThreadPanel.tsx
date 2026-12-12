@@ -487,6 +487,14 @@ export function FollowUpThreadPanel({
       refreshThread();
     } catch (failure: unknown) {
       if (signal.aborted) return;
+      if (isRecordLevelForbiddenError(failure)) {
+        setResolveError(
+          failure.code === "audit_record_withdrawn"
+            ? "Access to this record has been withdrawn."
+            : "This engagement requires a redacted copy before resolving this follow-up.",
+        );
+        return;
+      }
       if (isAuthError(failure)) {
         onAuthFailure(failure);
         return;
