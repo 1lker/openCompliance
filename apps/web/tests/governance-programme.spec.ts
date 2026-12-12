@@ -877,10 +877,7 @@ test("EditReviewInputDrawer and AddReviewDecisionDrawer handle 409 management_re
   await expect(topicDrawer.getByRole("alert")).toContainText("This management review is already completed and cannot be edited.");
   await expect.poll(() => detailReads).toBeGreaterThan(readsBeforeTopicSubmit);
   await topicDrawer.getByRole("button", { name: "Cancel" }).click();
-  const topicDiscard = page.getByRole("dialog", { name: /Discard/i });
-  if (await topicDiscard.isVisible()) {
-    await topicDiscard.getByRole("button", { name: /Discard/i }).click();
-  }
+  await page.getByRole("button", { name: "Discard changes" }).click();
   await expect(topicDrawer).toHaveCount(0);
 
   // 2. AddReviewDecisionDrawer surfaces the same message and refreshes the record.
@@ -897,10 +894,8 @@ test("EditReviewInputDrawer and AddReviewDecisionDrawer handle 409 management_re
 
   // Closing the drawer reveals the refreshed Completed state with draft actions removed.
   await decisionDrawer.getByRole("button", { name: "Cancel" }).click();
-  const discardDialog = page.getByRole("dialog", { name: /Discard/i });
-  if (await discardDialog.isVisible()) {
-    await discardDialog.getByRole("button", { name: /Discard/i }).click();
-  }
+  await page.getByRole("button", { name: "Discard changes" }).click();
+  await expect(decisionDrawer).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Edit draft" })).toHaveCount(0);
 });
 
