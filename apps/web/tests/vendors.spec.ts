@@ -196,7 +196,7 @@ test("subprocessor list is its own tab and a reviewer reads only vendors shared 
   expect(lists).toEqual(["all", "subprocessors"]);
 
   await page.goto("/?view=vendors&vendor=12");
-  await expect(page.getByRole("heading", { name: "Vendor not found", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Vendor not found", level: 2 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
 });
 
@@ -425,7 +425,10 @@ test("the Vendors breadcrumb and 404 Back to vendors link carry the active list 
   await expect(page.getByRole("link", { name: "Ledger Payroll" })).toBeVisible();
 
   await page.goto("/vendors?list=subprocessors&q=ledger&vendor=999");
-  await expect(page.getByRole("heading", { name: "Vendor not found", level: 1 })).toBeVisible();
+  // A vendor that does not exist keeps the record page's header: its title and the way back to the list.
+  await expect(page.getByRole("heading", { name: "Vendor", level: 1, exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Vendor navigation" }).getByRole("link", { name: "Vendors", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Vendor not found", level: 2 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Back to vendors" })).toHaveCount(0);
   const back = page.getByRole("link", { name: "Back to vendors", exact: true });
   await expect(back).toHaveAttribute("href", "/vendors?list=subprocessors&q=ledger");

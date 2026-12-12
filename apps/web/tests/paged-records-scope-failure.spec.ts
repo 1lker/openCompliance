@@ -270,6 +270,9 @@ for (const failureKind of ["404", "malformed"] as const satisfies readonly Scope
 
     await page.getByRole("button", { name: "Load older risks", exact: true }).click();
     await expect(page.getByRole("heading", { level: 2, name: "Risk register unavailable" })).toBeVisible();
+    // A register the reader may no longer see reads as the one denied notice that names who grants access, not as an empty list.
+    await expect(page.getByRole("main").getByRole("alert").filter({ hasText: "Risk register unavailable" }))
+      .toContainText("Ask an administrator of this workspace for access.");
     await expect(page.getByRole("button", { name: "Recheck access", exact: true })).toBeVisible();
     await expect(table).toHaveCount(0);
 

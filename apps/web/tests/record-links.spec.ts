@@ -500,7 +500,7 @@ test("a vendor link with a malformed or empty ID reads as not found, with a head
     detailReads.push(new URL(route.request().url()).pathname);
     return route.fulfill({ status: 400, json: { error: "invalid_request" } });
   });
-  const notFound = page.getByRole("heading", { name: "Vendor not found", level: 1 });
+  const notFound = page.getByRole("heading", { name: "Vendor not found", level: 2 });
 
   for (const link of ["/vendors?vendor=not-a-vendor", "/vendors?vendor=00000000-0000-0000-0000-000000000000", "/vendors?vendor="]) {
     await page.goto(link);
