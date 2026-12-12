@@ -110,7 +110,7 @@ export default function RiskClosureDialog({
         setError("This risk is already closed.");
       } else if (status === 409 && code === "risk_not_closed") {
         setError("This risk is already open.");
-      } else if (status === 400 && code === "invalid_reason") {
+      } else if (status === 400 && (code === "reason_required" || code === "invalid_request")) {
         setReasonError(`Enter a reason of up to ${TEXT_MAX.toLocaleString("en-US")} characters.`);
       } else {
         setError(mode === "close" ? "Could not close this risk. Try again." : "Could not reopen this risk. Try again.");

@@ -337,7 +337,13 @@ export default function RiskHistory({ current, access, onAccessError }: {
     }
     const orderedRevisions = [...seenRevs.values()].sort((left, right) => right.revision - left.revision);
     const oldestLoaded = orderedRevisions.at(-1)?.revision ?? 1;
-    const allEvents = data?.pages[0]?.lifecycleEvents ?? [];
+    const seenEvents = new Map<string, RiskLifecycleEvent>();
+    for (const page of data?.pages ?? []) {
+      for (const event of page.lifecycleEvents) {
+        if (!seenEvents.has(event.id)) seenEvents.set(event.id, event);
+      }
+    }
+    const allEvents = [...seenEvents.values()];
     const visibleEvents = cursor === null
       ? allEvents
       : allEvents.filter((event) => event.riskRevision >= oldestLoaded);

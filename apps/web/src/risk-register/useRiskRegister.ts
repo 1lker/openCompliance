@@ -72,7 +72,16 @@ export function useRiskRegister(
     ...(filters.rating ? { rating: filters.rating } : {}),
     ...(filters.sort && filters.sort !== "newest" ? { sort: filters.sort } : {}),
   }), [filters.owner, filters.q, filters.rating, filters.sort, filters.status, filters.treatment]);
+  const isFiltered = Boolean(
+    normalizedFilters.q
+    || normalizedFilters.owner
+    || normalizedFilters.treatment
+    || normalizedFilters.status
+    || normalizedFilters.rating,
+  );
   const isSorted = Boolean(normalizedFilters.sort && normalizedFilters.sort !== "newest");
+  const isDefaultList = !isFiltered && !isSorted;
+  const defaultListKeyHash = useMemo(() => JSON.stringify(riskRegisterKeys.risks(access, {})), [access]);
   const queryKey = useMemo(() => riskRegisterKeys.risks(access, normalizedFilters), [access, normalizedFilters]);
   const queryClient = useQueryClient();
   const lifetime = useRef<AbortController | null>(null);
@@ -156,27 +165,13 @@ export function useRiskRegister(
     reinstate: () => { if (outOfScope) setReinstated((count) => count + 1); },
     mutationSignal: () => (listBusy ? undefined : lifetime.current?.signal),
     remember: (item: Risk) => {
+      if (!isDefaultList) return;
       queryClient.setQueryData<RiskInfiniteData>(queryKey, (current) => {
         if (!current) return current;
-        const exists = current.pages.some((entry) => entry.items.some(({ id }) => id === item.id));
         return {
           ...current,
           pages: current.pages.map((entry, index) => {
             const owners = index === 0 ? withOwnerIncluded(entry.owners, item) : entry.owners;
-            if (isSorted) {
-              if (exists) {
-                return {
-                  ...entry,
-                  owners,
-                  items: entry.items.map((existing) => (existing.id === item.id ? item : existing)),
-                };
-              }
-              return {
-                ...entry,
-                owners,
-                items: index === 0 ? [item, ...entry.items] : entry.items,
-              };
-            }
             return {
               ...entry,
               owners,
@@ -186,7 +181,18 @@ export function useRiskRegister(
         };
       });
     },
-  }), [isSorted, listBusy, loadedAt, outOfScope, page, query, queryClient, queryKey, readByHand, rejectScope, status, withdrawScope]);
+  }), [isDefaultList, listBusy, loadedAt, outOfScope, page, query, queryClient, queryKey, readByHand, rejectScope, status, withdrawScope]);
+
+  const invalidateLists = useCallback(() => {
+    if (isDefaultList) {
+      void queryClient.invalidateQueries({
+        queryKey: riskRegisterKeys.riskLists(access),
+        predicate: (cached) => JSON.stringify(cached.queryKey) !== defaultListKeyHash,
+      });
+      return;
+    }
+    void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.riskLists(access) });
+  }, [access, defaultListKeyHash, isDefaultList, queryClient]);
 
   const saveRisk = useMutation({
     mutationFn: ({ reference, input, requestId, signal }: {
@@ -195,6 +201,7 @@ export function useRiskRegister(
       ? reviseRisk(access, reference, input, requestId, signal)
       : createRisk(access, input, requestId, signal),
     onSuccess: ({ risk }) => {
+      invalidateLists();
       void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.revisions(access, risk.id), exact: true });
       void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
       void invalidateIso27001Readiness(queryClient, access);
@@ -214,7 +221,7 @@ export function useRiskRegister(
   function remember(risk: Risk) {
     const kept = keepListedExceptions(risk, records.page?.items.find(({ id }) => id === risk.id));
     records.remember(kept);
-    if (queryClient.getQueryData(riskRegisterKeys.detail(access, kept.id)) !== undefined) {
+    if (!isDefaultList || queryClient.getQueryData(riskRegisterKeys.detail(access, kept.id)) !== undefined) {
       queryClient.setQueryData(riskRegisterKeys.detail(access, kept.id), kept);
     }
   }
@@ -347,7 +354,7 @@ export function useRiskRegister(
   }
 
   return {
-    records, form, initial, busy, error, conflict, receipt, save, reload, reloadRisk, remember, forget, refreshAfterBulk,
+    records, form, initial, busy, error, conflict, receipt, save, reload, reloadRisk, remember, forget, invalidateLists, refreshAfterBulk,
     retryReceipt: () => { if (receipt) void act((signal) => confirmReceipt(receipt, signal), () => undefined); },
     openForm: (risk: "new" | Risk) => {
       setError("");

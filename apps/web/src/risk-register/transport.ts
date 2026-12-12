@@ -1032,6 +1032,7 @@ export async function cancelRiskTreatmentItem(
   access: WorkspaceAccess,
   riskId: string,
   itemId: string,
+  expectedRevision: number,
   requestId: string,
   signal: AbortSignal,
 ): Promise<RiskTreatmentItem> {
@@ -1039,6 +1040,7 @@ export async function cancelRiskTreatmentItem(
   const body: CancelTreatmentItemRequest = {
     workspaceId: access.workspaceId,
     memberId: access.memberId,
+    expectedRevision,
     requestId,
   };
   const path = `${treatmentItemsPath(riskId)}/${encodeURIComponent(itemId)}/cancel`;
@@ -1050,7 +1052,7 @@ export async function cancelRiskTreatmentItem(
   });
   if (status !== 200) throw new ControlScopeError();
   const item = decodeTreatmentItem(payload.item, riskId);
-  if (item.id !== itemId || !item.cancelledAt) {
+  if (item.id !== itemId || !item.cancelledAt || item.revision !== expectedRevision + 1) {
     throw new ControlScopeError();
   }
   return item;

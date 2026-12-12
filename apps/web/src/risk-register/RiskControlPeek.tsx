@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import ControlPeek from "../controls/ControlPeek";
 import { ControlScopeError, listControlRevisions } from "../controls/transport";
@@ -16,12 +17,14 @@ export default function RiskControlPeek({
   controlId,
   revision,
   originLabel,
+  onAccessError,
   onClose,
 }: {
   access: WorkspaceAccess;
   controlId: string;
   revision?: number;
   originLabel?: string;
+  onAccessError: (failure: unknown) => void;
   onClose: () => void;
 }) {
   const validId = isProgramRecordId(controlId);
@@ -31,6 +34,12 @@ export default function RiskControlPeek({
     queryFn: ({ signal }) => listControlRevisions(access, controlId, null, withRequestTimeout(signal)),
     retry: false,
   });
+
+  useEffect(() => {
+    if (query.error instanceof ControlScopeError || isAuthError(query.error)) {
+      onAccessError(query.error);
+    }
+  }, [onAccessError, query.error]);
 
   const unavailable = query.isError && (
     query.error instanceof ControlScopeError

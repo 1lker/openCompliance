@@ -313,6 +313,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     rejectScope: records.rejectScope,
     remember: vm.remember,
     forget: vm.forget,
+    invalidateLists: vm.invalidateLists,
     reloadRisk: vm.reloadRisk,
   };
 
@@ -335,7 +336,12 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   }, [detailError, withdrawScope]);
 
   const detailMissing = detailError instanceof ApiError && detailError.status === 404;
-  const activeRisk = detailMissing ? undefined : (listed ?? (detailQuery.data?.id === activeId ? detailQuery.data : undefined));
+  const detailData = detailQuery.data?.id === activeId ? detailQuery.data : undefined;
+  const activeRisk = detailMissing
+    ? undefined
+    : (listed && detailData
+      ? (detailQuery.dataUpdatedAt >= (records.loadedAt ?? 0) ? detailData : listed)
+      : (listed ?? detailData));
   const detailStatus: "loading" | "ready" | "missing" | "error" = activeRisk
     ? "ready"
     : detailMissing
@@ -546,6 +552,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
             controlId={active.controlId}
             revision={active.revision}
             originLabel={active.originLabel}
+            onAccessError={records.rejectScope}
             onClose={closeControlPeek}
           />
         )}

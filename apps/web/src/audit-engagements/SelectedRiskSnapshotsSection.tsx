@@ -6,6 +6,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
+import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { ControlScopeError } from "../controls/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
@@ -224,11 +225,21 @@ function FrozenRiskBlock({ entry }: { entry: FrozenRiskEntry }) {
             </Text>
           </MetadataListItem>
         )}
-        {entry.acceptance && (
-          <MetadataListItem label="Acceptance">
-            <LifecycleText kind="risk_acceptance" state={entry.acceptance.state} />
-          </MetadataListItem>
-        )}
+        {entry.acceptance && (() => {
+          const singleOperator = (entry.acceptance.state === "approved" || entry.acceptance.state === "review_due")
+            && entry.acceptance.decision?.singleOperator === true;
+          const statusMark = <LifecycleText kind="risk_acceptance" state={entry.acceptance.state} />;
+          return (
+            <MetadataListItem label="Acceptance">
+              {singleOperator ? (
+                <TightStack>
+                  {statusMark}
+                  <Text type="supporting" color="secondary">{NO_INDEPENDENT_APPROVER}</Text>
+                </TightStack>
+              ) : statusMark}
+            </MetadataListItem>
+          );
+        })()}
         {entry.ownerAcceptance && (
           <MetadataListItem label="Owner sign-off">
             <InlineFacts

@@ -13,10 +13,11 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { controlHref } from "../controls/links";
-import { isControlDate, listControlRevisions, type Control } from "../controls/transport";
+import { ControlScopeError, isControlDate, listControlRevisions, type Control } from "../controls/transport";
 import { controlRegisterKeys } from "../controls/useControlRegister";
 import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
+import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
@@ -39,7 +40,7 @@ import {
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { ControlPicker } from "../ui/pickers/ControlPicker";
+import { ControlPicker, type NamedControl } from "../ui/pickers/ControlPicker";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -124,8 +125,17 @@ function TreatmentItemDrawer({
     retry: false,
   });
 
-  const resolvedInitialControl = initialControlQuery.data?.revisions[0] ?? null;
-  const pickerValue: Control | null = pickedControl !== undefined ? pickedControl : resolvedInitialControl;
+  useEffect(() => {
+    if (initialControlQuery.error instanceof ControlScopeError || isAuthError(initialControlQuery.error)) {
+      onControlAccessError(initialControlQuery.error);
+    }
+  }, [initialControlQuery.error, onControlAccessError]);
+
+  const fallbackInitialControl: NamedControl | null = editing?.controlId && editing.controlTitle
+    ? { id: editing.controlId, title: editing.controlTitle }
+    : null;
+  const resolvedInitialControl: NamedControl | null = initialControlQuery.data?.revisions[0] ?? fallbackInitialControl;
+  const pickerValue: NamedControl | null = pickedControl !== undefined ? pickedControl : resolvedInitialControl;
   const controlId = pickedControl !== undefined ? (pickedControl?.id ?? "") : initialControlId;
 
   function clearProblem(field: ItemField) {
@@ -266,6 +276,7 @@ function TreatmentItemDrawer({
         value={pickerValue}
         onChange={(control) => setPickedControl(control)}
         onAccessError={onControlAccessError}
+        isOptional
         isDisabled={locked}
       />
     </FormDrawer>
@@ -326,6 +337,12 @@ export default function TreatmentItemsSection({
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextAfter,
   });
+
+  useEffect(() => {
+    if (query.error && isScopeFailure(query.error)) {
+      onAccessError(query.error);
+    }
+  }, [onAccessError, query.error]);
 
   const createMutation = useCreateRiskTreatmentItem(access, risk.id);
   const updateMutation = useUpdateRiskTreatmentItem(access, risk.id);
@@ -394,6 +411,10 @@ export default function TreatmentItemsSection({
       }
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
+      if (failure instanceof ControlScopeError) {
+        onAccessError(failure);
+        return;
+      }
       if (isAuthError(failure)) return;
       const code = apiErrorCode(failure);
       if (editing && code === "revision_changed") {
@@ -422,31 +443,41 @@ export default function TreatmentItemsSection({
     pending.current = true;
     setBusy(true);
     setCancelError("");
-    const requestId = cancelRequests.current.get(item.id) ?? createRequestId();
-    cancelRequests.current.set(item.id, requestId);
+    const requestKey = `${item.id}:${item.revision}`;
+    const requestId = cancelRequests.current.get(requestKey) ?? createRequestId();
+    cancelRequests.current.set(requestKey, requestId);
     try {
       await cancelMutation.mutateAsync({
         itemId: item.id,
+        expectedRevision: item.revision,
         requestId,
         signal: withRequestTimeout(controller.signal),
       });
       if (controller.signal.aborted) return;
-      cancelRequests.current.delete(item.id);
+      cancelRequests.current.delete(requestKey);
       setCancelling(null);
       toast.done("Treatment item cancelled.");
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
+      if (failure instanceof ControlScopeError) {
+        onAccessError(failure);
+        return;
+      }
       if (isAuthError(failure)) return;
       const code = apiErrorCode(failure);
       if (code === "item_already_cancelled") {
-        cancelRequests.current.delete(item.id);
+        cancelRequests.current.delete(requestKey);
         setCancelling(null);
         void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.treatmentItems(access, risk.id), exact: true });
         toast.done("Treatment item was already cancelled.");
+      } else if (code === "revision_changed") {
+        cancelRequests.current.delete(requestKey);
+        void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.treatmentItems(access, risk.id), exact: true });
+        setCancelError("This treatment item changed since you opened it. Close this dialog to review the latest state before cancelling.");
       } else if (code === "risk_closed") {
         setCancelError("This risk is closed. Reopen it before cancelling treatment items.");
       } else if (code === "request_id_reused") {
-        cancelRequests.current.delete(item.id);
+        cancelRequests.current.delete(requestKey);
         setCancelError("This request conflicted with an earlier cancellation. Try again.");
       } else {
         setCancelError("Could not cancel this treatment item. Try again.");
@@ -472,6 +503,10 @@ export default function TreatmentItemsSection({
         setDrawerState({ open: false });
       }
     } catch (failure: unknown) {
+      if (failure instanceof ControlScopeError) {
+        onAccessError(failure);
+        return;
+      }
       if (isAuthError(failure)) return;
       setFormError("Could not reload the latest treatment items. Try again.");
     } finally {

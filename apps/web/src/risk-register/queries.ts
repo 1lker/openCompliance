@@ -104,11 +104,12 @@ export function useUpdateRiskTreatmentItem(access: WorkspaceAccess, riskId: stri
 export function useCancelRiskTreatmentItem(access: WorkspaceAccess, riskId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ itemId, requestId, signal }: {
+    mutationFn: ({ itemId, expectedRevision, requestId, signal }: {
       itemId: string;
+      expectedRevision: number;
       requestId: string;
       signal: AbortSignal;
-    }) => cancelRiskTreatmentItem(access, riskId, itemId, requestId, signal),
+    }) => cancelRiskTreatmentItem(access, riskId, itemId, expectedRevision, requestId, signal),
     onSuccess: () => invalidateRiskAndReadiness(queryClient, access, riskId),
   });
 }

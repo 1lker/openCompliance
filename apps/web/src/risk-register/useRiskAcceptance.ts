@@ -33,6 +33,7 @@ export type AcceptanceHost = {
   rejectScope: (failure: unknown) => boolean;
   remember: (risk: Risk) => void;
   forget: (riskId: string) => void;
+  invalidateLists: () => void;
   reloadRisk: (reference: Risk, signal: AbortSignal, minimum?: number) => Promise<void>;
 };
 
@@ -58,6 +59,7 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
   const toast = useActionToast();
   const syncSaved = (saved: Risk) => {
     host.remember(saved);
+    host.invalidateLists();
     void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.revisions(access, saved.id), exact: true });
     void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
   };
