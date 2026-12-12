@@ -885,7 +885,11 @@ function LoadedQuestionnairePage({
                 {vm.triggeredRules.map((rule) => (
                   <DividerRow key={rule.questionId}>
                     <TightStack>
-                      <StatusMark form="attention" label={rule.questionText} detail={rule.answerDisplay} />
+                      <StatusMark
+                        form="attention"
+                        label="Finding rule triggered"
+                        detail={[rule.questionText, rule.answerDisplay]}
+                      />
                       <Text color="secondary">{rule.findingTrigger}</Text>
                       {!isVendorEnded && (
                         <CheckboxInput

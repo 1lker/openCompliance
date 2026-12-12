@@ -503,7 +503,10 @@ test("retires an entry from its detail with a required reason and lists open req
   await expect(peek).toContainText("Retires on");
   await peek.getByRole("button", { name: "Close", exact: true }).click();
   await expect(peek).toBeHidden();
-  await expect(table.getByRole("row").filter({ hasText: environment.name })).toContainText("Retires on");
+  const retiringRow = table.getByRole("row").filter({ hasText: environment.name });
+  await expect(retiringRow).toContainText("Retires on");
+  await expect(retiringRow.locator(".oc-status-badge", { hasText: "Retires on" }).locator("time")).toHaveCount(0);
+  await expect(retiringRow.locator('[data-status-form="progress"] time')).toHaveCount(1);
 
   await page.getByRole("combobox", { name: /^Show/ }).click();
   await page.getByRole("option", { name: "Retired", exact: true }).click();

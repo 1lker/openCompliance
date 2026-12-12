@@ -176,7 +176,7 @@ async function routeBaseSession(page: Page, access: WorkspaceAccess = operator) 
 
 test("gates Close incident when breach decisions are pending, hides the closing form, and keeps the operator's place until decisions are saved", async ({ page }) => {
   await routeBaseSession(page, operator);
-  let current = makeBreachDetail();
+  let current = makeBreachDetail({}, { reporter: null, reporterMemberId: null });
   let closeCalls = 0;
 
   await page.route(/\/api\/incidents\/202$/, (route) =>
@@ -222,6 +222,9 @@ test("gates Close incident when breach decisions are pending, hides the closing 
   // Start on the Details tab to verify the operator's place (URL and active tab) is preserved.
   await page.goto("/incidents/202?tab=details");
   await expect(page.getByRole("tab", { name: "Details", exact: true })).toHaveAttribute("aria-selected", "true");
+  const missingReporter = page.locator(".oc-person", { hasText: "Not set" });
+  await expect(missingReporter).toBeVisible();
+  await expect(missingReporter.locator(".oc-status-badge, svg")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Close incident", exact: true }).click();
   const blockedDrawer = page.getByRole("dialog", { name: "Close incident", exact: true });

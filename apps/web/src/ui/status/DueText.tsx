@@ -150,7 +150,7 @@ const TIME_NOTES: Record<TimeNote, NoteForm> = {
   period_not_started: { label: "Period not started", form: "plain", clock: true },
   checking_period: { label: "Checking period", form: "plain" },
   period_check_failed: { label: "Period check failed", form: "attention" },
-  period_unavailable: { label: UNKNOWN_STATUS.label, form: "attention" },
+  period_unavailable: { label: UNKNOWN_STATUS.label, form: "plain" },
   refused_on_submit: { label: "Refused on submit", form: "attention" },
 };
 

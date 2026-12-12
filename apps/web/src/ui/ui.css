@@ -684,13 +684,22 @@ nav > ol > li > span:not([aria-hidden="true"]) {
  * the frame, which clips it. Generated content with empty alt text keeps the separator decorative so it never enters
  * text selections, the clipboard, Find in page, or accessible text.
  */
-.oc-facts-line {
+.oc-facts-line,
+.oc-status-facts {
   --oc-fact-slot: 1em;
   display: flex;
   flex-wrap: wrap;
   column-gap: var(--oc-fact-slot);
   min-inline-size: 0;
   overflow: hidden;
+}
+
+.oc-status-facts {
+  row-gap: var(--spacing-0-5);
+}
+
+.oc-status-facts[data-status-size="supporting"] {
+  --oc-fact-slot: var(--text-supporting-size);
 }
 
 .oc-person-inline {
@@ -758,7 +767,8 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   overflow-wrap: anywhere;
 }
 
-.oc-fact {
+.oc-fact,
+.oc-status-fact {
   position: relative;
   min-inline-size: 0;
   margin-inline-start: calc(-1 * var(--oc-fact-slot));
@@ -766,7 +776,12 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   overflow-wrap: anywhere;
 }
 
-.oc-fact:not(:has(> .oc-fact-mark))::before {
+.oc-register-table[data-oc-whole-words="true"] .oc-status-fact {
+  overflow-wrap: normal;
+}
+
+.oc-fact:not(:has(> .oc-fact-mark))::before,
+.oc-status-fact:not(:has(> .oc-fact-mark))::before {
   content: "·";
   content: "·" / "";
   position: absolute;

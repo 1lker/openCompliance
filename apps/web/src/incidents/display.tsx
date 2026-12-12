@@ -36,7 +36,7 @@ export {
 } from "./constants";
 
 /**
- * Incident lifecycle mark using the shared status kit (no Badge, per DESIGN.md 2.3).
+ * Incident lifecycle mark using the shared status kit (DESIGN.md §2.1, §2.3).
  * Uses `LifecycleText` for states already present in `src/ui/status/LifecycleText.tsx` and
  * `StatusMark` for incident-specific in-progress states (`investigating`, `contained`).
  */
@@ -56,7 +56,7 @@ export function IncidentStateText({ state }: { state: IncidentState }) {
 }
 
 /**
- * Severity uses plain text or an attention mark for Critical, never a Badge (DESIGN.md 2.3).
+ * Severity uses plain text for Low/Medium/High and an attention status mark for Critical (DESIGN.md §2.3).
  */
 export function IncidentSeverityText({ severity, settings }: { severity: IncidentSeverity; settings?: IncidentSettings }) {
   const label = severityLabel(severity, settings);

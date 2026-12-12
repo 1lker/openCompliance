@@ -228,6 +228,138 @@ function measurePhrases(table: Locator, phrases: readonly string[]): Promise<Phr
   }, phrases);
 }
 
+type SeparatorAudit = {
+  wrappedVisibleDots: number;
+  unclippedWrappedStatusDots: number;
+  lopsidedSingleLineDots: Array<{ leftGap: number; rightGap: number }>;
+  singleLineBadgeDetails: number;
+};
+
+/**
+ * Checks every middle-dot separator inside visible body cells: no visible "·" may start a wrapped line,
+ * wrapped badge details must clip their `.oc-fact-mark` past the container edge, and single-line badge
+ * details must centre "·" evenly between the badge and the detail text.
+ */
+function auditSeparators(table: Locator): Promise<SeparatorAudit> {
+  return table.evaluate((element) => {
+    const visible = (node: Element) => node.getClientRects().length > 0;
+    const cells = [...element.querySelectorAll<HTMLElement>(":scope > tbody > tr > td")].filter(visible);
+    const range = document.createRange();
+    let wrappedVisibleDots = 0;
+    let unclippedWrappedStatusDots = 0;
+    const lopsidedSingleLineDots: Array<{ leftGap: number; rightGap: number }> = [];
+    let singleLineBadgeDetails = 0;
+
+    const isClippedDot = (parent: Element | null, cell: Element, dotRect: DOMRect) => {
+      let factMark: Element | null = null;
+      for (let el = parent; el && el !== cell; el = el.parentElement) {
+        if (el.classList.contains("oc-fact-mark")) factMark = el;
+        if (factMark && (el.classList.contains("oc-facts-line") || el.classList.contains("oc-status-facts"))) {
+          return dotRect.right <= el.getBoundingClientRect().left + 0.5;
+        }
+      }
+      return false;
+    };
+
+    for (const cell of cells) {
+      const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      let prevRect: DOMRect | null = null;
+      for (let current = walker.nextNode() as Text | null; current; current = walker.nextNode() as Text | null) {
+        const text = current.data;
+        if (!text.trim()) continue;
+        for (let i = 0; i < text.length; i += 1) {
+          if (text[i] !== "·") continue;
+          range.setStart(current, i);
+          range.setEnd(current, i + 1);
+          const dotRect = range.getBoundingClientRect();
+          if (dotRect.width === 0 || dotRect.height === 0) continue;
+          if (isClippedDot(current.parentElement, cell, dotRect)) continue;
+          let beforeRect = prevRect;
+          for (let j = i - 1; j >= 0; j -= 1) {
+            if (!/\s/.test(text[j]!)) {
+              range.setStart(current, j);
+              range.setEnd(current, j + 1);
+              beforeRect = range.getBoundingClientRect();
+              break;
+            }
+          }
+          if (beforeRect && beforeRect.width > 0 && beforeRect.height > 0 && dotRect.top >= beforeRect.bottom) {
+            wrappedVisibleDots += 1;
+          }
+        }
+        if (!current.parentElement?.closest(".oc-fact-mark")) {
+          for (let i = text.length - 1; i >= 0; i -= 1) {
+            if (!/\s/.test(text[i]!)) {
+              range.setStart(current, i);
+              range.setEnd(current, i + 1);
+              const rect = range.getBoundingClientRect();
+              if (rect.width > 0 && rect.height > 0) prevRect = rect;
+              break;
+            }
+          }
+        }
+      }
+
+      for (const status of cell.querySelectorAll<HTMLElement>(".oc-status-text")) {
+        const badge = status.querySelector<HTMLElement>(".oc-status-badge");
+        if (!badge || !visible(badge)) continue;
+        const badgeRect = badge.getBoundingClientRect();
+        const containerRect = status.getBoundingClientRect();
+        const facts = [...status.children]
+          .slice(1)
+          .filter((child): child is HTMLElement => child instanceof HTMLElement && visible(child));
+        for (const fact of facts) {
+          const factRect = fact.getBoundingClientRect();
+          const mark = fact.querySelector<HTMLElement>(".oc-fact-mark");
+          const wrapped = factRect.top >= badgeRect.bottom - 1;
+          if (wrapped) {
+            if (mark) {
+              const markRect = mark.getBoundingClientRect();
+              if (markRect.right > containerRect.left + 0.5) unclippedWrappedStatusDots += 1;
+            }
+          } else {
+            singleLineBadgeDetails += 1;
+            if (mark) {
+              const dotNode = mark.firstChild;
+              if (dotNode && dotNode.nodeType === Node.TEXT_NODE) {
+                const dotIdx = (dotNode.textContent ?? "").indexOf("·");
+                if (dotIdx >= 0) {
+                  range.setStart(dotNode, dotIdx);
+                  range.setEnd(dotNode, dotIdx + 1);
+                  const dotRect = range.getBoundingClientRect();
+                  const detailWalker = document.createTreeWalker(fact, NodeFilter.SHOW_TEXT);
+                  let detailLeft: number | null = null;
+                  for (let n = detailWalker.nextNode() as Text | null; n; n = detailWalker.nextNode() as Text | null) {
+                    if (n.parentElement?.closest(".oc-fact-mark")) continue;
+                    const match = /\S/.exec(n.data);
+                    if (!match) continue;
+                    range.setStart(n, match.index);
+                    range.setEnd(n, match.index + 1);
+                    detailLeft = range.getBoundingClientRect().left;
+                    break;
+                  }
+                  if (detailLeft !== null) {
+                    const leftGap = dotRect.left - badgeRect.right;
+                    const rightGap = detailLeft - dotRect.right;
+                    if (Math.abs(leftGap - rightGap) > 3) {
+                      lopsidedSingleLineDots.push({
+                        leftGap: Math.round(leftGap * 10) / 10,
+                        rightGap: Math.round(rightGap * 10) / 10,
+                      });
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    return { wrappedVisibleDots, unclippedWrappedStatusDots, lopsidedSingleLineDots, singleLineBadgeDetails };
+  });
+}
+
 async function settleLayout(page: Page) {
   await page.evaluate(
     () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
@@ -264,11 +396,20 @@ test("while a register shows columns, a person's name, Revision 1 and a separato
 
     const requiredReport = await measurePhrases(required, ["Revision 1", "In force"]);
     const policiesReport = await measurePhrases(policies, ["Priya Shah", "Revision 1"]);
+    const requiredSeparators = await auditSeparators(required);
+    const policiesSeparators = await auditSeparators(policies);
 
     if (width === 1440) {
       expect(requiredReport.columns, "Required policies must keep columns at 1440 px").toBeGreaterThan(1);
       expect(policiesReport.columns, "Policies register must keep columns at 1440 px").toBeGreaterThan(1);
     }
+
+    expect(requiredSeparators.wrappedVisibleDots, `Required policies visible wrapped "·" at ${width} px`).toBe(0);
+    expect(requiredSeparators.unclippedWrappedStatusDots, `Required policies unclipped wrapped status "·" at ${width} px`).toBe(0);
+    expect(requiredSeparators.lopsidedSingleLineDots, `Required policies lopsided "·" spacing at ${width} px`).toEqual([]);
+    expect(policiesSeparators.wrappedVisibleDots, `Policies register visible wrapped "·" at ${width} px`).toBe(0);
+    expect(policiesSeparators.unclippedWrappedStatusDots, `Policies register unclipped wrapped status "·" at ${width} px`).toBe(0);
+    expect(policiesSeparators.lopsidedSingleLineDots, `Policies register lopsided "·" spacing at ${width} px`).toEqual([]);
 
     if (requiredReport.columns > 1) {
       expect(requiredReport.linesByPhrase["Revision 1"], `Required policies Revision 1 split at ${width} px`).toBe(1);
@@ -532,8 +673,12 @@ test("email reviewers in DispositionText wrap at separators without collapsing w
   await expect(dispTable.locator("tbody tr")).toHaveCount(2);
   await settleLayout(page);
   const dispReport = await measurePhrases(dispTable, ["Accepted"]);
+  const dispSeparators = await auditSeparators(dispTable);
   expect(dispReport.columns, "email reviewer in DispositionText must wrap and keep columns at 1440 px").toBeGreaterThan(1);
   expect(dispReport.linesByPhrase["Accepted"], "Accepted status badge must stay on one line").toBe(1);
+  expect(dispSeparators.wrappedVisibleDots, "DispositionText must never show a visible wrapped leading ·").toBe(0);
+  expect(dispSeparators.unclippedWrappedStatusDots, "DispositionText wrapped status · must stay clipped").toBe(0);
+  expect(dispSeparators.lopsidedSingleLineDots, "DispositionText single-line · must be evenly spaced").toEqual([]);
   await expect(
     dispTable.locator(".oc-break-at-separators", { hasText: "external.lead.auditor@northwind-compliance-holdings.example" }),
   ).toHaveCount(1);

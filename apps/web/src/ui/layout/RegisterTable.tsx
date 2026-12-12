@@ -165,13 +165,59 @@ function isInsideTime(element: Element | null, cell: Element): boolean {
   return false;
 }
 
-function isHiddenSeparator(element: Element | null, cell: Element): boolean {
+function isFactMark(element: Element | null, cell: Element): boolean {
   for (let el = element; el && el !== cell; el = el.parentElement) {
-    if (el.classList.contains("oc-fact-mark") || el.getAttribute("aria-hidden") === "true") {
-      return true;
+    if (el.classList.contains("oc-fact-mark")) return true;
+  }
+  return false;
+}
+
+/**
+ * True only when a `.oc-fact-mark` sits inside a clipping facts-line container (`.oc-facts-line` or
+ * `.oc-status-facts`) AND is genuinely clipped past the container's start edge (invisible on screen).
+ * Plain `aria-hidden="true"` never exempts a visible wrapped separator from `RegisterTable`'s guard.
+ */
+function isClippedFactMark(element: Element | null, cell: Element, dotRect: DOMRect): boolean {
+  let factMark: Element | null = null;
+  for (let el = element; el && el !== cell; el = el.parentElement) {
+    if (el.classList.contains("oc-fact-mark")) factMark = el;
+    if (factMark && (el.classList.contains("oc-facts-line") || el.classList.contains("oc-status-facts"))) {
+      return dotRect.right <= el.getBoundingClientRect().left + 0.5;
     }
   }
   return false;
+}
+
+function previousInlineFlexSiblingRect(block: Element, cell: Element): DOMRect | null {
+  for (let cur: Element | null = block; cur && cur !== cell; cur = cur.parentElement) {
+    const parent = cur.parentElement;
+    if (!parent) break;
+    const parentStyle = window.getComputedStyle(parent);
+    if (
+      (parentStyle.display === "flex" || parentStyle.display === "inline-flex")
+      && parentStyle.flexDirection.startsWith("row")
+    ) {
+      for (let prev = cur.previousElementSibling; prev; prev = prev.previousElementSibling) {
+        const rect = prev.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) return rect;
+      }
+    }
+  }
+  return null;
+}
+
+/** Reads visible table text while ignoring transient overlays such as open menus, tooltips, or dialogs. */
+function tableCellText(table: HTMLTableElement | null): string {
+  if (!table) return "";
+  const parts: string[] = [];
+  const walker = document.createTreeWalker(table, NodeFilter.SHOW_TEXT);
+  for (let current = walker.nextNode(); current; current = walker.nextNode()) {
+    const parent = current.parentElement;
+    if (parent?.closest('[popover], [role="menu"], [role="tooltip"], [role="dialog"]')) continue;
+    const text = current.textContent;
+    if (text) parts.push(text);
+  }
+  return parts.join("");
 }
 
 function blockRunSplitsUnit(run: BlockTextRun, range: Range): boolean {
@@ -209,8 +255,8 @@ function clippingState(element: Element | null, cell: Element): { clip: Element 
   for (let cur = element; cur && cur !== cell; cur = cur.parentElement) {
     if (window.getComputedStyle(cur).overflowX !== "visible") {
       clip = cur;
-      // `.oc-facts-line` uses `overflow: hidden` only to hide a wrapped line's leading decorative "·" slot, never to truncate text.
-      if (!cur.classList.contains("oc-facts-line")) clipsText = true;
+      // `.oc-facts-line` / `.oc-status-facts` use `overflow: hidden` only to hide a wrapped line's leading decorative "·" slot, never to truncate text.
+      if (!cur.classList.contains("oc-facts-line") && !cur.classList.contains("oc-status-facts")) clipsText = true;
     }
   }
   return { clip, clipsText };
@@ -232,7 +278,7 @@ function cellOverflows(cell: HTMLTableCellElement, range: Range): boolean {
   range.selectNodeContents(cell);
   const overflowsRight = range.getBoundingClientRect().right > contentRight;
 
-  for (const factsLine of cell.querySelectorAll<HTMLElement>(".oc-facts-line")) {
+  for (const factsLine of cell.querySelectorAll<HTMLElement>(".oc-facts-line, .oc-status-facts")) {
     if (factsLine.scrollWidth > factsLine.clientWidth) return true;
   }
 
@@ -261,10 +307,10 @@ function cellOverflows(cell: HTMLTableCellElement, range: Range): boolean {
     const text = node.textContent ?? "";
     if (!text) continue;
     const { clip, clipsText } = clippingState(node.parentElement, cell);
-    const hiddenSeparator = isHiddenSeparator(node.parentElement, cell);
+    const factMark = isFactMark(node.parentElement, cell);
     const insideTime = isInsideTime(node.parentElement, cell);
     if (!text.trim()) {
-      if (blockRun && !clipsText && !hiddenSeparator && !insideTime && blockAncestor(node, cell) === blockRun.block) {
+      if (blockRun && !clipsText && !factMark && !insideTime && blockAncestor(node, cell) === blockRun.block) {
         const start = blockRun.full.length;
         blockRun.nodes.push({ node, start, end: start + text.length });
         blockRun.full += text;
@@ -295,13 +341,14 @@ function cellOverflows(cell: HTMLTableCellElement, range: Range): boolean {
       blockRun = null;
     }
 
-    if (!hiddenSeparator && text.includes("·")) {
+    if (text.includes("·")) {
       for (let i = 0; i < text.length; i += 1) {
         if (text[i] !== "·") continue;
         range.setStart(node, i);
         range.setEnd(node, i + 1);
         const dotRect = range.getBoundingClientRect();
         if (dotRect.width === 0 || dotRect.height === 0) continue;
+        if (isClippedFactMark(node.parentElement, cell, dotRect)) continue;
         let beforeIndex = -1;
         for (let j = i - 1; j >= 0; j -= 1) {
           if (!/\s/.test(text[j]!)) {
@@ -318,6 +365,8 @@ function cellOverflows(cell: HTMLTableCellElement, range: Range): boolean {
           range.setStart(prevVisible.node, prevVisible.index);
           range.setEnd(prevVisible.node, prevVisible.index + 1);
           prevRect = range.getBoundingClientRect();
+        } else {
+          prevRect = previousInlineFlexSiblingRect(block, cell);
         }
         if (prevRect && prevRect.width > 0 && prevRect.height > 0 && dotRect.top >= prevRect.bottom) {
           return true;
@@ -325,7 +374,7 @@ function cellOverflows(cell: HTMLTableCellElement, range: Range): boolean {
       }
     }
 
-    if (!hiddenSeparator) {
+    if (!factMark) {
       if (insideTime) {
         if (blockRun && blockRunSplitsUnit(blockRun, range)) return true;
         blockRun = null;
@@ -400,6 +449,9 @@ export function RegisterTable<T extends Record<string, unknown>>({
   // While the register is stacked: the box width at which the wide table did not fit.
   const [stackedAt, setStackedAt] = useState<number | null>(null);
   const retryWidthRef = useRef(0);
+  // Stacked table text recorded right after stacking; if content changes (e.g. shrinks after an
+  // async query settles or filters narrow), the register tries the wide layout again at the same width.
+  const stackedContentRef = useRef<string | null>(null);
   // What the wide table showed, and in how much room, when its cells were last checked.
   const checkedRef = useRef("");
   const columnKeys = columns.map((column) => column.key).join("\n");
@@ -416,9 +468,10 @@ export function RegisterTable<T extends Record<string, unknown>>({
 
   // The wide table shows while its box is at least 640 px and the table fits it (DESIGN.md 4.3).
   // Its cells are checked again only when its text or its box changed, not on renders that leave
-  // both alone. On stacking, the register keeps the box width and tries the wide table again only
-  // in a wider box or with new columns. A try that does not fit keeps the width that prompted it,
-  // so a box that narrowed only because the wide table brought up a scrollbar prompts no new try.
+  // both alone. On stacking, the register keeps the box width and stacked text, and tries the wide
+  // table again in a wider box, with new columns, or when its content changes (such as shrinking
+  // once secondary queries settle). A try that does not fit keeps the width that prompted it and
+  // snapshots the new stacked text, so neither scrollbars nor unchanged content prompt a loop.
   // A try commits and is checked before the browser paints.
   useLayoutEffect(() => {
     relayoutRef.current = () => {
@@ -426,14 +479,20 @@ export function RegisterTable<T extends Record<string, unknown>>({
       if (!container || !canStack || forcedNarrow) return;
       const width = boxWidth(container);
       if (width <= 0) return;
+      const table = container.querySelector("table");
       if (stackedAt !== null) {
-        if (width >= NARROW_BREAKPOINT_PX && width > stackedAt) {
-          retryWidthRef.current = width;
+        const stackedText = tableCellText(table);
+        if (stackedContentRef.current === null) {
+          stackedContentRef.current = stackedText;
+        }
+        const contentChanged = stackedText !== stackedContentRef.current;
+        if (width >= NARROW_BREAKPOINT_PX && (width > stackedAt || contentChanged)) {
+          retryWidthRef.current = Math.max(width, stackedAt);
+          stackedContentRef.current = null;
           setStackedAt(null);
         }
         return;
       }
-      const table = container.querySelector("table");
       const shown = [width, container.offsetHeight, table?.tHead?.rows[0]?.cells.length, table?.textContent].join("\n");
       if (shown === checkedRef.current) return;
       checkedRef.current = shown;
@@ -441,6 +500,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
       retryWidthRef.current = 0;
       if (width < NARROW_BREAKPOINT_PX || wideTableOverflows(container, textOverflow !== "truncate")) {
         checkedRef.current = "";
+        stackedContentRef.current = null;
         setStackedAt(Math.max(width, retryWidth));
       }
     };
@@ -449,6 +509,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
     columnKeysRef.current = columnKeys;
     if (columnsChanged && stackedAt !== null) {
       retryWidthRef.current = 0;
+      stackedContentRef.current = null;
       setStackedAt(null);
       return;
     }
