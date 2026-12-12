@@ -111,6 +111,7 @@ fn pause_aggregate_join(alias: &str) -> String {
     format!(
         "LEFT JOIN LATERAL (
             SELECT
+                COUNT(*)::bigint AS pause_count,
                 COALESCE(SUM(p.paused_days), 0)::bigint AS completed_pause_days,
                 MAX(CASE WHEN p.resumed_on IS NULL THEN p.paused_on END) AS active_paused_on
             FROM dsr_clock_pauses p
@@ -201,6 +202,7 @@ struct RawDsrRow {
     #[sqlx(json)]
     updated_by: PersonRef,
     updated_at: DateTime<Utc>,
+    pause_count: i64,
     completed_pause_days: i64,
     active_paused_on: Option<NaiveDate>,
 }
@@ -302,7 +304,7 @@ fn dsr_select_columns() -> String {
          d.anonymised_at, {anonymised_by} AS anonymised_by,
          {created_by} AS created_by, d.created_at,
          {updated_by} AS updated_by, d.updated_at,
-         pause_agg.completed_pause_days, pause_agg.active_paused_on",
+         pause_agg.pause_count, pause_agg.completed_pause_days, pause_agg.active_paused_on",
         owner = person_json("d.workspace_id", "d.owner_member_id"),
         closed_by = person_json("d.workspace_id", "d.closed_by_member_id"),
         accepted_by = person_json("d.workspace_id", "d.accepted_by_member_id"),
@@ -2901,11 +2903,12 @@ pub async fn build_period_export(
         let extended_due_on = raw.extended_due_on;
         let extension_notified_on = raw.extension_notified_on;
         let response_evidence_ref = raw.response_evidence_ref.clone();
+        let has_logged_pause = raw.pause_count > 0;
         let summary = raw.into_summary(today, settings.due_soon_days)?;
         if summary.extension_applied {
             extended_count += 1;
         }
-        if summary.total_paused_days > 0 || summary.clock_paused {
+        if has_logged_pause || summary.total_paused_days > 0 || summary.clock_paused {
             paused_count += 1;
         }
         if summary.anonymised_at.is_some() {

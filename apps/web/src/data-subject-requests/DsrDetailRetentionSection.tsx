@@ -7,12 +7,10 @@ import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { TextInput } from "@astryxdesign/core/TextInput";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
-import { PeopleRecordField } from "../evidence-retention/PlaceLegalHoldDrawer";
 import { invalidateRetentionRunQueries } from "../evidence-retention/queries";
 import { EVIDENCE_CLASS_LABELS, formatHolders } from "../evidence-retention/types";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
@@ -48,7 +46,8 @@ import {
   hasPrivacyAccess,
   listDataSubjectRequestEvents,
 } from "./api";
-import { isDsrClosed } from "./format";
+import { DsrErasureTargetField } from "./DsrErasureTargetField";
+import { hasIdentifyingValues, isDsrClosed } from "./format";
 import type {
   DataSubjectRequestDetail,
   DsrAuditEvent,
@@ -81,7 +80,7 @@ const EVENT_LABELS: Record<DsrEventKind, string> = {
   accepted: "Request accepted and system tasks opened",
   system_task_closed: "System remediation task closed",
   closed: "Response recorded and request closed",
-  anonymised: "Identifying details anonymised",
+  anonymised: "Identifying details anonymized",
   engagement_selected: "Selected for audit engagement",
   engagement_removed: "Removed from audit engagement",
 };
@@ -140,16 +139,20 @@ function DsrErasureDrawer({
   const [blockedItems, setBlockedItems] = useState<readonly DsrErasureBlockedItem[]>([]);
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [waitingForTarget, setWaitingForTarget] = useState(false);
+  const [sessionKey, setSessionKey] = useState(0);
   const [error, setError] = useState("");
   const controllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
+    setSessionKey((count) => count + 1);
     setEvidenceClass("uploaded_documents");
     setRecordId("");
     setLegalBasis("");
     setBlockedItems([]);
     setSubmitted(false);
+    setWaitingForTarget(false);
     setError("");
   }, [isOpen, request.id]);
 
@@ -159,10 +162,16 @@ function DsrErasureDrawer({
   const trimmedLegalBasis = legalBasis.trim();
   const requiresLegalBasis = blockedItems.length > 0;
 
+  const missingTargetMessage = evidenceClass === "people_records"
+    ? "Choose a workspace member or enter the people record identifier."
+    : evidenceClass === "uploaded_documents"
+      ? "Choose an uploaded document version to erase."
+      : evidenceClass === "connector_receipts"
+        ? "Choose a connector receipt to erase."
+        : "Choose an activity log entry to erase.";
+
   const recordIdError = !trimmedRecordId
-    ? (evidenceClass === "people_records"
-      ? "Choose a workspace member or enter the people record identifier."
-      : "Enter the target record ID.")
+    ? missingTargetMessage
     : codePointLength(trimmedRecordId) > RETENTION_RECORD_ID_MAX
       ? `Use up to ${RETENTION_RECORD_ID_MAX} characters.`
       : undefined;
@@ -225,10 +234,10 @@ function DsrErasureDrawer({
       if (controller.signal.aborted) return;
       rotateRequestId();
       const message = result.tombstones.length > 0 && result.retainedItems.length === 0
-        ? "Evidence deleted to digest tombstone"
+        ? "Evidence removed and deletion receipt recorded."
         : result.retainedItems.length > 0 && result.tombstones.length === 0
-          ? "Retention legal basis recorded"
-          : "Erasure execution completed";
+          ? "Retention legal basis recorded."
+          : "Erasure execution completed.";
       onExecuted(message);
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
@@ -260,14 +269,16 @@ function DsrErasureDrawer({
   return (
     <FormDrawer
       isOpen={isOpen}
+      size="wide"
       title="Execute evidence erasure"
-      subtitle={`${request.requesterRef} · Uses the shared deletion-to-tombstone path.`}
+      subtitle={`${request.requesterRef} · Removes the selected evidence and keeps a deletion receipt.`}
       onClose={onClose}
       onSubmit={() => void submit()}
       submitLabel={requiresLegalBasis ? "Record legal basis and execute" : "Execute erasure"}
       isSubmitting={busy}
+      isSubmitDisabled={waitingForTarget}
       isDirty={isDirty}
-      disabledReason={submitted && missing ? missing : undefined}
+      disabledReason={waitingForTarget ? "Loading document versions." : submitted && missing ? missing : undefined}
       error={error || undefined}
     >
       {blockedItems.length > 0 && (
@@ -294,27 +305,18 @@ function DsrErasureDrawer({
         isDisabled={busy}
       />
 
-      {evidenceClass === "people_records" ? (
-        <PeopleRecordField
-          access={access}
-          open={isOpen}
-          value={recordId}
-          onChange={(next) => handleTargetChange(evidenceClass, next)}
-          status={submitted && recordIdError ? { type: "error", message: recordIdError } : undefined}
-          isDisabled={busy}
-          onAccessChange={onAccessChange}
-        />
-      ) : (
-        <TextInput
-          label="Record ID"
-          description="Use check ID for connector receipts, documentId:vN for uploaded documents, or event ID for activity log."
-          placeholder={evidenceClass === "uploaded_documents" ? "12:v1" : "record-id"}
-          value={recordId}
-          onChange={(next) => handleTargetChange(evidenceClass, next)}
-          status={submitted && recordIdError ? { type: "error", message: recordIdError } : undefined}
-          isDisabled={busy}
-        />
-      )}
+      <DsrErasureTargetField
+        key={`${sessionKey}-${evidenceClass}`}
+        access={access}
+        open={isOpen}
+        evidenceClass={evidenceClass}
+        value={recordId}
+        onChange={(next) => handleTargetChange(evidenceClass, next)}
+        onWaitingChange={setWaitingForTarget}
+        status={submitted && recordIdError ? { type: "error", message: recordIdError } : undefined}
+        isDisabled={busy}
+        onAccessChange={onAccessChange}
+      />
 
       {requiresLegalBasis && (
         <TextArea
@@ -336,19 +338,21 @@ function DsrErasureDrawer({
 export type DsrDetailRetentionSectionProps = {
   access: WorkspaceAccess;
   request: DataSubjectRequestDetail;
+  canReadRequesterDetails: boolean;
   settings: DsrSettings;
   onAccessChange: (error?: ApiError) => void;
 };
 
 /**
  * Retention & audit trail section (unframed, aligned on the left content line): configured
- * retention rule (or "Not set"), personal data anonymisation state, cursor-paged chronological
+ * retention rule (or "Not set"), personal data anonymization state, cursor-paged chronological
  * audit trail with the standard Astryx `Pagination` bar, and shared-path evidence erasure
- * tombstones and retained legal bases for erasure requests.
+ * receipts and retained legal bases for erasure requests.
  */
 export function DsrDetailRetentionSection({
   access,
   request,
+  canReadRequesterDetails,
   settings,
   onAccessChange,
 }: DsrDetailRetentionSectionProps) {
@@ -401,7 +405,7 @@ export function DsrDetailRetentionSection({
       {showErasureSection && (
         <Region
           title="Evidence erasure and legal basis"
-          description="Delete eligible stored evidence to verifiable digest tombstones or record the legal basis for held items."
+          description="Remove stored evidence and keep a deletion receipt, or record the legal basis for items that must be kept."
           actions={canExecuteErasure ? (
             <Button
               label="Execute erasure"
@@ -416,7 +420,7 @@ export function DsrDetailRetentionSection({
           <ContentStack>
             {erasureTombstones.length > 0 && (
               <TightStack>
-                <Heading level={3}>Deleted to digest tombstones</Heading>
+                <Heading level={3}>Removed evidence receipts</Heading>
                 <Rows aria-label="Erasure tombstones">
                   {erasureTombstones.map((tombstone) => (
                     <ListItem
@@ -535,7 +539,11 @@ export function DsrDetailRetentionSection({
                   detail={<DateText value={request.anonymisedAt} />}
                 />
               ) : closed ? (
-                <StatusMark form="progress" label="Retained until anonymized" />
+                canReadRequesterDetails && !hasIdentifyingValues(request.requesterDetails) ? (
+                  <StatusMark form="plain" label="No identifying details stored" />
+                ) : (
+                  <StatusMark form="progress" label="Retained until anonymized" />
+                )
               ) : (
                 <StatusMark form="plain" label="Active request" />
               )}

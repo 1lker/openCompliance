@@ -11,6 +11,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
+import { myWorkKeys } from "../my-work/queries";
 import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -24,7 +25,6 @@ import {
   ItemLines,
   Page,
   PageFailure,
-  Region,
   RegisterTable,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
@@ -34,10 +34,17 @@ import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { dsrKeys, hasPrivacyAccess, listDataSubjectRequests } from "./api";
-import { DsrSettingsDialog, RunRetentionDialog } from "./DsrActionDialogs";
+import {
+  DsrSettingsDialog,
+  RecordOutcomeDialog,
+  ResumeClockDialog,
+  RunRetentionDialog,
+  VerifyIdentityDialog,
+} from "./DsrActionDialogs";
 import { DsrExportDialog } from "./DsrExportDialog";
 import { DsrFormDrawer } from "./DsrFormDrawer";
 import { DsrPeekDrawer } from "./DsrPeekDrawer";
+import { AcceptRequestDialog } from "./DsrTaskDialogs";
 import {
   DSR_OUTCOMES,
   DSR_QUEUE_STATES,
@@ -54,6 +61,7 @@ import {
   requestCountLabel,
   rightTypeLabel,
   verificationStatusLabel,
+  type DsrPrimaryActionKind,
 } from "./format";
 import { useDsrOwnerSave } from "./ownerSave";
 import {
@@ -68,6 +76,8 @@ import {
 } from "./route";
 import { DsrDeadlineText, DsrQueueStateText, DsrVerificationText } from "./DsrStatus";
 import type {
+  DataSubjectRequestDetail,
+  DataSubjectRequestDetailResponse,
   DataSubjectRequestPage,
   DataSubjectRequestSummary,
   DsrCounts,
@@ -79,25 +89,25 @@ import type {
   DsrVerificationStatus,
 } from "./types";
 
-const QUEUE_FILTER_OPTIONS = [
-  { value: "", label: "All states" },
-  ...DSR_QUEUE_STATES.map((state) => ({ value: state, label: queueStateLabel(state) })),
-];
+const QUEUE_FILTER_OPTIONS = DSR_QUEUE_STATES.map((state) => ({
+  value: state,
+  label: queueStateLabel(state),
+}));
 
-const RIGHT_FILTER_OPTIONS = [
-  { value: "", label: "All rights" },
-  ...DSR_RIGHT_TYPES.map((right) => ({ value: right, label: rightTypeLabel(right) })),
-];
+const RIGHT_FILTER_OPTIONS = DSR_RIGHT_TYPES.map((right) => ({
+  value: right,
+  label: rightTypeLabel(right),
+}));
 
-const VERIFICATION_FILTER_OPTIONS = [
-  { value: "", label: "All verification" },
-  ...DSR_VERIFICATION_STATUSES.map((status) => ({ value: status, label: verificationStatusLabel(status) })),
-];
+const VERIFICATION_FILTER_OPTIONS = DSR_VERIFICATION_STATUSES.map((status) => ({
+  value: status,
+  label: verificationStatusLabel(status),
+}));
 
-const OUTCOME_FILTER_OPTIONS = [
-  { value: "", label: "All outcomes" },
-  ...DSR_OUTCOMES.map((outcome) => ({ value: outcome, label: outcomeLabel(outcome) })),
-];
+const OUTCOME_FILTER_OPTIONS = DSR_OUTCOMES.map((outcome) => ({
+  value: outcome,
+  label: outcomeLabel(outcome),
+}));
 
 function latestCachedDsrPage(
   queryClient: QueryClient,
@@ -227,6 +237,10 @@ export function DataSubjectRequestsPage({
   const [exportOpen, setExportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [retentionOpen, setRetentionOpen] = useState(false);
+  const [peekAction, setPeekAction] = useState<{
+    kind: DsrPrimaryActionKind | null;
+    request: DataSubjectRequestDetail;
+  } | null>(null);
 
   // DESIGN.md §1.4: `?new=1` opens the create drawer on arrival and removes itself with replace.
   useEffect(() => {
@@ -348,7 +362,7 @@ export function DataSubjectRequestsPage({
         ? [
           { type: "divider" as const },
           {
-            label: "Run retention anonymisation",
+            label: "Run retention anonymization",
             variant: "destructive" as const,
             onClick: () => setRetentionOpen(true),
           },
@@ -414,6 +428,9 @@ export function DataSubjectRequestsPage({
             <InlineFact>{processingRoleLabel(row.processingRole)}</InlineFact>
             <InlineFact>{intakeChannelLabel(row.intakeChannel)}</InlineFact>
             <InlineFact>Received <DateText value={row.receivedOn} /></InlineFact>
+            {!wide && (
+              <InlineFact>Verification: {verificationStatusLabel(row.identityVerificationStatus)}</InlineFact>
+            )}
           </InlineFacts>
           {row.summary && (
             <Text color="secondary">{row.summary}</Text>
@@ -483,7 +500,26 @@ export function DataSubjectRequestsPage({
     />
   ) : undefined;
 
-  const activePeek = route.peekId !== null && !createOpen
+  const closePeekAction = useCallback(() => {
+    setPeekAction((current) => (current ? { ...current, kind: null } : null));
+  }, []);
+
+  const handlePeekActionSaved = useCallback(
+    (updated: DataSubjectRequestDetail, message: string) => {
+      closePeekAction();
+      markSaved(updated.id);
+      queryClient.setQueryData<DataSubjectRequestDetailResponse>(
+        dsrKeys.detail(access, updated.id),
+        (current) => (current ? { ...current, request: updated } : undefined),
+      );
+      void queryClient.invalidateQueries({ queryKey: dsrKeys.lists(access) });
+      void queryClient.invalidateQueries({ queryKey: myWorkKeys.queue(access) });
+      toast.done(message);
+    },
+    [access, closePeekAction, markSaved, queryClient, toast],
+  );
+
+  const activePeek = route.peekId !== null && !createOpen && peekAction?.kind == null
     ? {
       requestId: route.peekId,
       summary: peekSummary,
@@ -493,6 +529,65 @@ export function DataSubjectRequestsPage({
       nextId: nextRequest?.id ?? null,
     }
     : null;
+
+  const toolbar = page ? (
+    <FilterBar
+      label="Filter data subject requests"
+      count={countMeta}
+      endContent={filtered && requests.length > 0 ? (
+        <Button label="Clear filters" variant="secondary" onClick={clearFilters} />
+      ) : undefined}
+    >
+      <TextInput
+        label="Search requests"
+        isLabelHidden
+        placeholder="Search requests"
+        type="search"
+        startIcon="search"
+        hasClear
+        value={filters.search}
+        onChange={(value) => updateFilter("search", value)}
+      />
+      <Selector
+        label="Queue state"
+        isLabelHidden
+        placeholder="State"
+        hasClear
+        value={filters.queueState || null}
+        options={queueFilterOptions}
+        onChange={(value) => updateFilter("queueState", (value ?? "") as DsrQueueState | "")}
+      />
+      <Selector
+        label="Right type"
+        isLabelHidden
+        placeholder="Right"
+        hasClear
+        value={filters.requestType || null}
+        options={RIGHT_FILTER_OPTIONS}
+        onChange={(value) => updateFilter("requestType", (value ?? "") as DsrRightType | "")}
+      />
+      <Selector
+        label="Identity verification"
+        isLabelHidden
+        placeholder="Verification"
+        hasClear
+        value={filters.verificationStatus || null}
+        options={VERIFICATION_FILTER_OPTIONS}
+        onChange={(value) =>
+          updateFilter("verificationStatus", (value ?? "") as DsrVerificationStatus | "")
+        }
+      />
+      <Selector
+        label="Outcome"
+        isLabelHidden
+        placeholder="Outcome"
+        hasClear
+        value={filters.outcome || null}
+        options={OUTCOME_FILTER_OPTIONS}
+        onChange={(value) => updateFilter("outcome", (value ?? "") as DsrOutcome | "")}
+      />
+    </FilterBar>
+  ) : undefined;
 
   const overlays = (
     <>
@@ -509,11 +604,49 @@ export function DataSubjectRequestsPage({
               onPrevious={previousId ? () => stepPeek(previousId) : undefined}
               onNext={nextId ? () => stepPeek(nextId) : undefined}
               onClose={closePeek}
+              onPrimaryAction={(kind, detail) => setPeekAction({ kind, request: detail })}
               onAccessChange={onAccessChange}
             />
           );
         }}
       </OverlayPresence>
+
+      {peekAction && (
+        <>
+          <VerifyIdentityDialog
+            access={access}
+            request={peekAction.request}
+            isOpen={peekAction.kind === "identity"}
+            onClose={closePeekAction}
+            onSaved={handlePeekActionSaved}
+            onAccessChange={onAccessChange}
+          />
+          <ResumeClockDialog
+            access={access}
+            request={peekAction.request}
+            isOpen={peekAction.kind === "resume"}
+            onClose={closePeekAction}
+            onSaved={handlePeekActionSaved}
+            onAccessChange={onAccessChange}
+          />
+          <AcceptRequestDialog
+            access={access}
+            request={peekAction.request}
+            isOpen={peekAction.kind === "accept"}
+            onClose={closePeekAction}
+            onSaved={handlePeekActionSaved}
+            onAccessChange={onAccessChange}
+          />
+          <RecordOutcomeDialog
+            access={access}
+            request={peekAction.request}
+            isOpen={peekAction.kind === "response"}
+            onClose={closePeekAction}
+            onSaved={handlePeekActionSaved}
+            onAccessChange={onAccessChange}
+          />
+        </>
+      )}
 
       <DsrFormDrawer
         access={access}
@@ -605,6 +738,7 @@ export function DataSubjectRequestsPage({
           )}
         </>
       )}
+      toolbar={toolbar}
       notice={notice}
       facts={facts}
       overlays={overlays}
@@ -612,127 +746,79 @@ export function DataSubjectRequestsPage({
       {!page && listQuery.isPending ? (
         <PageSkeleton kind="register" label="Loading data subject requests" />
       ) : page ? (
-        <Region
-          title="Requests"
-          meta={countMeta}
-          actions={filtered ? (
-            <Button label="Clear filters" variant="secondary" onClick={clearFilters} />
-          ) : undefined}
-        >
-          <ContentStack>
-            {roleScopeDescription && (
-              <Text color="secondary">{roleScopeDescription}</Text>
-            )}
-            <FilterBar label="Filter data subject requests">
-              <TextInput
-                label="Search requests"
-                isLabelHidden
-                placeholder="Search reference or summary"
-                type="search"
-                value={filters.search}
-                onChange={(value) => updateFilter("search", value)}
-              />
-              <Selector
-                label="Queue state"
-                isLabelHidden
-                value={filters.queueState}
-                options={queueFilterOptions}
-                onChange={(value) => updateFilter("queueState", (value ?? "") as DsrQueueState | "")}
-              />
-              <Selector
-                label="Right type"
-                isLabelHidden
-                value={filters.requestType}
-                options={RIGHT_FILTER_OPTIONS}
-                onChange={(value) => updateFilter("requestType", (value ?? "") as DsrRightType | "")}
-              />
-              <Selector
-                label="Identity verification"
-                isLabelHidden
-                value={filters.verificationStatus}
-                options={VERIFICATION_FILTER_OPTIONS}
-                onChange={(value) =>
-                  updateFilter("verificationStatus", (value ?? "") as DsrVerificationStatus | "")
-                }
-              />
-              <Selector
-                label="Outcome"
-                isLabelHidden
-                value={filters.outcome}
-                options={OUTCOME_FILTER_OPTIONS}
-                onChange={(value) => updateFilter("outcome", (value ?? "") as DsrOutcome | "")}
-              />
-            </FilterBar>
+        <ContentStack>
+          {roleScopeDescription && (
+            <Text color="secondary">{roleScopeDescription}</Text>
+          )}
 
-            {requests.length > 0 ? (
-              <RegisterTable
-                kind="records"
-                aria-label="Data subject requests"
-                aria-busy={listQuery.isFetching}
-                data={requests}
-                idKey="id"
-                verticalAlign="middle"
-                textOverflow="wrap"
-                columns={desktopColumns}
-                narrowColumns={narrowColumns}
-                recentlySavedRowId={recentlySavedRowId}
-                onRecentlySavedEnd={clearSaved}
-                pagination={(route.before !== null || nextBefore !== null) ? (
-                  <Pagination
-                    variant="none"
-                    label="Data subject request pages"
-                    page={pageNumber}
-                    hasMore={nextBefore !== null}
-                    onChange={() => undefined}
-                    getPageHref={(target) =>
-                      dsrListHref(filters, target < pageNumber ? previousCursor : nextBefore)
-                    }
-                  />
-                ) : undefined}
-              />
-            ) : route.before !== null && page.total > 0 ? (
-              <EmptyState
-                headingLevel={3}
-                isCompact
-                title="No requests on this page"
-                description="The list changed since this page was loaded. Return to the first page to continue."
-                actions={
-                  <Button
-                    label="Go to first page"
-                    variant="secondary"
-                    onClick={() => navigateRoute({ before: null, peekId: null }, true)}
-                  />
-                }
-              />
-            ) : filtered ? (
-              <EmptyState
-                headingLevel={3}
-                isCompact
-                title="No requests match"
-                description="Change or clear the active filters to see more data subject requests."
-                actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
-              />
-            ) : (
-              <EmptyState
-                headingLevel={3}
-                isCompact
-                title="No data subject requests yet"
-                description={
-                  canManage
-                    ? "Log a request to compute the one-month statutory deadline and build your audit trail."
-                    : access.role === "reviewer"
-                      ? "Pseudonymized requests selected for your active audit engagements appear here."
-                      : "Requests logged by privacy operators appear here with their deadline status."
-                }
-                actions={
-                  canManage ? (
-                    <Button label="Log request" variant="secondary" onClick={() => setCreateOpen(true)} />
-                  ) : undefined
-                }
-              />
-            )}
-          </ContentStack>
-        </Region>
+          {requests.length > 0 ? (
+            <RegisterTable
+              kind="records"
+              aria-label="Data subject requests"
+              aria-busy={listQuery.isFetching}
+              data={requests}
+              idKey="id"
+              verticalAlign="middle"
+              textOverflow="wrap"
+              columns={desktopColumns}
+              narrowColumns={narrowColumns}
+              recentlySavedRowId={recentlySavedRowId}
+              onRecentlySavedEnd={clearSaved}
+              pagination={(route.before !== null || nextBefore !== null) ? (
+                <Pagination
+                  variant="none"
+                  label="Data subject request pages"
+                  page={pageNumber}
+                  hasMore={nextBefore !== null}
+                  onChange={() => undefined}
+                  getPageHref={(target) =>
+                    dsrListHref(filters, target < pageNumber ? previousCursor : nextBefore)
+                  }
+                />
+              ) : undefined}
+            />
+          ) : route.before !== null && page.total > 0 ? (
+            <EmptyState
+              headingLevel={2}
+              isCompact
+              title="No requests on this page"
+              description="The list changed since this page was loaded. Return to the first page to continue."
+              actions={
+                <Button
+                  label="Go to first page"
+                  variant="secondary"
+                  onClick={() => navigateRoute({ before: null, peekId: null }, true)}
+                />
+              }
+            />
+          ) : filtered ? (
+            <EmptyState
+              headingLevel={2}
+              isCompact
+              title="No requests match"
+              description="Change or clear the active filters to see more data subject requests."
+              actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
+            />
+          ) : (
+            <EmptyState
+              headingLevel={2}
+              isCompact
+              title="No data subject requests yet"
+              description={
+                canManage
+                  ? "Log a request to compute the one-month statutory deadline and build your audit trail."
+                  : access.role === "reviewer"
+                    ? "Pseudonymized requests selected for your active audit engagements appear here."
+                    : "Requests logged by privacy operators appear here with their deadline status."
+              }
+              actions={
+                canManage ? (
+                  <Button label="Log request" variant="secondary" onClick={() => setCreateOpen(true)} />
+                ) : undefined
+              }
+            />
+          )}
+        </ContentStack>
       ) : null}
     </Page>
   );

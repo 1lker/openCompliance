@@ -19,7 +19,6 @@ const PRIVACY_LABELS: Record<PrivacyView, string> = {
   "processing-activities": "Processing activities",
 };
 
-const PRIVACY_AREA_DESCRIPTION = "Data subject requests and GDPR Article 30 processing activities.";
 const REVIEWER_DSR_DESCRIPTION = "Pseudonymized data subject requests selected for your open audit engagements.";
 const DETAIL_BREADCRUMBS: readonly BreadcrumbSegment[] = [{ label: "Privacy" }];
 
@@ -62,10 +61,11 @@ function PrivacyTabs({
 
 /**
  * Area host for Privacy views (`Data subject requests` and `Processing activities`).
- * On multi-tab list views, uses `"Privacy"` with a Privacy-wide description, `Privacy / <List>`
- * linkless ancestor breadcrumbs, and plain `AreaNav` section links. Single-tab roles keep their
- * list title (with a read-only description for Reviewer) and linkless `Privacy / <List>`
- * breadcrumbs; record details keep their own title with a linkless `Privacy` ancestor breadcrumb.
+ * On multi-tab list views, uses `"Privacy"` with each active tab's own plain description,
+ * `Privacy / <List>` linkless ancestor breadcrumbs, and plain `AreaNav` section links. Single-tab
+ * roles keep their list title (with a read-only description for Reviewer) and linkless
+ * `Privacy / <List>` breadcrumbs; record details keep their own title with a linkless `Privacy`
+ * ancestor breadcrumb.
  */
 export default function PrivacyShell({
   view,
@@ -102,9 +102,8 @@ export default function PrivacyShell({
     [isDetail, view],
   );
 
-  const descriptionOverride = isMultiTabList
-    ? PRIVACY_AREA_DESCRIPTION
-    : !isDetail && access?.role === "reviewer" && view === "data-subject-requests"
+  const descriptionOverride =
+    !isDetail && access?.role === "reviewer" && view === "data-subject-requests"
       ? REVIEWER_DSR_DESCRIPTION
       : undefined;
 
