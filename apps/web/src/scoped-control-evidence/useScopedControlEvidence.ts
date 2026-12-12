@@ -5,6 +5,7 @@ import { listScopeEntries, type ScopeEntry, type ScopePage } from "../program-sc
 import { ApiError, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import {
+  type Click,
   clearScopedDrillDownState,
   peekScopedDrillDown,
   recordScopedDrillDown,
@@ -570,7 +571,7 @@ export function useScopedControlEvidence(
     }
   }, [loadMoreControls, loadReadinessFirstPage, readinessErrorKind, selectedScopeId, shown]);
 
-  const recordControlDrillDown = useCallback((event: Pick<globalThis.MouseEvent, "defaultPrevented" | "button" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey">, controlId: string) => {
+  const recordControlDrillDown = useCallback((event: Click, controlId: string) => {
     const scopeId = shown?.scopeEntry.id;
     if (!scopeId) return;
     recordScopedDrillDown(event, access, {
@@ -647,6 +648,5 @@ export function useScopedControlEvidence(
     selectorRef,
     loadOlderScopesRef,
     loadMoreRef,
-    controlLink,
   };
 }

@@ -52,7 +52,7 @@ function decodeSnapshot(value: unknown): ScopedDrillDownSnapshot | undefined {
   };
 }
 
-type Click = Pick<globalThis.MouseEvent, "defaultPrevented" | "button" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey">;
+export type Click = Pick<globalThis.MouseEvent, "defaultPrevented" | "button" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey">;
 
 function isPlainActivation(event: Click): boolean {
   return (
