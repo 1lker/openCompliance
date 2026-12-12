@@ -156,47 +156,10 @@ fn test_app(pool: &PgPool) -> Router {
     crate::app(
         AppState {
             pool: pool.clone(),
-            access: AccessPolicy::private_for_tests(vec![ORIGIN.to_owned()]),
             evidence_store: None,
-            connector_inventory_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
             github: None,
-            google: None,
-            google_cloud: None,
-            slack: None,
-            azure: None,
-            aws: None,
-            entra: None,
-            okta: None,
-            rippling: None,
-            bamboohr: None,
-            deel: None,
-            intune: None,
-            jamf_pro: None,
-            kandji: None,
-            crowdstrike_falcon: None,
-            microsoft_defender_endpoint: None,
-            datadog: None,
-            knowbe4: None,
-            onepassword: None,
-            pagerduty: None,
-            jira: None,
-            linear: None,
-            snyk: None,
-            jumpcloud: None,
-            supabase: None,
-            vercel: None,
-            cloudflare: None,
-            netlify: None,
-            heroku: None,
-            render: None,
-            digitalocean: None,
-            mongodb_atlas: None,
-            azure_devops: None,
-            bitbucket: None,
-            gitlab: None,
-            email_domains: false,
-            encryption_secret: None,
-            notifications: None,
         },
         Path::new("unused"),
     )
@@ -1306,7 +1269,9 @@ async fn custom_rules_push_emits_on_transition_and_skips_passing_replays_and_unc
     let token_value = created_token["value"].as_str().unwrap().to_owned();
 
     let now = Utc::now();
-    let ts = |hours_ago: i64| (now - Duration::hours(hours_ago)).to_rfc3339_opts(SecondsFormat::Secs, true);
+    let ts = |hours_ago: i64| {
+        (now - Duration::hours(hours_ago)).to_rfc3339_opts(SecondsFormat::Secs, true)
+    };
 
     // 1. Passing push -> 0 events.
     let (status, _) = push_custom_result(
