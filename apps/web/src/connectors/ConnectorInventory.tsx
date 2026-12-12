@@ -22,6 +22,7 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import { connectorRowHealth } from "./connectionState";
 import ConnectorDrawer, { type DrawerTask } from "./ConnectorDrawer";
 import ConnectorTable, { type ConnectorAction, type ConnectorLayout } from "./ConnectorTable";
 import {
@@ -55,8 +56,6 @@ const CATEGORY_OPTIONS: { value: CategoryFilter; label: string }[] = [
   })),
 ];
 
-const COVERAGE_STALE_TIME_MS = 60_000;
-
 type RowBucket = "attention" | "connected" | "ready" | "not_enabled";
 
 const BUCKET_RANK: Record<RowBucket, number> = {
@@ -68,27 +67,21 @@ const BUCKET_RANK: Record<RowBucket, number> = {
 
 function rowBucket(row: ConnectorRow): RowBucket {
   if (row.kind === "not_enabled") return "not_enabled";
-  if (row.kind === "inventory") {
-    if (row.connector.collection !== "connected") return "ready";
-    return row.connector.health === "failing" || row.connector.health === "degraded" ? "attention" : "connected";
+  const health = connectorRowHealth(row);
+  if (health === "failing" || health === "degraded" || health === "revoked" || health === "failed") {
+    return "attention";
   }
-  if (row.read.status === "failed") return "attention";
-  if (row.read.status === "loading") return "ready";
-  const { health } = row.read.connection;
-  if (health === "failing" || health === "degraded") return "attention";
   if (health === "verified" || health === "configured") return "connected";
   return "ready";
 }
 
 function matchesStatusFilter(row: ConnectorRow, filter: StatusFilter): boolean {
   if (filter === "all") return true;
-  const bucket = rowBucket(row);
-  if (filter === "attention") return bucket === "attention";
-  if (filter === "connected") {
-    if (row.kind === "own" && row.read.status === "failed") return false;
-    return bucket === "connected" || bucket === "attention";
-  }
-  return bucket === "ready" || bucket === "not_enabled";
+  const health = connectorRowHealth(row);
+  const needsAttention = health === "failing" || health === "degraded" || health === "revoked";
+  if (filter === "attention") return needsAttention || health === "failed";
+  if (filter === "connected") return health === "verified" || health === "configured" || needsAttention;
+  return health === "not_configured" || health === "loading";
 }
 
 function sortConnectorRows(rows: readonly ConnectorRow[]): ConnectorRow[] {
@@ -171,7 +164,6 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
     queryFn: ({ signal }) => readConnectorCoverage(access, signal),
     enabled: canReadCoverage,
     retry: false,
-    staleTime: COVERAGE_STALE_TIME_MS,
     meta: { shellBackground: true },
   });
   const toast = useActionToast();
@@ -308,6 +300,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   const retry = () => {
     if (vm.status === "error") void vm.reload();
     retryOwn();
+    if (canReadCoverage && coverageQuery.isError) void coverageQuery.refetch();
   };
   if (!vm.connectors) {
     return (

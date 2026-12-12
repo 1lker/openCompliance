@@ -1,5 +1,6 @@
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
+import { connectorCoverageKeys } from "../connector-coverage/queries";
 import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
 import { listPacks, packKey, readGaps, readReadiness, type PackKey, type ReadinessReading } from "./transport";
@@ -41,6 +42,7 @@ export function invalidatePackReads(queryClient: QueryClient, access: WorkspaceA
     queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true }),
     queryClient.invalidateQueries({ queryKey: packKeys.gaps(access, pack), exact: true }),
     queryClient.invalidateQueries({ queryKey: packKeys.readinessReadings(access, pack) }),
+    queryClient.invalidateQueries({ queryKey: connectorCoverageKeys.view(access), exact: true }),
   ]);
 }
 

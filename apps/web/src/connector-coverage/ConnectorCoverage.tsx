@@ -5,7 +5,7 @@ import { useCallback } from "react";
 import type { WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
 import { ApiError } from "../shared/apiError";
-import { Page, PageFailure } from "../ui/layout";
+import { Page, PageFailure, Region } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -99,10 +99,15 @@ export default function ConnectorCoverage({ access, search, onNavigateSearch, on
     >
       <FrameworkCounts frameworks={coverage.frameworks} />
       {canOpenConnectors ? (
-        <Text color="secondary">
-          Browse automated tests and active-framework requirements for each connector in{" "}
-          <Link href={workspaceHref("connectors")} type="inherit" hasUnderline>All connectors</Link>.
-        </Text>
+        <Region
+          title="Connectors"
+          meta={coverage.connectors.length === 1 ? "1 connector" : `${coverage.connectors.length} connectors`}
+        >
+          <Text color="secondary">
+            Inspect each connector&apos;s tests and mapped requirements in{" "}
+            <Link href={workspaceHref("connectors")} type="inherit" hasUnderline>All connectors</Link>.
+          </Text>
+        </Region>
       ) : (
         <ConnectorList
           connectors={coverage.connectors}

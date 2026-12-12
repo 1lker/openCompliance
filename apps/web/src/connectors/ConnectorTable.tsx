@@ -4,6 +4,7 @@ import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table"
 import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { Fragment, type ReactNode } from "react";
+import { connectorPeekHref } from "../connector-coverage/display";
 import {
   coverageSummaryLabel,
   formatFrameworkSummary,
@@ -11,13 +12,14 @@ import {
   type ConnectorCoverageSummary,
 } from "../connector-coverage/summary";
 import { DateText } from "../ui/DateText";
-import { InlineRow, RegisterTable, TableRowButton, TightStack } from "../ui/layout";
+import { InlineRow, RegisterTable, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import type { StatusTextSize } from "../ui/status/StatusMark";
 import { DisconnectedBy } from "./CollectionNotice";
-import { connectionState } from "./connectionState";
+import { connectionState, connectorRowHealth } from "./connectionState";
 import { providerDisplay } from "./providerDisplay";
 import {
   reconnectsOnOwnScreen,
@@ -151,19 +153,18 @@ const NO_SECRET_REFERENCE = "No secret reference";
 
 /** Connected, needs attention or not connected, drawn as connection health, with `reason` after it where given. */
 function StatusMark({ row, reason, size }: { row: ConnectorRow; reason?: string; size?: StatusTextSize }) {
-  if (row.kind === "inventory") return <ConnectorHealthText state={connectionState(row.connector).state} reason={reason} size={size} />;
-  if (row.kind === "not_enabled") return <ConnectorHealthText state="not_configured" reason={reason} size={size} />;
-  if (row.read.status === "loading") {
+  const health = connectorRowHealth(row);
+  if (health === "loading") {
     return reason ? <InlineRow><Pending /><Text type="supporting">{reason}</Text></InlineRow> : <Pending />;
   }
-  if (row.read.status === "failed") {
+  if (health === "failed") {
     return (
       <Text type={size === "supporting" ? "supporting" : undefined} color="secondary">
         {reason ? `${NOT_AVAILABLE} · ${reason}` : NOT_AVAILABLE}
       </Text>
     );
   }
-  return <ConnectorHealthText state={row.read.connection.health} reason={reason} size={size} />;
+  return <ConnectorHealthText state={health} reason={reason} size={size} />;
 }
 
 /**
@@ -232,44 +233,58 @@ function RunsCell({ row }: { row: ConnectorRow }) {
   );
 }
 
-function CoversSummary({ summary, hasFrameworks }: { summary: ConnectorCoverageSummary; hasFrameworks: boolean }) {
-  const frameworkSummary = formatFrameworkSummary(summary.frameworks);
-  return (
-    <TightStack>
-      <Text hasTabularNumbers>{testCountLabel(summary.testCount)}</Text>
-      {frameworkSummary ? (
-        <Text type="supporting" color="secondary" hasTabularNumbers>{frameworkSummary}</Text>
-      ) : hasFrameworks ? (
-        <Text type="supporting" color="secondary">No mapped requirements</Text>
-      ) : null}
-    </TightStack>
-  );
-}
-
 function CoversCell({
   provider,
   summary,
   hasFrameworks,
   selected,
+  inline = false,
   onInspect,
 }: {
   provider: ConnectorProvider;
   summary: ConnectorCoverageSummary | undefined;
   hasFrameworks: boolean;
   selected: boolean;
+  inline?: boolean;
   onInspect?: (provider: ConnectorProvider) => void;
 }) {
   if (!summary) return <Text type="supporting" color="secondary">No tests</Text>;
-  const label = coverageSummaryLabel(summary, hasFrameworks);
-  if (!onInspect) return <CoversSummary summary={summary} hasFrameworks={hasFrameworks} />;
-  return (
-    <TableRowButton
-      label={`View tests for ${providerDisplay[provider].label}: ${label}`}
-      selected={selected}
-      onClick={() => onInspect(provider)}
+  const testsLabel = testCountLabel(summary.testCount);
+  const frameworkSummary = formatFrameworkSummary(summary.frameworks);
+  const supportingText = frameworkSummary || (hasFrameworks ? "No mapped requirements" : "");
+  const accessibleLabel = `View tests for ${providerDisplay[provider].label}: ${coverageSummaryLabel(summary, hasFrameworks)}`;
+  const trigger = onInspect ? (
+    <Link
+      href={connectorPeekHref(provider)}
+      type="inherit"
+      hasUnderline
+      label={accessibleLabel}
+      aria-current={selected ? "true" : undefined}
+      onClick={(event) => {
+        if (!isPlainLinkClick(event)) return;
+        event.preventDefault();
+        onInspect(provider);
+      }}
     >
-      <CoversSummary summary={summary} hasFrameworks={hasFrameworks} />
-    </TableRowButton>
+      {testsLabel}
+    </Link>
+  ) : testsLabel;
+
+  if (inline) {
+    return (
+      <Text type="supporting" color="secondary" hasTabularNumbers>
+        {trigger}
+        {supportingText ? ` · ${supportingText}` : null}
+      </Text>
+    );
+  }
+  return (
+    <TightStack>
+      <Text hasTabularNumbers>{trigger}</Text>
+      {supportingText ? (
+        <Text type="supporting" color="secondary" hasTabularNumbers>{supportingText}</Text>
+      ) : null}
+    </TightStack>
   );
 }
 
@@ -313,6 +328,7 @@ function ConnectorIdentity({
           summary={coverage}
           hasFrameworks={hasFrameworks}
           selected={inspected}
+          inline
           onInspect={onInspectCoverage}
         />
       )}
