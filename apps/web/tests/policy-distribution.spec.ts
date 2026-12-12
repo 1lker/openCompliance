@@ -1719,7 +1719,8 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
 
   // Start from /policies so browser Back cleanly unmounts PolicyRecord for abort checks later.
   await page.goto("/policies");
-  await page.getByRole("table", { name: "Policies" }).getByRole("button", { name: POLICY_TITLE, exact: true }).click();
+  await page.getByRole("table", { name: "Policies" }).getByRole("link", { name: POLICY_TITLE, exact: true }).click();
+  await page.getByRole("dialog", { name: POLICY_TITLE }).getByRole("link", { name: "Open full record", exact: true }).click();
   await page.getByRole("button", { name: "Acknowledgements", exact: true }).click();
   const ackRegion = page.getByRole("region", { name: "Acknowledgements", exact: true });
   const recipientsTable = ackRegion.getByRole("table", { name: "Policy acknowledgement recipients" });
@@ -1883,7 +1884,8 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
   });
 
   await page.goto("/policies");
-  await page.getByRole("table", { name: "Policies" }).getByRole("button", { name: POLICY_TITLE, exact: true }).click();
+  await page.getByRole("table", { name: "Policies" }).getByRole("link", { name: POLICY_TITLE, exact: true }).click();
+  await page.getByRole("dialog", { name: POLICY_TITLE }).getByRole("link", { name: "Open full record", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/policies/${POLICY_ID}$`));
 
   holdAssignSubmit = true;
@@ -1900,7 +1902,8 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
   await expect(notifications(page).getByText(/Round \d+ issued/)).toHaveCount(0);
 
   holdSettingsSubmit = true;
-  await page.getByRole("table", { name: "Policies" }).getByRole("button", { name: POLICY_TITLE, exact: true }).click();
+  await page.getByRole("table", { name: "Policies" }).getByRole("link", { name: POLICY_TITLE, exact: true }).click();
+  await page.getByRole("dialog", { name: POLICY_TITLE }).getByRole("link", { name: "Open full record", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/policies/${POLICY_ID}$`));
   await page.getByRole("button", { name: "More policy actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Distribution settings" }).click();

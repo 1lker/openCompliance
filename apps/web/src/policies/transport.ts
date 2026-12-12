@@ -19,7 +19,6 @@ import { LONG_CONTENT_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 
 type Schemas = components["schemas"];
 type Create = paths["/api/program/policies"]["post"]["requestBody"]["content"]["application/json"];
-type Append = paths["/api/program/policies/{id}/revisions"]["post"]["requestBody"]["content"]["application/json"];
 type Review = paths["/api/program/policies/{id}/revisions/{revision}/review"]["post"]["requestBody"]["content"]["application/json"];
 type Publish = paths["/api/program/policies/{id}/revisions/{revision}/publish"]["post"]["requestBody"]["content"]["application/json"];
 type Submit = paths["/api/program/policies/{id}/revisions/{revision}/submit"]["post"]["requestBody"]["content"]["application/json"];

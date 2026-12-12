@@ -289,7 +289,6 @@ export default function PolicyHistory({
           <FilterBar label="Filter version history" count={timelineCountText}>
             <SegmentedControl
               label="History lookup mode"
-              isLabelHidden
               value={mode}
               onChange={(value) => setMode(value as LookupMode)}
             >

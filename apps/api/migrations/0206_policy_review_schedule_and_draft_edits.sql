@@ -10,7 +10,9 @@ SELECT lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision AS in_for
 FROM program_policy_revision_lifecycle lifecycle
 JOIN program_policies policy
     ON (policy.workspace_id, policy.id) = (lifecycle.workspace_id, lifecycle.policy_id)
-JOIN program_policy_publications publication USING (workspace_id, policy_id, revision)
+JOIN program_policy_publications publication
+    ON (publication.workspace_id, publication.policy_id, publication.revision)
+       = (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
 LEFT JOIN LATERAL (
     SELECT periodic.next_review_on, periodic.reviewed_at
     FROM program_policy_periodic_reviews periodic
