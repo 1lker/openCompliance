@@ -307,6 +307,10 @@ pub struct EvidenceItem {
     /// Distinct covering checks whose pinned outcome is failed.
     #[serde(default)]
     failed_check_count: i64,
+    /// Timestamp of the newest covering check whose pinned outcome is failed, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    latest_failed_check_at: Option<DateTime<Utc>>,
     /// Distinct covering checks whose pinned outcome is insufficient evidence or unreported custom rule.
     #[serde(default)]
     insufficient_check_count: i64,
@@ -334,6 +338,7 @@ struct ItemRow {
     latest_check: Option<DbJson<LinkedEvidenceCheck>>,
     check_count: i64,
     failed_check_count: i64,
+    latest_failed_check_at: Option<DateTime<Utc>>,
     insufficient_check_count: i64,
     linked_check_ids: Vec<String>,
     latest_evidence_on: Option<NaiveDate>,
@@ -370,6 +375,7 @@ impl ItemRow {
             latest_check,
             check_count: self.check_count,
             failed_check_count: self.failed_check_count,
+            latest_failed_check_at: self.latest_failed_check_at,
             insufficient_check_count: self.insufficient_check_count,
             linked_check_ids: self.linked_check_ids,
             revised_by: self.revised_by.0,
@@ -518,6 +524,7 @@ fn item_query(filter: &str) -> String {
                 newest.document AS latest_document, linked.count AS document_count,
                 newest_check.linked_check AS latest_check, linked_checks.count AS check_count,
                 linked_checks.failed_count AS failed_check_count,
+                linked_checks.latest_failed_check_at AS latest_failed_check_at,
                 linked_checks.insufficient_count AS insufficient_check_count,
                 linked_checks.check_ids AS linked_check_ids,
                 {latest_evidence_on} AS latest_evidence_on,
@@ -565,6 +572,7 @@ fn item_query(filter: &str) -> String {
          CROSS JOIN LATERAL (
              SELECT count(*) AS count,
                     count(DISTINCT l.check_id) FILTER (WHERE l.result = 'failed') AS failed_count,
+                    max(l.checked_at) FILTER (WHERE l.result = 'failed') AS latest_failed_check_at,
                     count(DISTINCT l.check_id) FILTER (
                         WHERE l.result = 'insufficient_evidence'
                            OR (l.result = 'passed' AND ({not_reported}))

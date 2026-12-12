@@ -16713,6 +16713,11 @@ export interface components {
             insufficientCheckCount?: number;
             latestCheck: null | components["schemas"]["LinkedEvidenceCheck"];
             latestDocument: null | components["schemas"]["LinkedEvidenceDocument"];
+            /**
+             * Format: date-time
+             * @description Timestamp of the newest covering check whose pinned outcome is failed, if any.
+             */
+            latestFailedCheckAt?: string | null;
             /** @description The shipped item it was attached from; absent for items the team added. */
             libraryItemId: string | null;
             /** @description Distinct check IDs currently covering this item on the control's current revision. */
@@ -73007,7 +73012,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The current risk revision changed */
+            /** @description The current risk revision changed, the risk is closed, or the control is retired */
             409: {
                 headers: {
                     [name: string]: unknown;

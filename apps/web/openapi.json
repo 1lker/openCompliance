@@ -50920,7 +50920,7 @@
             }
           },
           "409": {
-            "description": "The current risk revision changed",
+            "description": "The current risk revision changed, the risk is closed, or the control is retired",
             "content": {
               "application/json": {
                 "schema": {
@@ -89952,6 +89952,14 @@
                     "$ref": "#/components/schemas/LinkedEvidenceDocument"
                   }
                 ]
+              },
+              "latestFailedCheckAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "Timestamp of the newest covering check whose pinned outcome is failed, if any."
               },
               "libraryItemId": {
                 "type": [

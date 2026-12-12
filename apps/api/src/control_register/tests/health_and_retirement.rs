@@ -2284,6 +2284,16 @@ async fn health_latest_failed_check_at_item_linked_check_ids_and_readiness_parit
         .collect();
     assert!(linked_ids.contains(&older_fail.as_str()), "{items_page}");
     assert!(linked_ids.contains(&newer_insuff.as_str()), "{items_page}");
+    assert_eq!(
+        items_page["items"][0]["latestFailedCheckAt"],
+        current["health"]["latestFailedCheckAt"],
+        "evidence item latestFailedCheckAt must match the failing check timestamp: {items_page}"
+    );
+    assert_ne!(
+        items_page["items"][0]["latestFailedCheckAt"],
+        items_page["items"][0]["latestCheck"]["checkedAt"],
+        "evidence item latestFailedCheckAt must not report the newer insufficient check timestamp: {items_page}"
+    );
 
     // 2. Periodic item with interval: null inherits quarterly control interval in framework readiness (595-10a).
     let (status, per_ctrl) = call(
@@ -2531,4 +2541,288 @@ async fn health_latest_failed_check_at_item_linked_check_ids_and_readiness_parit
     let nr_current = read_current_from_revisions(&app, &operator, &nr_id).await;
     assert_eq!(nr_current["health"]["state"], "check_insufficient");
     assert_eq!(nr_current["health"]["notReportedChecks"], 1);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn retiring_control_clears_scope_open_work_blocks_risk_treatment_and_iso_traceability() {
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let today = utc_day(&pool, 0).await;
+    let next_year = utc_day(&pool, 365).await;
+
+    // Activate ISO 27001 so `/api/iso-27001/readiness` returns live traceability.
+    let (status, act) = call(
+        &app,
+        "/api/framework-packs/shipped/iso-iec-27001/2022/activation",
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "act-iso-595-14",
+            "active": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{act}");
+
+    // Create two controls: C1 will be linked to scope + risk before retiring; C2 will be retired
+    // before attempting to attach it as a risk-treatment control.
+    let (status, c1_created) = call(
+        &app,
+        CONTROLS,
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "ctrl-595-14-1",
+            "title": "Legacy firewall rule review",
+            "objective": "Review legacy firewall rules.",
+            "scope": "Legacy perimeter",
+            "ownerMemberId": "operator",
+            "applicability": "applicable",
+            "nextReviewOn": next_year
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{c1_created}");
+    let c1_id = c1_created["control"]["id"].as_str().unwrap().to_owned();
+
+    let (status, c2_created) = call(
+        &app,
+        CONTROLS,
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "ctrl-595-14-2",
+            "title": "Decommissioned VPN check",
+            "objective": "Verify legacy VPN gateway.",
+            "scope": "Legacy VPN",
+            "ownerMemberId": "operator",
+            "applicability": "applicable",
+            "nextReviewOn": next_year
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{c2_created}");
+    let c2_id = c2_created["control"]["id"].as_str().unwrap().to_owned();
+
+    // 1. Scope entry linked to C1 with an open evidence request.
+    let (status, scope_created) = call(
+        &app,
+        "/api/program/scope",
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "scope-595-14",
+            "kind": "system",
+            "name": "Legacy Edge",
+            "description": "Legacy perimeter gateway."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{scope_created}");
+    let scope_id = scope_created["entry"]["id"].as_str().unwrap().to_owned();
+
+    let (status, linked_scope) = call(
+        &app,
+        &format!("{CONTROLS}/{c1_id}/scope-links"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "expectedRevision": 1,
+            "scopeEntryId": scope_id
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{linked_scope}");
+
+    let (status, ev_req) = call(
+        &app,
+        &format!("{CONTROLS}/{c1_id}/evidence-requests"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "ev-req-595-14",
+            "expectedRevision": 1,
+            "assigneeMemberId": "operator",
+            "prompt": "Provide firewall rule export.",
+            "dueOn": today
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{ev_req}");
+
+    let (status, open_before) = call(
+        &app,
+        &format!("/api/program/scope/{scope_id}/open-work"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{open_before}");
+    assert_eq!(open_before["openEvidenceRequests"], 1, "{open_before}");
+    assert_eq!(
+        open_before["evidenceRequests"].as_array().unwrap().len(),
+        1,
+        "{open_before}"
+    );
+
+    // 2. Mitigate risk linked to C1 as a treatment control.
+    let (status, risk_created) = call(
+        &app,
+        "/api/program/risks",
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "risk-595-14",
+            "title": "Unrestricted ingress traffic",
+            "riskStatement": "Open perimeter ports could expose internal services.",
+            "ownerMemberId": "operator",
+            "likelihood": "high",
+            "impact": "high",
+            "treatment": {
+                "strategy": "mitigate",
+                "rationale": "Review firewall rules regularly."
+            }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{risk_created}");
+    let risk_id = risk_created["risk"]["id"].as_str().unwrap().to_owned();
+
+    let (status, attached) = call(
+        &app,
+        &format!("/api/program/risks/{risk_id}/treatment-controls"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "expectedRiskRevision": 1,
+            "controlId": c1_id,
+            "controlRevision": 1
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{attached}");
+
+    // Before retirement: ISO 27001 traceability lists C1 as an active mitigating control.
+    let (status, iso_before) = call(&app, "/api/iso-27001/readiness", Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{iso_before}");
+    let row_before = iso_before["traceability"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["riskId"] == risk_id)
+        .expect("risk traceability row before retirement");
+    assert_eq!(
+        row_before["controls"].as_array().unwrap().len(),
+        1,
+        "{row_before}"
+    );
+    assert_eq!(row_before["controls"][0]["controlId"], c1_id);
+    assert!(
+        !row_before["traceGaps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|g| g == "no_linked_control"),
+        "{row_before}"
+    );
+
+    // Retire both C1 and C2.
+    for (cid, req_id) in [(&c1_id, "retire-595-14-1"), (&c2_id, "retire-595-14-2")] {
+        let (status, retired) = call(
+            &app,
+            &format!("{CONTROLS}/{cid}/retire"),
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "requestId": req_id,
+                "reason": "System decommissioned."
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{retired}");
+    }
+
+    // (a) Scope open-work drops the retired control's open evidence request.
+    let (status, open_after) = call(
+        &app,
+        &format!("/api/program/scope/{scope_id}/open-work"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{open_after}");
+    assert_eq!(
+        open_after["openEvidenceRequests"], 0,
+        "retired control requests must not count in scope open-work: {open_after}"
+    );
+    assert_eq!(
+        open_after["evidenceRequests"].as_array().unwrap().len(),
+        0,
+        "retired control requests must not appear in scope open-work: {open_after}"
+    );
+
+    // (b) Risk-treatment attachment rejects retired controls with 409 control_retired (fresh and replay).
+    for cid in [&c2_id, &c1_id] {
+        let (status, refused) = call(
+            &app,
+            &format!("/api/program/risks/{risk_id}/treatment-controls"),
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "expectedRiskRevision": 1,
+                "controlId": cid,
+                "controlRevision": 1
+            })),
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::CONFLICT,
+            "attaching retired control {cid} must return 409: {refused}"
+        );
+        assert_eq!(refused["error"], "control_retired", "{refused}");
+    }
+
+    // (c) Default controls list (backing the risk-treatment control picker) hides both retired controls.
+    let (status, picker_list) = call(&app, CONTROLS, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{picker_list}");
+    assert!(
+        picker_list["controls"].as_array().unwrap().is_empty(),
+        "default control picker query must hide retired controls: {picker_list}"
+    );
+
+    // (d) ISO 27001 traceability no longer counts C1 as active and flags no_linked_control.
+    let (status, iso_after) = call(&app, "/api/iso-27001/readiness", Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{iso_after}");
+    let row_after = iso_after["traceability"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["riskId"] == risk_id)
+        .expect("risk traceability row after retirement");
+    assert!(
+        row_after["controls"].as_array().unwrap().is_empty(),
+        "retired control must not appear as active in ISO traceability: {row_after}"
+    );
+    assert!(
+        row_after["traceGaps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|g| g == "no_linked_control"),
+        "risk whose only treatment control retired must report no_linked_control: {row_after}"
+    );
 }
