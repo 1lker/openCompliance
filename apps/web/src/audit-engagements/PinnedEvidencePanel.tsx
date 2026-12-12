@@ -18,7 +18,7 @@ import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, InlineFacts, InlineRow, MachineText, PageFailure, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, InlineRow, MachineText, PageFailure, Rows, TightStack } from "../ui/layout";
 import { personName, personStatus } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -216,7 +216,7 @@ export function PinnedEvidencePanel({
                 </Heading>
                 {isRedacted && <LifecycleText kind="retention" state="redacted" />}
               </InlineRow>
-              {headerActions}
+              {headerActions && <Actions>{headerActions}</Actions>}
             </InlineRow>
             {headerNavigation}
           </TightStack>
@@ -247,7 +247,7 @@ export function PinnedEvidencePanel({
               <CheckResultBadge result={parsedCheck.status} />
               {isRedacted && <LifecycleText kind="retention" state="redacted" />}
             </InlineRow>
-            {headerActions}
+            {headerActions && <Actions>{headerActions}</Actions>}
           </InlineRow>
           {headerNavigation}
           <Text as="p" color="secondary">{parsedCheck.description}</Text>
@@ -402,7 +402,7 @@ export function PinnedEvidencePanel({
               </Heading>
               <LifecycleText kind="finding" state={report.outcome} />
             </InlineRow>
-            {headerActions}
+            {headerActions && <Actions>{headerActions}</Actions>}
           </InlineRow>
           {headerNavigation}
         </TightStack>
