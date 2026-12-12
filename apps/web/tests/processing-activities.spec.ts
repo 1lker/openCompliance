@@ -187,6 +187,8 @@ test("persists search, role, review and DPIA filters in the URL across reloads a
       if (reviewState && item.reviewState !== reviewState) return false;
       const dpiaStatus = params.get("dpiaStatus");
       if (dpiaStatus && item.dpiaStatus !== dpiaStatus) return false;
+      if (params.get("missingLegalBasis") === "true" && (item.role !== "controller" || item.legalBasis !== null)) return false;
+      if (params.get("missingRetention") === "true" && item.retentionPeriod !== null) return false;
       return true;
     });
     return route.fulfill({
@@ -242,6 +244,27 @@ test("persists search, role, review and DPIA filters in the URL across reloads a
   expect(
     requests.some((params) => params.get("reviewState") === "overdue" && params.get("dpiaStatus") === "required"),
   ).toBe(true);
+
+  // Missing details filter controls missingLegalBasis and missingRetention in the URL and offers Clear filters.
+  await page.goto("/processing-activities");
+  const missingDetailsFilter = page.getByRole("combobox", { name: "Missing details" });
+  await expect(missingDetailsFilter).toBeVisible();
+  await missingDetailsFilter.click();
+  await page.getByRole("option", { name: "Missing retention", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/missingRetention=true/);
+  await expect(page.getByRole("link", { name: telemetryActivity.name })).toBeVisible();
+  await expect(page.getByRole("link", { name: billingActivity.name })).toHaveCount(0);
+  expect(requests.some((params) => params.get("missingRetention") === "true")).toBe(true);
+
+  await page.reload();
+  await expect(page).toHaveURL(/missingRetention=true/);
+  await expect(page.getByRole("link", { name: telemetryActivity.name })).toBeVisible();
+  const clearFilterBarButton = page.getByRole("button", { name: "Clear filters", exact: true });
+  await expect(clearFilterBarButton).toBeVisible();
+  await clearFilterBarButton.click();
+  await expect(page).toHaveURL(/\/privacy\/processing-activities$/);
+  await expect(page.getByRole("link", { name: billingActivity.name })).toBeVisible();
 });
 
 test("pages processing activities by cursor and keeps loaded rows under Retry on transient failure", async ({ page }) => {
@@ -811,7 +834,7 @@ test("pages the Activity tab across multiple server pages without silently trunc
       revision: rev,
       change: rev === 1 ? "created" : "reviewed",
       name: "Employee access logs",
-      reviewNote: rev === 1 ? "Initial activity baseline recorded." : `Review checkpoint ${rev}`,
+      reviewNote: rev === 1 ? null : `Review checkpoint ${rev}`,
       revisedAt: `2026-11-${day}T${hour}:00:00Z`,
     });
   });
@@ -840,18 +863,87 @@ test("pages the Activity tab across multiple server pages without silently trunc
 
   await page.goto("/processing-activities/106?tab=activity");
   await expect(page.getByText("Review checkpoint 35")).toBeVisible();
-  await expect(page.getByText("Initial activity baseline recorded.")).toHaveCount(0);
+  await expect(page.getByText("Revision 1 · Created")).toHaveCount(0);
 
   const pagination = page.getByRole("navigation", { name: "Activity pages" });
   await expect(pagination).toBeVisible();
   await pagination.getByRole("button", { name: "Go to next page" }).click();
 
   // Event #35 (Revision 1) is rendered on page 2 with zero silent truncation.
-  await expect(page.getByText("Initial activity baseline recorded.")).toBeVisible();
+  await expect(page.getByText("Revision 1 · Created")).toBeVisible();
   await expect(pagination.getByRole("button", { name: "Go to next page" })).toBeDisabled();
 
   await pagination.getByRole("button", { name: "Go to previous page" }).click();
   await expect(page.getByText("Review checkpoint 35")).toBeVisible();
+});
+
+test("Activity tab shows a review note only on the review revision that recorded it, not on later unrelated revisions", async ({ page }) => {
+  await mockSession(page, () => operator);
+
+  const note = "Verified annual billing retention and SCCs.";
+  const rev1 = makeActivity({
+    id: "107",
+    revision: 1,
+    change: "created",
+    reviewNote: null,
+    lastReviewedOn: null,
+    lastReviewedAt: null,
+    revisedAt: "2026-11-01T09:00:00Z",
+  });
+  const rev2 = makeActivity({
+    id: "107",
+    revision: 2,
+    change: "reviewed",
+    reviewNote: note,
+    lastReviewedOn: "2026-11-10",
+    lastReviewedAt: "2026-11-10T10:00:00Z",
+    revisedAt: "2026-11-10T10:00:00Z",
+  });
+  const rev3 = makeActivity({
+    id: "107",
+    revision: 3,
+    change: "edited",
+    retentionPeriod: "10 years after contract termination",
+    reviewNote: note,
+    lastReviewedOn: "2026-11-10",
+    lastReviewedAt: "2026-11-10T10:00:00Z",
+    revisedAt: "2026-11-12T11:00:00Z",
+  });
+  const rev4 = makeActivity({
+    id: "107",
+    revision: 4,
+    change: "owner_changed",
+    ownerMemberId: daniel.id,
+    owner: daniel,
+    reviewNote: note,
+    lastReviewedOn: "2026-11-10",
+    lastReviewedAt: "2026-11-10T10:00:00Z",
+    revisedAt: "2026-11-15T12:00:00Z",
+  });
+
+  await page.route("**/api/processing-activities/107", (route) =>
+    route.fulfill({ json: { access: operator, activity: rev4, latestScreening: null, latestDpia: null } }),
+  );
+  await page.route("**/api/processing-activities/107/revisions*", (route) =>
+    route.fulfill({ json: { access: operator, revisions: [rev4, rev3, rev2, rev1], nextBefore: null } }),
+  );
+  await page.route("**/api/processing-activities/107/dpia/screenings*", (route) =>
+    route.fulfill({ json: { access: operator, screenings: [], nextBefore: null } }),
+  );
+  await page.route("**/api/processing-activities/107/dpia/records*", (route) =>
+    route.fulfill({ json: { access: operator, records: [], nextBefore: null } }),
+  );
+
+  await page.goto("/processing-activities/107?tab=activity");
+  const list = page.getByRole("list", { name: "Processing activity events" });
+  const rev2Row = list.getByRole("listitem").filter({ hasText: "Revision 2 · Marked reviewed" });
+  const rev3Row = list.getByRole("listitem").filter({ hasText: "Revision 3 · Details updated" });
+  const rev4Row = list.getByRole("listitem").filter({ hasText: "Revision 4 · Owner changed" });
+
+  await expect(rev2Row).toContainText(note);
+  await expect(rev3Row).not.toContainText(note);
+  await expect(rev4Row).not.toContainText(note);
+  await expect(list.getByText(note)).toHaveCount(1);
 });
 
 test("linked vendor and system on a processing activity record can be reached with the keyboard and open their records", { tag: "@webkit" }, async ({ page, browserName }) => {
@@ -993,6 +1085,40 @@ test("linked vendor and system on a processing activity record can be reached wi
     }),
   );
 
+  await page.route(/\/api\/controls\/44\/revisions(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        revisions: [{
+          id: "44",
+          title: "Encrypt billing databases at rest",
+          objective: "Keep all billing databases encrypted with managed keys.",
+          scope: "Production billing databases",
+          ownerMemberId: priya.id,
+          ownerActive: true,
+          owner: priya,
+          applicability: "applicable",
+          applicabilityRationale: null,
+          nextReviewOn: "2027-06-01",
+          createdByMemberId: priya.id,
+          createdAt: "2026-01-10T09:00:00Z",
+          revision: 1,
+          revisedAt: "2026-01-10T09:00:00Z",
+          revisedByMemberId: priya.id,
+          revisedBy: priya,
+          evidenceAssigneeMemberId: null,
+          evidenceAssignee: null,
+          evidenceCadence: null,
+          automatedRule: null,
+          externalCode: "CTL-44",
+          reviewDueOn: null,
+          reviewIntervalMonths: 12,
+        }],
+        nextBefore: null,
+      },
+    }),
+  );
+
   // macOS WebKit uses Option+Tab to navigate links and buttons.
   const focusNext = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
   async function tabTo(target: Locator, maxSteps = 12) {
@@ -1007,8 +1133,10 @@ test("linked vendor and system on a processing activity record can be reached wi
   await expect(recordHeading).toBeFocused();
   const linkedRegion = page.getByRole("region", { name: "Linked records" });
   const vendorLink = linkedRegion.getByRole("link", { name: "Stripe Payments", exact: true });
+  const controlLink = linkedRegion.getByRole("link", { name: "Encrypt billing databases at rest", exact: true });
   const systemLink = linkedRegion.getByRole("link", { name: "Billing ledger", exact: true });
   await expect(vendorLink).toBeVisible();
+  await expect(controlLink).toBeVisible();
   await expect(systemLink).toBeVisible();
 
   await tabTo(vendorLink);
@@ -1017,15 +1145,38 @@ test("linked vendor and system on a processing activity record can be reached wi
   await expect(systemLink).toBeFocused();
 
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/settings\/program-scope\?entry=9$/);
-  await expect(page.getByRole("dialog", { name: "Billing ledger", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/privacy\/processing-activities\/102$/);
+  const systemPeek = page.getByRole("dialog", { name: "Billing ledger", exact: true });
+  await expect(systemPeek).toBeVisible();
+  await expect(systemPeek.getByText(linkedSystem.description)).toBeVisible();
+  await expect(systemPeek.getByRole("link", { name: "Open in Program scope", exact: true })).toHaveAttribute(
+    "href",
+    "/settings/program-scope?entry=9",
+  );
+  await page.keyboard.press("Escape");
+  await expect(systemPeek).toBeHidden();
 
-  await page.goto("/processing-activities/102");
-  await expect(recordHeading).toBeFocused();
-  await tabTo(vendorLink);
+  await controlLink.click();
+  await expect(page).toHaveURL(/\/privacy\/processing-activities\/102$/);
+  const controlPeek = page.getByRole("dialog", { name: "Encrypt billing databases at rest", exact: true });
+  await expect(controlPeek).toBeVisible();
+  await expect(controlPeek.getByRole("link", { name: "Open full record", exact: true })).toHaveAttribute(
+    "href",
+    "/controls/44",
+  );
+  await page.keyboard.press("Escape");
+  await expect(controlPeek).toBeHidden();
+
+  await vendorLink.focus();
   await expect(vendorLink).toBeFocused();
-
   await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/privacy\/processing-activities\/102$/);
+  const vendorPeek = page.getByRole("dialog", { name: "Stripe Payments", exact: true });
+  await expect(vendorPeek).toBeVisible();
+  await expect(vendorPeek.getByText("Card payment processing")).toBeVisible();
+  const openVendorLink = vendorPeek.getByRole("link", { name: "Open full record", exact: true });
+  await expect(openVendorLink).toHaveAttribute("href", "/vendors?vendor=12");
+  await openVendorLink.click();
   await expect(page).toHaveURL(/\/vendors\?vendor=12$/);
   await expect(page.getByRole("heading", { level: 1, name: "Stripe Payments", exact: true })).toBeVisible();
 });
