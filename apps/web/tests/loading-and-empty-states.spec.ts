@@ -996,10 +996,9 @@ test("askedDescription falls back to a non-empty description when no work kinds 
     expect(typeof fallback).toBe("string");
     expect(fallback.trim().length).toBeGreaterThan(0);
   }
-  const fallback = askedDescription([], "operator");
-  const specific = askedDescription(["control_review"], "operator");
-  expect(specific).not.toBe(fallback);
-  expect(specific.trim().length).toBeGreaterThan(0);
+  // An external member is asked for a few kinds, so the sentence names them; a team member is asked for many, so it never lists them.
+  expect(askedDescription(["evidence_request"], "participant")).not.toBe(askedDescription([], "participant"));
+  expect(askedDescription(["control_review", "evidence_request"], "operator")).toBe(askedDescription([], "operator"));
 });
 
 test("no screen file outside src/ui renders a loading Spinner", () => {

@@ -740,14 +740,14 @@ test("a contributor who signs in with a code at the start page lands on their wo
   expect(called).toEqual([]);
 });
 
-test("My work offers Program overview only to a member who may open it", async ({ page }) => {
-  for (const [access, offered] of [[contributor, 0], [administrator, 0], [complianceManager, 1]] as const) {
+test("My work header offers no Program overview link to any member, since the navigation leads there", async ({ page }) => {
+  for (const access of [contributor, administrator, complianceManager]) {
     await page.unrouteAll();
     await signedInAs(page, access);
     await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(access) }));
     await page.goto("/my-work");
     await expect(page.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Program overview" }), access.memberId).toHaveCount(offered);
+    await expect(page.getByRole("link", { name: "Program overview" }), access.memberId).toHaveCount(0);
   }
 });
 

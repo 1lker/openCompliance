@@ -231,7 +231,7 @@ test("shows the member's own work in groups, most urgent first, with a link to w
   const headings = page.getByRole("heading", { level: 2 });
   await expect(headings).toHaveText(["Overdue", "Due soon", "Upcoming", "No due date"]);
   await expect(page.getByText("Due within 7 days")).toBeVisible();
-  await expect(page.getByText("5 items", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Filter work queue").getByText("5 items", { exact: true })).toBeVisible();
 
   const overdue = page.getByRole("region", { name: "Overdue" });
   const requestRow = overdue.getByRole("row").filter({ hasText: "Production change approval" });
@@ -540,7 +540,7 @@ test("counts a row that stands for many controls as the controls it stands for, 
 
   await expect(page.getByRole("region", { name: "Upcoming" }).getByText("77 items", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Overdue" }).getByText("1 item", { exact: true })).toBeVisible();
-  await expect(page.getByText("78 items", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Filter work queue").getByText("78 items", { exact: true })).toBeVisible();
 });
 
 test("asks for the signed-in member's queue only, without any member or workspace parameter", async ({ page }) => {
@@ -1346,14 +1346,14 @@ test("lets an operator switch between mine, everyone, and no owner, filter by ki
   await page.keyboard.press("Escape");
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Overdue"]);
   await expect(overdue.getByRole("row")).toHaveCount(3);
-  await expect(page.getByText("2 items", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Filter work queue").getByText("2 items", { exact: true })).toBeVisible();
 
   // Switch to No owner and clear filters: lists exactly open unowned items with count.
   await scopeGroup.getByRole("radio", { name: "No owner", exact: true }).click();
   await expect.poll(() => queries.at(-1)).toBe("/api/my-work?scope=no_owner&kind=evidence_request");
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
   await expect.poll(() => queries.at(-1)).toBe("/api/my-work?scope=no_owner");
-  await expect(page.getByText("4 items", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Filter work queue").getByText("4 items", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Overdue", "No due date"]);
   // Work whose owner the queue cannot set cannot be chosen for bulk assignment, and opens the
   // record where one is named: the exception's renewal on its live check, and the risk.
