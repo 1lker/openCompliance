@@ -4,9 +4,9 @@ import type { WorkspaceAccess } from "../api";
 import { canOpenProviderSetup, providerDisplay } from "../connectors/providerDisplay";
 import { DateText } from "../ui/DateText";
 import { TightStack } from "../ui/layout";
-import { FreshnessText } from "../ui/status/FreshnessText";
+import { FRESHNESS_LABELS, FreshnessText } from "../ui/status/FreshnessText";
 import { StatusMark, type StatusTextSize } from "../ui/status/StatusMark";
-import type { Control, ControlHealth } from "./transport";
+import type { Control, ControlHealth, ControlFreshness } from "./transport";
 
 export type ControlNextAction =
   | { kind: "review"; label: "Record review" }
@@ -62,17 +62,26 @@ export function ControlHealthMark({
     if (!control.freshness) {
       return <Text type={size} color="secondary">Not available</Text>;
     }
+    if (compact) return <FreshnessStateMark state={control.freshness.state} size={size} />;
     if (stacked && control.freshness.date) {
       return (
         <StackedStatus
-          mark={<FreshnessText state={control.freshness.state} date={null} size={size} />}
+          mark={<FreshnessStateMark state={control.freshness.state} size={size} />}
           detail={<DateText value={control.freshness.date} />}
         />
       );
     }
-    return <FreshnessText state={control.freshness.state} date={compact ? null : control.freshness.date} size={size} />;
+    return <FreshnessText state={control.freshness.state} date={control.freshness.date} size={size} />;
   }
   return <HealthStateMark health={health} size={size} stacked={stacked} compact={compact} />;
+}
+
+/** A freshness state without its date: a register cell, or the line above a stacked date. */
+function FreshnessStateMark({ state, size }: { state: ControlFreshness["state"]; size?: StatusTextSize }) {
+  const label = FRESHNESS_LABELS[state];
+  if (state === "current") return <StatusMark form="done" label={label} size={size} />;
+  if (state === "stale") return <StatusMark form="attention" label={label} size={size} />;
+  return <StatusMark form="plain" icon={state === "due_soon" ? "clock" : "oc:evidenceNeverProvided"} label={label} size={size} />;
 }
 
 /** Every pinned check the server counted for the control, whatever its result. */
