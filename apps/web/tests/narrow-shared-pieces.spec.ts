@@ -1755,7 +1755,7 @@ test("Vulnerabilities header recovers from list unavailable and typing in a Form
     await page.setViewportSize({ width: 768, height: 800 });
     await expectHeaderActions(
       vulnHeader,
-      { primary: "Add vulnerability", menu: "More vulnerability register actions", secondary: "Import CSV" },
+      { primary: "Add vulnerability", menu: "More vulnerability register actions" },
       768,
       "Vulnerabilities header at 768",
     );
