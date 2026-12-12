@@ -208,7 +208,7 @@ test("filters the controls register by framework, shows the total, and opens an 
   await expect(peek).toContainText(`${soc2.name}, ${iso27001.name}`);
   await expect(peek).toContainText("Stale");
   await expect(peek.locator('time[datetime="2026-08-01"]')).toBeVisible();
-  await expect(peek.getByRole("heading", { name: "Record sections" })).toHaveCount(0);
+  await expect(peek.getByRole("heading", { name: "Record sections" })).toBeVisible();
   await peek.getByRole("button", { name: `Actions for ${overdueControl.title}`, exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Edit control", exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Request evidence", exact: true })).toBeVisible();
