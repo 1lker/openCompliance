@@ -1,10 +1,10 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import type { ReactNode } from "react";
 import { DateText } from "../DateText";
 import { parseInstant } from "../format";
 import { Actions } from "../layout/Actions";
+import { Notice } from "./Notice";
 
 export type PageFailureKind = "denied" | "refresh" | "load";
 
@@ -38,7 +38,7 @@ export type PageFailureProps = {
   /** Optional semantic ARIA heading level when `headingLevel` is set inside a nested outline. */
   accessibilityLevel?: 2 | 3 | 4;
   /**
-   * Live-region announcement level mapped internally onto `<Banner role={...} />`.
+   * Live-region announcement level mapped internally onto the `Notice` it renders.
    * Named `announcement` (NOT `role`) so callers outside `src/ui/**` satisfy `eslint.config.js`
    * which restricts `role="alert"` strictly to `<Banner>`.
    * Defaults: `"alert"` for `"denied"` and `"load"`; `"status"` for `"refresh"`.
@@ -151,13 +151,12 @@ export function PageFailure({
   );
 
   return (
-    <Banner
+    <Notice
       status={status}
-      role={role}
-      collapsible={false}
+      announcement={role}
       title={bannerTitle}
       description={bannerDescription}
-      endContent={endContent}
+      action={endContent}
     />
   );
 }
