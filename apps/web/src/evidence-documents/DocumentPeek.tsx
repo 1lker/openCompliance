@@ -80,7 +80,7 @@ function DocumentVersionRow({
           return (
             <Fragment key={`${blocker.kind}:${blocker.id}`}>
               {index > 0 ? ", " : null}
-              {href ? <Link href={href}>{blocker.label}</Link> : blocker.label}
+              {href ? <Link href={href} type="inherit">{blocker.label}</Link> : blocker.label}
               {blocker.reason ? ` — ${blocker.reason}` : ""}
             </Fragment>
           );
