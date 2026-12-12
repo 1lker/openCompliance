@@ -290,6 +290,17 @@ pub(super) async fn event(
     kind: &str,
     target: AuditTarget<'_>,
 ) -> Result<(), AppError> {
+    event_returning_id(connection, member, kind, target)
+        .await
+        .map(|_| ())
+}
+
+pub(super) async fn event_returning_id(
+    connection: &mut PgConnection,
+    member: &Member,
+    kind: &str,
+    target: AuditTarget<'_>,
+) -> Result<i64, AppError> {
     let (engagement, check, finding, item, statement) = match target {
         AuditTarget::List => (None, None, None, None, None),
         AuditTarget::Engagement(id) => (Some(id), None, None, None, None),
@@ -305,10 +316,11 @@ pub(super) async fn event(
             (Some(id), None, None, None, Some(statement))
         }
     };
-    sqlx::query(
+    sqlx::query_scalar(
         "INSERT INTO access_events (workspace_id, member_id, kind, audit_engagement_id, check_id,
              external_finding_id, audit_item_id, applicability_statement_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING id",
     )
     .bind(&member.workspace_id)
     .bind(&member.member_id)
@@ -318,10 +330,9 @@ pub(super) async fn event(
     .bind(finding)
     .bind(item)
     .bind(statement)
-    .execute(connection)
+    .fetch_one(connection)
     .await
-    .map_err(errors::database_unavailable)?;
-    Ok(())
+    .map_err(errors::database_unavailable)
 }
 
 pub(crate) async fn policy_event(
