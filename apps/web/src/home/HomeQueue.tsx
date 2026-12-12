@@ -1,18 +1,16 @@
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { workGroupKeys, workTotal, type MyWork, type WorkItem, type WorkKind } from "../my-work/transport";
 import { useMyWork } from "../my-work/useMyWork";
-import { askedDescription } from "../my-work/askedDescription";
 import { queueRows, WorkTable } from "../my-work/MyWork";
 import WorkItemPeek, { opensTaskInPlace, workItemPeekKey, workPeekSearch, type OpenMode } from "../my-work/WorkItemPeek";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { sessionScopeKey } from "../shared/access";
 import { useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
-import { Region } from "../ui/layout";
+import { EmptyState, Region } from "../ui/layout";
 import { DividerRowsSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { views } from "../workspace-nav";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -161,7 +159,6 @@ export default function HomeQueue({
   }, [access, data, shown]);
   if (status === "unavailable") return null;
   const summary = data ? homeQueueSummary(data, omitSetup) : { total: 0, exact: true };
-  const asked = data ? (omitSetup ? data.asked.filter((kind) => !isSetupWorkKind(kind)) : data.asked) : [];
   return (
     <Region
       title="Needs attention"
@@ -180,12 +177,7 @@ export default function HomeQueue({
         )
       ) : (
         shown === 0 ? (
-          <EmptyState
-            isCompact
-            headingLevel={3}
-            title="Nothing is waiting for you"
-            description={askedDescription(asked, access.role)}
-          />
+          <EmptyState variant="first-use" placement="region">Nothing is waiting for you</EmptyState>
         ) : (
           <WorkTable
             rows={rows}

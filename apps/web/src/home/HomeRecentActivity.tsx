@@ -1,4 +1,3 @@
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -27,7 +26,7 @@ import { sessionScopeKey } from "../shared/access";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
-import { DividerRows, ItemLines, MachineText, Region } from "../ui/layout";
+import { DividerRows, EmptyState, ItemLines, MachineText, Region } from "../ui/layout";
 import { UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
 import { DividerRowsSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
@@ -427,12 +426,7 @@ export default function HomeRecentActivity({
           )
         )
       ) : recent.length === 0 ? (
-        <EmptyState
-          isCompact
-          headingLevel={3}
-          title="No recent activity yet"
-          description="Workspace changes appear here."
-        />
+        <EmptyState variant="first-use" placement="region">No recent activity yet</EmptyState>
       ) : (
         <DividerRows as="ul" kind="log" aria-labelledby={HEADING_ID}>
           {recent.map((event) => (

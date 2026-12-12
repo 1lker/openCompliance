@@ -9,9 +9,6 @@ export type HomeDescriptionInput = {
   workspaceName?: string | null;
 };
 
-const DEMO_DESCRIPTION = "Check coverage and recent checks for this workspace.";
-const FALLBACK_DESCRIPTION = "What needs attention, program coverage and recent activity.";
-
 function formatMilestone(milestone: NextAuditMilestone): string {
   const title = milestone.engagementTitle.trim();
   const date = formatDate(milestone.date);
@@ -40,20 +37,4 @@ export function homeAuditMilestone({ access, overview, workspaceName }: HomeDesc
   const trimmedWorkspace = workspaceName?.trim();
   const prefix = trimmedWorkspace ? `${trimmedWorkspace} · ` : "";
   return `${prefix}Next audit milestone: ${formatMilestone(milestone)}.`;
-}
-
-/**
- * Home's header description (DESIGN.md 4.7, pattern 4): names the workspace (once available via
- * IAN-268, never the raw workspace ID) and the next open audit engagement milestone, falling back
- * cleanly when no open engagement has an upcoming milestone.
- */
-export function homeDescription({ access, overview, workspaceName }: HomeDescriptionInput): string {
-  if (access.workspaceId === "demo") return DEMO_DESCRIPTION;
-  const trimmedWorkspace = workspaceName?.trim();
-  const prefix = trimmedWorkspace ? `${trimmedWorkspace} · ` : "";
-  const milestone = overview?.nextAuditMilestone;
-  if (milestone) {
-    return `${prefix}Next audit milestone: ${formatMilestone(milestone)}.`;
-  }
-  return `${prefix}${FALLBACK_DESCRIPTION}`;
 }
