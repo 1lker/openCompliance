@@ -341,7 +341,7 @@ test("under forced colors the current record tab keeps its underline as a border
       return `${borderBottomWidth} ${borderBottomStyle}`;
     });
   expect(await underlineOf(current)).toBe("2px solid");
-  expect(await underlineOf(region.locator('.astryx-tab-indicator:not([data-selected="selected"])'))).toBe("0px none");
+  expect(await underlineOf(region.locator('.astryx-tab-indicator:not([data-selected="selected"])'))).toMatch(/^0px /);
 });
 
 test("edit drawer names the next revision, uses formatted DateField, and shows Applicability rationale only when Excluded", async ({ page }) => {

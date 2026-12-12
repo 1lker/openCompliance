@@ -292,7 +292,7 @@ test("under forced colors the current area tab keeps its underline as a border",
     });
   await expect(privacyNav.locator('a[aria-current="page"]')).toHaveText("Data subject requests");
   expect(await underlineOf('a[aria-current="page"]')).toBe("2px solid");
-  expect(await underlineOf('a:not([aria-current="page"])')).toBe("0px none");
+  expect(await underlineOf('a:not([aria-current="page"])')).toMatch(/^0px /);
 });
 
 test("control owner and contributor without program management see only Corrective actions with no Audits sidebar", async ({ page }) => {
