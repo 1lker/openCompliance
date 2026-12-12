@@ -269,14 +269,32 @@ test("FilterBar MultiSelector shows the chosen option label for one selection an
 
   // Another FilterBar + MultiSelector caller (External findings) also displays the chosen option label on single selection.
   await page.route(/\/api\/external-findings(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, findings: [], total: 0, nextAfter: null } }));
+    route.fulfill({
+      json: {
+        access: operator,
+        findings: [
+          {
+            id: "finding-101",
+            workspaceId: operator.workspaceId,
+            title: "TLS 1.1 accepted on edge listener",
+            scope: "Public edge endpoints",
+            createdByMemberId: priya.id,
+            testerMemberId: lena.id,
+            remediationOwnerMemberId: priya.id,
+            createdAt: "2026-10-10T09:00:00Z",
+            latestOutcome: "still_open",
+          },
+        ],
+        nextAfter: null,
+      },
+    }));
   await page.goto("/audits/findings");
   const findingsStatus = page.getByRole("combobox", { name: "Status" });
   await findingsStatus.click();
-  await page.getByRole("option", { name: "Open", exact: true }).click();
-  await expect(findingsStatus).toContainText("Open");
+  await page.getByRole("option", { name: "Still open", exact: true }).click();
+  await expect(findingsStatus).toContainText("Still open");
   await expect(findingsStatus).not.toContainText("1 selected");
-  await page.getByRole("option", { name: "Closed", exact: true }).click();
+  await page.getByRole("option", { name: "Resolved", exact: true }).click();
   await expect(findingsStatus).toContainText("2 selected");
 });
 
@@ -399,7 +417,7 @@ test("draft management review leads with Edit draft, supports single-topic edits
 
   // 3. Decisions & actions tab shows empty state when no decisions exist, and Add decision records one.
   await page.getByRole("button", { name: /^Decisions & actions/ }).click();
-  await expect(page.getByText("No decisions recorded")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No decisions recorded" })).toBeVisible();
   await page.getByRole("button", { name: "Add decision" }).click();
   const decisionDrawer = page.getByRole("dialog", { name: "Add decision" });
   await decisionDrawer.getByLabel("Decision summary").fill("Approve Q3 automation budget for access reviews.");
