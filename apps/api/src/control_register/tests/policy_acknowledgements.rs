@@ -682,24 +682,7 @@ async fn any_workspace_member_can_read_and_acknowledge_only_their_own_assignment
     .await;
     assert_eq!(status, StatusCode::CREATED);
 
-    // Add assigned-op to the audience directory and issue a distribution round to them.
-    let (status, person) = call(
-        &app,
-        "/api/program/policy-audience/people",
-        Some(&admin),
-        Some(json!({
-            "workspaceId": workspace,
-            "memberId": "admin-op",
-            "requestId": "dir-op",
-            "memberIdRef": "assigned-op",
-            "displayName": "Jordan Operator",
-            "email": "jordan@example.test"
-        })),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "{person}");
-    let person_id = person["person"]["id"].as_str().unwrap().to_owned();
-
+    // Issue a distribution round directly to assigned-op by memberId.
     let (status, round) = call(
         &app,
         &format!("{POLICIES}/{policy_id}/distribution/rounds"),
@@ -710,7 +693,8 @@ async fn any_workspace_member_can_read_and_acknowledge_only_their_own_assignment
             "requestId": "round-op",
             "trigger": "initial",
             "groupIds": [],
-            "personIds": [person_id],
+            "personIds": [],
+            "memberIds": ["assigned-op"],
             "dueDays": 14,
             "saveAsPolicyDefaults": false
         })),
