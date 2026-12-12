@@ -83,7 +83,7 @@ export function ControlListImport({ format, file, problems, isBusy, ownerPicker,
         accept={format === "csv" ? ".csv,text/csv" : ".json,application/json"}
         description={format === "csv"
           ? "Optional header row. Separate multiple requirement codes with semicolons."
-          : "Upload a JSON file matching the example below."}
+          : undefined}
         onChange={(value) => onFileChange(Array.isArray(value) ? value[0] ?? null : value)} />
       <CodeBlock
         title="Example"

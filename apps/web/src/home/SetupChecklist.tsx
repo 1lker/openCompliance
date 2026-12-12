@@ -279,7 +279,7 @@ function StageRow({ stage, checklist, access }: { stage: SetupStage; checklist: 
   );
   const act = action && (lacksViewCapability(access, action.view)
     ? <Text type="supporting" color="secondary">{action.otherRole ?? "An operator with access to it does this."}</Text>
-    : <Link href={action.href} hasUnderline>{action.label}</Link>);
+    : <Link href={action.href} color="inherit">{action.label}</Link>);
   return <RowWithAction summary={summary} action={act} />;
 }
 
@@ -337,7 +337,7 @@ export default function SetupChecklist({ access, onAccessChange }: {
         failed && loadedAt && <LoadedAt value={loadedAt} />,
       ])}
       description="Each stage is counted from what the workspace records, and opens the page where its work is done."
-      actions={frameworkActive ? <Link href={workspaceHref("frameworks")} hasUnderline>View readiness</Link> : undefined}
+      actions={frameworkActive ? <Link href={workspaceHref("frameworks")} color="secondary">View readiness</Link> : undefined}
     >
       {!data ? (
         failed ? (

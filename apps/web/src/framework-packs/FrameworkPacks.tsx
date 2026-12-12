@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -31,10 +30,20 @@ import { ActiveSince, OriginLabel, PackStatus, packHref } from "./pack-display";
 import { packKeys, packsQuery } from "./queries";
 import { packKey, parsePackKey, setActivation, type PackSummary } from "./transport";
 import { isScopeFailure } from "./useFrameworkPacks";
-import { useIsCompact } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { AreaNav, ContentStack, FilterBar, InlineFacts, Page, PageFailure, RegisterTable, TightStack } from "../ui/layout";
+import {
+  AreaNav,
+  ContentStack,
+  FilterBar,
+  InlineFacts,
+  Page,
+  PageFailure,
+  RegisterTable,
+  RowHoverActions,
+  RowWithAction,
+  TightStack,
+} from "../ui/layout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { Mark } from "../ui/marks/Mark";
 
@@ -52,22 +61,12 @@ type Props = {
 type StateFilter = "all" | "active" | "inactive";
 type PackRow = PackSummary & { key: string };
 
-/** Holds the summary line's place while the frameworks load or cannot be read, so the header and its tabs stay put. */
-const SUMMARY_PLACEHOLDER = "\u00a0";
-
-/**
- * Named column widths for the Frameworks register (DESIGN.md 4.3). Setting `minWidth: 0` on
- * proportional columns prevents Astryx's default per-column minimum from overflowing the table,
- * while `actions` keeps fixed room for the row menu or ghost Activate button at every width.
- */
 const COLUMN_WIDTHS = {
-  title: proportional(2.9, { minWidth: 0 }),
-  edition: proportional(1.45, { minWidth: 0 }),
-  number: proportional(1.25, { minWidth: 0 }),
-  status: proportional(1.5, { minWidth: 0 }),
-  readiness: proportional(1.3, { minWidth: 0 }),
-  coverage: proportional(1.9, { minWidth: 0 }),
-  actions: pixel(128),
+  title: proportional(3.5, { minWidth: 0 }),
+  status: proportional(1.9, { minWidth: 0 }),
+  readiness: proportional(1.1, { minWidth: 0 }),
+  coverage: proportional(1.5, { minWidth: 0 }),
+  actions: pixel(104),
 } as const;
 
 export default function FrameworkPacks({ access, search, onNavigateSearch, onAccessChange, onAddStarter, additions }: Props) {
@@ -166,7 +165,6 @@ function PackCatalogue({ access, onAccessChange, onAddStarter }: Pick<Props, "ac
     retry: false,
     meta: { shellBackground: true },
   });
-  const belowWide = useIsCompact();
   const [query, setQuery] = useState("");
   const [stateFilter, setStateFilter] = useState<StateFilter>("all");
   const [activating, setActivating] = useState<PackSummary>();
@@ -252,7 +250,7 @@ function PackCatalogue({ access, onAccessChange, onAddStarter }: Pick<Props, "ac
 
   if (scopeFailure) {
     return (
-      <Page type="register" description={SUMMARY_PLACEHOLDER}>
+      <Page type="register">
         <EmptyState title="Frameworks unavailable" headingLevel={2}
           description="Recheck access to reload, or ask a workspace administrator to confirm your access."
           actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />
@@ -261,7 +259,7 @@ function PackCatalogue({ access, onAccessChange, onAddStarter }: Pick<Props, "ac
   }
   if (!packs.data) {
     return packs.isError ? (
-      <Page type="register" description={SUMMARY_PLACEHOLDER}>
+      <Page type="register">
         <PageFailure
           kind="load"
           headingLevel={2}
@@ -270,9 +268,7 @@ function PackCatalogue({ access, onAccessChange, onAddStarter }: Pick<Props, "ac
         />
       </Page>
     ) : (
-      <PageHostProvider description={SUMMARY_PLACEHOLDER}>
-        <WorkspacePending view="frameworks" />
-      </PageHostProvider>
+      <WorkspacePending view="frameworks" />
     );
   }
 
@@ -286,44 +282,48 @@ function PackCatalogue({ access, onAccessChange, onAddStarter }: Pick<Props, "ac
 
   const name = (pack: PackSummary) => (
     <Mark kind="framework" id={pack.framework}>
-      <Text><Link href={packHref(pack)} hasUnderline>{pack.name}</Link></Text>
+      <Text><Link href={packHref(pack)} color="inherit">{pack.name}</Link></Text>
     </Mark>
   );
   const supporting = (pack: PackSummary) => (
     <InlineFacts
       items={[
-        <OriginLabel key="origin" pack={pack} />,
-        `${pack.edition} edition`,
+        pack.edition,
         `${pack.requirementCount} requirements`,
+        <OriginLabel key="origin" pack={pack} />,
       ]}
     />
   );
   /**
    * Routine activation is a ghost in-row action; deactivation is destructive and sits in a MoreMenu
-   * behind confirmation (DESIGN.md 1.8 and pattern 11).
+   * behind confirmation (DESIGN.md 1.8 and pattern 11). Both reveal on row hover and focus (R5).
    */
-  const rowAction = (pack: PackSummary) => pack.active ? (
-    <MoreMenu
-      label={`Actions for ${pack.name}`}
-      alignment="end"
-      isDisabled={busyKey !== undefined}
-      items={[
-        {
-          label: "Deactivate",
-          variant: "destructive",
-          onClick: () => { toast.clearFailures(); setActive.reset(); setDeactivating(pack); },
-        },
-      ]}
-    />
-  ) : (
-    <Button
-      label="Activate"
-      aria-label={`Activate ${pack.name}`}
-      variant="ghost"
-      isLoading={busyKey === packKey(pack)}
-      isDisabled={busyKey !== undefined}
-      onClick={() => { toast.clearFailures(); setActive.reset(); setActivating(pack); }}
-    />
+  const rowAction = (pack: PackSummary) => (
+    <RowHoverActions>
+      {pack.active ? (
+        <MoreMenu
+          label={`Actions for ${pack.name}`}
+          alignment="end"
+          isDisabled={busyKey !== undefined}
+          items={[
+            {
+              label: "Deactivate",
+              variant: "destructive",
+              onClick: () => { toast.clearFailures(); setActive.reset(); setDeactivating(pack); },
+            },
+          ]}
+        />
+      ) : (
+        <Button
+          label="Activate"
+          aria-label={`Activate ${pack.name}`}
+          variant="ghost"
+          isLoading={busyKey === packKey(pack)}
+          isDisabled={busyKey !== undefined}
+          onClick={() => { toast.clearFailures(); setActive.reset(); setActivating(pack); }}
+        />
+      )}
+    </RowHoverActions>
   );
   /**
    * Below 640 px a row is three layers at most (DESIGN.md 4.3): the name with its mark, one supporting
@@ -347,9 +347,7 @@ function PackCatalogue({ access, onAccessChange, onAddStarter }: Pick<Props, "ac
     </TightStack>
   );
   const desktopNameCell = (pack: PackSummary) => (
-    belowWide
-      ? <TightStack>{name(pack)}{supporting(pack)}</TightStack>
-      : <TightStack>{name(pack)}<OriginLabel pack={pack} /></TightStack>
+    <TightStack>{name(pack)}{supporting(pack)}</TightStack>
   );
   const status: TableColumn<PackRow> = {
     key: "active", header: "Status", width: COLUMN_WIDTHS.status,
@@ -376,14 +374,10 @@ function PackCatalogue({ access, onAccessChange, onAddStarter }: Pick<Props, "ac
     { key: "name", header: "Framework", width: COLUMN_WIDTHS.title, renderCell: narrowNameCell },
     actions,
   ];
-  const columns: TableColumn<PackRow>[] = belowWide
-    ? [{ key: "name", header: "Framework", width: COLUMN_WIDTHS.title, renderCell: desktopNameCell }, status, readiness, coverage, actions]
-    : [
-      { key: "name", header: "Framework", width: COLUMN_WIDTHS.title, renderCell: desktopNameCell },
-      { key: "edition", header: "Edition", width: COLUMN_WIDTHS.edition, renderCell: (pack) => <Text>{pack.edition}</Text> },
-      { key: "requirementCount", header: "Requirements", width: COLUMN_WIDTHS.number, renderCell: (pack) => <Text hasTabularNumbers>{pack.requirementCount}</Text> },
-      status, readiness, coverage, actions,
-    ];
+  const columns: TableColumn<PackRow>[] = [
+    { key: "name", header: "Framework", width: COLUMN_WIDTHS.title, renderCell: desktopNameCell },
+    status, readiness, coverage, actions,
+  ];
 
   const staleNotice = packs.isError ? (
     <PageFailure
@@ -401,23 +395,22 @@ function PackCatalogue({ access, onAccessChange, onAddStarter }: Pick<Props, "ac
       return starterLibrary.data.packs.find((pack) => libraryPackKey(pack) === key)?.name ?? req.framework;
     })))]
     : [];
-  const mappingsBanner = mappingUpdates.length > 0 ? (
-    <Banner
-      status="info"
-      collapsible={false}
-      title={`${mappingUpdates.length === 1 ? "1 control already in this workspace" : `${mappingUpdates.length} controls already in this workspace`} can be mapped to ${mappableFrameworkNames.join(" and ")}`}
-      description="Review and apply the suggested framework mappings without changing control text, owners, or review dates."
-      endContent={(
-        <Button label="Review mappings" variant="secondary" onClick={() => onAddStarter("mappings")} />
+  const mappingsNotice = mappingUpdates.length > 0 ? (
+    <RowWithAction
+      summary={(
+        <Text color="secondary">
+          {mappingUpdates.length === 1 ? "1 control already in this workspace" : `${mappingUpdates.length} controls already in this workspace`} can be mapped to {mappableFrameworkNames.join(" and ")}.
+        </Text>
       )}
+      action={<Button label="Review mappings" variant="secondary" onClick={() => onAddStarter("mappings")} />}
     />
   ) : undefined;
-  const notice = staleNotice && mappingsBanner ? (
+  const notice = staleNotice && mappingsNotice ? (
     <ContentStack>
       {staleNotice}
-      {mappingsBanner}
+      {mappingsNotice}
     </ContentStack>
-  ) : (staleNotice ?? mappingsBanner);
+  ) : (staleNotice ?? mappingsNotice);
 
   const overlays = (
     <>
@@ -441,7 +434,6 @@ function PackCatalogue({ access, onAccessChange, onAddStarter }: Pick<Props, "ac
   return (
     <Page
       type="register"
-      description={frameworksSummary(all)}
       notice={notice}
       overlays={overlays}
     >
@@ -449,7 +441,12 @@ function PackCatalogue({ access, onAccessChange, onAddStarter }: Pick<Props, "ac
         <FilterBar
           label="Filter frameworks"
           count={resultCount(rows.length, all.length)}
-          endContent={<Link href={workspaceHref("connector-coverage")} hasUnderline>What each connector would test</Link>}
+          endContent={(
+            <>
+              <Text type="supporting" color="secondary">{frameworksSummary(all)}</Text>
+              <Link href={workspaceHref("connector-coverage")} color="secondary">What each connector would test</Link>
+            </>
+          )}
         >
           <TextInput
             label="Search frameworks"

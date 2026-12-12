@@ -54,6 +54,7 @@ import {
   PageFailure,
   Region,
   RegisterTable,
+  RowWithAction,
   SplitView,
   TightStack,
 } from "../ui/layout";
@@ -778,23 +779,22 @@ export default function GapView({ access, pack, requirement, missing, period, se
     </InlineRow>
   );
 
-  const mappingsBanner = packUpdates.length > 0 ? (
-    <Banner
-      status="info"
-      collapsible={false}
-      title={`${packUpdates.length === 1 ? "1 control already in this workspace" : `${packUpdates.length} controls already in this workspace`} can be mapped to ${view.pack.name}`}
-      description="Review and apply the suggested mappings without changing control text, owners, or review dates."
-      endContent={(
-        <Button label="Review mappings" variant="secondary" onClick={() => onAddStarter("mappings")} />
+  const mappingsNotice = packUpdates.length > 0 ? (
+    <RowWithAction
+      summary={(
+        <Text color="secondary">
+          {packUpdates.length === 1 ? "1 control already in this workspace" : `${packUpdates.length} controls already in this workspace`} can be mapped to {view.pack.name}.
+        </Text>
       )}
+      action={<Button label="Review mappings" variant="secondary" onClick={() => onAddStarter("mappings")} />}
     />
   ) : undefined;
-  const notice = staleBanner && mappingsBanner ? (
+  const notice = staleBanner && mappingsNotice ? (
     <ContentStack>
       {staleBanner}
-      {mappingsBanner}
+      {mappingsNotice}
     </ContentStack>
-  ) : (staleBanner ?? mappingsBanner);
+  ) : (staleBanner ?? mappingsNotice);
 
   return (
     <Page

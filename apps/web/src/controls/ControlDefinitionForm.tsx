@@ -430,7 +430,7 @@ export default function ControlDefinitionForm({
       {!initial && (
         <NumberInput
           label="Review interval"
-          description="Months between recurring reviews. Leave empty to review on the date above only."
+          description="Leave empty to review on the date above only."
           units="months"
           value={reviewIntervalMonths ?? undefined}
           onChange={(months) => {
@@ -490,7 +490,7 @@ export default function ControlDefinitionForm({
             access={access}
             role="operator"
             label="Evidence assignee"
-            description="Asked for each period's evidence. The control owner is asked when empty."
+            description="Defaults to the control owner when empty."
             knownPeople={initial?.evidenceAssignee ? [initial.evidenceAssignee] : undefined}
             value={assigneeMemberId}
             onChange={setAssigneeMemberId}

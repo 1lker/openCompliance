@@ -195,8 +195,8 @@ test("filters the controls register by framework, shows the total, and opens an 
   await firstBodyRow.getByRole("link", { name: overdueControl.title }).click();
   const peek = page.getByRole("dialog", { name: overdueControl.title });
   await expect(peek).toBeVisible();
-  await expect(peek).toContainText("1 open request · 3 items");
-  await expect(peek).toContainText("4 requirements · 1 policy · 2 scope entries");
+  await expect(peek).toContainText("1 open request, 3 items");
+  await expect(peek).toContainText("4 requirements, 1 policy, 2 scope entries");
 
   await peek.getByRole("link", { name: "Open full record", exact: true }).click();
   await expect(page).toHaveURL("/controls/16?from=framework%3D202");

@@ -21,7 +21,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { ApiError, WorkspaceAccess } from "../api";
 import { setupChecklistKeys } from "../home/setupChecklist";
 import { myWorkKeys } from "../my-work/queries";
-import { MemberPerson } from "../people/useMemberPeople";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
@@ -32,19 +31,19 @@ import {
   FilterBar,
   InlineFact,
   InlineFacts,
-  InlineRow,
   ItemLines,
   Page,
   PageFailure,
   PageHeaderActions,
   PageHeaderMenu,
   RegisterTable,
+  RowHoverActions,
   SelectionToolbarFrame,
   SelectionToolbarSlot,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { personName } from "../ui/personName";
+import { personName, personStatus } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -93,9 +92,12 @@ const EMPTY_CONTROLS: Control[] = [];
 type BulkTarget = { id: string; title: string };
 const CONTROL_NOUN = { one: "control", many: "controls" };
 
-function ownerSummary(control: Control): string {
-  if (control.owner) return personName(control.owner);
-  return control.ownerActive ? "Unknown member" : "No longer an operator";
+function ownerMeta(control: Control): (string | undefined)[] {
+  if (!control.owner) {
+    return [control.ownerActive ? "Unknown member" : "No longer an operator"];
+  }
+  const status = personStatus(control.owner) ?? (!control.ownerActive ? "No longer an operator" : undefined);
+  return [personName(control.owner), status];
 }
 
 function frameworkSummary(control: Control): string | undefined {
@@ -539,20 +541,22 @@ export default function ControlRegister({
   const rowActions = (control: Control) => {
     const canModify = changesControl(access, control);
     return (
-      <MoreMenu
-        alignment="end"
-        label={`Actions for ${control.title}`}
-        items={[
-          ...(canModify ? [
-            { label: "Edit control", onClick: () => setForm(control) },
-            { label: "Request evidence", onClick: () => setRequestingEvidence(control) },
-          ] : []),
-          {
-            label: "Open full record",
-            onClick: () => onNavigateSearch(controlRecordSearch(control.id, { from })),
-          },
-        ]}
-      />
+      <RowHoverActions>
+        <MoreMenu
+          alignment="end"
+          label={`Actions for ${control.title}`}
+          items={[
+            ...(canModify ? [
+              { label: "Edit control", onClick: () => setForm(control) },
+              { label: "Request evidence", onClick: () => setRequestingEvidence(control) },
+            ] : []),
+            {
+              label: "Open full record",
+              onClick: () => onNavigateSearch(controlRecordSearch(control.id, { from })),
+            },
+          ]}
+        />
+      </RowHoverActions>
     );
   };
 
@@ -563,7 +567,7 @@ export default function ControlRegister({
       width: proportional(1, { minWidth: 0 }),
       renderCell: (control) => {
         const meta = [
-          ownerSummary(control),
+          ...ownerMeta(control),
           registerEvidenceTypeLabel(control.evidenceCadence),
           control.applicability === "excluded" ? applicabilityLabel(control) : undefined,
         ].filter((item): item is string => Boolean(item));
@@ -596,9 +600,10 @@ export default function ControlRegister({
     {
       key: "title",
       header: "Control",
-      width: proportional(2.5, { minWidth: 0 }),
+      width: proportional(3.5, { minWidth: 0 }),
       renderCell: (control) => {
         const meta = [
+          ...ownerMeta(control),
           registerEvidenceTypeLabel(control.evidenceCadence),
           frameworkSummary(control),
           control.applicability === "excluded" ? applicabilityLabel(control) : undefined,
@@ -612,27 +617,21 @@ export default function ControlRegister({
       },
     },
     {
-      key: "owner",
-      header: "Owner",
-      width: proportional(1.4, { minWidth: 0 }),
-      renderCell: (control) => <MemberPerson person={control.owner} operator={control.ownerActive} />,
-    },
-    {
       key: "latestCheck",
       header: "Latest check",
-      width: proportional(2.3, { minWidth: 0 }),
+      width: proportional(1.9, { minWidth: 0 }),
       renderCell: (control) => <LatestCheckCell control={control} />,
     },
     {
       key: "evidence",
       header: "Evidence",
-      width: proportional(2.1, { minWidth: 0 }),
+      width: proportional(1.7, { minWidth: 0 }),
       renderCell: (control) => <ControlEvidenceState control={control} />,
     },
     {
       key: "nextReview",
       header: "Next review",
-      width: proportional(1.8, { minWidth: 0 }),
+      width: proportional(1.5, { minWidth: 0 }),
       renderCell: (control) => <NextReview control={control} />,
     },
     {
@@ -724,19 +723,17 @@ export default function ControlRegister({
   );
 
   const sortControl = (
-    <InlineRow>
-      <Text type="supporting" color="secondary">Sort</Text>
-      <Selector
-        label="Sort"
-        isLabelHidden
-        options={SORT_OPTIONS}
-        value={effectiveSort}
-        onChange={(value) => {
-          const next = value === DEFAULT_CONTROL_SORT ? undefined : parseControlSort(value);
-          updateFilters({ sort: next });
-        }}
-      />
-    </InlineRow>
+    <Selector
+      label="Sort"
+      isLabelHidden
+      variant="ghost"
+      options={SORT_OPTIONS}
+      value={effectiveSort}
+      onChange={(value) => {
+        const next = value === DEFAULT_CONTROL_SORT ? undefined : parseControlSort(value);
+        updateFilters({ sort: next });
+      }}
+    />
   );
 
   const filterBar = showToolbar ? (

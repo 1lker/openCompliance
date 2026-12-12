@@ -72,7 +72,7 @@ export function FeedbackAttachments({
         <Text type="supporting" color="secondary">
           Reference:{" "}
           {isHttpsLink ? (
-            <Link href={reference} target="_blank" rel="noopener noreferrer" hasUnderline>
+            <Link href={reference} target="_blank" rel="noopener noreferrer" color="inherit">
               {reference}
             </Link>
           ) : (
@@ -96,7 +96,7 @@ export function FeedbackAttachments({
         ) : (
           <Text type="supporting" color="secondary">
             Attachment:{" "}
-            <Link href={auditFeedbackAttachmentHref(engagementId, entry.id)} download hasUnderline>
+            <Link href={auditFeedbackAttachmentHref(engagementId, entry.id)} download color="inherit">
               {attachment.title} · {attachment.fileName} ({formatBytes(attachment.sizeBytes)})
             </Link>
             {attachment.redacted ? " · Redacted copy" : ""}

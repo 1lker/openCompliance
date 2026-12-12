@@ -234,7 +234,7 @@ test("My work opens a control review's remediation item on its control", async (
 
   await page.goto("/my-work");
   const upcoming = page.getByRole("region", { name: "Upcoming" });
-  await expect(upcoming.getByRole("link", { name: "Open item", exact: true })).toHaveAttribute("href", "/controls/12?revision=2");
+  await expect(upcoming.getByRole("link", { name: remediation.title, exact: true })).toHaveAttribute("href", "/controls/12?revision=2");
   await expect(upcoming.getByRole("link", { name: "Open check", exact: true })).toHaveCount(0);
 });
 

@@ -456,7 +456,9 @@ test("Decide on an exception waiting in My Work opens the live check, where the 
       decision: { ...approval, decidedAs: "operator" } }) });
   });
   await page.goto("/?view=my-work");
-  await page.getByRole("region", { name: "Waiting for you" }).getByRole("link", { name: "Decide", exact: true }).click();
+  const waiting = page.getByRole("region", { name: "Waiting for you" });
+  await waiting.getByRole("button", { name: "Actions for Production change approval exception", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Decide", exact: true }).click();
   const form = await enterDecision(page);
   await form.getByRole("button", { name: "Save exception decision" }).click();
   await expect(notifications(page).getByText("Exception decision recorded.")).toBeVisible();

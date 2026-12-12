@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -21,7 +20,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, InlineRow, PageFailure, TightStack } from "../ui/layout";
+import { ContentStack, InlineRow, PageFailure, RowWithAction, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence, useOverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -455,7 +454,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
 
   const ownerPicker = (
     <PersonPicker access={access} role="operator" label="Owner" value={owner}
-      description="Owns every created control. You can change owners on each control later."
+      description="Owns every created control."
       knownPeople={ownerRead.data ? [ownerRead.data] : undefined}
       onChange={(value) => { setOwner(value); changed(); }} onAuthFailure={onAccessChange} isRequired isDisabled={busy} />
   );
@@ -509,12 +508,13 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
         {`Step ${stepIndex + 1} of ${STARTER_STEPS.length}: ${stepLabels[step]}`}
       </Heading>
       {step === "frameworks" && mappingUpdates.length > 0 && (
-        <Banner
-          status="info"
-          collapsible={false}
-          title={`${mappingUpdates.length === 1 ? "1 control already in this workspace" : `${mappingUpdates.length} controls already in this workspace`} can be mapped to ${updateFrameworks.join(" and ")}.`}
-          description="Each control gets a new revision with the added mappings. Its text stays as it is."
-          endContent={(
+        <RowWithAction
+          summary={(
+            <Text color="secondary">
+              {`${mappingUpdates.length === 1 ? "1 control already in this workspace" : `${mappingUpdates.length} controls already in this workspace`} can be mapped to ${updateFrameworks.join(" and ")}.`}
+            </Text>
+          )}
+          action={(
             <Button label="Review mappings" variant="secondary" isDisabled={busy}
               onClick={() => { setReviewingMappings(true); setError(""); }} />
           )}
@@ -634,11 +634,9 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
             : { label: "Open controls", run: openControls };
   const backTo: StarterStep | undefined = step === "controls" ? "frameworks" : step === "owner" ? "controls" : undefined;
   const drawerTitle = mode === "import" ? "Import controls" : "Add starter controls";
-  const subtitle = mode === "import"
-    ? "Upload a CSV or JSON list of controls and assign an owner."
-    : reviewingMappings
-      ? "Add new framework mappings to adopted controls."
-      : "Choose frameworks, controls and an owner.";
+  const subtitle = mode === "starter" && reviewingMappings
+    ? "Add new framework mappings to adopted controls."
+    : undefined;
   const stepKey = mode === "import" ? "import" : reviewingMappings ? "mappings" : step;
   return (
     <>

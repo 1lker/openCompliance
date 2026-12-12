@@ -1,6 +1,5 @@
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
-import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -161,11 +160,6 @@ export default function BulkRequestEvidenceDrawer({
       onFormChange={() => setError("")}
       returnFocusFallbackRef={returnFocusFallbackRef}
     >
-      <Text color="secondary">
-        {count === 1
-          ? "Sends one evidence request for the selected control at its current revision."
-          : `Sends one evidence request for each of the ${count} selected controls at its current revision.`}
-      </Text>
       <RadioList
         label="Ask"
         value={role}

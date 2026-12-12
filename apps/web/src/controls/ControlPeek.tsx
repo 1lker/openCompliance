@@ -1,7 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
@@ -9,7 +7,7 @@ import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineRow, PageFailure, Rows } from "../ui/layout";
+import { ContentStack, Facts, InlineRow, ListRow, PageFailure, Rows } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -41,7 +39,7 @@ function liveSectionSummary(control: Control, tab: ControlTab): string {
           parts.push(countLabel(counts.evidenceItems, "item", "items"));
         }
       }
-      if (parts.length > 0) return parts.join(" · ");
+      if (parts.length > 0) return parts.join(", ");
       return control.freshness ? FRESHNESS_LABELS[control.freshness.state] : "No evidence yet";
     }
     case "details": {
@@ -52,11 +50,11 @@ function liveSectionSummary(control: Control, tab: ControlTab): string {
       if (control.reviewIntervalMonths) {
         parts.push(
           control.reviewIntervalMonths === 1
-            ? "Every month"
-            : `Every ${control.reviewIntervalMonths} months`,
+            ? "every month"
+            : `every ${control.reviewIntervalMonths} months`,
         );
       }
-      return parts.length > 0 ? parts.join(" · ") : "Definition and schedule";
+      return parts.length > 0 ? parts.join(", ") : "Definition and schedule";
     }
     case "mappings": {
       if (!counts) {
@@ -69,7 +67,7 @@ function liveSectionSummary(control: Control, tab: ControlTab): string {
       }
       if (counts.policies > 0) parts.push(countLabel(counts.policies, "policy", "policies"));
       if (counts.scopeEntries > 0) parts.push(countLabel(counts.scopeEntries, "scope entry", "scope entries"));
-      return parts.length > 0 ? parts.join(" · ") : "No mappings yet";
+      return parts.length > 0 ? parts.join(", ") : "No mappings yet";
     }
     case "history":
       return countLabel(control.revision, "revision", "revisions");
@@ -79,7 +77,6 @@ function liveSectionSummary(control: Control, tab: ControlTab): string {
         : "Control activity";
   }
 }
-
 export default function ControlPeek({
   access,
   peek,
@@ -122,7 +119,7 @@ export default function ControlPeek({
   const externalCode = control?.externalCode?.trim();
   const mappedFrameworks = control?.frameworks ?? [];
   const subtitle = control
-    ? (externalCode || (mappedFrameworks.length > 0 ? mappedFrameworks.map((item) => item.name).join(" · ") : undefined))
+    ? (externalCode || (mappedFrameworks.length > 0 ? mappedFrameworks.map((item) => item.name).join(", ") : undefined))
     : undefined;
   const canEdit = control ? changesControl(access, control) : false;
   const canRequest = canEdit;
@@ -241,18 +238,16 @@ export default function ControlPeek({
             <OriginScope origin={originLabel}>
               <Rows aria-label="Control sections">
                 {CONTROL_TABS.map((sectionTab) => (
-                  <ListItem
+                  <ListRow
                     key={sectionTab}
-                    label={
-                      <Link href={controlRecordHref(control.id, { tab: sectionTab, from, revision })} hasUnderline>
-                        {CONTROL_TAB_LABELS[sectionTab]}
-                      </Link>
-                    }
-                    description={
+                    title={CONTROL_TAB_LABELS[sectionTab]}
+                    href={controlRecordHref(control.id, { tab: sectionTab, from, revision })}
+                    meta={(
                       <Text type="supporting" color="secondary">
                         {liveSectionSummary(control, sectionTab)}
                       </Text>
-                    }
+                    )}
+                    metaTitle={liveSectionSummary(control, sectionTab)}
                   />
                 ))}
               </Rows>

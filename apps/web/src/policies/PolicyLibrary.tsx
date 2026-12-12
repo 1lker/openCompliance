@@ -342,9 +342,9 @@ export default function PolicyLibrary({
     const entryId = "starterEntryId" in target ? target.starterEntryId : entryOfControl(library.data, target.controlId);
     return templateForEntry(templates.data, entryId)?.id;
   };
-  const openTemplates = (opener: HTMLButtonElement, id?: string) => {
+  const openTemplates = (opener?: HTMLButtonElement | null, id?: string) => {
     // WebKit does not focus a clicked button, and the drawer returns focus to what had it.
-    opener.focus();
+    opener?.focus();
     toast.clearFailures();
     setPeekId(null);
     setTemplateStart({ id });
