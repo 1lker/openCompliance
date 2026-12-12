@@ -18,10 +18,10 @@ import { providerDisplay } from "../connectors/providerDisplay";
 import { hrefForViewSearch } from "../routes/paths";
 import { SEARCH_DEBOUNCE_MS } from "../shared/limits";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
-import { Actions, ContentStack, FilterBar, InlineRow, ItemLines, MachineText, RegisterTable } from "../ui/layout";
+import { Actions, ContentStack, FilterBar, InlineFacts, InlineRow, ItemLines, RegisterTable } from "../ui/layout";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CHECK_RESULT_COLUMN_WIDTH, CHECK_RESULT_FORMS, CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { checkSubjectText, SELF_REPORTED } from "./CheckSourceFacts";
+import { SELF_REPORTED } from "./CheckSourceFacts";
 import {
   EMPTY_EVIDENCE_FILTERS,
   evidencePageSearch,
@@ -229,17 +229,19 @@ export function CheckTable({
     );
   }
 
-  function renderSubject(check: CheckSummary, selected: boolean) {
-    const isGitHubRepo = !check.selfReported && (!check.provider || check.provider === "github");
-    const subject = <bdi><BreakAtSeparators value={checkSubjectText(check)} /></bdi>;
-    return isGitHubRepo ? (
-      <MachineText as="span" type="supporting" color={selected ? "primary" : "secondary"}>
-        {subject}
-      </MachineText>
-    ) : (
-      <Text as="span" type="supporting" color={selected ? "primary" : "secondary"}>
-        {subject}
-      </Text>
+  /**
+   * The one muted line under a check's title: its repository or subject, and that a script reported it. In the stacked
+   * form the result leads the line, so its left edge is the same on every row.
+   */
+  function renderMeta(check: CheckSummary, withResult: boolean) {
+    return (
+      <InlineFacts
+        items={[
+          withResult && <CheckResultBadge key="result" result={check.status} />,
+          <bdi key="subject"><BreakAtSeparators value={check.repository} /></bdi>,
+          check.selfReported && SELF_REPORTED,
+        ]}
+      />
     );
   }
 
@@ -253,7 +255,7 @@ export function CheckTable({
         return (
           <ItemLines
             lead={renderTitleLink(check, selected)}
-            supporting={renderSubject(check, selected)}
+            supporting={renderMeta(check, false)}
           />
         );
       },
@@ -276,10 +278,8 @@ export function CheckTable({
         return (
           <ItemLines
             lead={renderTitleLink(check, selected)}
-            supporting={renderSubject(check, selected)}
-          >
-            <CheckResultBadge result={check.status} />
-          </ItemLines>
+            supporting={renderMeta(check, true)}
+          />
         );
       },
     },
