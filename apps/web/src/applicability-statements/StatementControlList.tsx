@@ -1,9 +1,15 @@
+import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { InlineFact, InlineFacts, ItemLines, RegisterTable, TightStack } from "../ui/layout";
+import { OriginScope } from "../ui/layout/OriginScope";
 import { WrittenText } from "../ui/WrittenText";
 import { applicabilityLabels, implementationLabels, type StatementEntry } from "./transport";
+
+function isPlainLeftClick(event: MouseEvent) {
+  return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+}
 
 function ImplementationText({ entry }: { entry: StatementEntry }) {
   return entry.implementationStatus
@@ -13,7 +19,7 @@ function ImplementationText({ entry }: { entry: StatementEntry }) {
 
 function RationaleCell({ entry }: { entry: StatementEntry }) {
   if (!entry.rationale && !entry.controlApplicabilityRationale) {
-    return <Text color="secondary">None recorded</Text>;
+    return <Text color="secondary">Not recorded</Text>;
   }
   return (
     <TightStack>
@@ -30,14 +36,50 @@ function RationaleCell({ entry }: { entry: StatementEntry }) {
 /**
  * Table of the control revisions pinned to an applicability statement (IAN-290, DESIGN.md 4.3).
  * Shows control names, revisions, applicability, implementation status and rationale with no raw ID chips.
+ * Operators' statement pages supply `controlHref` (and `onOpenControl` on desktop) to open the Control peek
+ * or full record; audit engagement views omit them so reviewers never receive operator-only control links.
  */
-export default function StatementControlList({ entries, total, showCount = true, pagination }: {
+export default function StatementControlList({
+  entries,
+  total,
+  showCount = true,
+  pagination,
+  controlHref,
+  onOpenControl,
+  activeControlId,
+  originLabel,
+}: {
   entries: readonly StatementEntry[];
   total: number;
   /** Callers that place the count in a `Region` heading set this to false so the count is shown once. */
   showCount?: boolean;
   pagination?: ReactNode;
+  controlHref?: (entry: StatementEntry) => string;
+  onOpenControl?: (entry: StatementEntry) => void;
+  activeControlId?: string | null;
+  originLabel?: string;
 }) {
+  function renderControlTitle(entry: StatementEntry, usePeek: boolean) {
+    if (!controlHref) {
+      return <Text weight="semibold">{entry.controlTitle}</Text>;
+    }
+    const link = (
+      <Link
+        href={controlHref(entry)}
+        hasUnderline
+        aria-current={usePeek && activeControlId === entry.controlId ? "true" : undefined}
+        onClick={usePeek && onOpenControl ? (event) => {
+          if (!isPlainLeftClick(event)) return;
+          event.preventDefault();
+          onOpenControl(entry);
+        } : undefined}
+      >
+        {entry.controlTitle}
+      </Link>
+    );
+    return originLabel ? <OriginScope origin={originLabel}>{link}</OriginScope> : link;
+  }
+
   const narrowColumns: TableColumn<StatementEntry>[] = [{
     key: "control",
     header: "Control",
@@ -46,7 +88,7 @@ export default function StatementControlList({ entries, total, showCount = true,
       const rationaleText = [entry.rationale, entry.controlApplicabilityRationale].filter(Boolean).join(" — ");
       return (
         <ItemLines
-          lead={<Text weight="semibold">{entry.controlTitle}</Text>}
+          lead={renderControlTitle(entry, false)}
           supporting={(
             <InlineFacts>
               <InlineFact>Revision {entry.controlRevision}</InlineFact>
@@ -71,7 +113,7 @@ export default function StatementControlList({ entries, total, showCount = true,
       width: proportional(2),
       renderCell: (entry) => (
         <TightStack>
-          <Text weight="semibold">{entry.controlTitle}</Text>
+          {renderControlTitle(entry, true)}
           <Text type="supporting" color="secondary">Revision {entry.controlRevision}</Text>
           <WrittenText type="supporting" color="secondary">{entry.controlScope}</WrittenText>
         </TightStack>

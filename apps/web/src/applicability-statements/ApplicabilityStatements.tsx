@@ -32,11 +32,16 @@ import {
   statementPageSearch,
   statementPeekHref,
   statementPeekSearch,
+  withStatementPeek,
 } from "./route";
+import StatementControlPeek from "./StatementControlPeek";
 import StatementDetail from "./StatementDetail";
 import StatementForm from "./StatementForm";
 import StatementPeek from "./StatementPeek";
-import { createStatement, type Statement, type StatementInput } from "./transport";
+import { createStatement, type Statement, type StatementEntry, type StatementInput } from "./transport";
+
+export const WORKSPACE_APPLICABILITY_DESCRIPTION =
+  "Workspace-wide applicability statements shared across your active frameworks.";
 
 export type ApplicabilityStatementsRoutes = {
   listHref: () => string;
@@ -118,6 +123,11 @@ export default function ApplicabilityStatements({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [searchDraft, setSearchDraft] = useState(urlQuery);
+  const [controlPeekContext, setControlPeekContext] = useState<{
+    controlId: string;
+    revision: number;
+    statementTitle: string;
+  } | null>(null);
   const toast = useActionToast();
   const pending = useRef(false);
   const requests = useRef(new Map<string, string>());
@@ -146,6 +156,9 @@ export default function ApplicabilityStatements({
         initialStatement={cached}
         listHref={host ? routes.listHref() : undefined}
         listLabel={host?.detailListLabel}
+        search={search}
+        controlPeekId={route.controlPeekId}
+        onNavigateSearch={onNavigateSearch}
         onAccessChange={onAccessChange}
       />
     );
@@ -187,10 +200,13 @@ export default function ApplicabilityStatements({
     }
   }
 
+  const routePeek = route.peek;
   const routePeekId = route.peekId;
   const committedQuery = searchDraft.trim();
   const needle = committedQuery.toLowerCase();
   const syncQueryToUrl = Boolean(host);
+  const resolvedTitle = host?.title ?? "Applicability statements";
+  const resolvedDescription = host?.description ?? WORKSPACE_APPLICABILITY_DESCRIPTION;
 
   function listSearchWithQuery(query: string): string {
     return syncQueryToUrl ? withSearchParam(routes.listSearch(), query) : routes.listSearch();
@@ -198,6 +214,10 @@ export default function ApplicabilityStatements({
 
   function peekSearchWithQuery(id: string, query: string): string {
     return syncQueryToUrl ? withSearchParam(routes.peekSearch(id), query) : routes.peekSearch(id);
+  }
+
+  function controlPeekSearchWithQuery(controlId: string, query: string): string {
+    return withStatementPeek(listSearchWithQuery(query), `control:${controlId}`);
   }
 
   function peekHrefWithQuery(id: string, query: string): string {
@@ -212,9 +232,11 @@ export default function ApplicabilityStatements({
     lastCommittedQueryRef.current = trimmed;
     const hasQueryParam = new URLSearchParams(search).has("q");
     if (trimmed === urlQuery && (trimmed !== "" || !hasQueryParam)) return;
-    const nextSearch = routePeekId
-      ? peekSearchWithQuery(routePeekId, trimmed)
-      : listSearchWithQuery(trimmed);
+    const nextSearch = routePeek?.kind === "statement"
+      ? peekSearchWithQuery(routePeek.id, trimmed)
+      : routePeek?.kind === "control"
+        ? controlPeekSearchWithQuery(routePeek.id, trimmed)
+        : listSearchWithQuery(trimmed);
     onNavigateSearch(nextSearch, { replace: true, settled: true });
   }
 
@@ -225,12 +247,21 @@ export default function ApplicabilityStatements({
   function openForm() {
     setError("");
     // DESIGN.md 1.6: two drawers are never visible at once.
-    if (routePeekId) onNavigateSearch(listSearchWithQuery(committedQuery), { unwindPeek: true, settled: true });
+    if (routePeek) onNavigateSearch(listSearchWithQuery(committedQuery), { unwindPeek: true, settled: true });
     setFormOpen(true);
   }
 
   function openPeek(id: string) {
-    onNavigateSearch(peekSearchWithQuery(id, committedQuery), { replace: Boolean(routePeekId), settled: true });
+    onNavigateSearch(peekSearchWithQuery(id, committedQuery), { replace: Boolean(routePeek), settled: true });
+  }
+
+  function openControlFromPeek(entry: StatementEntry, statementTitle: string) {
+    setControlPeekContext({
+      controlId: entry.controlId,
+      revision: entry.controlRevision,
+      statementTitle,
+    });
+    onNavigateSearch(controlPeekSearchWithQuery(entry.controlId, committedQuery), { replace: true, settled: true });
   }
 
   function stepPeek(id: string) {
@@ -249,9 +280,9 @@ export default function ApplicabilityStatements({
     return (
       <Page
         type="register"
-        title={host?.title}
+        title={resolvedTitle}
         mark={host?.mark}
-        description={host?.description}
+        description={resolvedDescription}
         breadcrumbs={host?.breadcrumbs}
       >
         <EmptyState
@@ -269,9 +300,9 @@ export default function ApplicabilityStatements({
       return (
         <Page
           type="register"
-          title={host.title}
+          title={resolvedTitle}
           mark={host.mark}
-          description={host.description}
+          description={resolvedDescription}
           breadcrumbs={host.breadcrumbs}
           primaryAction={<Button label="New statement" variant="primary" isDisabled />}
         >
@@ -292,7 +323,8 @@ export default function ApplicabilityStatements({
     : isPaged
       ? `Showing ${items.length} ${items.length === 1 ? "statement" : "statements"}`
       : `${items.length} ${items.length === 1 ? "statement" : "statements"}`;
-  const peekId = !formOpen ? route.peekId : null;
+  const activePeek = !formOpen ? routePeek : null;
+  const peekId = activePeek?.kind === "statement" ? activePeek.id : null;
   const peekInitial = peekId ? register.findCached(peekId) : undefined;
   const peekIndex = peekId ? visibleItems.findIndex((item) => item.id === peekId) : -1;
   const previousId = peekIndex > 0 ? visibleItems[peekIndex - 1]?.id : undefined;
@@ -379,21 +411,53 @@ export default function ApplicabilityStatements({
 
   const overlays = (
     <>
-      <OverlayPresence value={peekId ? { peekId, peekInitial, previousId, nextId, hasNavigation: peekIndex >= 0 && visibleItems.length > 1 } : null}>
+      <OverlayPresence
+        value={activePeek?.kind === "statement"
+          ? {
+            kind: "statement" as const,
+            peekId: activePeek.id,
+            peekInitial,
+            previousId,
+            nextId,
+            hasNavigation: peekIndex >= 0 && visibleItems.length > 1,
+          }
+          : activePeek?.kind === "control"
+            ? {
+              kind: "control" as const,
+              controlId: activePeek.id,
+              revision: controlPeekContext?.controlId === activePeek.id ? controlPeekContext.revision : undefined,
+              originLabel: controlPeekContext?.controlId === activePeek.id
+                ? controlPeekContext.statementTitle
+                : resolvedTitle,
+            }
+            : null}
+      >
         {(active) => (
-          <StatementPeek
-            access={access}
-            statementId={active.peekId}
-            initialStatement={active.peekInitial}
-            recordHref={routes.pageHref}
-            onClose={closePeek}
-            onPrevious={active.previousId ? () => stepPeek(active.previousId!) : undefined}
-            onNext={active.nextId ? () => stepPeek(active.nextId!) : undefined}
-            hasNavigation={active.hasNavigation}
-            onOpenRecord={openRecord}
-            onAccessChange={onAccessChange}
-            onScopeError={register.rejectScope}
-          />
+          active.kind === "statement" ? (
+            <StatementPeek
+              access={access}
+              statementId={active.peekId}
+              initialStatement={active.peekInitial}
+              recordHref={routes.pageHref}
+              onClose={closePeek}
+              onPrevious={active.previousId ? () => stepPeek(active.previousId!) : undefined}
+              onNext={active.nextId ? () => stepPeek(active.nextId!) : undefined}
+              hasNavigation={active.hasNavigation}
+              onOpenRecord={openRecord}
+              onOpenControl={openControlFromPeek}
+              onAccessChange={onAccessChange}
+              onScopeError={register.rejectScope}
+            />
+          ) : (
+            <StatementControlPeek
+              access={access}
+              controlId={active.controlId}
+              revision={active.revision}
+              originLabel={active.originLabel}
+              focusKey={`control:${active.controlId}`}
+              onClose={closePeek}
+            />
+          )
         )}
       </OverlayPresence>
       <OverlayPresence value={formOpen}>
@@ -423,9 +487,9 @@ export default function ApplicabilityStatements({
   return (
     <Page
       type="register"
-      title={host?.title}
+      title={resolvedTitle}
       mark={host?.mark}
-      description={host?.description}
+      description={resolvedDescription}
       breadcrumbs={host?.breadcrumbs}
       primaryAction={register.data ? (
         <Button label="New statement" variant="primary" isDisabled={register.loading} onClick={openForm} />

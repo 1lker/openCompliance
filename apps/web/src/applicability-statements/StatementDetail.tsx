@@ -6,19 +6,23 @@ import { Pagination } from "@astryxdesign/core/Pagination";
 import { Text } from "@astryxdesign/core/Text";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { controlRecordHref } from "../controls/links";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { ContentStack, Facts, Page, PageFailure, Region } from "../ui/layout";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { useStatementDetail } from "./queries";
-import { statementListHref } from "./route";
+import { statementListHref, withStatementPeek } from "./route";
 import StatementControlList from "./StatementControlList";
+import StatementControlPeek from "./StatementControlPeek";
 import StatementExportAction from "./StatementExportAction";
-import type { Statement } from "./transport";
+import type { Statement, StatementEntry } from "./transport";
 
 /**
  * Dedicated applicability statement record page (IAN-290, DESIGN.md pattern 1):
@@ -33,6 +37,9 @@ export default function StatementDetail({
   listHref,
   listLabel,
   breadcrumbs,
+  search = "",
+  controlPeekId = null,
+  onNavigateSearch,
 }: {
   access: WorkspaceAccess;
   statementId: string | null;
@@ -41,6 +48,9 @@ export default function StatementDetail({
   listHref?: string;
   listLabel?: string;
   breadcrumbs?: ReactNode;
+  search?: string;
+  controlPeekId?: string | null;
+  onNavigateSearch?: (nextSearch: string, options?: NavigateSearchOptions) => void;
 }) {
   const detail = useStatementDetail(access, statementId, onAccessChange, initialStatement);
   const host = usePageHostContext();
@@ -50,7 +60,7 @@ export default function StatementDetail({
   const statement = loaded?.statement;
   const ready = Boolean(statement && !detail.unavailable && !detail.notFound);
   const resolvedListHref = listHref ?? statementListHref();
-  const resolvedListLabel = listLabel ?? "Statement of Applicability";
+  const resolvedListLabel = listLabel ?? "Applicability statements";
 
   // Own the page header once the statement is loaded so the page has one h1 (the statement title).
   useOwnPageHeader(ready);
@@ -124,9 +134,33 @@ export default function StatementDetail({
   const pageCount = loaded.items.length;
   const start = pageCount > 0 ? loaded.pageStart + 1 : 0;
   const end = loaded.pageStart + pageCount;
-  const controlsMeta = detail.page > 1 || detail.hasMore || loaded.pageStart > 0 || loaded.nextBefore !== null
+  const isPaged = detail.page > 1 || detail.hasMore || loaded.pageStart > 0 || loaded.nextBefore !== null;
+  const controlsMeta = isPaged
     ? `Showing ${start}–${end} of ${statement.entryCount} ${statement.entryCount === 1 ? "control" : "controls"}`
-    : `${statement.entryCount} ${statement.entryCount === 1 ? "control" : "controls"}`;
+    : undefined;
+
+  const peekIndex = controlPeekId ? loaded.items.findIndex((item) => item.controlId === controlPeekId) : -1;
+  const peekedEntry = peekIndex >= 0 ? loaded.items[peekIndex] : undefined;
+  const previousControlId = peekIndex > 0 ? loaded.items[peekIndex - 1]?.controlId : undefined;
+  const nextControlId = peekIndex >= 0 && peekIndex < loaded.items.length - 1 ? loaded.items[peekIndex + 1]?.controlId : undefined;
+
+  function openControlPeek(entry: StatementEntry) {
+    if (!onNavigateSearch) return;
+    onNavigateSearch(withStatementPeek(search, `control:${entry.controlId}`), {
+      replace: Boolean(controlPeekId),
+      settled: true,
+    });
+  }
+
+  function stepControlPeek(nextId: string) {
+    if (!onNavigateSearch) return;
+    onNavigateSearch(withStatementPeek(search, `control:${nextId}`), { replace: true, settled: true });
+  }
+
+  function closeControlPeek() {
+    if (!onNavigateSearch) return;
+    onNavigateSearch(withStatementPeek(search, null), { unwindPeek: true, settled: true });
+  }
 
   const facts = (
     <Facts placement="page">
@@ -144,6 +178,32 @@ export default function StatementDetail({
     </Facts>
   );
 
+  const overlays = (
+    <OverlayPresence
+      value={controlPeekId ? {
+        controlId: controlPeekId,
+        revision: peekedEntry?.controlRevision,
+        previousControlId,
+        nextControlId,
+        hasNavigation: peekIndex >= 0 && loaded.items.length > 1,
+      } : null}
+    >
+      {(active) => (
+        <StatementControlPeek
+          access={access}
+          controlId={active.controlId}
+          revision={active.revision}
+          originLabel={statement.title}
+          focusKey={`control:${active.controlId}`}
+          onPrevious={active.previousControlId ? () => stepControlPeek(active.previousControlId!) : undefined}
+          onNext={active.nextControlId ? () => stepControlPeek(active.nextControlId!) : undefined}
+          hasNavigation={active.hasNavigation}
+          onClose={closeControlPeek}
+        />
+      )}
+    </OverlayPresence>
+  );
+
   return (
     <Page
       type="record"
@@ -159,6 +219,7 @@ export default function StatementDetail({
         />
       )}
       facts={facts}
+      overlays={overlays}
     >
       <Region title="Controls" meta={controlsMeta}>
         {detail.failure && (
@@ -175,7 +236,11 @@ export default function StatementDetail({
           entries={loaded.items}
           total={statement.entryCount}
           showCount={false}
-          pagination={(detail.page > 1 || detail.hasMore || loaded.pageStart > 0 || loaded.nextBefore !== null) ? (
+          controlHref={(entry) => controlRecordHref(entry.controlId, { revision: entry.controlRevision })}
+          onOpenControl={onNavigateSearch ? openControlPeek : undefined}
+          activeControlId={controlPeekId}
+          originLabel={statement.title}
+          pagination={isPaged ? (
             <Pagination
               variant="none"
               label="Statement control pages"

@@ -102,8 +102,7 @@ test("pins an earlier revision and authors its notes while bulk-adding 93 contro
 
   const pickerTable = drawer.getByRole("table");
   await pickerTable.getByRole("checkbox", { name: current.title, exact: true }).check();
-  await drawer.getByRole("button", { name: /^Selected control/ }).click();
-  await page.getByRole("option", { name: new RegExp(current.title) }).click();
+  await drawer.getByRole("tab", { name: /^Notes & revisions/ }).click();
   await drawer.getByRole("button", { name: "Choose an earlier revision", exact: true }).click();
   await drawer.getByRole("combobox", { name: "Control revision", exact: true }).click();
   await page.getByRole("option", { name: "Revision 1", exact: true }).click();
@@ -115,6 +114,7 @@ test("pins an earlier revision and authors its notes while bulk-adding 93 contro
   await drawer.getByRole("combobox", { name: /^Implementation status/ }).click();
   await page.getByRole("option", { name: "Not implemented", exact: true }).click();
 
+  await drawer.getByRole("tab", { name: "Select controls", exact: true }).click();
   for (const total of [30, 60, 90, 93]) {
     await drawer.getByRole("checkbox", { name: new RegExp(`^Select all ${total} shown$`) }).check();
     await expect(
@@ -368,7 +368,7 @@ test("selects, saves, and reads a statement covering more than 250 controls", as
   await expect(page.getByRole("main")).toContainText("Showing 1–30 of 255 controls");
 
   await page.getByRole("navigation", { name: "Statement navigation" })
-    .getByRole("link", { name: "Statement of Applicability" }).click();
+    .getByRole("link", { name: "Applicability statements" }).click();
   const listTable = page.getByRole("table", { name: "Applicability statements" });
   await expect(listTable).toContainText("Full 255-control statement");
   await expect(listTable).toContainText("255 controls");
