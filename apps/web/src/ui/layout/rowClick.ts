@@ -73,7 +73,8 @@ export function activateRowTarget(
   if (!(rawTarget instanceof Node) || !row.contains(rawTarget)) return;
 
   const elementTarget = rawTarget instanceof Element ? rawTarget : rawTarget.parentElement;
-  if (elementTarget?.closest(INTERACTIVE_ROW_TARGET)) return;
+  const interactiveMatch = elementTarget?.closest(INTERACTIVE_ROW_TARGET);
+  if (interactiveMatch && interactiveMatch !== row && row.contains(interactiveMatch)) return;
 
   if (event.metaKey || event.ctrlKey || event.shiftKey) {
     if (target instanceof HTMLAnchorElement && isSafeLinkHref(target)) {
