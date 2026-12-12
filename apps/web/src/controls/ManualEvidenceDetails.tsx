@@ -67,10 +67,12 @@ export default function ManualEvidenceDetails({ evidence, file, canDownload }: {
           <BreakAtSeparators value={documentReference} />
         </Code>
       </Text>
-      <InlineRow>
-        <Text type="supporting">SHA-256</Text>
-        <Identifier value={documentDigest} label="SHA-256 hash" />
-      </InlineRow>
+      {documentDigest && (
+        <InlineRow>
+          <Text type="supporting">SHA-256</Text>
+          <Identifier value={documentDigest} label="SHA-256 hash" />
+        </InlineRow>
+      )}
       <EvidenceAcceptanceText acceptance={acceptance} />
     </TightStack>
   );

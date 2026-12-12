@@ -29,9 +29,11 @@ export default function ManualEvidenceMetadata({ evidence, canDownload }: { evid
         <MetadataListItem label="Custodian document reference">
           <Code size="inherit"><bdi>{evidence.documentReference}</bdi></Code>
         </MetadataListItem>
-        <MetadataListItem label="Fingerprint">
-          <Identifier value={evidence.documentDigest} label="document fingerprint" />
-        </MetadataListItem>
+        {evidence.documentDigest && (
+          <MetadataListItem label="Fingerprint">
+            <Identifier value={evidence.documentDigest} label="document fingerprint" />
+          </MetadataListItem>
+        )}
         <MetadataListItem label="Submitted by">
           <MemberPerson person={evidence.submittedBy} />
         </MetadataListItem>

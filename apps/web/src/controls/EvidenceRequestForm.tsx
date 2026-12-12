@@ -14,7 +14,11 @@ import { useActionToast, useServerError } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { firstProblem } from "./formProblems";
-import { ASSIGNABLE_ROLES } from "./evidenceRequestRoles";
+import {
+  ASSIGNABLE_OPERATOR_CAPABILITY,
+  ASSIGNABLE_OPERATOR_REACH,
+  ASSIGNABLE_ROLES,
+} from "./evidenceRequestRoles";
 import { createEvidenceRequest, type EvidenceRequest, type RequestDraft } from "./evidenceRequestTransport";
 import { ControlScopeError, isControlDate, type Control } from "./transport";
 
@@ -219,7 +223,8 @@ export default function EvidenceRequestForm({
           }
         />
       )}
-      <PersonPicker access={access} roles={ASSIGNABLE_ROLES} label="Assignee" value={assigneeMemberId}
+      <PersonPicker access={access} roles={ASSIGNABLE_ROLES} capability={ASSIGNABLE_OPERATOR_CAPABILITY}
+        reach={ASSIGNABLE_OPERATOR_REACH} label="Assignee" value={assigneeMemberId}
         onChange={setAssignee} onReturnedIdsChange={setReturned} onAuthFailure={onAuthFailure} status={status("assignee")}
         isDisabled={locked} />
       <TextArea label="Evidence requested" value={prompt} onChange={setPrompt} status={status("prompt")} isDisabled={locked} />

@@ -1494,6 +1494,96 @@ async fn evidence_register_filters_by_search_query() {
         req2_body["request"]["id"].as_str().unwrap().to_owned(),
     );
 
+    // Map an active pack (SOC 2 2026 / CC6.1) to access_ctrl, a deactivated pack (SOC 2 2019 / CC6.1
+    // with custom identifier A.9.4) to backup_ctrl, and an unmapped requirement (HIPAA 2026 / 164.312)
+    // on an active pack to backup_ctrl.
+    let _active_pack = mapped_pack(&pool, &workspace, "2026", &access_ctrl, true).await;
+    let inactive_pack: i64 = sqlx::query_scalar(
+        "INSERT INTO framework_packs (workspace_id,origin,framework,edition,name,source_note,
+             licence_note,content_digest,recorded_by_member_id,request_id)
+         VALUES ($1,'custom','iso27001','2022','ISO 27001 Retired','Northwind import','Internal use',
+             repeat('b',64),'operator','pack-iso-retired')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let inactive_req: i64 = sqlx::query_scalar(
+        "INSERT INTO framework_pack_requirements (workspace_id,pack_id,position,identifier,title)
+         VALUES ($1,$2,0,'A.9.4','System and application access control') RETURNING id",
+    )
+    .bind(&workspace)
+    .bind(inactive_pack)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO framework_requirement_mappings (workspace_id,requirement_id,control_id,
+             control_revision,mapped_by_member_id,request_id)
+         VALUES ($1,$2,$3::bigint,1,'operator','map-iso-retired')",
+    )
+    .bind(&workspace)
+    .bind(inactive_req)
+    .bind(&backup_ctrl)
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (index, state) in [(0, true), (1, false)] {
+        sqlx::query(
+            "INSERT INTO framework_pack_activations (workspace_id,pack_id,active,recorded_by_member_id,request_id)
+             VALUES ($1,$2,$3,'operator','act-iso-' || $4)",
+        )
+        .bind(&workspace)
+        .bind(inactive_pack)
+        .bind(state)
+        .bind(index.to_string())
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    let unmapped_pack: i64 = sqlx::query_scalar(
+        "INSERT INTO framework_packs (workspace_id,origin,framework,edition,name,source_note,
+             licence_note,content_digest,recorded_by_member_id,request_id)
+         VALUES ($1,'custom','hipaa','2026','HIPAA Safeguards','Northwind import','Internal use',
+             repeat('c',64),'operator','pack-hipaa-unmapped')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let unmapped_req: i64 = sqlx::query_scalar(
+        "INSERT INTO framework_pack_requirements (workspace_id,pack_id,position,identifier,title)
+         VALUES ($1,$2,0,'164.312','Technical safeguards') RETURNING id",
+    )
+    .bind(&workspace)
+    .bind(unmapped_pack)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO framework_pack_activations (workspace_id,pack_id,active,recorded_by_member_id,request_id)
+         VALUES ($1,$2,true,'operator','act-hipaa')",
+    )
+    .bind(&workspace)
+    .bind(unmapped_pack)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO framework_requirement_mappings (workspace_id,requirement_id,control_id,
+             control_revision,mapped_by_member_id,request_id,unmapped_at,unmapped_by_member_id)
+         VALUES ($1,$2,$3::bigint,1,'operator','map-hipaa-unmapped',statement_timestamp(),'operator')",
+    )
+    .bind(&workspace)
+    .bind(unmapped_req)
+    .bind(&backup_ctrl)
+    .execute(&pool)
+    .await
+    .unwrap();
+
     // Search by prompt substring (case-insensitive).
     let by_prompt = fixture.register("?q=OKTA%20PRODUCTION").await;
     assert_eq!(keys(&by_prompt), vec![req1.clone()]);
@@ -1505,6 +1595,24 @@ async fn evidence_register_filters_by_search_query() {
     assert_eq!(keys(&by_control), vec![req2.clone()]);
     assert_eq!(by_control["matching"], 1);
     assert_eq!(by_control["counts"]["total"], 1);
+
+    // Search by active mapped framework requirement identifier and pack name (case-insensitive).
+    let by_requirement = fixture.register("?q=cc6.1").await;
+    assert_eq!(keys(&by_requirement), vec![req1.clone()]);
+    assert_eq!(by_requirement["matching"], 1);
+    assert_eq!(by_requirement["counts"]["total"], 1);
+
+    let by_pack_name = fixture.register("?q=soc%202%202026").await;
+    assert_eq!(keys(&by_pack_name), vec![req1.clone()]);
+    assert_eq!(by_pack_name["matching"], 1);
+    assert_eq!(by_pack_name["counts"]["total"], 1);
+
+    // Inactive framework packs and unmapped requirements do not match search.
+    for ignored in ["a.9.4", "ISO%2027001%20Retired", "164.312", "HIPAA%20Safeguards"] {
+        let empty = fixture.register(&format!("?q={ignored}")).await;
+        assert_eq!(empty["matching"], 0, "{ignored}: {empty}");
+        assert_eq!(empty["counts"]["total"], 0, "{ignored}: {empty}");
+    }
 
     // Blank q acts as unfiltered.
     let blank = fixture.register("?q=%20%20").await;

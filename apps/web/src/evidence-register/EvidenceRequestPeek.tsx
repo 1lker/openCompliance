@@ -12,6 +12,7 @@ import { EvidenceRequestStatus, RequestHistory, ReviewFacts, SubmittedBy } from 
 import EvidenceRequestReviewForm from "../controls/EvidenceRequestReviewForm";
 import {
   awaitsSubmission,
+  evidenceRequestKeys,
   readEvidenceRequest,
   readReviewSubject,
   reassignEvidenceRequest,
@@ -32,7 +33,6 @@ import { invalidateControlData } from "../controls/useControlRegister";
 import { evidenceRequestHref } from "../overdue-evidence/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { ScopeRecordTime } from "../program-scope/ScopeRecords";
-import { sessionScopeKey } from "../shared/access";
 import { ApiError, apiErrorCode } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -43,7 +43,7 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
-import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import DueDateDialog from "./DueDateDialog";
 import type { RegisterPeekTarget } from "./route";
@@ -54,10 +54,6 @@ type PeekAction =
   | { kind: "reassign" }
   | { kind: "due" }
   | { kind: "review"; source: EvidenceRequest };
-
-function requestQueryKey(access: WorkspaceAccess, target: RegisterPeekTarget) {
-  return ["evidence-request", ...sessionScopeKey(access), target.controlId, target.id] as const;
-}
 
 /**
  * In-place peek over `Evidence › Requests` (DESIGN.md Pattern 1): keeps the register mounted and
@@ -113,7 +109,7 @@ export default function EvidenceRequestPeek({
   useEffect(() => () => mutation.current?.abort(), []);
 
   const detail = useQuery({
-    queryKey: target ? requestQueryKey(access, target) : ["evidence-request", "idle"],
+    queryKey: target ? evidenceRequestKeys.detail(access, target.controlId, target.id) : ["evidence-request", "idle"],
     enabled: Boolean(target && isOpen),
     retry: false,
     queryFn: ({ signal }) => {
@@ -139,7 +135,7 @@ export default function EvidenceRequestPeek({
 
   function syncRequest(saved: EvidenceRequest) {
     if (target) {
-      queryClient.setQueryData(requestQueryKey(access, target), saved);
+      queryClient.setQueryData(evidenceRequestKeys.detail(access, target.controlId, target.id), saved);
     }
     onMutated();
   }
@@ -208,7 +204,7 @@ export default function EvidenceRequestPeek({
         void detail.refetch();
         toast.failed(code === "evidence_request_already_submitted"
           ? "Evidence is already submitted."
-          : "Only the assigned operator can submit evidence.");
+          : "Only the assigned member can submit evidence.");
       } else if (handleScopeFailure(failure)) {
         return;
       } else if (code === "evidence_date_after_upload" || code === "evidence_date_outside_period") {
@@ -392,9 +388,6 @@ export default function EvidenceRequestPeek({
   const drawerActive = action?.kind === "submit" || (action?.kind === "review" && Boolean(reviewSubject));
 
   const title = request?.prompt ?? summary?.prompt ?? "Evidence request";
-  const controlTitle = request?.controlTitle ?? summary?.controlTitle;
-  const controlRevision = request?.controlRevision ?? summary?.controlRevision;
-  const subtitle = controlTitle && controlRevision ? `${controlTitle} · Revision ${controlRevision}` : undefined;
   const hasRelated = Boolean(request?.review?.followUpRequestId || request?.followsUpOn);
 
   const headerMenu = canManage ? (
@@ -426,7 +419,6 @@ export default function EvidenceRequestPeek({
     <>
       <PeekPanel
         title={title}
-        subtitle={subtitle}
         isOpen={isOpen && !drawerActive}
         isBusy={busy}
         wholeTimes
@@ -447,7 +439,7 @@ export default function EvidenceRequestPeek({
           />
         )}
         {detail.isPending && !request ? (
-          <RegionSkeleton label="Loading evidence request" rows={3} />
+          <PeekSkeleton label="Loading evidence request" />
         ) : unavailable ? (
           <EmptyState
             isCompact

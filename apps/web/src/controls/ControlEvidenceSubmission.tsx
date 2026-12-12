@@ -13,7 +13,7 @@ import type { WorkspaceAccess } from "../api";
 import { classificationLabels, type Classification } from "../evidence-documents/transport";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
-import { isValidText } from "../shared/decoders";
+import { isValidText, trimProgramText } from "../shared/decoders";
 import { TITLE_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
@@ -113,7 +113,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
       return;
     }
     const next: Record<string, string> = {};
-    const name = title.trim();
+    const name = trimProgramText(title);
     if (!isValidText(name, TITLE_MAX)) next.title = "Enter a title of up to 160 characters.";
     if (!isControlDate(evidenceOn)) next.evidenceOn = "Enter the date the evidence is about.";
     const declared = period();
@@ -122,9 +122,13 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
     if (method === "file" && (!file || file.size === 0)) next.file = "Choose a file to upload.";
     let metadata;
     if (method === "reference") {
-      const checksum = digest.trim().toLowerCase();
-      metadata = { title: name, evidenceOn: evidenceOn ?? "", documentReference: reference.trim(),
-        documentDigest: checksum.startsWith("sha256:") ? checksum : `sha256:${checksum}` };
+      const checksum = trimProgramText(digest).toLowerCase();
+      metadata = {
+        title: name,
+        evidenceOn: evidenceOn ?? "",
+        documentReference: trimProgramText(reference),
+        documentDigest: checksum ? (checksum.startsWith("sha256:") ? checksum : `sha256:${checksum}`) : null,
+      };
       const failure = validateEvidenceMetadata(metadata);
       if (failure?.field === "documentReference") next.reference = failure.message;
       else if (failure?.field === "documentDigest") next.digest = failure.message;
@@ -182,7 +186,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
             <>
               <TextInput label="Document reference" description="URL, folder path, or identifier of the file kept outside Open Compliance."
                 value={reference} onChange={setReference} status={status("reference")} isDisabled={busy} />
-              <TextInput label="File checksum" description="64-character checksum from the file (the sha256: prefix is optional)."
+              <TextInput label="File checksum" isOptional description="64-character checksum from the file (the sha256: prefix is optional)."
                 value={digest} onChange={setDigest} autoCapitalize="none" status={status("digest")} isDisabled={busy} />
             </>
           )}

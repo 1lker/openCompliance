@@ -31,7 +31,8 @@ pub(super) enum ManualFeedbackTarget {
         control_id: String,
         manual_evidence_id: String,
         control_revision: i32,
-        document_digest: String,
+        #[serde(default)]
+        document_digest: Option<String>,
     },
 }
 
@@ -47,7 +48,9 @@ impl ManualFeedbackTarget {
                 positive_id(control_id).is_ok()
                     && positive_id(manual_evidence_id).is_ok()
                     && *control_revision > 0
-                    && crate::check_review::valid_revision(document_digest)
+                    && document_digest
+                        .as_deref()
+                        .is_none_or(crate::check_review::valid_revision)
             }
         }
     }

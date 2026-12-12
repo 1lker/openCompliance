@@ -165,8 +165,8 @@ export function InfoDrawer({ title, mark, subtitle, size = "wide", isOpen, onClo
 
   const hasFooter = Boolean(retained.footer);
   useLayoutEffect(() => {
-    if (!effectiveOpen) return;
     placeToastViewport();
+    if (!effectiveOpen) return;
     const frame = window.requestAnimationFrame(raiseToastViewport);
     return () => window.cancelAnimationFrame(frame);
   }, [effectiveOpen, hasFooter]);

@@ -1318,6 +1318,131 @@ async fn manual_evidence_and_submissions_accept_external_url_and_path_references
         reviewed["request"]["submission"]["evidence"]["documentReference"],
         url_ref
     );
+
+    // Optional checksum (Option B): absent or null checksum is accepted on manual evidence and
+    // external-reference submissions, while a malformed checksum is still rejected with 400.
+    for (req_id, payload_digest) in [
+        ("absent-digest", None),
+        ("null-digest", Some(Value::Null)),
+    ] {
+        let mut body = json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": req_id,
+            "expectedRevision": 1, "title": "Cloud drive review",
+            "documentReference": url_ref, "evidenceOn": "2026-03-01"
+        });
+        if let Some(value) = payload_digest {
+            body["documentDigest"] = value;
+        }
+        let (code, created) = call(&app, &manual_path, Some(&operator), Some(body.clone())).await;
+        assert_eq!(code, StatusCode::CREATED, "{req_id}: {created}");
+        assert_eq!(created["evidence"]["documentDigest"], Value::Null);
+        let (retry_code, retried) = call(&app, &manual_path, Some(&operator), Some(body)).await;
+        assert_eq!(retry_code, StatusCode::OK, "{req_id} retry: {retried}");
+        assert_eq!(retried["evidence"]["id"], created["evidence"]["id"]);
+    }
+
+    for (req_id, bad_digest) in [
+        ("empty-digest", ""),
+        ("prefix-only-digest", "sha256:"),
+        ("short-digest", "sha256:abcd"),
+        ("uppercase-digest", &format!("sha256:{}", "A".repeat(64))),
+        ("no-prefix-digest", &"a".repeat(64)),
+    ] {
+        let (code, body) = call(
+            &app,
+            &manual_path,
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace, "memberId": "operator", "requestId": req_id,
+                "expectedRevision": 1, "title": "Bad checksum",
+                "documentReference": url_ref, "documentDigest": bad_digest,
+                "evidenceOn": "2026-03-01"
+            })),
+        )
+        .await;
+        assert_eq!(
+            (code, body),
+            (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"})),
+            "{req_id}"
+        );
+    }
+
+    let (code, req_no_digest_body) = call(
+        &app,
+        &format!("{CONTROLS}/{control_id}/evidence-requests"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "no-digest-req",
+            "expectedRevision": 1, "assigneeMemberId": "operator",
+            "prompt": "Link the cloud sheet without a local hash.", "dueOn": "2027-01-20"
+        })),
+    )
+    .await;
+    assert_eq!(code, StatusCode::CREATED, "{req_no_digest_body}");
+    let no_digest_req_id = req_no_digest_body["request"]["id"].as_str().unwrap();
+
+    let (bad_sub_code, bad_sub_body) = call(
+        &app,
+        &format!("{CONTROLS}/{control_id}/evidence-requests/{no_digest_req_id}/submit"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "bad-sub-digest",
+            "submission": {
+                "kind": "record", "title": "Bad digest submission",
+                "documentReference": url_ref, "documentDigest": "sha256:not64hex",
+                "evidenceOn": "2026-03-01"
+            }
+        })),
+    )
+    .await;
+    assert_eq!(
+        (bad_sub_code, bad_sub_body),
+        (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"}))
+    );
+
+    let (ok_sub_code, ok_sub) = call(
+        &app,
+        &format!("{CONTROLS}/{control_id}/evidence-requests/{no_digest_req_id}/submit"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "ok-sub-no-digest",
+            "submission": {
+                "kind": "record", "title": "Cloud sheet submission",
+                "documentReference": url_ref, "evidenceOn": "2026-03-01"
+            }
+        })),
+    )
+    .await;
+    assert_eq!(ok_sub_code, StatusCode::CREATED, "{ok_sub}");
+    assert_eq!(
+        ok_sub["request"]["submission"]["evidence"]["documentDigest"],
+        Value::Null
+    );
+
+    let (accept_code, accepted) = call(
+        &app,
+        &format!("{CONTROLS}/{control_id}/evidence-requests/{no_digest_req_id}/review"),
+        Some(&reviewer),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "peer", "requestId": "accept-no-digest",
+            "attempt": 1, "review": { "kind": "accepted", "reason": "Verified cloud sheet." }
+        })),
+    )
+    .await;
+    assert_eq!(accept_code, StatusCode::CREATED, "{accepted}");
+    let accepted_evidence_id = accepted["request"]["submission"]["manualEvidenceId"]
+        .as_str()
+        .unwrap();
+    let (list_code, listed) = call(&app, &manual_path, Some(&operator), None).await;
+    assert_eq!(list_code, StatusCode::OK, "{listed}");
+    let accepted_record = listed["evidence"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == accepted_evidence_id)
+        .unwrap();
+    assert_eq!(accepted_record["documentReference"], url_ref);
+    assert_eq!(accepted_record["documentDigest"], Value::Null);
 }
 
 mod activity;

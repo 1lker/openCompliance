@@ -2,7 +2,11 @@ import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { ASSIGNABLE_ROLES } from "../controls/evidenceRequestRoles";
+import {
+  ASSIGNABLE_OPERATOR_CAPABILITY,
+  ASSIGNABLE_OPERATOR_REACH,
+  ASSIGNABLE_ROLES,
+} from "../controls/evidenceRequestRoles";
 import { createEvidenceRequest, type EvidenceRequest } from "../controls/evidenceRequestTransport";
 import { firstProblem } from "../controls/formProblems";
 import { ControlScopeError, isControlDate, type Control } from "../controls/transport";
@@ -141,6 +145,8 @@ export default function CreateRegisterRequestDrawer({
       <PersonPicker
         access={access}
         roles={ASSIGNABLE_ROLES}
+        capability={ASSIGNABLE_OPERATOR_CAPABILITY}
+        reach={ASSIGNABLE_OPERATOR_REACH}
         label="Assignee"
         value={assigneeMemberId}
         onChange={setAssignee}

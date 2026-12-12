@@ -21408,7 +21408,7 @@ export interface components {
             /** Format: int32 */
             controlRevision: number;
             document: null | components["schemas"]["StoredEvidenceFile"];
-            documentDigest: string;
+            documentDigest: string | null;
             documentReference: string;
             /** Format: date */
             evidenceOn: string;
@@ -21440,7 +21440,7 @@ export interface components {
             controlId: string;
             /** Format: int32 */
             controlRevision: number;
-            documentDigest: string;
+            documentDigest?: string | null;
             /** @enum {string} */
             kind: "manual_evidence";
             manualEvidenceId: string;
@@ -26175,8 +26175,8 @@ export interface components {
             workspaceId: string;
         };
         RecordManualEvidence: components["schemas"]["EvidenceDates"] & {
-            /** @description Submitter-provided SHA-256 of the exact document bytes, prefixed with sha256:. */
-            documentDigest: string;
+            /** @description Optional submitter-provided SHA-256 of the exact document bytes, prefixed with sha256:. */
+            documentDigest?: string | null;
             /** @description Opaque reference assigned by the document custodian. */
             documentReference: string;
             /**
@@ -29767,7 +29767,7 @@ export interface components {
             kind: "existing";
             manualEvidenceId: string;
         } | (components["schemas"]["DeclaredPeriod"] & {
-            documentDigest: string;
+            documentDigest?: string | null;
             documentReference: string;
             /**
              * Format: date
@@ -29813,7 +29813,7 @@ export interface components {
         SubmittedEvidence: components["schemas"]["EvidenceDates"] & {
             /** Format: int32 */
             controlRevision: number;
-            documentDigest: string;
+            documentDigest: string | null;
             documentReference: string;
             /**
              * Format: date

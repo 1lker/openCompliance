@@ -32,6 +32,7 @@ import { EvidenceRequestStatus, RequestHistory, ReviewFacts, SubmittedBy } from 
 import EvidenceRequestReviewForm from "./EvidenceRequestReviewForm";
 import {
   awaitsSubmission,
+  evidenceRequestKeys,
   readEvidenceRequest,
   readReviewSubject,
   reassignEvidenceRequest,
@@ -244,6 +245,12 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
     setReviewSubject(undefined);
   }
 
+  function syncRequest(saved: EvidenceRequest) {
+    setRecord((current) => current && { ...current, request: saved });
+    queryClient.setQueryData(evidenceRequestKeys.detail(access, saved.controlId, saved.id), saved);
+    void queryClient.invalidateQueries({ queryKey: evidenceRegisterKeys.all(access) });
+  }
+
   function refreshRequest(message: string) {
     setAction(undefined);
     setReviewSubject(undefined);
@@ -288,7 +295,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
           throw readFailure;
         }
         if (signal.aborted) return;
-        setRecord((loaded) => loaded && { ...loaded, request: current });
+        syncRequest(current);
         setAction(undefined);
         toast.failed(awaitsSubmission(current)
           ? "The evidence request or selected record is unavailable."
@@ -297,7 +304,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
       }
       if (signal.aborted) return;
       submissionKeys.current = undefined;
-      setRecord((current) => current && { ...current, request: saved });
+      syncRequest(saved);
       pendingHeadingFocus.current = true;
       setAction(undefined);
       toast.done("Evidence submitted.");
@@ -305,7 +312,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
       const code = apiErrorCode(failure);
       if (code === "evidence_request_assignee_required" || code === "evidence_request_already_submitted") {
         refreshRequest(code === "evidence_request_already_submitted" ? "Evidence is already submitted."
-          : "Only the assigned operator can submit evidence.");
+          : "Only the assigned member can submit evidence.");
       } else if (rejectScope(failure)) {
         return;
       } else if (code === "evidence_date_after_upload" || code === "evidence_date_outside_period") {
@@ -340,7 +347,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
           throw readFailure;
         }
         if (signal.aborted) return;
-        setRecord((loaded) => loaded && { ...loaded, request: current });
+        syncRequest(current);
         if (!awaitsSubmission(current)) {
           setAction(undefined);
           toast.failed("Evidence is already submitted.");
@@ -351,7 +358,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
       }
       if (signal.aborted) return;
       requestKey.current = undefined;
-      setRecord((current) => current && { ...current, request: saved });
+      syncRequest(saved);
       pendingHeadingFocus.current = true;
       setAction(undefined);
       toast.done("Evidence request reassigned.");
@@ -385,8 +392,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
       requestKey.current = undefined;
       const refreshed = await readEvidenceRequest(access, request.controlId, request.id, signal);
       if (signal.aborted) return;
-      setRecord((current) => current && { ...current, request: refreshed });
-      void queryClient.invalidateQueries({ queryKey: evidenceRegisterKeys.all(access) });
+      syncRequest(refreshed);
       pendingHeadingFocus.current = true;
       setAction(undefined);
       const skipped = outcome.skipped[0];
@@ -412,7 +418,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
     void run(async (signal) => {
       const current = await readReviewSubject(access, source, signal);
       if (signal.aborted) return;
-      setRecord((loaded) => loaded && { ...loaded, request: current });
+      syncRequest(current);
       if (current.review || refreshing) {
         setAction(undefined);
         setReviewSubject(undefined);
@@ -462,7 +468,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
           throw readFailure;
         }
         if (signal.aborted) return;
-        setRecord((loaded) => loaded && { ...loaded, request: current });
+        syncRequest(current);
         if (stale || current.review) {
           if (current.review?.decision === "accepted" || current.review?.decision === "follow_up_requested") {
             invalidateControlData(queryClient, access);
@@ -480,7 +486,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
         invalidateControlData(queryClient, access);
       }
       requestKey.current = undefined;
-      setRecord((loaded) => loaded && { ...loaded, request: saved });
+      syncRequest(saved);
       setReviewSubject(undefined);
       pendingHeadingFocus.current = true;
       setAction(undefined);

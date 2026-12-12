@@ -2,6 +2,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -40,7 +41,7 @@ import ControlEvidenceSubmission from "./ControlEvidenceSubmission";
 import { RequestHistory } from "./EvidenceRequestFacts";
 import EvidenceRequestForm from "./EvidenceRequestForm";
 import EvidenceRequestReviewForm from "./EvidenceRequestReviewForm";
-import { awaitsSubmission, createEvidenceRequest, listEvidenceRequests, readEvidenceRequest, readRelatedRequest, readReviewSubject,
+import { awaitsSubmission, createEvidenceRequest, evidenceRequestKeys, listEvidenceRequests, readEvidenceRequest, readRelatedRequest, readReviewSubject,
   reassignEvidenceRequest, reviewEvidenceRequest, submissionIds, submitEvidenceRequest, type EvidenceChoice, type EvidenceRequest,
   type RequestDraft, type RequestRelation, type ReviewDraft, type SubmissionIds } from "./evidenceRequestTransport";
 import ManualEvidenceDetails from "./ManualEvidenceDetails";
@@ -158,6 +159,8 @@ export default function ControlEvidenceRequests({
   function rememberRequest(request: EvidenceRequest, newlyCreated = false) {
     if (newlyCreated || records.page?.items.some(({ id }) => id === request.id)) records.remember(request);
     setLinked((current) => current?.kind === "ready" && current.request.id === request.id ? { ...current, request } : current);
+    queryClient.setQueryData(evidenceRequestKeys.detail(access, request.controlId, request.id), request);
+    void queryClient.invalidateQueries({ queryKey: evidenceRegisterKeys.all(access) });
   }
 
   function open(next: Action) {
@@ -223,7 +226,7 @@ export default function ControlEvidenceRequests({
       const code = apiErrorCode(failure);
       if (code === "evidence_request_assignee_required" || code === "evidence_request_already_submitted") {
         refreshRequests(code === "evidence_request_already_submitted" ? "Evidence is already submitted."
-          : "Only the assigned operator can submit evidence.");
+          : "Only the assigned member can submit evidence.");
       } else if (failure instanceof ApiError && failure.status === 404) {
         refreshRequests(submitting ? "The evidence request or selected record is unavailable." : "The control or assignee is unavailable.");
       } else if (records.rejectScope(failure)) {
@@ -378,7 +381,6 @@ export default function ControlEvidenceRequests({
       const refreshed = await readEvidenceRequest(access, request.controlId, request.id, signal);
       if (signal.aborted) return;
       rememberRequest(refreshed);
-      void queryClient.invalidateQueries({ queryKey: evidenceRegisterKeys.all(access) });
       setAction(undefined);
       const skipped = outcome.skipped[0];
       if (skipped?.reason === "not_open") {
@@ -495,12 +497,15 @@ export default function ControlEvidenceRequests({
               {showReviewTrigger && <Button label="Review submission" variant="ghost" aria-describedby={caption} ref={buttonRef(`review:${request.id}`)}
                 isDisabled={!canAct || Boolean(action) || busy} onClick={() => startReview(request)} />}
               {canReassign && (
-                <>
-                  <Button label="Reassign" variant="ghost" aria-describedby={caption} ref={buttonRef(`reassign:${request.id}`)}
-                    isDisabled={!canAct || Boolean(action) || busy} onClick={() => open({ kind: "reassign", id: request.id })} />
-                  <Button label="Change due date" variant="ghost" aria-describedby={caption} ref={buttonRef(`due:${request.id}`)}
-                    isDisabled={!canAct || Boolean(action) || busy} onClick={() => open({ kind: "due", id: request.id })} />
-                </>
+                <MoreMenu
+                  label={`More actions for ${request.prompt}`}
+                  alignment="end"
+                  isDisabled={!canAct || Boolean(action) || busy}
+                  items={[
+                    { label: "Reassign", onClick: () => open({ kind: "reassign", id: request.id }) },
+                    { label: "Change due date", onClick: () => open({ kind: "due", id: request.id }) },
+                  ]}
+                />
               )}
               {request.review?.followUpRequestId && <Button label="Open follow-up request" aria-describedby={caption}
                 ref={buttonRef(`followUp:${request.id}`)} variant="ghost" isDisabled={!canAct || Boolean(action) || busy}

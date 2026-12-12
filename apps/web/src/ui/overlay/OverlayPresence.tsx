@@ -183,21 +183,73 @@ const PANEL_FOOTER_SELECTOR = ".astryx-layout-footer";
 /** The edge inset Astryx's toast viewport sits at (LayerProvider's declared layer inset, `0px` when unset). */
 const TOAST_BLOCK_END_INSET = "--astryx-layer-inset-block-end";
 
+type PanelWatcher = {
+  panel: HTMLDialogElement;
+  footers: Set<HTMLElement>;
+  resizeObserver: ResizeObserver | null;
+  mutationObserver: MutationObserver | null;
+  stopClose: () => void;
+};
+
 let toastViewport: HTMLElement | null = null;
-let stopWatchingPanels: Array<() => void> = [];
+const watchedPanels = new Map<HTMLDialogElement, PanelWatcher>();
+const watchedClosingModals = new Map<HTMLDialogElement, () => void>();
+const pendingRaiseFrames = new Set<number>();
+let windowResizeBound = false;
 let toastPlacementFrame: number | null = null;
 
-function schedulePlaceToastViewport(): void {
-  if (typeof window === "undefined" || toastPlacementFrame !== null) return;
-  toastPlacementFrame = window.requestAnimationFrame(() => {
+function cancelPendingPlacementFrame(): void {
+  if (toastPlacementFrame !== null && typeof window !== "undefined") {
+    window.cancelAnimationFrame(toastPlacementFrame);
     toastPlacementFrame = null;
-    placeToastViewport();
-  });
+  }
 }
 
-function clearPanelWatchers(): void {
-  for (const stop of stopWatchingPanels) stop();
-  stopWatchingPanels = [];
+function cancelPendingRaiseFrames(): void {
+  if (typeof window !== "undefined") {
+    for (const frame of pendingRaiseFrames) {
+      window.cancelAnimationFrame(frame);
+    }
+  }
+  pendingRaiseFrames.clear();
+}
+
+function syncWindowResizeListener(): void {
+  if (typeof window === "undefined") return;
+  const shouldListen = watchedPanels.size > 0;
+  if (shouldListen && !windowResizeBound) {
+    window.addEventListener("resize", scheduleUpdateToastInset);
+    windowResizeBound = true;
+  } else if (!shouldListen && windowResizeBound) {
+    window.removeEventListener("resize", scheduleUpdateToastInset);
+    windowResizeBound = false;
+  }
+}
+
+function unwatchPanel(panel: HTMLDialogElement): void {
+  const watcher = watchedPanels.get(panel);
+  if (!watcher) return;
+  watchedPanels.delete(panel);
+  watcher.stopClose();
+  watcher.resizeObserver?.disconnect();
+  watcher.mutationObserver?.disconnect();
+  watcher.footers.clear();
+  syncWindowResizeListener();
+  if (watchedPanels.size === 0) {
+    cancelPendingPlacementFrame();
+  }
+}
+
+function clearAllPanelWatchers(): void {
+  for (const panel of [...watchedPanels.keys()]) {
+    unwatchPanel(panel);
+  }
+  for (const [modal, stop] of [...watchedClosingModals.entries()]) {
+    watchedClosingModals.delete(modal);
+    stop();
+  }
+  cancelPendingPlacementFrame();
+  cancelPendingRaiseFrames();
 }
 
 /** Open, non-closing side panels (`FormDrawer`, `InfoDrawer`, `PeekPanel`). */
@@ -211,76 +263,173 @@ function openSidePanels(): HTMLDialogElement[] {
 }
 
 /** The pinned footer of an open side panel, not a footer nested in its scrolling content. */
-function openPanelFooters(panels: readonly HTMLDialogElement[]): HTMLElement[] {
+function panelFooters(panel: HTMLDialogElement): HTMLElement[] {
   const footers: HTMLElement[] = [];
-  for (const panel of panels) {
-    for (const footer of panel.querySelectorAll<HTMLElement>(PANEL_FOOTER_SELECTOR)) {
-      if (footer.parentElement?.closest(".astryx-layout-content, dialog") === panel) footers.push(footer);
-    }
+  for (const footer of panel.querySelectorAll<HTMLElement>(PANEL_FOOTER_SELECTOR)) {
+    if (footer.parentElement?.closest(".astryx-layout-content, dialog") === panel) footers.push(footer);
   }
   return footers;
+}
+
+/** Updates `--astryx-layer-inset-block-end` from currently watched panel footers without touching observers. */
+function applyToastInset(): void {
+  const viewport = toastViewport;
+  if (!viewport?.isConnected) {
+    clearAllPanelWatchers();
+    return;
+  }
+  let covered = 0;
+  for (const watcher of watchedPanels.values()) {
+    for (const footer of watcher.footers) {
+      if (!footer.isConnected) continue;
+      const rect = footer.getBoundingClientRect();
+      if (rect.height > 0) {
+        const bottomInset = window.innerHeight - rect.top;
+        if (bottomInset > covered) covered = bottomInset;
+      }
+    }
+  }
+  const nextValue = covered > 0 ? `${Math.ceil(covered)}px` : "";
+  if (viewport.style.getPropertyValue(TOAST_BLOCK_END_INSET) === nextValue) return;
+  if (nextValue) {
+    viewport.style.setProperty(TOAST_BLOCK_END_INSET, nextValue);
+  } else {
+    viewport.style.removeProperty(TOAST_BLOCK_END_INSET);
+  }
+}
+
+function scheduleUpdateToastInset(): void {
+  if (typeof window === "undefined" || toastPlacementFrame !== null) return;
+  toastPlacementFrame = window.requestAnimationFrame(() => {
+    toastPlacementFrame = null;
+    applyToastInset();
+  });
+}
+
+function syncPanelFooters(watcher: PanelWatcher): boolean {
+  const currentFooters = new Set(panelFooters(watcher.panel));
+  let changed = false;
+  for (const existing of [...watcher.footers]) {
+    if (!currentFooters.has(existing)) {
+      watcher.resizeObserver?.unobserve(existing);
+      watcher.footers.delete(existing);
+      changed = true;
+    }
+  }
+  for (const footer of currentFooters) {
+    if (!watcher.footers.has(footer)) {
+      watcher.footers.add(footer);
+      watcher.resizeObserver?.observe(footer);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+function watchPanel(panel: HTMLDialogElement): void {
+  const existing = watchedPanels.get(panel);
+  if (existing) {
+    syncPanelFooters(existing);
+    return;
+  }
+
+  const resizeObserver = typeof ResizeObserver !== "undefined"
+    ? new ResizeObserver(() => {
+        applyToastInset();
+      })
+    : null;
+
+  const watcher: PanelWatcher = {
+    panel,
+    footers: new Set(),
+    resizeObserver,
+    mutationObserver: null,
+    stopClose: () => {},
+  };
+
+  watcher.stopClose = watchDialogClose(panel, () => {
+    unwatchPanel(panel);
+    applyToastInset();
+  });
+
+  if (typeof MutationObserver !== "undefined") {
+    const mutationObserver = new MutationObserver(() => {
+      if (!isDialogElementOpen(panel) || panel.getAttribute(DRAWER_CLOSING_ATTR) === "true") {
+        unwatchPanel(panel);
+        applyToastInset();
+        return;
+      }
+      if (syncPanelFooters(watcher)) {
+        applyToastInset();
+      }
+    });
+    mutationObserver.observe(panel, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: [DRAWER_CLOSING_ATTR],
+    });
+    watcher.mutationObserver = mutationObserver;
+  }
+
+  watchedPanels.set(panel, watcher);
+  syncPanelFooters(watcher);
+  syncWindowResizeListener();
 }
 
 /**
  * Keeps toasts clear of side-panel footers: while a drawer or peek with a pinned footer is open, the
  * toast viewport's block-end inset is the height that footer covers at the bottom of the screen, so a
  * toast raised after a save or record creation sits above the panel's buttons instead of on top of
- * them. Open side panels are also observed for asynchronously mounted or resized footers and for
- * closing modals whose exit relocates Astryx's toast viewport back to the root outlet.
+ * them. Each open side panel gets one stable observer set created when it opens and disconnected when
+ * it closes, with zero steady-state animation frame loop while nothing changes.
  */
 export function placeToastViewport(): void {
   if (typeof document === "undefined") return;
   const found = document.querySelector<HTMLElement>(TOAST_VIEWPORT_SELECTOR);
   if (found) toastViewport = found;
   const viewport = toastViewport;
-  clearPanelWatchers();
-  if (!viewport?.isConnected) return;
+  if (!viewport?.isConnected) {
+    clearAllPanelWatchers();
+    return;
+  }
 
   const panels = openSidePanels();
-  const footers = openPanelFooters(panels);
-  const covered = Math.max(0, ...footers.map((footer) => {
-    const rect = footer.getBoundingClientRect();
-    return rect.height > 0 ? window.innerHeight - rect.top : 0;
-  }));
-
-  if (covered > 0) {
-    viewport.style.setProperty(TOAST_BLOCK_END_INSET, `${Math.ceil(covered)}px`);
-  } else {
-    viewport.style.removeProperty(TOAST_BLOCK_END_INSET);
+  const openSet = new Set(panels);
+  for (const watched of [...watchedPanels.keys()]) {
+    if (!openSet.has(watched)) {
+      unwatchPanel(watched);
+    }
   }
-
-  if (panels.length > 0) {
-    const resizeObserver = typeof ResizeObserver !== "undefined"
-      ? new ResizeObserver(schedulePlaceToastViewport)
-      : null;
-    for (const footer of footers) {
-      resizeObserver?.observe(footer);
-    }
-    if (resizeObserver) {
-      stopWatchingPanels.push(() => resizeObserver.disconnect());
-    }
-
-    const mutationObserver = typeof MutationObserver !== "undefined"
-      ? new MutationObserver(schedulePlaceToastViewport)
-      : null;
-    for (const panel of panels) {
-      stopWatchingPanels.push(watchDialogClose(panel, placeToastViewport));
-      mutationObserver?.observe(panel, { childList: true, subtree: true });
-    }
-    if (mutationObserver) {
-      stopWatchingPanels.push(() => mutationObserver.disconnect());
-    }
-
-    window.addEventListener("resize", schedulePlaceToastViewport);
-    stopWatchingPanels.push(() => window.removeEventListener("resize", schedulePlaceToastViewport));
+  for (const panel of panels) {
+    watchPanel(panel);
   }
+  applyToastInset();
 
+  const closingModals = new Set<HTMLDialogElement>();
   for (const modal of document.querySelectorAll<HTMLDialogElement>('dialog[aria-modal="true"][open]')) {
     if (modal.getAttribute(DRAWER_CLOSING_ATTR) === "true" || modal.getAttribute("data-oc-dialog-closing") === "true") {
-      stopWatchingPanels.push(watchDialogClose(modal, () => {
-        window.requestAnimationFrame(raiseToastViewport);
-      }));
+      closingModals.add(modal);
     }
+  }
+  for (const [modal, stop] of [...watchedClosingModals.entries()]) {
+    if (!closingModals.has(modal)) {
+      watchedClosingModals.delete(modal);
+      stop();
+    }
+  }
+  for (const modal of closingModals) {
+    if (watchedClosingModals.has(modal)) continue;
+    const stop = watchDialogClose(modal, () => {
+      watchedClosingModals.delete(modal);
+      if (typeof window === "undefined") return;
+      const frame = window.requestAnimationFrame(() => {
+        pendingRaiseFrames.delete(frame);
+        raiseToastViewport();
+      });
+      pendingRaiseFrames.add(frame);
+    });
+    watchedClosingModals.set(modal, stop);
   }
 }
 

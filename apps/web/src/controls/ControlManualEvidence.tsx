@@ -118,10 +118,12 @@ export default function ControlManualEvidence({
                     <BreakAtSeparators value={item.documentReference} />
                   </Code>
                 </Text>
-                <InlineRow>
-                  <Text type="supporting">SHA-256</Text>
-                  <Identifier value={item.documentDigest} label="SHA-256 hash" />
-                </InlineRow>
+                {item.documentDigest && (
+                  <InlineRow>
+                    <Text type="supporting">SHA-256</Text>
+                    <Identifier value={item.documentDigest} label="SHA-256 hash" />
+                  </InlineRow>
+                )}
                 <EvidenceAcceptanceText acceptance={item.acceptance} />
               </InlineRow>
             </TightStack>

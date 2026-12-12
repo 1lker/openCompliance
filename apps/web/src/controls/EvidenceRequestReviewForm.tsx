@@ -15,6 +15,11 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { firstProblem } from "./formProblems";
 import { WrittenText } from "../ui/WrittenText";
 import { RequestHistory, SubmittedBy } from "./EvidenceRequestFacts";
+import {
+  ASSIGNABLE_OPERATOR_CAPABILITY,
+  ASSIGNABLE_OPERATOR_REACH,
+  ASSIGNABLE_ROLES,
+} from "./evidenceRequestRoles";
 import type { EvidenceRequest, ReviewDraft } from "./evidenceRequestTransport";
 import ManualEvidenceDetails from "./ManualEvidenceDetails";
 import { isControlDate } from "./transport";
@@ -52,7 +57,7 @@ export default function EvidenceRequestReviewForm({ access, request, busy, error
       next.reason = "Enter a reason of up to 2,000 characters.";
     }
     if (decision === "follow_up_requested") {
-      if (!returned.has(assigneeMemberId)) next.assignee = "Select an active operator.";
+      if (!returned.has(assigneeMemberId)) next.assignee = "Select an active operator or participant.";
       if (!isValidText(normalizedPrompt, TEXT_MAX)) {
         next.prompt = "Enter a request of up to 2,000 characters.";
       }
@@ -88,7 +93,8 @@ export default function EvidenceRequestReviewForm({ access, request, busy, error
       <TextArea label="Review reason" value={reason} onChange={setReason} status={status("reason")} isDisabled={busy} />
       {decision === "follow_up_requested" && (
         <>
-          <PersonPicker access={access} role="operator" label="Assignee" value={assigneeMemberId}
+          <PersonPicker access={access} roles={ASSIGNABLE_ROLES} capability={ASSIGNABLE_OPERATOR_CAPABILITY}
+            reach={ASSIGNABLE_OPERATOR_REACH} label="Assignee" value={assigneeMemberId}
             onChange={setAssignee} onReturnedIdsChange={setReturned} onAuthFailure={onAuthFailure} status={status("assignee")}
             isDisabled={busy} />
           <TextArea label="Evidence requested" value={prompt} onChange={setPrompt} status={status("prompt")} isDisabled={busy} />

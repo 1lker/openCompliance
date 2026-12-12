@@ -21,6 +21,7 @@ import type { WorkspaceAccess } from "../api";
 import ControlEvidenceSubmission from "../controls/ControlEvidenceSubmission";
 import {
   awaitsSubmission,
+  evidenceRequestKeys,
   readEvidenceRequest,
   submissionIds,
   submitEvidenceRequest,
@@ -209,8 +210,8 @@ function NarrowRow({
 }
 
 /**
- * Compact inline state filter strip (matching `VulnerabilitiesView`): non-zero states link to the
- * filtered list with an underline, the active state toggles off, and zeros render as muted text.
+ * Compact inline state filter strip: non-zero states filter in quiet primary ink with underline on
+ * hover/focus only, the active state toggles off, and zeros render as muted text.
  */
 function StateCounts({
   page,
@@ -243,8 +244,8 @@ function StateCounts({
                   href={hrefForViewSearch(registerSearch({ ...filters, state: nextStates }))}
                   aria-label={`${label}: ${requestCount(count)}`}
                   aria-current={active ? "true" : undefined}
-                  hasUnderline={!active}
-                  color={active ? "primary" : undefined}
+                  hasUnderline={false}
+                  color="primary"
                   weight={active ? "semibold" : undefined}
                   onClick={(event) => {
                     if (!isPlainLinkClick(event)) return;
@@ -449,6 +450,9 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
         toast.done(`${requestCount(outcome.updated.length)} ${"assigneeMemberId" in input ? "reassigned" : "given a new due date"}`);
       }
       void queryClient.invalidateQueries({ queryKey: evidenceRegisterKeys.all(access) });
+      for (const target of requests) {
+        void queryClient.invalidateQueries({ queryKey: evidenceRequestKeys.detail(access, target.controlId, target.id) });
+      }
     },
     onError: (err) => {
       if (isAuthError(err)) return;
@@ -482,6 +486,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
         if (!awaitsSubmission(loaded) || !loaded.assigneeActive || loaded.assigneeMemberId !== access.memberId) {
           toast.failed("This request no longer waits for your submission.");
           void queryClient.invalidateQueries({ queryKey: evidenceRegisterKeys.all(access) });
+          void queryClient.invalidateQueries({ queryKey: evidenceRequestKeys.detail(access, row.controlId, row.id) });
           return;
         }
         setSubmittingRequest(loaded);
@@ -506,11 +511,13 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     setSubmitBusy(true);
     setSubmitError("");
     void submitEvidenceRequest(access, current, choice, ids, withRequestTimeout(controller.signal)).then(
-      () => {
+      (saved) => {
         if (controller.signal.aborted) return;
         rowSubmissionKeys.current = undefined;
         setSubmittingRequest(null);
         toast.done("Evidence submitted.");
+        queryClient.setQueryData(evidenceRequestKeys.detail(access, current.controlId, current.id), saved);
+        void queryClient.invalidateQueries({ queryKey: evidenceRequestKeys.detail(access, current.controlId, current.id) });
         void queryClient.invalidateQueries({ queryKey: evidenceRegisterKeys.all(access) });
       },
       (failure: unknown) => {
@@ -520,7 +527,8 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
           setSubmittingRequest(null);
           toast.failed(code === "evidence_request_already_submitted"
             ? "Evidence is already submitted."
-            : "Only the assigned operator can submit evidence.");
+            : "Only the assigned member can submit evidence.");
+          void queryClient.invalidateQueries({ queryKey: evidenceRequestKeys.detail(access, current.controlId, current.id) });
           void queryClient.invalidateQueries({ queryKey: evidenceRegisterKeys.all(access) });
         } else if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
           setSubmittingRequest(null);
@@ -698,6 +706,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
           onClose={() => setCreating(false)}
           onCreated={(saved) => {
             setCreating(false);
+            queryClient.setQueryData(evidenceRequestKeys.detail(access, saved.controlId, saved.id), saved);
             void queryClient.invalidateQueries({ queryKey: evidenceRegisterKeys.all(access) });
             openPeek({ controlId: saved.controlId, id: saved.id });
           }}

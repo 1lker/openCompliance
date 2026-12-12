@@ -1302,6 +1302,249 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
     assert_eq!(retained["evidence"], in_period["evidence"]);
 }
 
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn audit_feedback_pins_manual_evidence_with_or_without_checksum() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let artifact_dir = tempfile::tempdir().unwrap();
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        artifact_dir.path(),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let auditor = sign_in(&pool, &app, &workspace, "auditor", Role::Reviewer).await;
+
+    let (status, created_control) = call(
+        &app,
+        "/api/controls",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "ctrl-opt-digest",
+            "title": "Cloud evidence control", "objective": "Review cloud references.",
+            "scope": "Production", "ownerMemberId": "operator", "applicability": "applicable",
+            "nextReviewOn": "2028-01-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created_control}");
+    let control_id = created_control["control"]["id"].as_str().unwrap();
+    let digest = format!("sha256:{}", "a".repeat(64));
+
+    let (status, with_checksum) = call(
+        &app,
+        &format!("/api/controls/{control_id}/manual-evidence"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "ev-with-digest",
+            "expectedRevision": 1, "title": "Hashed export",
+            "documentReference": "https://drive.example.com/hashed.pdf",
+            "documentDigest": digest, "evidenceOn": "2026-03-10"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{with_checksum}");
+    let hashed_id = with_checksum["evidence"]["id"].as_str().unwrap();
+
+    let (status, without_checksum) = call(
+        &app,
+        &format!("/api/controls/{control_id}/manual-evidence"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "ev-no-digest",
+            "expectedRevision": 1, "title": "Cloud link without checksum",
+            "documentReference": "https://drive.example.com/Shared Drive/review.pdf",
+            "evidenceOn": "2026-03-11"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{without_checksum}");
+    assert_eq!(without_checksum["evidence"]["documentDigest"], Value::Null);
+    let unhashed_id = without_checksum["evidence"]["id"].as_str().unwrap();
+
+    let (status, engagement) = call(
+        &app,
+        ENGAGEMENTS,
+        &operator,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "eng-opt-digest",
+            "title": "Optional checksum review", "assuranceType": "soc2_type2",
+            "periodFrom": "2026-03-01", "periodUntil": "2026-03-31",
+            "accessStartsOn": "2026-01-01", "accessEndsOn": "2099-12-31",
+            "reviewerMemberId": "auditor",
+            "selections": [],
+            "manualEvidenceSelections": [
+                {"controlId": control_id, "manualEvidenceId": hashed_id},
+                {"controlId": control_id, "manualEvidenceId": unhashed_id}
+            ]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{engagement}");
+    let eng_id = engagement["id"].as_str().unwrap();
+    release(&app, &operator, &engagement).await;
+
+    let feedback_path = format!("/api/audit-engagements/{eng_id}/feedback");
+
+    // Case 1: evidence WITH a checksum still requires the matching digest (null/omitted/wrong -> 404, malformed -> 400).
+    let (status, _) = call(
+        &app,
+        &feedback_path,
+        &auditor,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "auditor", "requestId": "hashed-null",
+            "action": "follow_up",
+            "selection": {
+                "kind": "manual_evidence", "controlId": control_id,
+                "manualEvidenceId": hashed_id, "controlRevision": 1, "documentDigest": null
+            },
+            "prompt": "Missing digest should be refused."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, _) = call(
+        &app,
+        &feedback_path,
+        &auditor,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "auditor", "requestId": "hashed-omitted",
+            "action": "disposition", "disposition": "accepted", "rationale": "Missing digest.",
+            "selection": {
+                "kind": "manual_evidence", "controlId": control_id,
+                "manualEvidenceId": hashed_id, "controlRevision": 1
+            }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, _) = call(
+        &app,
+        &feedback_path,
+        &auditor,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "auditor", "requestId": "hashed-malformed",
+            "action": "follow_up",
+            "selection": {
+                "kind": "manual_evidence", "controlId": control_id,
+                "manualEvidenceId": hashed_id, "controlRevision": 1, "documentDigest": "bad"
+            },
+            "prompt": "Malformed digest."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, hashed_ok) = call(
+        &app,
+        &feedback_path,
+        &auditor,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "auditor", "requestId": "hashed-ok",
+            "action": "disposition", "disposition": "accepted", "rationale": "Checksum verified.",
+            "selection": {
+                "kind": "manual_evidence", "controlId": control_id,
+                "manualEvidenceId": hashed_id, "controlRevision": 1, "documentDigest": digest
+            }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{hashed_ok}");
+    assert_eq!(hashed_ok["selection"]["documentDigest"], digest);
+
+    // Case 2: evidence WITHOUT a checksum allows null/omitted digest, refuses any non-null digest (404),
+    // and supports full follow-up/reply/resolution, disposition, and handoff export.
+    let (status, _) = call(
+        &app,
+        &feedback_path,
+        &auditor,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "auditor", "requestId": "unhashed-with-digest",
+            "action": "follow_up",
+            "selection": {
+                "kind": "manual_evidence", "controlId": control_id,
+                "manualEvidenceId": unhashed_id, "controlRevision": 1, "documentDigest": digest
+            },
+            "prompt": "Should fail when evidence has no checksum."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, unhashed_follow_up) = call(
+        &app,
+        &feedback_path,
+        &auditor,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "auditor", "requestId": "unhashed-follow-up",
+            "action": "follow_up",
+            "selection": {
+                "kind": "manual_evidence", "controlId": control_id,
+                "manualEvidenceId": unhashed_id, "controlRevision": 1, "documentDigest": null
+            },
+            "prompt": "Confirm the Drive folder permissions."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{unhashed_follow_up}");
+    assert_eq!(unhashed_follow_up["selection"]["documentDigest"], Value::Null);
+
+    let (status, unhashed_reply) = call(
+        &app,
+        &feedback_path,
+        &operator,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "unhashed-reply",
+            "action": "response", "followUpId": unhashed_follow_up["id"],
+            "note": "Read-only for security team."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{unhashed_reply}");
+    assert_eq!(unhashed_reply["selection"]["documentDigest"], Value::Null);
+
+    let (status, unhashed_disp) = call(
+        &app,
+        &feedback_path,
+        &auditor,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "auditor", "requestId": "unhashed-disp",
+            "action": "disposition", "disposition": "accepted",
+            "rationale": "Verified in shared folder.",
+            "selection": {
+                "kind": "manual_evidence", "controlId": control_id,
+                "manualEvidenceId": unhashed_id, "controlRevision": 1
+            }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{unhashed_disp}");
+    assert_eq!(unhashed_disp["selection"]["documentDigest"], Value::Null);
+
+    let export_result = send(
+        &app,
+        &format!("/api/audit-engagements/{eng_id}/handoff"),
+        Some(&auditor),
+        Some(json!({"workspaceId": workspace, "memberId": "auditor"})),
+    )
+    .await;
+    assert_eq!(export_result.status(), StatusCode::OK);
+    let bytes = to_bytes(export_result.into_body(), 128 * 1024).await.unwrap();
+    let handoff = crate::handoff_package::test_support::unpack(&bytes);
+    assert_eq!(handoff["feedback"].as_array().unwrap().len(), 4);
+}
+
 mod applicability_statement;
 mod assurance;
 mod candidates;

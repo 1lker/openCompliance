@@ -14,7 +14,7 @@ import {
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../../api";
-import { listAssignmentMembers, type AssignmentMember, type AssignmentRole } from "../../assignment-members/transport";
+import { listAssignmentMembers, type AssignmentMember, type AssignmentRole, type ListAssignmentMembersQuery } from "../../assignment-members/transport";
 import { distinctContactEmail } from "../../people/personRecord";
 import { sameMemberScope } from "../../shared/access";
 import { withRequestTimeout } from "../../shared/timeouts";
@@ -37,6 +37,10 @@ type RoleSource = {
   onReturnedIdsChange?: (returnedIds: ReadonlySet<string>) => void;
   /** Optional reason disabling an otherwise selectable member (such as the current owner of every selected item). */
   disabledMemberReason?: (memberId: string) => string | undefined;
+  /** Restricts `role=operator` queries to internal members whose presets grant this capability. */
+  capability?: ListAssignmentMembersQuery["capability"];
+  /** Minimum reach required for `capability` on `role=operator` queries. */
+  reach?: ListAssignmentMembersQuery["reach"];
   people?: never;
 } & ({ role: AssignmentRole; roles?: never } | { roles: readonly AssignmentRole[]; role?: never });
 
@@ -46,6 +50,8 @@ type ListSource = {
   access?: never;
   role?: never;
   roles?: never;
+  capability?: never;
+  reach?: never;
   onAuthFailure?: never;
   onReturnedIdsChange?: never;
   disabledMemberReason?: never;
@@ -180,7 +186,9 @@ export function PersonPicker(props: PersonPickerProps) {
     [rolesKey],
   );
   const singleRole = activeRoles.length === 1 ? activeRoles[0] : undefined;
-  const scopeKey = access ? JSON.stringify([access.workspaceId, access.memberId, access.role, rolesKey]) : "";
+  const scopeKey = access
+    ? JSON.stringify([access.workspaceId, access.memberId, access.role, rolesKey, props.capability ?? "", props.reach ?? ""])
+    : "";
   // A new scope forgets every name, every returned ID and the chosen member.
   const firstScope = useRef(scopeKey);
   useEffect(() => {
@@ -228,6 +236,9 @@ export function PersonPicker(props: PersonPickerProps) {
               workspaceId: currentAccess.workspaceId,
               memberId: currentAccess.memberId,
               role: targetRole,
+              ...(targetRole === "operator" && current.capability !== undefined
+                ? { capability: current.capability, ...(current.reach !== undefined ? { reach: current.reach } : {}) }
+                : {}),
               ...(search !== "" ? { prefix: search } : {}),
             }, withRequestTimeout(own.signal)),
           })),
@@ -323,6 +334,9 @@ export function PersonPicker(props: PersonPickerProps) {
         workspaceId: currentAccess.workspaceId,
         memberId: currentAccess.memberId,
         role: targetRole,
+        ...(targetRole === "operator" && current.capability !== undefined
+          ? { capability: current.capability, ...(current.reach !== undefined ? { reach: current.reach } : {}) }
+          : {}),
         prefix: value,
       }, withRequestTimeout(controller.signal))),
     ).then(

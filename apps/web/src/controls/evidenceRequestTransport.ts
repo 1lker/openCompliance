@@ -3,6 +3,7 @@ import { isValidMemberId } from "../assignment-members/transport";
 import { declaredContentType, sha256, type Classification } from "../evidence-documents/transport";
 import type { components, paths } from "../generated/schema";
 import { isProgramRecordId, listProgramRecords } from "../program-scope/transport";
+import { sessionScopeKey } from "../shared/access";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
 import { isRecord, isTimestamp, isValidText } from "../shared/decoders";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
@@ -45,6 +46,13 @@ export type ReviewDraft = ReviewRequest["review"];
 type Keyed = { key: string; id: string };
 export type SubmissionIds = { submission: Keyed; upload: Keyed };
 export type RequestRelation = "parent" | "followUp";
+
+/** Query keys for individual evidence request details (e.g. `EvidenceRequestPeek`), scoped to the signed-in session. */
+export const evidenceRequestKeys = {
+  all: (access: WorkspaceAccess) => ["evidence-request", ...sessionScopeKey(access)] as const,
+  detail: (access: WorkspaceAccess, controlId: string, id: string) =>
+    [...evidenceRequestKeys.all(access), controlId, id] as const,
+};
 
 function requestsPath(controlId: string) {
   return `/api/controls/${encodeURIComponent(controlId)}/evidence-requests`;
@@ -91,7 +99,7 @@ function decodeSubmittedEvidence(value: unknown, controlRevision: number): Submi
   const optionalDate = (day: unknown) => day == null || isControlDate(day);
   if (evidence.controlRevision !== controlRevision || !isValidText(title, TITLE_MAX)
     || typeof documentReference !== "string" || !isValidDocumentReference(documentReference)
-    || typeof documentDigest !== "string" || !digest.test(documentDigest) || !isControlDate(evidenceOn)
+    || !(documentDigest === null || (typeof documentDigest === "string" && digest.test(documentDigest))) || !isControlDate(evidenceOn)
     || !isTimestamp(recordedAt) || ![coversFrom, coversTo, validUntil].every(optionalDate)) throw new ControlScopeError();
   return evidence as SubmittedEvidence;
 }
@@ -244,7 +252,7 @@ export async function createEvidenceRequest(access: WorkspaceAccess, control: Co
 
 function sameMetadata(left: EvidenceMetadata, right: EvidenceMetadata) {
   return left.title === right.title && left.documentReference === right.documentReference
-    && left.documentDigest === right.documentDigest && left.evidenceOn === right.evidenceOn;
+    && (left.documentDigest ?? null) === (right.documentDigest ?? null) && left.evidenceOn === right.evidenceOn;
 }
 
 function sameEvidence(left: SubmittedEvidence, right: SubmittedEvidence) {

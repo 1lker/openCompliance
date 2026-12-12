@@ -6,7 +6,11 @@ import { codePointLength, trimProgramText } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
-import { ASSIGNABLE_ROLES } from "./evidenceRequestRoles";
+import {
+  ASSIGNABLE_OPERATOR_CAPABILITY,
+  ASSIGNABLE_OPERATOR_REACH,
+  ASSIGNABLE_ROLES,
+} from "./evidenceRequestRoles";
 import type { EvidenceRequest } from "./evidenceRequestTransport";
 
 /**
@@ -54,7 +58,8 @@ export default function ReassignEvidenceRequestDialog({ access, request, busy, e
       isSubmitting={busy}
       error={error || undefined}
     >
-      <PersonPicker access={access} roles={ASSIGNABLE_ROLES} label="New assignee" value={assigneeMemberId}
+      <PersonPicker access={access} roles={ASSIGNABLE_ROLES} capability={ASSIGNABLE_OPERATOR_CAPABILITY}
+        reach={ASSIGNABLE_OPERATOR_REACH} label="New assignee" value={assigneeMemberId}
         onChange={setAssignee} onReturnedIdsChange={setReturned} onAuthFailure={onAuthFailure} isDisabled={busy}
         status={submitted && assigneeError ? { type: "error", message: assigneeError } : undefined} />
       <TextArea label="Reason" value={reason} onChange={setReason} isDisabled={busy}

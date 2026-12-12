@@ -25,11 +25,11 @@ const open: EvidenceRequest = {
   dueOn: "2026-12-06", requestedAt: "2026-12-02T01:23:45Z", requestedByMemberId: requester.memberId,
   status: "open", overdue: false, submission: null,
 };
-const originalEvidence: ManualEvidence = {
+const originalEvidence = {
   id: "37", controlRevision: control.revision, title: "Original custody receipt", documentReference: `custodian_${"a".repeat(150)}`,
   documentDigest: `sha256:${"b".repeat(64)}`, evidenceOn: "2026-12-02", recordedAt: "2026-12-03T13:14:15Z",
   submittedByMemberId: requester.memberId, acceptance: null, document: null,
-};
+} satisfies ManualEvidence;
 const currentEvidence = { ...originalEvidence, id: "38", controlRevision: changed.revision, title: "New revision custody record" };
 const requests = /\/api\/controls\/17\/evidence-requests(?:\?|$)/;
 const controls = /\/api\/controls(?:\?|$)/;
@@ -977,4 +977,155 @@ test("focused evidence request keeps the reassign dialog on 404 when the request
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("alert").filter({ hasText: "Evidence request unavailable" })).toBeVisible();
   expect(reads).toBe(readsOnOpen + 2);
+});
+
+test("control Evidence tab places Reassign and Change due date inside a row MoreMenu, and Change due date works from both the tab and focused request", async ({ page }) => {
+  const priya = { id: requester.memberId, displayName: "Priya Shah", active: true };
+  let current: EvidenceRequest = { ...open, assignee: priya, requestedBy: priya, dueDateChanges: [] };
+  await mockWorkspace(page, () => requester);
+  await page.route(requests, (route) => route.fulfill({ json: { access: requester, requests: [current], nextBefore: null } }));
+  await page.route(parentPath, (route) => route.fulfill({ json: { access: requester, request: current } }));
+  const dueWrites: Array<components["schemas"]["BulkDueDate"]> = [];
+  await page.route("**/api/workspace/evidence-requests/due-date", (route) => {
+    const body = route.request().postDataJSON() as components["schemas"]["BulkDueDate"];
+    dueWrites.push(body);
+    current = {
+      ...current,
+      dueOn: body.dueOn,
+      dueDateChanges: [
+        ...(current.dueDateChanges ?? []),
+        {
+          fromDueOn: current.dueOn,
+          toDueOn: body.dueOn,
+          reason: body.reason,
+          changedAt: "2026-12-05T10:00:00Z",
+          changedBy: priya,
+        },
+      ],
+    };
+    return route.fulfill({ status: 201, json: { access: requester, updated: body.requests, skipped: [] } });
+  });
+
+  const panel = await openRequests(page);
+  // Single-fact edits must not appear as visible row buttons (DESIGN-GATE check 3).
+  await expect(panel.getByRole("button", { name: "Reassign", exact: true })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Change due date", exact: true })).toHaveCount(0);
+
+  await panel.getByRole("button", { name: `More actions for ${open.prompt}`, exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Reassign", exact: true })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Change due date", exact: true }).click();
+  const tabDialog = page.getByRole("dialog", { name: "Change due date", exact: true });
+  await tabDialog.getByLabel("New due date (UTC)").fill("2027-01-15");
+  await tabDialog.getByLabel("Reason").fill("Control tab rescheduling.");
+  await tabDialog.getByRole("button", { name: "Change due date", exact: true }).click();
+  await expect(tabDialog).toHaveCount(0);
+  await expect(panel).toContainText("15 Jan 2027");
+  await expect(panel).toContainText("Control tab rescheduling.");
+
+  // Focused evidence request header MoreMenu Change due date.
+  await page.goto(`/controls?control=${control.id}&request=${open.id}`);
+  const title = page.getByRole("heading", { level: 1, name: open.prompt, exact: true });
+  await expect(title).toBeVisible();
+  const header = page.locator("header").filter({ has: title });
+  await header.getByRole("button", { name: "More evidence request actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Change due date", exact: true }).click();
+  const focusedDialog = page.getByRole("dialog", { name: "Change due date", exact: true });
+  await focusedDialog.getByLabel("New due date (UTC)").fill("2027-02-20");
+  await focusedDialog.getByLabel("Reason").fill("Focused page rescheduling.");
+  await focusedDialog.getByRole("button", { name: "Change due date", exact: true }).click();
+  await expect(focusedDialog).toHaveCount(0);
+  await expect(page.getByRole("region", { name: open.prompt, exact: true })).toContainText("20 Feb 2027");
+  await expect(page.getByRole("region", { name: open.prompt, exact: true })).toContainText("Focused page rescheduling.");
+  expect(dueWrites.map((write) => ({ dueOn: write.dueOn, requests: write.requests }))).toEqual([
+    { dueOn: "2027-01-15", requests: [{ controlId: control.id, id: open.id }] },
+    { dueOn: "2027-02-20", requests: [{ controlId: control.id, id: open.id }] },
+  ]);
+});
+
+test("submitting an external reference accepts an omitted checksum, rejects malformed checksums, and hides the checksum row when absent", async ({ page }) => {
+  await mockWorkspace(page, () => assignee, [changed]);
+  let current: EvidenceRequest = open;
+  await page.route(requests, (route) => route.fulfill({ json: { access: assignee, requests: [current], nextBefore: null } }));
+  const writes: components["schemas"]["SubmitEvidenceRequest"][] = [];
+  await page.route(submitPath, (route) => {
+    const body = route.request().postDataJSON() as components["schemas"]["SubmitEvidenceRequest"];
+    writes.push(body);
+    const sub = body.submission;
+    const digest = sub.kind === "record" ? (sub.documentDigest ?? null) : null;
+    current = submitted({
+      ...originalEvidence,
+      id: "40",
+      title: sub.kind === "record" ? sub.title : "Submitted",
+      documentReference: sub.kind === "record" ? sub.documentReference : "ref",
+      documentDigest: digest,
+      evidenceOn: sub.kind === "record" ? sub.evidenceOn : "2026-12-04",
+      submittedByMemberId: assignee.memberId,
+    });
+    return route.fulfill({ status: 201, json: { access: assignee, request: current } });
+  });
+
+  const panel = await openRequests(page, changed);
+  await panel.getByRole("button", { name: "Submit evidence", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Submit evidence", exact: true });
+  await form.getByRole("radio", { name: "Reference a document kept elsewhere" }).check();
+  await form.getByLabel("Evidence title").fill("Cloud access review");
+  await form.getByLabel("Document reference").fill("https://drive.example.com/Shared Drive/access review.pdf");
+  await form.getByLabel("Evidence date").fill("2026-12-04");
+
+  // Malformed checksum is rejected client-side before sending a request.
+  await form.getByLabel(/File checksum/).fill("not-a-sha256");
+  await form.getByRole("button", { name: "Submit evidence", exact: true }).click();
+  await expect(form.getByLabel(/File checksum/)).toHaveAttribute("aria-invalid", "true");
+  expect(writes).toHaveLength(0);
+
+  // Clearing checksum submits cleanly with documentDigest: null and omits the SHA-256 row.
+  await form.getByLabel(/File checksum/).fill("");
+  await form.getByRole("button", { name: "Submit evidence", exact: true }).click();
+  await expect(form).toHaveCount(0);
+  await expect(notifications(page).getByText("Evidence submitted.", { exact: true })).toBeVisible();
+  expect(writes).toHaveLength(1);
+  expect(writes[0]?.submission).toEqual({
+    kind: "record",
+    title: "Cloud access review",
+    documentReference: "https://drive.example.com/Shared Drive/access review.pdf",
+    documentDigest: null,
+    evidenceOn: "2026-12-04",
+  });
+  await expect(panel).toContainText("https://drive.example.com/Shared Drive/access review.pdf");
+  await expect(panel.getByRole("button", { name: "Copy SHA-256 hash" })).toHaveCount(0);
+  await expect(panel.getByText("SHA-256", { exact: true })).toHaveCount(0);
+});
+
+test("review follow-up assignee picker queries contribution:assigned_work operators and participants", async ({ page }) => {
+  await mockWorkspace(page, () => requester);
+  const memberQueries: Array<{ role: string | null; capability: string | null; reach: string | null }> = [];
+  await page.route("**/api/workspace/members?*", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const role = params.get("role");
+    const capability = params.get("capability");
+    const reach = params.get("reach");
+    memberQueries.push({ role, capability, reach });
+    if (role === "participant") {
+      return route.fulfill({ json: memberPage(requester, [["jonas-weber", "Jonas Weber"]]) });
+    }
+    const people: Array<[string, string]> = capability === "contribution" && reach === "assigned_work"
+      ? [[requester.memberId, "Reza Requesting"]]
+      : [[requester.memberId, "Reza Requesting"], ["approver-only", "Avery ApproverOnly"]];
+    return route.fulfill({ json: memberPage(requester, people) });
+  });
+  await page.route("**/api/controls/17/revisions", (route) =>
+    route.fulfill({ json: { access: requester, revisions: [control], nextBefore: null } }));
+  await page.route(parentPath, (route) =>
+    route.fulfill({ json: { access: requester, request: submittedRequest } }));
+
+  await page.goto(`/controls?control=${control.id}&request=${open.id}`);
+  await page.getByRole("button", { name: "Review submission", exact: true }).click();
+  const review = page.getByRole("dialog", { name: "Review evidence", exact: true });
+  await review.getByRole("radio", { name: "Accept and request follow-up" }).check();
+  await review.getByRole("combobox", { name: /^Assignee\b/ }).click();
+  await expect(page.getByRole("option", { name: /^Reza Requesting/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^Jonas Weber/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^Avery ApproverOnly/ })).toHaveCount(0);
+  expect(memberQueries).toContainEqual({ role: "operator", capability: "contribution", reach: "assigned_work" });
+  expect(memberQueries).toContainEqual({ role: "participant", capability: null, reach: null });
 });

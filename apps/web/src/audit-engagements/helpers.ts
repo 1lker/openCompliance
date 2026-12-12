@@ -326,8 +326,8 @@ export function isFeedbackSelection(value: unknown): value is FeedbackSelection 
     return isProgramRecordId(value.controlId)
       && isProgramRecordId(value.manualEvidenceId)
       && isRevisionNumber(value.controlRevision)
-      && typeof value.documentDigest === "string"
-      && isValidSha256(value.documentDigest);
+      && (value.documentDigest === null || value.documentDigest === undefined
+        || (typeof value.documentDigest === "string" && isValidSha256(value.documentDigest)));
   }
   if (value.kind === "iso27001_soa") {
     return isProgramRecordId(value.soaVersionId);
