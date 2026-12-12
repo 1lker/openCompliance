@@ -97,21 +97,24 @@ export function BreachClockStateMark({
       return (
         <StatusMark
           form="attention"
-          label={deadlineAt ? <>Past deadline · <DateText value={deadlineAt} withTime /></> : "Past deadline"}
+          label="Past deadline"
+          detail={deadlineAt ? <DateText value={deadlineAt} withTime /> : undefined}
         />
       );
     case "notified_late":
       return (
         <StatusMark
           form="attention"
-          label={notifiedAt ? <>Notified late · <DateText value={notifiedAt} withTime /></> : "Notified late"}
+          label="Notified late"
+          detail={notifiedAt ? <DateText value={notifiedAt} withTime /> : undefined}
         />
       );
     case "notified_on_time":
       return (
         <StatusMark
           form="done"
-          label={notifiedAt ? <>Notified on time · <DateText value={notifiedAt} withTime /></> : "Notified on time"}
+          label="Notified on time"
+          detail={notifiedAt ? <DateText value={notifiedAt} withTime /> : undefined}
         />
       );
     case "due_soon":
@@ -119,21 +122,25 @@ export function BreachClockStateMark({
         <StatusMark
           form="plain"
           icon="clock"
-          label={deadlineAt ? <>Due soon · <DateText value={deadlineAt} withTime /></> : "Due soon"}
+          label="Due soon"
+          detail={deadlineAt ? <DateText value={deadlineAt} withTime /> : undefined}
         />
       );
     case "pending":
-      return (
+      return deadlineAt ? (
         <StatusMark
           form="plain"
+          appearance="plain"
           icon="clock"
-          label={deadlineAt ? <>Due <DateText value={deadlineAt} withTime /></> : "Clock running"}
+          label={<>Due <DateText value={deadlineAt} withTime /></>}
         />
+      ) : (
+        <StatusMark form="progress" label="Clock running" />
       );
     case "not_required":
       return <StatusMark form="plain" label="Not required" />;
     case "unstarted":
-      return <StatusMark form="plain" icon="clock" label="Awareness time not set" />;
+      return <StatusMark form="plain" appearance="plain" icon="clock" label="Awareness time not set" />;
   }
 }
 

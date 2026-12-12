@@ -262,7 +262,7 @@ test("while a register shows columns, a person's name, Revision 1 and a separato
     await page.setViewportSize({ width, height: 900 });
     await settleLayout(page);
 
-    const requiredReport = await measurePhrases(required, ["Revision 1", "force ·"]);
+    const requiredReport = await measurePhrases(required, ["Revision 1", "In force"]);
     const policiesReport = await measurePhrases(policies, ["Priya Shah", "Revision 1"]);
 
     if (width === 1440) {
@@ -272,7 +272,7 @@ test("while a register shows columns, a person's name, Revision 1 and a separato
 
     if (requiredReport.columns > 1) {
       expect(requiredReport.linesByPhrase["Revision 1"], `Required policies Revision 1 split at ${width} px`).toBe(1);
-      expect(requiredReport.linesByPhrase["force ·"], `Required policies separator split at ${width} px`).toBe(1);
+      expect(requiredReport.linesByPhrase["In force"], `Required policies status badge split at ${width} px`).toBe(1);
     }
 
     if (policiesReport.columns > 1) {
@@ -531,8 +531,9 @@ test("email reviewers in DispositionText wrap at separators without collapsing w
   const dispTable = page.getByRole("table", { name: "External reviewer dispositions" });
   await expect(dispTable.locator("tbody tr")).toHaveCount(2);
   await settleLayout(page);
-  const dispReport = await measurePhrases(dispTable, ["Accepted ·"]);
+  const dispReport = await measurePhrases(dispTable, ["Accepted"]);
   expect(dispReport.columns, "email reviewer in DispositionText must wrap and keep columns at 1440 px").toBeGreaterThan(1);
+  expect(dispReport.linesByPhrase["Accepted"], "Accepted status badge must stay on one line").toBe(1);
   await expect(
     dispTable.locator(".oc-break-at-separators", { hasText: "external.lead.auditor@northwind-compliance-holdings.example" }),
   ).toHaveCount(1);

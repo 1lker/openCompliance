@@ -1,3 +1,4 @@
+import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { DateText } from "../DateText";
@@ -20,24 +21,16 @@ export type TimeState =
 
 export const DEFAULT_NO_DATE_TEXT = "No due date";
 
-type TimeForm = {
-  form: "plain" | "attention";
-  parts: (date: ReactNode, prefix: string | undefined) => ReactNode[];
-};
+type PlainTimeState = "due_soon" | "waiting" | "expiring" | "period_ended" | "in_period";
 
 const lead = (prefix: string | undefined) => (prefix ? `${prefix} ` : "");
 
-/** A date that is still ahead or merely recorded is plain with a clock; a missed one asks for attention. */
-const TIME_FORMS: Record<Exclude<TimeState, "none">, TimeForm> = {
-  due_soon: { form: "plain", parts: (date) => [<>Due {date}</>] },
-  waiting: { form: "plain", parts: (date) => [<>Waiting since {date}</>] },
-  expiring: { form: "plain", parts: (date) => [<>Expires {date}</>] },
-  period_ended: { form: "plain", parts: (date) => [<>Period ended {date}</>] },
-  in_period: { form: "plain", parts: (date, prefix) => [<>{lead(prefix)}{date}</>, "in period"] },
-  overdue: { form: "attention", parts: (date) => ["Overdue", <>due {date}</>] },
-  expired: { form: "attention", parts: (date) => [<>Expired {date}</>] },
-  stale: { form: "attention", parts: (date) => ["Stale", <>collected {date}</>] },
-  outside_period: { form: "attention", parts: (date, prefix) => [<>{lead(prefix)}{date}</>, "outside period"] },
+const PLAIN_TIME_PARTS: Record<PlainTimeState, (date: ReactNode, prefix: string | undefined) => ReactNode[]> = {
+  due_soon: (date) => [<>Due {date}</>],
+  waiting: (date) => [<>Waiting since {date}</>],
+  expiring: (date) => [<>Expires {date}</>],
+  period_ended: (date) => [<>Period ended {date}</>],
+  in_period: (date, prefix) => [<>{lead(prefix)}{date}</>, "in period"],
 };
 
 function DueParts({ parts }: { parts: readonly ReactNode[] }) {
@@ -54,9 +47,10 @@ function DueParts({ parts }: { parts: readonly ReactNode[] }) {
 }
 
 /**
- * A governing date with its time state: "Overdue · due 28 Nov 2026". With no
- * state the date reads plain with a clock, optionally led by a word ("Expires 14 Jan 2027").
- * `asOf` is the server's clock; with it an overdue item also says how far behind.
+ * A governing date with its time state: missed states render the state word as a warning badge
+ * beside the date (`Overdue · due 28 Nov 2026`); plain dates and upcoming schedules stay plain
+ * text with a clock rather than badges. `asOf` is the server's clock; with it an overdue item
+ * also says how far behind.
  */
 export function DueText({
   date,
@@ -74,26 +68,72 @@ export function DueText({
   size?: StatusTextSize;
 }) {
   if (!date) return <Text type={size} color="secondary">{noDateText}</Text>;
+  const dateNode = <DateText value={date} />;
   if (state === "none") {
     return (
       <StatusMark
         form="plain"
+        appearance="plain"
         icon="clock"
-        label={<>{lead(prefix)}<DateText value={date} /></>}
+        label={<>{lead(prefix)}{dateNode}</>}
         size={size}
       />
     );
   }
-  const timeForm = formOf<TimeForm, null>(TIME_FORMS, state, null);
-  if (!timeForm) return <StatusMark {...UNKNOWN_STATUS} size={size} />;
-  const { form, parts } = timeForm;
-  const lateness = state === "overdue" && asOf ? formatLateness(date, asOf) : null;
-  const items = parts(<DateText value={date} />, prefix);
-  if (lateness) items.push(lateness);
+  if (state === "overdue") {
+    const lateness = asOf ? formatLateness(date, asOf) : null;
+    return (
+      <StatusMark
+        form="attention"
+        label="Overdue"
+        detail={[<>due {dateNode}</>, lateness]}
+        size={size}
+      />
+    );
+  }
+  if (state === "stale") {
+    return (
+      <StatusMark
+        form="attention"
+        label="Stale"
+        detail={<>collected {dateNode}</>}
+        size={size}
+      />
+    );
+  }
+  if (state === "expired") {
+    return (
+      <StatusMark
+        form="attention"
+        label="Expired"
+        detail={dateNode}
+        detailSeparator="space"
+        size={size}
+      />
+    );
+  }
+  if (state === "outside_period") {
+    return (
+      <HStack as="span" vAlign="center" wrap="wrap" className="oc-status-text oc-facts-line">
+        <Text type={size} color="secondary" className="oc-fact">
+          {lead(prefix)}{dateNode}
+        </Text>
+        <span className="oc-fact">
+          <span className="oc-fact-mark" aria-hidden="true">{" · "}</span>
+          <StatusMark form="attention" label="outside period" size={size} />
+        </span>
+      </HStack>
+    );
+  }
+  const plainParts = formOf<(date: ReactNode, prefix: string | undefined) => ReactNode[], null>(
+    PLAIN_TIME_PARTS,
+    state,
+    null,
+  );
+  if (!plainParts) return <StatusMark {...UNKNOWN_STATUS} size={size} />;
+  const items = plainParts(dateNode, prefix);
   const label = items.length > 1 ? <DueParts parts={items} /> : items[0];
-  return form === "plain"
-    ? <StatusMark form="plain" icon="clock" label={label} size={size} />
-    : <StatusMark form="attention" label={label} size={size} />;
+  return <StatusMark form="plain" appearance="plain" icon="clock" label={label} size={size} />;
 }
 
 /** A time fact shown without its date: a period not started yet, or a period answer that is missing. */

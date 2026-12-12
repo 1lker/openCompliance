@@ -95,38 +95,51 @@ const progressBarComponents = {
 } as const;
 
 /**
- * The status badges are tinted, not solid, with the theme's muted pairs, and take the theme's smallest corner
- * (`--radius-inner`), so a badge reads as a label and not as a pill. The surface-step dark fills (`statusFills`) vanish
- * into the dark surface at badge size, so a badge's dark fill takes the hue's 25 stop, the stop the accent's muted
- * fill uses in dark mode.
+ * Status badges are soft tinted fills with strong text of the same hue, semibold supporting type, and the theme's
+ * smallest corner (`--radius-inner`). Light mode takes Neutral's 90 lightness step across all five semantic tones
+ * (`--color-warning-muted` is already yellow dark 90 and `--color-background-gray` is neutral light 90); dark mode
+ * takes each hue's 25 stop so every badge lifts off the dark surface and selected/current rows (20 stop) while keeping
+ * text and icon contrast well above WCAG AA (4.5:1) in every Appearance accent.
  */
+const badgeLightFillStep = "90";
 const badgeDarkFillStep = "25";
 const badgeComponents = {
   badge: {
     base: {
       borderRadius: "var(--radius-inner)",
+      fontWeight: "var(--font-weight-semibold)",
+    },
+    "variant:success": {
+      backgroundColor: `light-dark(${neutralPalettes.green.light[badgeLightFillStep]}, ${neutralPalettes.green.dark[badgeDarkFillStep]})`,
+      color: "var(--color-on-success-muted)",
+    },
+    "variant:info": {
+      backgroundColor: `light-dark(${neutralPalettes.blue.light[badgeLightFillStep]}, ${neutralPalettes.blue.dark[badgeDarkFillStep]})`,
+      color: "var(--color-on-info-muted)",
     },
     "variant:warning": {
       backgroundColor: `light-dark(var(--color-warning-muted), ${neutralPalettes.yellow.dark[badgeDarkFillStep]})`,
       color: "var(--color-on-warning-muted)",
     },
     "variant:error": {
-      backgroundColor: `light-dark(var(--color-error-muted), ${neutralPalettes.red.dark[badgeDarkFillStep]})`,
+      backgroundColor: `light-dark(${neutralPalettes.red.light[badgeLightFillStep]}, ${neutralPalettes.red.dark[badgeDarkFillStep]})`,
       color: "var(--color-on-error-muted)",
+    },
+    "variant:neutral": {
+      backgroundColor: `light-dark(var(--color-background-gray), ${neutralPalettes.neutral.dark[badgeDarkFillStep]})`,
+      color: "var(--color-text-gray)",
     },
   },
 } as const;
 
 /**
- * The in-progress dot never takes the accent: four of the eight accents (Amber, Orange, Pink, Teal) sit beside the
- * warning, error and success hues, so the dot would read as one of those states. Like the On mark, it takes the
- * primary ink in every accent, near black in light and near white in dark (DESIGN.md 2.1). The in-progress form is the
- * only accent dot (`StatusDot` is drawn only by the status forms).
+ * The in-progress dot inherits the badge's own ink (`currentColor`, which is `--color-on-info-muted` inside an info
+ * badge) so it never takes an Appearance accent hue (`StatusDot` is drawn only by `StatusMark`).
  */
 const statusDotComponents = {
   "status-dot": {
     "variant:accent": {
-      backgroundColor: "var(--color-icon-primary)",
+      backgroundColor: "currentColor",
     },
   },
 } as const;

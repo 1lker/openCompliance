@@ -37,6 +37,7 @@ import {
 import { Mark } from "../ui/marks/Mark";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
+import { CHECK_RESULT_COLUMN_WIDTH } from "../ui/status/CheckResultBadge";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -432,7 +433,7 @@ function CatalogList({
       {
         key: "title",
         header: "Test",
-        width: proportional(2),
+        width: proportional(2.4, { minWidth: 260 }),
         renderCell: (entry) => {
           const isCurrent = peekEntry?.ruleId === entry.ruleId;
           return (
@@ -459,12 +460,28 @@ function CatalogList({
           );
         },
       },
-      { key: "state", header: "Latest result", renderCell: (entry) => <EntryState entry={entry} reviewer={reviewer} /> },
-      { key: "lastComplete", header: "Last complete run", renderCell: (entry) => <LastCompleteRun entry={entry} /> },
-      { key: "cadence", header: "Runs", renderCell: (entry) => <Text>{cadenceText(entry.cadence, reviewer)}</Text> },
+      {
+        key: "state",
+        header: "Latest result",
+        width: proportional(1.5, { minWidth: CHECK_RESULT_COLUMN_WIDTH }),
+        renderCell: (entry) => <EntryState entry={entry} reviewer={reviewer} />,
+      },
+      {
+        key: "lastComplete",
+        header: "Last complete run",
+        width: proportional(1.15, { minWidth: 144 }),
+        renderCell: (entry) => <LastCompleteRun entry={entry} />,
+      },
+      {
+        key: "cadence",
+        header: "Runs",
+        width: proportional(1.1, { minWidth: 130 }),
+        renderCell: (entry) => <Text>{cadenceText(entry.cadence, reviewer)}</Text>,
+      },
       {
         key: "requirements",
         header: "Supports",
+        width: proportional(1.65, { minWidth: 196 }),
         renderCell: (entry) => (
           <Requirements
             entry={entry}

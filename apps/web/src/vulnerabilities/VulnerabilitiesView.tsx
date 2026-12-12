@@ -395,7 +395,7 @@ export default function VulnerabilitiesView({
     {
       key: "vulnerability",
       header: "Vulnerability",
-      width: proportional(2),
+      width: proportional(2, { minWidth: 220 }),
       renderCell: (item) => {
         const peekHref = vulnerabilityRegisterHref({ ...route, peekId: item.id });
         const isCurrent = route.peekId === item.id;
@@ -437,19 +437,19 @@ export default function VulnerabilitiesView({
     ...(showOwnerColumn ? [{
       key: "owner",
       header: "Owner",
-      width: proportional(1),
+      width: proportional(1, { minWidth: 130 }),
       renderCell: (item: Vulnerability) => ownerField(item),
     }] : []),
     {
       key: "status",
       header: "Status",
-      width: pixel(140),
+      width: pixel(156),
       renderCell: (item) => <VulnerabilityStatusText status={item.status} />,
     },
     {
       key: "deadline",
       header: "Deadline",
-      width: pixel(170),
+      width: pixel(185),
       renderCell: (item) => <VulnerabilityDueCell vulnerability={item} />,
     },
     ...(operator ? [{

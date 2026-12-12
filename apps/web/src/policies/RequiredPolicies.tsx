@@ -241,15 +241,15 @@ export default function RequiredPolicies({ state, actionLabel, hasPolicies, canA
   const control = (item: ListedRow) => (item.kind === "adopted"
     ? <RequiredFor title={item.row.title} needs={item.row.needs} requirements={item.row.requirements} />
     : <RequiredFor title={item.policy.title} needs={item.policy.needs} requirements={item.policy.requirements} />);
-  // Next review keeps a fixed 152 px (matching PolicyRegister) so an overdue date never clips inside balanced cell
-  // padding from 640 px up; the other columns share what remains with minWidth 0 so all five fit without sideways
-  // scroll and both row actions stay on one line on desktop.
+  // Next review keeps a fixed 152 px (matching PolicyRegister); the proportional columns keep readable minimums
+  // (980 px total) so all five columns fit cleanly at 1440 px while narrower widths such as 1024 px stack instead
+  // of crushing five columns word by word.
   const wide: TableColumn<ListedRow>[] = [
-    { key: "control", header: "Required policy", width: proportional(2.55, { minWidth: 0 }), renderCell: control },
-    { key: "policy", header: "Linked policy", width: proportional(1.65, { minWidth: 0 }), renderCell: (item) => <LinkedPolicy row={adopted(item)} /> },
-    { key: "status", header: "Status", width: proportional(1.45, { minWidth: 0 }), renderCell: (item) => <RowStatus row={adopted(item)} /> },
+    { key: "control", header: "Required policy", width: proportional(2.55, { minWidth: 260 }), renderCell: control },
+    { key: "policy", header: "Linked policy", width: proportional(1.65, { minWidth: 160 }), renderCell: (item) => <LinkedPolicy row={adopted(item)} /> },
+    { key: "status", header: "Status", width: proportional(1.55, { minWidth: 168 }), renderCell: (item) => <RowStatus row={adopted(item)} /> },
     { key: "nextReview", header: "Next review", width: pixel(152), renderCell: (item) => <NextReview row={adopted(item)} /> },
-    { key: "action", header: "Action", width: proportional(2.75, { minWidth: 0 }), renderCell: action },
+    { key: "action", header: "Action", width: proportional(2.65, { minWidth: 240 }), renderCell: action },
   ];
   const stacked: TableColumn<ListedRow>[] = [{
     key: "control", header: "Required policy", width: proportional(1),

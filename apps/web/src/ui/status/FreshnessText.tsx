@@ -21,9 +21,9 @@ export function FreshnessText({ state, date, size }: { state: FreshnessState; da
   if (state === "current") {
     return (
       <StatusMark
-        form="plain"
-        icon="oc:evidenceCurrent"
-        label={<>{FRESHNESS_LABELS.current}{date ? <> · collected <DateText value={date} /></> : null}</>}
+        form="done"
+        label={FRESHNESS_LABELS.current}
+        detail={date ? <>collected <DateText value={date} /></> : undefined}
         size={size}
       />
     );

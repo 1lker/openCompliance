@@ -3,27 +3,36 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Icon, type IconName } from "@astryxdesign/core/Icon";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
-import type { ReactNode } from "react";
+import { Fragment, isValidElement, type ReactNode } from "react";
 import type { OcIconName } from "../icons";
 import "../icons";
 import "../ui.css";
 import { keepWholeUnitsInNode, splitTrailingUnit, useInWideRegister, WHOLE_UNIT_CLASS } from "../wholeUnits";
 
 /**
- * The seven forms a status can take. The form follows what the reader must notice:
- * - `on`: a fact that is only in effect, not the good answer to a judgement (the check badge in the primary ink, muted word);
- * - `plain`: off, not yet, ended, a category value, or a conclusion the product does not judge (muted word, no mark);
- * - `done`: a good outcome that asks nothing, finished work or the good side of a judgement such as in force, encrypted or connected (the success check, muted word);
- * - `progress`: work under way or waiting on someone (the dot in the primary ink, muted word);
- * - `attention`: someone must act (the warning triangle);
- * - `failure`: something failed and someone must act (the error cross);
- * - `badge`: a value the reader must notice (DESIGN.md 2.3): a tinted badge with its icon.
+ * The seven forms a status can take. Every status renders as a tinted Astryx `Badge` carrying its
+ * own tone and shape icon so states read apart in greyscale as well as by colour:
+ * - `done` and `on`: `success` (check / check badge);
+ * - `progress`: `info` (dot);
+ * - `attention`: `warning` (triangle);
+ * - `failure`: `error` (cross in a circle);
+ * - `plain`: `neutral` for state values (Draft, Not active, Superseded, Retired, Ended, Withdrawn,
+ *   Disabled, Not connected), or plain non-badge text for non-state values (`appearance="plain"` or
+ *   `UNKNOWN_STATUS` / `"Not set"`);
+ * - `badge`: explicit badge tone (`success` | `info` | `warning` | `error` | `neutral`).
  */
 export type StatusForm = "on" | "plain" | "done" | "progress" | "attention" | "failure" | "badge";
 
-export type BadgeTone = "error" | "warning";
+export type BadgeTone = "success" | "info" | "warning" | "error" | "neutral";
 
 export type StatusTextSize = "body" | "supporting";
+
+export type StatusAppearance = "badge" | "plain";
+
+export type StatusDetail = ReactNode | readonly (ReactNode | false | null | undefined)[];
+
+/** Marker class placed on every status `Badge` so `RegisterTable` detects truncation or gap encroachment. */
+export const STATUS_BADGE_CLASS = "oc-status-badge";
 
 type MarkIcon = IconName | OcIconName;
 
@@ -31,19 +40,26 @@ type StatusMarkProps = (
   | {
     form: "plain";
     label: ReactNode;
-    detail?: ReactNode;
-    /** A plain time state keeps its clock; every other plain state has no mark. */
+    detail?: StatusDetail;
+    /** A plain time state keeps its clock; other plain states use `icon` or default to the dashed circle. */
     icon?: MarkIcon;
   }
-  | { form: Exclude<StatusForm, "plain" | "badge">; label: ReactNode; detail?: ReactNode }
-  | { form: "badge"; tone: BadgeTone; label: string; detail?: ReactNode }
+  | { form: Exclude<StatusForm, "plain" | "badge">; label: ReactNode; detail?: StatusDetail }
+  | { form: "badge"; tone: BadgeTone; label: string; detail?: StatusDetail }
 ) & {
-  /** Text step for the status word and its mark slot. Defaults to body (14 px); use `"supporting"` (12 px) inside a supporting line. */
+  /** Text step for supporting detail beside the badge (or inline text when `appearance="plain"`). */
   size?: StatusTextSize;
+  /** Render as plain non-badge text for non-state values such as governing dates (`DueText`) or long prose items. */
+  appearance?: StatusAppearance;
+  /** Separator between the status badge and `detail`. Defaults to `"dot"` (`·`); use `"space"` for `Expired <date>`. */
+  detailSeparator?: "dot" | "space";
 };
 
 /** A value the client does not know (a newer server, a damaged record) reads as plain "Not available". */
 export const UNKNOWN_STATUS = { label: "Not available", form: "plain" } as const;
+
+const PLAIN_NON_STATE_LABELS = new Set<string>([UNKNOWN_STATUS.label, "Not set"]);
+const MAX_BADGE_LABEL_LENGTH = 48;
 
 /**
  * Looks a state up in a family's map. A value outside the map returns `fallback` instead of
@@ -57,8 +73,6 @@ export function formOf<T, F = typeof UNKNOWN_STATUS>(
   return Object.hasOwn(forms, value) ? forms[value] as T : fallback;
 }
 
-const BADGE_ICONS: Record<BadgeTone, MarkIcon> = { error: "close", warning: "warning" };
-
 /**
  * Done, attention and failure each have their own shape as well as their own tone (a check, a triangle and a cross in a
  * circle), so they read apart in greyscale and with red-green colour blindness. Done is the bare check, so it does not
@@ -70,6 +84,56 @@ const GLYPHS = {
   failure: { icon: "error", color: "error" },
 } as const;
 
+function toneOf(props: StatusMarkProps): BadgeTone {
+  switch (props.form) {
+    case "badge":
+      return props.tone;
+    case "done":
+    case "on":
+      return "success";
+    case "progress":
+      return "info";
+    case "attention":
+      return "warning";
+    case "failure":
+      return "error";
+    case "plain":
+      return "neutral";
+  }
+}
+
+function badgeIconOf(props: StatusMarkProps): ReactNode {
+  if (props.form === "badge") {
+    switch (props.tone) {
+      case "success":
+        return <Icon icon="check" size="xsm" />;
+      case "info":
+        return <StatusDot variant="accent" label="In progress" aria-hidden />;
+      case "warning":
+        return <Icon icon="warning" size="xsm" />;
+      case "error":
+        return <Icon icon="close" size="xsm" />;
+      case "neutral":
+        return <Icon icon="oc:notRun" size="xsm" />;
+    }
+  }
+  switch (props.form) {
+    case "on":
+      return <Icon icon="oc:statusOn" size="xsm" />;
+    case "done":
+      return <Icon icon="check" size="xsm" />;
+    case "progress":
+      // The app theme draws the accent dot in `currentColor`, so it takes the info badge's strong ink (appearance.tsx).
+      return <StatusDot variant="accent" label="In progress" aria-hidden />;
+    case "attention":
+      return <Icon icon="warning" size="xsm" />;
+    case "failure":
+      return <Icon icon="error" size="xsm" />;
+    case "plain":
+      return <Icon icon={props.icon ?? "oc:notRun"} size="xsm" />;
+  }
+}
+
 function markOf(props: StatusMarkProps) {
   switch (props.form) {
     case "on":
@@ -77,7 +141,6 @@ function markOf(props: StatusMarkProps) {
     case "plain":
       return props.icon ? <Icon icon={props.icon} size="sm" color="secondary" /> : null;
     case "progress":
-      // The app theme draws the accent dot in the primary ink, so it never takes an accent hue (appearance.tsx).
       return <StatusDot variant="accent" label="In progress" aria-hidden />;
     case "done":
     case "attention":
@@ -86,6 +149,26 @@ function markOf(props: StatusMarkProps) {
     case "badge":
       return null;
   }
+}
+
+function canRenderAsBadge(props: StatusMarkProps): boolean {
+  if (props.form === "badge") return true;
+  if (props.appearance === "plain") return false;
+  if (props.form === "plain" && typeof props.label === "string" && PLAIN_NON_STATE_LABELS.has(props.label)) {
+    return false;
+  }
+  if (typeof props.label === "string") return props.label.length <= MAX_BADGE_LABEL_LENGTH;
+  if (typeof props.label === "number") return true;
+  if (isValidElement(props.label)) return props.label.type === Fragment;
+  return false;
+}
+
+function normalizeDetails(detail: StatusDetail | undefined): Exclude<ReactNode, boolean | null | undefined>[] {
+  const list = Array.isArray(detail) ? detail : [detail];
+  return list.filter(
+    (item): item is Exclude<ReactNode, boolean | null | undefined> =>
+      item !== undefined && item !== null && typeof item !== "boolean" && item !== "",
+  );
 }
 
 /** The mark stands in a slot one line of the text tall, so it stays beside the first line when the text wraps. */
@@ -102,31 +185,86 @@ export function StatusMark(props: StatusMarkProps) {
   const inWideRegister = useInWideRegister();
   const size = props.size ?? "body";
   const statusSize = size === "supporting" ? "supporting" : undefined;
-  if (props.form === "badge") {
-    // The detail is a fact beside the badge: where it wraps below the badge, its line does not begin with "·" (ui.css).
+  const detailItems = normalizeDetails(props.detail);
+
+  if (canRenderAsBadge(props)) {
+    const tone = toneOf(props);
+    const badge = (
+      <Badge
+        variant={tone}
+        className={STATUS_BADGE_CLASS}
+        icon={badgeIconOf(props)}
+        label={props.label}
+      />
+    );
+    if (detailItems.length === 0) {
+      return (
+        <HStack
+          as="span"
+          vAlign="center"
+          className="oc-status-text"
+          data-status-form={props.form}
+          data-status-tone={tone}
+          data-status-size={statusSize}
+        >
+          {badge}
+        </HStack>
+      );
+    }
+    if (props.detailSeparator === "space") {
+      return (
+        <HStack
+          as="span"
+          gap={1.5}
+          vAlign="center"
+          wrap="wrap"
+          className="oc-status-text"
+          data-status-form={props.form}
+          data-status-tone={tone}
+          data-status-size={statusSize}
+        >
+          {badge}
+          {" "}
+          {detailItems.map((item, index) => (
+            <Text key={index} type={size} color="secondary">
+              {inWideRegister ? keepWholeUnitsInNode(item) : item}
+            </Text>
+          ))}
+        </HStack>
+      );
+    }
+    // Detail facts sit beside the badge: where one wraps below the badge, `.oc-facts-line` clips its leading "·".
     return (
       <HStack
         as="span"
         vAlign="center"
         wrap="wrap"
         className="oc-status-text oc-facts-line"
-        data-status-form="badge"
-        data-status-tone={props.tone}
+        data-status-form={props.form}
+        data-status-tone={tone}
         data-status-size={statusSize}
       >
-        <span className="oc-fact">
-          <Badge variant={props.tone} icon={<Icon icon={BADGE_ICONS[props.tone]} size="sm" />} label={props.label} />
-        </span>
-        {props.detail !== undefined && props.detail !== null && props.detail !== false && (
-          <Text type={size} color="secondary" className="oc-fact">
-            {inWideRegister ? keepWholeUnitsInNode(props.detail) : props.detail}
+        <span className="oc-fact">{badge}</span>
+        {detailItems.map((item, index) => (
+          <Text key={index} type={size} color="secondary" className="oc-fact">
+            <span className="oc-fact-mark" aria-hidden="true">{" · "}</span>
+            {inWideRegister ? keepWholeUnitsInNode(item) : item}
           </Text>
-        )}
+        ))}
       </HStack>
     );
   }
+
   const muted = props.form !== "attention" && props.form !== "failure";
-  const hasDetail = props.detail !== undefined && props.detail !== null && props.detail !== false;
+  const hasDetail = detailItems.length > 0;
+  const plainDetail = detailItems.length === 1
+    ? detailItems[0]
+    : detailItems.map((item, index) => (
+      <Fragment key={index}>
+        {index > 0 && " · "}
+        {item}
+      </Fragment>
+    ));
   const splitLabel = inWideRegister && hasDetail && typeof props.label === "string" ? splitTrailingUnit(props.label) : null;
   return (
     <HStack
@@ -143,7 +281,7 @@ export function StatusMark(props: StatusMarkProps) {
           <>
             {props.label}
             {hasDetail && (
-              <Text type={size} color="secondary"> · {props.detail}</Text>
+              <Text type={size} color="secondary"> · {plainDetail}</Text>
             )}
           </>
         ) : hasDetail ? (
@@ -155,12 +293,12 @@ export function StatusMark(props: StatusMarkProps) {
                 <Text type={size} color="secondary"> ·</Text>
               </span>
               {" "}
-              <Text type={size} color="secondary">{keepWholeUnitsInNode(props.detail)}</Text>
+              <Text type={size} color="secondary">{keepWholeUnitsInNode(plainDetail)}</Text>
             </>
           ) : (
             <>
               {keepWholeUnitsInNode(props.label)}
-              <Text type={size} color="secondary">{"\u00a0· "}{keepWholeUnitsInNode(props.detail)}</Text>
+              <Text type={size} color="secondary">{"\u00a0· "}{keepWholeUnitsInNode(plainDetail)}</Text>
             </>
           )
         ) : (

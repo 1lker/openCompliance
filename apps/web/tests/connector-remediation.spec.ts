@@ -230,7 +230,7 @@ test("an open connector task with no owner reads No owner in the owner slot and 
   await expect(ownerSlot.getByText("No owner", { exact: true })).toBeVisible();
   await expect(ownerSlot).not.toContainText(owner.displayName);
   await expect(remediation.getByText(/Needs a new owner|No longer an operator|Left the workspace/)).toHaveCount(0);
-  await expect(remediation.locator(".astryx-badge")).toHaveCount(0);
+  await expect(remediation.locator('[data-status-tone="error"]')).toHaveCount(0);
   await expect(historyList).toContainText(owner.displayName);
 
   // Former owner left the workspace: same No owner display in the owner slot, former owner only in history.

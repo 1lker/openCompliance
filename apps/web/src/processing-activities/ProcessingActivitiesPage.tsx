@@ -349,7 +349,7 @@ export default function ProcessingActivitiesPage({
     {
       key: "activity",
       header: "Activity",
-      width: proportional(compact ? 2.6 : 2.65, { minWidth: 0 }),
+      width: proportional(compact ? 2.6 : 2.65, { minWidth: 220 }),
       renderCell: (activity) => {
         const href = processingActivitiesHref({ ...route, peekId: activity.id });
         const supporting = activitySupportingFacts(activity, compact);
@@ -376,13 +376,13 @@ export default function ProcessingActivitiesPage({
           {
             key: "role",
             header: "Role",
-            width: proportional(1.15, { minWidth: 0 }),
+            width: proportional(1.15, { minWidth: 110 }),
             renderCell: (activity: ProcessingActivity) => <Text>{processingRoleLabels[activity.role]}</Text>,
           },
           {
             key: "owner",
             header: "Owner",
-            width: proportional(1.4, { minWidth: 0 }),
+            width: proportional(1.4, { minWidth: 135 }),
             renderCell: (activity: ProcessingActivity) => <Person person={activity.ownerActive ? activity.owner : null} />,
           },
         ]
@@ -390,7 +390,7 @@ export default function ProcessingActivitiesPage({
     {
       key: "dpia",
       header: "DPIA",
-      width: proportional(compact ? 1.3 : 1.5, { minWidth: 0 }),
+      width: proportional(compact ? 1.3 : 1.5, { minWidth: 165 }),
       renderCell: (activity) => (
         <DpiaStatusText status={activity.dpiaStatus} stale={activity.dpiaScreeningStale} />
       ),
@@ -398,7 +398,7 @@ export default function ProcessingActivitiesPage({
     {
       key: "review",
       header: "Next review",
-      width: proportional(compact ? 1.5 : 1.7, { minWidth: 0 }),
+      width: proportional(compact ? 1.5 : 1.7, { minWidth: 170 }),
       renderCell: (activity) => <ActivityReviewText activity={activity} />,
     },
     {

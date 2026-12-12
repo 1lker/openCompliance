@@ -14,6 +14,7 @@ import {
   type Ref,
 } from "react";
 import { NARROW_BREAKPOINT_PX, useIsNarrow } from "../breakpoints";
+import { STATUS_BADGE_CLASS } from "../status/StatusMark";
 import {
   keepWholeUnitsInNode,
   LABEL_NUMBER_SOURCE,
@@ -149,6 +150,7 @@ function boxWidth(container: HTMLElement): number {
 
 const LABEL_NUMBER_UNIT = new RegExp(LABEL_NUMBER_SOURCE, "g");
 const WHOLE_UNIT_SELECTOR = `.${WHOLE_UNIT_CLASS}, .${PERSON_WHOLE_CLASS}`;
+const STATUS_BADGE_SELECTOR = `.${STATUS_BADGE_CLASS}`;
 
 type BlockTextRun = {
   block: Element;
@@ -232,6 +234,15 @@ function cellOverflows(cell: HTMLTableCellElement, range: Range): boolean {
 
   for (const factsLine of cell.querySelectorAll<HTMLElement>(".oc-facts-line")) {
     if (factsLine.scrollWidth > factsLine.clientWidth) return true;
+  }
+
+  // A status badge never truncates or crosses into the 32 px column gap: stack the register instead.
+  for (const badge of cell.querySelectorAll<HTMLElement>(STATUS_BADGE_SELECTOR)) {
+    if (badge.getClientRects().length === 0) continue;
+    if (badge.getBoundingClientRect().right > contentRight + 0.5) return true;
+    for (const child of badge.children) {
+      if (child instanceof HTMLElement && child.scrollWidth > child.clientWidth + 0.5) return true;
+    }
   }
 
   if (overflowsRight) {

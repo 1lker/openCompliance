@@ -382,26 +382,26 @@ export default function IncidentsRegister({
     {
       key: "title",
       header: isExercises ? "Exercise" : "Incident",
-      width: proportional(belowWide ? 2.2 : 2.6, { minWidth: 0 }),
+      width: proportional(belowWide ? 2.2 : 2.6, { minWidth: 220 }),
       renderCell: titleCell,
     },
     {
       key: "owner",
       header: "Owner",
-      width: proportional(1.2, { minWidth: 0 }),
+      width: proportional(1.2, { minWidth: 130 }),
       renderCell: (incident) => <Person person={incident.owner} operator={incident.ownerActive ? undefined : false} />,
     },
     {
       key: "state",
       header: "Status",
-      width: proportional(belowWide ? 1.35 : 1.05, { minWidth: 0 }),
+      width: proportional(belowWide ? 1.35 : 1.05, { minWidth: 148 }),
       renderCell: (incident) => <IncidentStateText state={incident.state} />,
     },
     ...(!belowWide
       ? [{
         key: "severity",
         header: "Severity",
-        width: proportional(0.95, { minWidth: 0 }),
+        width: proportional(0.95, { minWidth: 112 }),
         renderCell: (incident: IncidentSummary) => (
           <IncidentSeverityText severity={incident.severity} settings={page?.settings} />
         ),
@@ -410,7 +410,7 @@ export default function IncidentsRegister({
     {
       key: "clock",
       header: "Notification clock",
-      width: proportional(1.9, { minWidth: 0 }),
+      width: proportional(1.9, { minWidth: 185 }),
       renderCell: (incident) => (
         isBreachKind(incident.kind)
           ? <BreachClockText breach={incident.breach} />
