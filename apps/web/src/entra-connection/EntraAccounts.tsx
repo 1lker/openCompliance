@@ -3,6 +3,7 @@ import { ListItem } from "@astryxdesign/core/List";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { Fragment, type ReactNode } from "react";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Region, RegisterTable, Rows, TightStack } from "../ui/layout";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -97,15 +98,10 @@ const registeredLabel = (registered: boolean | null) =>
 function MethodList({ methods }: { methods: readonly string[] }) {
   return (
     <bdi>
-      {methods.map((method, methodIndex) => (
-        <Fragment key={`${method}-${methodIndex}`}>
-          {methodIndex > 0 && ", "}
-          {method.split(/(?<=[a-z0-9])(?=[A-Z])/).map((part, partIndex) => (
-            <Fragment key={partIndex}>
-              {partIndex > 0 && <wbr />}
-              {part}
-            </Fragment>
-          ))}
+      {methods.map((method, index) => (
+        <Fragment key={`${method}-${index}`}>
+          {index > 0 && ", "}
+          <BreakAtSeparators value={method} atCamelCase />
         </Fragment>
       ))}
     </bdi>
@@ -205,15 +201,15 @@ function AccountsTable({ accounts }: { accounts: EntraAccount[] }) {
     ),
   }];
   const columns: TableColumn<EntraAccount>[] = [
-    { key: "account", header: "Account", width: proportional(1.6, { minWidth: 0 }), renderCell: person },
-    { key: "roles", header: "Roles", width: proportional(1.5, { minWidth: 0 }), renderCell: (account) => <RolesCell account={account} /> },
+    { key: "account", header: "Account", width: proportional(2, { minWidth: 0 }), renderCell: person },
+    { key: "roles", header: "Roles", width: proportional(1.4, { minWidth: 0 }), renderCell: (account) => <RolesCell account={account} /> },
     {
       key: "capable",
       header: "MFA capable",
-      width: proportional(1.5, { minWidth: 0 }),
+      width: proportional(1.3, { minWidth: 0 }),
       renderCell: (account) => <CapabilityCell account={account} withRegistration />,
     },
-    { key: "enforcement", header: "Enforcement", width: proportional(1.5, { minWidth: 0 }), renderCell: (account) => <EnforcementCell account={account} /> },
+    { key: "enforcement", header: "Enforcement", width: proportional(1.3, { minWidth: 0 }), renderCell: (account) => <EnforcementCell account={account} /> },
     // Outcome is the last column, so RegisterTable's LayoutContent end bleed (--spacing-6) reduces its inner width.
     { key: "outcome", header: "Outcome", width: pixel(CHECK_RESULT_COLUMN_WIDTH + 32), renderCell: (account) => <OutcomeCell account={account} /> },
   ];
