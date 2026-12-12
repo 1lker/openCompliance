@@ -1,4 +1,4 @@
-import type { WorkspaceAccess } from "../api";
+import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
 import {
   decodeRedactionListResponse,
@@ -8,7 +8,17 @@ import {
 } from "../evidence-retention/redactionCodec";
 import { sessionScopeKey } from "../shared/access";
 import { readApiError } from "../shared/apiError";
-import { isNullableTimestamp, isRecord } from "../shared/decoders";
+import {
+  isNonEmptyString,
+  isNonNegativeSafeInteger,
+  isNullableString,
+  isNullableTimestamp,
+  isOneOf,
+  isPositiveSafeInteger,
+  isRecord,
+  isStringArray,
+  isTimestamp,
+} from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
 
 export type DocumentVersion = Omit<components["schemas"]["DocumentVersion"], "retentionDueAt" | "tombstonedAt"> & {
@@ -49,9 +59,11 @@ export const classificationLabels: Record<Classification, string> = {
   restricted: "Restricted",
 };
 
-async function readJson<T>(response: Response): Promise<T> {
+const VALID_CLASSIFICATIONS: readonly Classification[] = ["internal", "confidential", "restricted"];
+
+async function readJson(response: Response): Promise<unknown> {
   if (!response.ok) throw await readApiError(response);
-  return await response.json() as T;
+  return await response.json();
 }
 
 export interface DocumentFilters {
@@ -59,8 +71,47 @@ export interface DocumentFilters {
   classification: Classification | null;
 }
 
+function decodePersonRef(value: unknown): components["schemas"]["PersonRef"] {
+  if (
+    !isRecord(value)
+    || !isNonEmptyString(value.id)
+    || typeof value.displayName !== "string"
+    || (value.active !== undefined && typeof value.active !== "boolean")
+  ) {
+    throw new Error("Invalid person reference");
+  }
+  return {
+    id: value.id,
+    displayName: value.displayName,
+    ...(value.active !== undefined ? { active: value.active } : {}),
+  };
+}
+
+function decodeDocumentLimits(value: unknown): DocumentLimits | null {
+  if (value === null) return null;
+  if (!isRecord(value) || !isPositiveSafeInteger(value.maxBytes) || !isStringArray(value.contentTypes)) {
+    throw new Error("Invalid document limits");
+  }
+  return {
+    maxBytes: value.maxBytes,
+    contentTypes: value.contentTypes,
+  };
+}
+
 function decodeDocumentVersion(value: unknown): DocumentVersion {
-  if (!isRecord(value)) throw new Error("Invalid document version");
+  if (
+    !isRecord(value)
+    || !isPositiveSafeInteger(value.version)
+    || typeof value.digest !== "string"
+    || !isNonNegativeSafeInteger(value.sizeBytes)
+    || typeof value.contentType !== "string"
+    || typeof value.fileName !== "string"
+    || typeof value.uploadedByMemberId !== "string"
+    || !isTimestamp(value.uploadedAt)
+    || (value.uploadedThrough !== undefined && typeof value.uploadedThrough !== "string")
+  ) {
+    throw new Error("Invalid document version");
+  }
   if (value.retentionDueAt !== undefined && !isNullableTimestamp(value.retentionDueAt)) {
     throw new Error("Invalid document version retention date");
   }
@@ -68,19 +119,90 @@ function decodeDocumentVersion(value: unknown): DocumentVersion {
     throw new Error("Invalid document version tombstone date");
   }
   return {
-    ...(value as unknown as DocumentVersion),
+    version: value.version,
+    digest: value.digest,
+    sizeBytes: value.sizeBytes,
+    contentType: value.contentType,
+    fileName: value.fileName,
+    uploadedByMemberId: value.uploadedByMemberId,
+    uploadedBy: decodePersonRef(value.uploadedBy),
+    uploadedAt: value.uploadedAt,
+    ...(value.uploadedThrough !== undefined ? { uploadedThrough: value.uploadedThrough } : {}),
     ...(value.retentionDueAt !== undefined ? { retentionDueAt: value.retentionDueAt } : {}),
     ...(value.tombstonedAt !== undefined ? { tombstonedAt: value.tombstonedAt } : {}),
   };
 }
 
 function decodeDocument(value: unknown): EvidenceDocument {
-  if (!isRecord(value)) throw new Error("Invalid document");
+  if (
+    !isRecord(value)
+    || !isNonEmptyString(value.id)
+    || typeof value.title !== "string"
+    || !isOneOf(VALID_CLASSIFICATIONS, value.classification)
+    || typeof value.ownerMemberId !== "string"
+    || typeof value.createdByMemberId !== "string"
+    || !isTimestamp(value.createdAt)
+    || !isNonNegativeSafeInteger(value.versionCount)
+  ) {
+    throw new Error("Invalid document");
+  }
   return {
-    ...(value as unknown as EvidenceDocument),
-    ...(value.currentVersion !== undefined
-      ? { currentVersion: decodeDocumentVersion(value.currentVersion) }
-      : {}),
+    id: value.id,
+    title: value.title,
+    classification: value.classification,
+    ownerMemberId: value.ownerMemberId,
+    owner: decodePersonRef(value.owner),
+    createdByMemberId: value.createdByMemberId,
+    createdBy: decodePersonRef(value.createdBy),
+    createdAt: value.createdAt,
+    versionCount: value.versionCount,
+    currentVersion: decodeDocumentVersion(value.currentVersion),
+  };
+}
+
+function decodeDocumentPage(value: unknown): DocumentPage {
+  if (
+    !isRecord(value)
+    || !Array.isArray(value.documents)
+    || !isNullableString(value.nextBefore)
+    || !isNonNegativeSafeInteger(value.total)
+  ) {
+    throw new Error("Invalid document page");
+  }
+  return {
+    access: decodeWorkspaceAccess(value.access),
+    documents: value.documents.map(decodeDocument),
+    limits: decodeDocumentLimits(value.limits),
+    nextBefore: value.nextBefore,
+    total: value.total,
+  };
+}
+
+function decodeDocumentDetail(value: unknown): DocumentDetail {
+  if (
+    !isRecord(value)
+    || !Array.isArray(value.versions)
+    || !isNullableString(value.nextBefore)
+  ) {
+    throw new Error("Invalid document detail");
+  }
+  return {
+    access: decodeWorkspaceAccess(value.access),
+    document: decodeDocument(value.document),
+    limits: decodeDocumentLimits(value.limits),
+    nextBefore: value.nextBefore,
+    versions: value.versions.map(decodeDocumentVersion),
+  };
+}
+
+function decodeDocumentUpload(value: unknown): DocumentUpload {
+  if (!isRecord(value)) {
+    throw new Error("Invalid document upload");
+  }
+  return {
+    access: decodeWorkspaceAccess(value.access),
+    document: decodeDocument(value.document),
+    version: decodeDocumentVersion(value.version),
   };
 }
 
@@ -90,29 +212,22 @@ export async function listDocuments(filters: DocumentFilters, before: string | n
   if (filters.classification) params.set("classification", filters.classification);
   if (before) params.set("before", before);
   const query = params.size > 0 ? `?${params}` : "";
-  const page = await readJson<DocumentPage>(
+  const payload = await readJson(
     await fetch(`/api/documents${query}`, { cache: "no-store", signal: withRequestTimeout(signal) }),
   );
-  return {
-    ...page,
-    documents: Array.isArray(page.documents) ? page.documents.map(decodeDocument) : [],
-  };
+  return decodeDocumentPage(payload);
 }
 
 /** Newest versions first; pass the previous page's nextBefore to read older ones. */
 export async function loadDocument(id: string, before: string | null, signal: AbortSignal): Promise<DocumentDetail> {
   const query = before ? `?${new URLSearchParams({ before })}` : "";
-  const detail = await readJson<DocumentDetail>(
+  const payload = await readJson(
     await fetch(`/api/documents/${encodeURIComponent(id)}${query}`, {
       cache: "no-store",
       signal: withRequestTimeout(signal),
     }),
   );
-  return {
-    ...detail,
-    document: decodeDocument(detail.document),
-    versions: Array.isArray(detail.versions) ? detail.versions.map(decodeDocumentVersion) : [],
-  };
+  return decodeDocumentDetail(payload);
 }
 
 export function downloadHref(documentId: string, version: number): string {
@@ -133,7 +248,7 @@ export async function readDocumentVersionRedactions(
   const params = new URLSearchParams();
   if (before) params.set("before", before);
   const query = params.size > 0 ? `?${params}` : "";
-  const payload = await readJson<unknown>(
+  const payload = await readJson(
     await fetch(`/api/documents/${encodeURIComponent(documentId)}/versions/${version}/redactions${query}`, {
       cache: "no-store",
       signal: withRequestTimeout(signal),
@@ -166,7 +281,7 @@ export async function createDocumentFileRedaction(
     redactedFields: redactedFields.join(","),
     reason,
   });
-  const payload = await readJson<unknown>(
+  const payload = await readJson(
     await fetch(`/api/documents/${encodeURIComponent(documentId)}/versions/${version}/redactions?${params}`, {
       method: "POST",
       headers: { "Content-Type": declaredContentType(file) || "application/octet-stream" },
@@ -185,7 +300,7 @@ export async function createDocumentTextRedaction(
   requestId: string,
   signal: AbortSignal,
 ): Promise<RedactionResponse> {
-  const payload = await readJson<unknown>(
+  const payload = await readJson(
     await fetch(`/api/documents/${encodeURIComponent(documentId)}/versions/${version}/redactions/text`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -257,12 +372,13 @@ export async function uploadDocument(
   } else {
     path = `/api/documents/${encodeURIComponent(target.documentId)}/versions`;
   }
-  return readJson(await fetch(`${path}?${params}`, {
+  const payload = await readJson(await fetch(`${path}?${params}`, {
     method: "POST",
     headers: { "Content-Type": declaredContentType(file) || "application/octet-stream" },
     body: bytes,
     signal,
   }));
+  return decodeDocumentUpload(payload);
 }
 
 const KIB = 1024;

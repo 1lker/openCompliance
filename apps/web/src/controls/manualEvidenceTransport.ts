@@ -73,6 +73,7 @@ export function validateEvidenceMetadata(metadata: EvidenceMetadata): FieldProbl
   if (!digest.test(metadata.documentDigest)) {
     return { field: "documentDigest", message: "Enter 64 hexadecimal characters, optionally prefixed with sha256:." };
   }
+  return undefined;
 }
 
 function evidencePath(controlId: string) {

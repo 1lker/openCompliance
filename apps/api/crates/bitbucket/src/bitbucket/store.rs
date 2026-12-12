@@ -1043,9 +1043,11 @@ pub(crate) async fn upsert_retrospective_approval(
     .bind(reason)
     .fetch_one(conn)
     .await?;
+    let pull_request_id = u64::try_from(row.pull_request_id)
+        .map_err(|_| sqlx::Error::Protocol("negative Bitbucket pull request id".into()))?;
     Ok(RetrospectiveApprovalRecord {
         repository_uuid: row.repository_uuid,
-        pull_request_id: row.pull_request_id as u64,
+        pull_request_id,
         approver_member_id: row.approver_member_id,
         approver_bitbucket_uuid: Some(row.approver_bitbucket_uuid),
         approved_at: row.approved_at,
