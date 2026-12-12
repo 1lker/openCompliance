@@ -240,9 +240,9 @@
 
 /*
  * Shared ListRow inside Rows (IAN-857 R5 + Addendum 1; list-row spec): valid <li> block row with zero
- * dead padding around the click target, a one-line title, the end slot (status on the title line,
- * date on the metadata line), the "⋯" menu last on the title line, a metadata line that wraps rather
- * than cutting a fact off, and ink-coloured non-underlined row links.
+ * dead padding around the click target, a title that wraps rather than being cut, the end slot (status
+ * on the title line, date on the metadata line), the "⋯" menu last on the title line, a metadata line
+ * that wraps rather than cutting a fact off, and ink-coloured non-underlined row links.
  * Two-line rows have no dividers. Hover and the selected row fill the row with rounded ends; the fill
  * reaches `--spacing-3` past the text on both sides, so the text stays on the content line. Log rows
  * keep their dividers and no fill reach.
@@ -323,15 +323,12 @@ ol.oc-rows:has(> .oc-list-row-item) {
 .oc-list-row-title {
   flex: 1 1 auto;
   min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: break-word;
 }
 
 /*
- * On a narrow screen the title may take a second line instead of being cut, the "⋯" stays at the end
- * of the title line, and the status sits on its own line under the title. A text-button action
- * drops under the status, where it is always visible.
+ * On a narrow screen the "⋯" stays at the end of the title line, and the status sits on its own line
+ * under the title. A text-button action drops under the status, where it is always visible.
  */
 @media (width < 40rem) {
   .oc-list-row-head {
@@ -341,8 +338,6 @@ ol.oc-rows:has(> .oc-list-row-item) {
 
   .oc-list-row-head > .oc-list-row-title {
     flex: 1 1 0;
-    white-space: normal;
-    overflow-wrap: break-word;
   }
 
   .oc-list-row-head > .oc-list-row-status {
@@ -376,8 +371,6 @@ button.oc-list-row-trigger {
   display: inline-block;
   vertical-align: top;
   max-inline-size: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: inherit;
   background: transparent;
   border: 0;
@@ -389,7 +382,7 @@ button.oc-list-row-trigger {
   border-radius: var(--radius-inner);
 }
 
-/* The focused title link rings the whole row; the one-line title box would clip a ring drawn on the link. */
+/* The focused title link rings the whole row, not the title text, which may wrap over several lines. */
 .oc-list-row-item:has(.oc-list-row-trigger:focus-visible) {
   outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
   outline-offset: calc(var(--focus-outline-width) * -1);
