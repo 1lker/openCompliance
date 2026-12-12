@@ -6,6 +6,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { connectorCoverageKeys } from "../connector-coverage/queries";
 import Iso27001IsmsWorkspace from "../iso27001-isms/Iso27001IsmsWorkspace";
 import { iso27001IsmsKeys, iso27001ReadinessQuery } from "../iso27001-isms/queries";
 import { ISO27001_PACK_KEY, parseIso27001Route, type Iso27001Section } from "../iso27001-isms/route";
@@ -193,6 +194,7 @@ export default function FrameworkPageShell({
       queryClient.setQueryData<PackSummary[]>(packKeys.list(access), (current) =>
         current?.map((candidate) => (packKey(candidate) === packKey(updated) ? updated : candidate)));
       void queryClient.invalidateQueries({ queryKey: starterKeys.library(access), exact: true });
+      void queryClient.invalidateQueries({ queryKey: connectorCoverageKeys.view(access), exact: true });
       if (isIso27001Pack(updated)) {
         void queryClient.invalidateQueries({ queryKey: iso27001IsmsKeys.readinessRoot(access) });
       }
@@ -519,7 +521,7 @@ export default function FrameworkPageShell({
       hasDivider={false}
       items={[
         { id: "requirements", label: "Requirements", href: packHref(pack) },
-        { id: "applicability", label: "Applicability", href: frameworkApplicabilityHref(pack) },
+        { id: "applicability", label: "Applicability statements", href: frameworkApplicabilityHref(pack) },
       ]}
     />
   );
@@ -534,7 +536,7 @@ export default function FrameworkPageShell({
           { label: "Frameworks", href: workspaceHref("frameworks") },
           { label: packSummary.name, href: packHref(pack) },
         ]}
-        breadcrumbSuffix={activeTab === "applicability" && !viewingStatement ? "Applicability" : undefined}
+        breadcrumbSuffix={activeTab === "applicability" && !viewingStatement ? "Applicability statements" : undefined}
         areaTabs={viewingStatement ? undefined : frameworkTabs}
       >
         {activeTab === "applicability" ? (

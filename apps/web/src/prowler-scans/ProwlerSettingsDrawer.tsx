@@ -1,10 +1,12 @@
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
+import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fieldStatus, useActionToast, useServerError, type FieldProblem } from "../ui/feedback";
-import { PageFailure } from "../ui/layout";
+import { PageFailure, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { buildProwlerCheckOptionGroups, formatAwsServiceName } from "./checkLabels";
 import {
   DOCUMENTED_AWS_REGIONS,
   prowlerRegisterErrorMessage,
@@ -135,21 +137,10 @@ export function ProwlerSettingsDrawer({
     ),
   );
 
-  const checkOptions = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const check of catalog?.checks ?? []) {
-      const controlSummary = check.matchedControls.length > 0
-        ? ` · ${check.matchedControls.length} ${check.matchedControls.length === 1 ? "control" : "controls"}`
-        : "";
-      map.set(check.prowlerCheckId, `${check.prowlerCheckId} (${check.service} · ${check.scopeKind}${controlSummary})`);
-    }
-    for (const checkId of expectedChecks) {
-      if (!map.has(checkId)) map.set(checkId, checkId);
-    }
-    return [...map.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([value, label]) => ({ value, label }));
-  }, [catalog?.checks, expectedChecks]);
+  const { options: checkOptions, displayById: checkDisplayById } = useMemo(
+    () => buildProwlerCheckOptionGroups(catalog?.checks ?? [], expectedChecks),
+    [catalog?.checks, expectedChecks],
+  );
 
   const regionOptions = useMemo(() => {
     const all = new Set<string>(DOCUMENTED_AWS_REGIONS);
@@ -160,7 +151,9 @@ export function ProwlerSettingsDrawer({
   const serviceOptions = useMemo(() => {
     const all = new Set<string>(catalog?.services ?? []);
     for (const service of expectedServices) all.add(service);
-    return [...all].sort().map((value) => ({ value, label: value }));
+    return [...all]
+      .map((value) => ({ value, label: formatAwsServiceName(value) }))
+      .sort((a, b) => a.label.localeCompare(b.label));
   }, [catalog?.services, expectedServices]);
 
   function clearField(field: SettingsField) {
@@ -170,8 +163,8 @@ export function ProwlerSettingsDrawer({
   async function handleSubmit() {
     if (isSubmitting || !settings) return;
     const trimmedAccount = awsAccountId.trim();
-    if (accountEditable && trimmedAccount !== "" && !validAwsAccountId(trimmedAccount)) {
-      setProblem({ field: "awsAccountId", message: "Enter a 12-digit AWS account ID, or leave blank." });
+    if (accountEditable && (trimmedAccount === "" || !validAwsAccountId(trimmedAccount))) {
+      setProblem({ field: "awsAccountId", message: "Enter a 12-digit AWS account ID." });
       setFocusInvalid((count) => count + 1);
       return;
     }
@@ -211,7 +204,7 @@ export function ProwlerSettingsDrawer({
     }
 
     const payload: UpdateProwlerImportSettingsRequest = {
-      ...(accountEditable ? { awsAccountId: trimmedAccount === "" ? null : trimmedAccount } : {}),
+      ...(accountEditable ? { awsAccountId: trimmedAccount } : {}),
       expectedChecks: normalizedChecks,
       expectedRegions: normalizedRegions,
       expectedServices: normalizedServices,
@@ -253,6 +246,7 @@ export function ProwlerSettingsDrawer({
       submitLabel="Save settings"
       isSubmitting={isSubmitting}
       isDirty={isDirty}
+      isSubmitDisabled={!settingsLoading && Boolean(settings) && !isDirty}
       disabledReason={disabledReason}
       error={serverError.shown || undefined}
       onFormChange={serverError.edited}
@@ -286,10 +280,10 @@ export function ProwlerSettingsDrawer({
           <TextInput
             label="AWS account ID"
             description={accountDescription}
-            placeholder="123456789012"
+            placeholder="e.g. 123456789012"
             inputMode="numeric"
             value={accountEditable ? awsAccountId : (settings.expectedAccountId ?? settings.configuredAwsConnectorAccountId ?? "")}
-            isOptional={accountEditable}
+            isRequired={accountEditable}
             isDisabled={isSubmitting || !accountEditable}
             status={fieldStatus(problem, "awsAccountId")}
             onChange={(value) => {
@@ -299,10 +293,10 @@ export function ProwlerSettingsDrawer({
             }}
             onBlur={() => {
               const trimmed = awsAccountId.trim();
-              if (accountEditable && trimmed !== "" && !validAwsAccountId(trimmed)) {
+              if (accountEditable && (trimmed === "" || !validAwsAccountId(trimmed))) {
                 setProblem((current) => current ?? {
                   field: "awsAccountId",
-                  message: "Enter a 12-digit AWS account ID, or leave blank.",
+                  message: "Enter a 12-digit AWS account ID.",
                 });
               }
             }}
@@ -310,10 +304,20 @@ export function ProwlerSettingsDrawer({
 
           <MultiSelector
             label="Expected checks"
-            description="Checks expected in every scan; missing checks are marked not assessed."
+            description="Checks required in every scan; missing checks are marked not assessed. Leave blank to assess whatever checks the scan includes."
             placeholder="Select expected checks"
-            searchPlaceholder="Search or enter a check ID"
+            searchPlaceholder="Search by title or check ID"
             options={checkOptions}
+            renderOption={(option) => {
+              const info = checkDisplayById.get(option.value);
+              if (!info) return <Text>{option.label ?? option.value}</Text>;
+              return (
+                <TightStack>
+                  <Text>{info.title}</Text>
+                  <Text type="supporting" color="secondary">{info.detail}</Text>
+                </TightStack>
+              );
+            }}
             value={expectedChecks}
             triggerDisplay="count"
             hasSearch
@@ -332,7 +336,7 @@ export function ProwlerSettingsDrawer({
 
           <MultiSelector
             label="Expected regions"
-            description="Regions expected for regional checks."
+            description="Regions required for regional checks. Leave blank to accept the regions in the scan."
             placeholder="Select expected AWS regions"
             searchPlaceholder="Search AWS regions"
             options={regionOptions}
@@ -352,7 +356,7 @@ export function ProwlerSettingsDrawer({
 
           <MultiSelector
             label="Expected services"
-            description="Services expected to appear in every scan."
+            description="Services required in every scan. Leave blank to accept the services in the scan."
             placeholder="Select expected AWS services"
             searchPlaceholder="Search or enter a service name"
             options={serviceOptions}

@@ -147,7 +147,7 @@ export function UtcDateTimeField({
         />
         <TextInput
           label={resolvedTimeLabel}
-          placeholder="10:00"
+          placeholder="HH:MM"
           value={value.time}
           onChange={(nextTime) => onChange({ ...value, time: nextTime })}
           onBlur={onBlur}

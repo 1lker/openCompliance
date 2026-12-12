@@ -39,6 +39,7 @@ import {
   MAX_LINKED_SELECTIONS,
   MAX_TEXT_CHARS,
   MAX_TITLE_CHARS,
+  RESPONSE_PHASE_HELPER,
   severityOptions,
   trimText,
   useIncidentWrite,
@@ -119,6 +120,7 @@ function buildInitialState(
   defaultExercise: boolean,
 ): IncidentFormSnapshot {
   if (!incident) {
+    const now = nowUtcDraft();
     return {
       title: "",
       description: "",
@@ -128,8 +130,8 @@ function buildInitialState(
       ownerMemberId: access.memberId,
       reporterMemberId: access.memberId,
       csfFunction: "detect",
-      detectedAt: nowUtcDraft(),
-      reportedAt: emptyDateTimeDraft(),
+      detectedAt: now,
+      reportedAt: now,
       processingRole: "controller",
       awareAt: emptyDateTimeDraft(),
       affectedSystems: [],
@@ -228,7 +230,7 @@ function IncidentFormDrawerBody({
   const write = useIncidentWrite(onAccessChange);
   const { syncSavedIncident } = useIncidentCacheSync(access);
 
-  const isEditing = incident !== null;
+  const isExercise = incident ? incident.isExercise : draft.isExercise;
 
   useEffect(() => {
     if (!effectiveOpen) return;
@@ -308,7 +310,6 @@ function IncidentFormDrawerBody({
   }
 
   function validateReporter(): FieldProblem<IncidentField> | null {
-    if (!isEditing) return null;
     return draft.reporterMemberId.trim() !== ""
       ? null
       : { field: "reporter", message: "Choose an incident reporter." };
@@ -352,7 +353,7 @@ function IncidentFormDrawerBody({
     const ownerError = validateOwner();
     const reporterError = validateReporter();
     const detected = parseUtcDateTime(draft.detectedAt, "Detected time", true);
-    const reported = parseUtcDateTime(draft.reportedAt, "Reported time", isEditing);
+    const reported = parseUtcDateTime(draft.reportedAt, "Reported time", true);
     const aware = showInitialBreach
       ? parseUtcDateTime(draft.awareAt, "Awareness time", false)
       : { kind: "empty" as const };
@@ -375,8 +376,7 @@ function IncidentFormDrawerBody({
     if (
       firstFieldProblem
       || detected.kind !== "valid"
-      || reported.kind === "invalid"
-      || (isEditing && reported.kind !== "valid")
+      || reported.kind !== "valid"
       || aware.kind === "invalid"
     ) {
       setFocusCount((count) => count + 1);
@@ -419,8 +419,8 @@ function IncidentFormDrawerBody({
           {
             ...basePayload,
             isExercise: draft.isExercise,
-            reportedAt: reported.kind === "valid" ? reported.iso : null,
-            reporterMemberId: draft.reporterMemberId || null,
+            reportedAt: reported.iso,
+            reporterMemberId: draft.reporterMemberId,
             ...(showInitialBreach ? {
               processingRole: draft.processingRole,
               awareAt: aware.kind === "valid" ? aware.iso : null,
@@ -444,16 +444,18 @@ function IncidentFormDrawerBody({
   return (
     <FormDrawer
       isOpen={isOpen}
-      title={incident ? "Edit incident" : "Record incident"}
+      title={incident ? (isExercise ? "Edit exercise" : "Edit incident") : (isExercise ? "Record exercise" : "Record incident")}
       subtitle={
         incident
           ? `${incident.reference} · Updates core details and linked records.`
-          : "Record detection details, severity, owner, and affected systems."
+          : isExercise
+            ? "Record drill details, severity, owner, and affected systems."
+            : "Record detection details, severity, owner, and affected systems."
       }
       size="wide"
       onClose={onClose}
       onSubmit={submit}
-      submitLabel={incident ? "Save changes" : "Record incident"}
+      submitLabel={incident ? "Save changes" : (isExercise ? "Record exercise" : "Record incident")}
       isSubmitting={write.busy}
       isDirty={isDirty}
       error={write.error || undefined}
@@ -487,19 +489,17 @@ function IncidentFormDrawerBody({
         ))}
       </RadioList>
 
-      <CheckboxInput
-        label="Mark as an incident or recovery exercise"
-        description={
-          incident
-            ? "Whether a record is an exercise is fixed when created so references and totals stay consistent."
-            : "Exercises are excluded from real incident totals and default register lists."
-        }
-        value={draft.isExercise}
-        onChange={(value) => {
-          if (!incident) setDraft((current) => ({ ...current, isExercise: value }));
-        }}
-        isDisabled={write.busy || incident !== null}
-      />
+      {!incident && (
+        <CheckboxInput
+          label="Mark as an incident or recovery exercise"
+          description="Exercises are excluded from real incident totals and default register lists."
+          value={draft.isExercise}
+          onChange={(value) => {
+            setDraft((current) => ({ ...current, isExercise: value }));
+          }}
+          isDisabled={write.busy}
+        />
+      )}
 
       <Selector
         label="Severity"
@@ -531,8 +531,7 @@ function IncidentFormDrawerBody({
         value={draft.reporterMemberId}
         onChange={(value) => { setDraft((current) => ({ ...current, reporterMemberId: value })); clearField("reporter"); }}
         onAuthFailure={onAccessChange}
-        isRequired={isEditing}
-        isOptional={!isEditing}
+        isRequired
         isDisabled={write.busy}
         knownPeople={knownReporters}
         status={fieldStatus(problem, "reporter")}
@@ -553,15 +552,14 @@ function IncidentFormDrawerBody({
         description="When the incident was reported internally (UTC, 24-hour clock)."
         value={draft.reportedAt}
         onChange={(value) => { setDraft((current) => ({ ...current, reportedAt: value })); clearField("reportedAt"); }}
-        onBlur={() => blurDateTime("reportedAt", "Reported time", isEditing)}
-        isOptional={!isEditing}
+        onBlur={() => blurDateTime("reportedAt", "Reported time", true)}
         isDisabled={write.busy}
         error={dateProblems.reportedAt ?? null}
       />
 
       <Selector
         label="Response phase"
-        description="NIST CSF 2.0 / SP 800-61 Rev. 3"
+        description={RESPONSE_PHASE_HELPER}
         options={csfOptions}
         value={draft.csfFunction}
         onChange={(value) => setDraft((current) => ({ ...current, csfFunction: isCsfFunction(value) ? value : null }))}

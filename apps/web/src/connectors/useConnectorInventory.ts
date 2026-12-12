@@ -1,5 +1,7 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { connectorCoverageKeys } from "../connector-coverage/queries";
 import { ControlScopeError } from "../controls/transport";
 import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -28,6 +30,7 @@ export function isFailure<T>(result: T | Failure): result is Failure {
 }
 
 export function useConnectorInventory(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
+  const queryClient = useQueryClient();
   const [connectors, setConnectors] = useState<Connector[]>();
   const [status, setStatus] = useState<InventoryStatus>("loading");
   const [busy, setBusy] = useState(false);
@@ -81,6 +84,7 @@ export function useConnectorInventory(access: WorkspaceAccess, onAccessChange: (
     try {
       const result = await action();
       replace("connector" in result ? result.connector : result);
+      void queryClient.invalidateQueries({ queryKey: connectorCoverageKeys.view(access), exact: true });
       return result;
     } catch (failure) {
       if (rejectScope(failure)) return { failed: true, message: "" };

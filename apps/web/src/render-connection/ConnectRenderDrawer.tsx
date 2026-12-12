@@ -5,7 +5,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { isRenderPlan, isValidRenderIdentifier, PLAN_OPTIONS } from "./rules";
 import type { RenderConnectionDetails, RenderConnectRequest, RenderPlan } from "./transport";
 
-const INVALID_ID_MESSAGE = "Use 1 to 128 visible ASCII characters with no spaces or slashes.";
+const INVALID_ID_MESSAGE = "Use letters, numbers, or symbols with no spaces or slashes (up to 128 characters).";
 
 type ConnectDraft = {
   plan: RenderPlan;
@@ -46,6 +46,9 @@ export function ConnectRenderDrawer({
   const [plan, setPlan] = useState<RenderPlan>(baseline.plan);
   const [ownerId, setOwnerId] = useState(baseline.ownerId);
   const [orgId, setOrgId] = useState(baseline.orgId);
+  const [touchedOwnerId, setTouchedOwnerId] = useState(false);
+  const [touchedOrgId, setTouchedOrgId] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
   const wasOpen = useRef(false);
 
   useEffect(() => {
@@ -57,24 +60,24 @@ export function ConnectRenderDrawer({
     setPlan(next.plan);
     setOwnerId(next.ownerId);
     setOrgId(next.orgId);
+    setTouchedOwnerId(false);
+    setTouchedOrgId(false);
+    setSubmitted(false);
   }, [isOpen, details]);
 
   const trimmedOwnerId = ownerId.trim();
   const trimmedOrgId = orgId.trim();
   const ownerIdInvalid = trimmedOwnerId !== "" && !isValidRenderIdentifier(trimmedOwnerId);
   const orgIdInvalid = trimmedOrgId !== "" && !isValidRenderIdentifier(trimmedOrgId);
-  const disabledReason = ownerIdInvalid
-    ? "Enter a valid Render workspace ID or leave it empty."
-    : orgIdInvalid
-      ? "Enter a valid Render organization ID or leave it empty."
-      : undefined;
+  const hasValidationError = ownerIdInvalid || orgIdInvalid;
 
   const isDirty = plan !== baseline.plan
     || trimmedOwnerId !== baseline.ownerId
     || trimmedOrgId !== baseline.orgId;
 
   function submit() {
-    if (busy || disabledReason) return;
+    setSubmitted(true);
+    if (busy || hasValidationError) return;
     const request: RenderConnectRequest = {
       plan,
       ...(trimmedOwnerId ? { ownerId: trimmedOwnerId } : {}),
@@ -88,12 +91,11 @@ export function ConnectRenderDrawer({
     <FormDrawer
       isOpen={isOpen}
       title={details ? "Edit Render connection" : "Connect Render"}
-      subtitle="Verifies the read-only Render API key file configured on the server and seals it for this workspace."
+      subtitle="Verifies your server credential and connects this Render workspace."
       submitLabel={details ? "Save connection" : "Connect Render"}
       isSubmitting={busy}
       isDirty={isDirty}
       error={error || undefined}
-      disabledReason={disabledReason}
       onSubmit={submit}
       onClose={onClose}
     >
@@ -111,18 +113,20 @@ export function ConnectRenderDrawer({
         description="Leave empty to use the workspace returned by the API key. Set this only if the key sees more than one workspace."
         value={ownerId}
         onChange={setOwnerId}
+        onBlur={() => setTouchedOwnerId(true)}
         isOptional
         isDisabled={busy}
-        status={ownerIdInvalid ? { type: "error", message: INVALID_ID_MESSAGE } : undefined}
+        status={(submitted || touchedOwnerId) && ownerIdInvalid ? { type: "error", message: INVALID_ID_MESSAGE } : undefined}
       />
       <TextInput
         label="Render organization ID"
-        description="Optional Scale or Enterprise organization ID for organization audit logs. Requires an organization audit key file on the server."
+        description="Scale or Enterprise organization ID for organization audit logs. Requires an organization audit key configured on the server."
         value={orgId}
         onChange={setOrgId}
+        onBlur={() => setTouchedOrgId(true)}
         isOptional
         isDisabled={busy}
-        status={orgIdInvalid ? { type: "error", message: INVALID_ID_MESSAGE } : undefined}
+        status={(submitted || touchedOrgId) && orgIdInvalid ? { type: "error", message: INVALID_ID_MESSAGE } : undefined}
       />
     </FormDrawer>
   );
