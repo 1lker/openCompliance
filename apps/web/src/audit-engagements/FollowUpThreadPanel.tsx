@@ -1,14 +1,21 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Code } from "@astryxdesign/core/Code";
 import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
+import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
+import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { WorkspaceAccess } from "../api";
-import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
+import { formatBytes, listDocuments, type EvidenceDocument } from "../evidence-documents/transport";
+import { sameMemberScope } from "../shared/access";
+import { isAuthError, isNotFoundError, isRecordLevelForbiddenError, type ApiError } from "../shared/apiError";
+import { SEARCH_DEBOUNCE_MS } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { useActionToast } from "../ui/feedback";
@@ -19,6 +26,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { FeedbackKindText } from "./FeedbackKindText";
 import {
+  auditFeedbackAttachmentHref,
   formatSelectionLabel,
   isValidFeedbackText,
   roleLabel,
@@ -26,9 +34,78 @@ import {
 } from "./helpers";
 import { FeedbackAuthor } from "./EngagementFeedbackSection";
 import { recordAuditEngagementFeedback } from "./transport";
-import { EngagementApiError, type AuditEngagement, type FeedbackSelection } from "./types";
+import {
+  EngagementApiError,
+  type AuditEngagement,
+  type AuditFeedbackEvent,
+  type FeedbackSelection,
+  type FollowUpTurnState,
+} from "./types";
 import { useFollowUpThread } from "./useEngagementFeedback";
 import { useStableRequestId } from "./useStableRequestId";
+
+const NO_ATTACHMENT_VALUE = "__none__";
+
+export function FollowUpTurnStateText({ state }: { state: FollowUpTurnState }) {
+  if (state === "resolved") return <LifecycleText kind="follow_up" state="resolved" />;
+  if (state === "waiting_on_reviewer") {
+    return <LifecycleText kind="follow_up" state="responded" detail="Waiting on reviewer" />;
+  }
+  return <LifecycleText kind="follow_up" state="open" detail="Waiting on operator" />;
+}
+
+export function FeedbackAttachments({
+  engagementId,
+  entry,
+}: {
+  engagementId: string;
+  entry: AuditFeedbackEvent;
+}) {
+  const reference = entry.sourceReference?.trim();
+  const attachment = entry.attachment;
+  if (!reference && !attachment) return null;
+
+  const isHttpsLink = Boolean(reference && /^https:\/\//i.test(reference));
+  return (
+    <TightStack>
+      {reference && (
+        <Text type="supporting" color="secondary">
+          Reference:{" "}
+          {isHttpsLink ? (
+            <Link href={reference} target="_blank" rel="noopener noreferrer" hasUnderline>
+              {reference}
+            </Link>
+          ) : (
+            <Code>{reference}</Code>
+          )}
+        </Text>
+      )}
+      {attachment && (
+        attachment.withdrawn ? (
+          <Text type="supporting" color="secondary">
+            Attached document access withdrawn.
+          </Text>
+        ) : attachment.tombstonedAt ? (
+          <Text type="supporting" color="secondary">
+            Attached document tombstoned under retention.
+          </Text>
+        ) : attachment.redactionMissing ? (
+          <Text type="supporting" color="secondary">
+            Restricted attachment (redaction pending).
+          </Text>
+        ) : (
+          <Text type="supporting" color="secondary">
+            Attachment:{" "}
+            <Link href={auditFeedbackAttachmentHref(engagementId, entry.id)} download hasUnderline>
+              {attachment.title} · {attachment.fileName} ({formatBytes(attachment.sizeBytes)})
+            </Link>
+            {attachment.redacted ? " · Redacted copy" : ""}
+          </Text>
+        )
+      )}
+    </TightStack>
+  );
+}
 
 export function FollowUpThreadPanel({
   titles,
@@ -80,6 +157,16 @@ export function FollowUpThreadPanel({
   });
 
   const [replyNote, setReplyNote] = useState("");
+  const [sourceReference, setSourceReference] = useState("");
+  const [selectedAttachmentKey, setSelectedAttachmentKey] = useState(NO_ATTACHMENT_VALUE);
+  const [selectedDoc, setSelectedDoc] = useState<EvidenceDocument | null>(null);
+  const [attachableDocs, setAttachableDocs] = useState<EvidenceDocument[]>([]);
+  const [docSearch, setDocSearch] = useState("");
+  const [committedDocSearch, setCommittedDocSearch] = useState("");
+  const [docNextBefore, setDocNextBefore] = useState<string | null>(null);
+  const [loadingMoreDocs, setLoadingMoreDocs] = useState(false);
+  const [docsError, setDocsError] = useState("");
+  const [docsReloadKey, setDocsReloadKey] = useState(0);
   const [replyBusy, setReplyBusy] = useState(false);
   const [replyError, setReplyError] = useState("");
 
@@ -119,6 +206,12 @@ export function FollowUpThreadPanel({
       completedLocallyRef.current = false;
       setCompletedLocally(false);
       setReplyNote("");
+      setSourceReference("");
+      setSelectedAttachmentKey(NO_ATTACHMENT_VALUE);
+      setSelectedDoc(null);
+      setDocSearch("");
+      setCommittedDocSearch("");
+      setDocsError("");
       setReplyError("");
       setResolutionNote("");
       setResolveError("");
@@ -146,6 +239,100 @@ export function FollowUpThreadPanel({
     }
   }, [engagement, followUpId, isCompletedOnServer, isRevoked]);
 
+  useEffect(() => {
+    const trimmed = docSearch.trim();
+    if (trimmed === committedDocSearch) return undefined;
+    const timer = window.setTimeout(() => setCommittedDocSearch(trimmed), SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [committedDocSearch, docSearch]);
+
+  const docsControllerRef = useRef<AbortController | null>(null);
+  const onAuthFailureRef = useRef(onAuthFailure);
+  onAuthFailureRef.current = onAuthFailure;
+
+  useEffect(() => {
+    if (access.role !== "operator" || !isActiveEngagement || thread?.resolved) {
+      return undefined;
+    }
+    docsControllerRef.current?.abort();
+    const controller = new AbortController();
+    docsControllerRef.current = controller;
+    setDocsError("");
+    void listDocuments(
+      { search: committedDocSearch, classification: null },
+      null,
+      withRequestTimeout(controller.signal),
+    ).then(
+      (page) => {
+        if (controller.signal.aborted) return;
+        if (!sameMemberScope(page.access, access)) {
+          onAuthFailureRef.current();
+          return;
+        }
+        setAttachableDocs(page.documents.filter((doc) => !doc.currentVersion.tombstonedAt));
+        setDocNextBefore(page.nextBefore ?? null);
+      },
+      (failure: unknown) => {
+        if (controller.signal.aborted) return;
+        if (isAuthError(failure)) {
+          onAuthFailureRef.current(failure);
+          return;
+        }
+        setDocsError("Could not load evidence documents. You can still send a response or retry.");
+      },
+    );
+    return () => controller.abort();
+  }, [access, committedDocSearch, docsReloadKey, isActiveEngagement, thread?.resolved]);
+
+  async function loadMoreDocs() {
+    if (!docNextBefore || loadingMoreDocs) return;
+    setLoadingMoreDocs(true);
+    setDocsError("");
+    const controller = new AbortController();
+    docsControllerRef.current = controller;
+    try {
+      const page = await listDocuments(
+        { search: committedDocSearch, classification: null },
+        docNextBefore,
+        withRequestTimeout(controller.signal),
+      );
+      if (controller.signal.aborted) return;
+      if (!sameMemberScope(page.access, access)) {
+        onAuthFailureRef.current();
+        return;
+      }
+      setAttachableDocs((prev) => {
+        const seen = new Set(prev.map((doc) => doc.id));
+        const extra = page.documents.filter((doc) => !doc.currentVersion.tombstonedAt && !seen.has(doc.id));
+        return [...prev, ...extra];
+      });
+      setDocNextBefore(page.nextBefore ?? null);
+    } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
+      if (isAuthError(failure)) {
+        onAuthFailureRef.current(failure);
+        return;
+      }
+      setDocsError("Could not load additional evidence documents.");
+    } finally {
+      if (!controller.signal.aborted) setLoadingMoreDocs(false);
+    }
+  }
+
+  const allKnownDocs = useMemo(() => {
+    if (!selectedDoc || attachableDocs.some((doc) => doc.id === selectedDoc.id)) return attachableDocs;
+    return [selectedDoc, ...attachableDocs];
+  }, [attachableDocs, selectedDoc]);
+
+  const selectedAttachment = useMemo(() => {
+    if (selectedAttachmentKey === NO_ATTACHMENT_VALUE) return undefined;
+    const match = allKnownDocs.find(
+      (doc) => `${doc.id}:${doc.currentVersion.version}` === selectedAttachmentKey,
+    );
+    if (!match) return undefined;
+    return { documentId: match.id, version: match.currentVersion.version };
+  }, [allKnownDocs, selectedAttachmentKey]);
+
   const replyKey = useMemo(
     () =>
       JSON.stringify({
@@ -155,8 +342,10 @@ export function FollowUpThreadPanel({
         action: "response",
         followUpId,
         note: replyNote.trim(),
+        sourceReference: sourceReference.trim() || null,
+        attachment: selectedAttachment ?? null,
       }),
-    [access.memberId, access.workspaceId, engagement.id, followUpId, replyNote],
+    [access.memberId, access.workspaceId, engagement.id, followUpId, replyNote, selectedAttachment, sourceReference],
   );
   const replyToken = useStableRequestId(replyKey);
 
@@ -183,6 +372,7 @@ export function FollowUpThreadPanel({
     const requestId = replyToken.getRequestId("resp");
 
     try {
+      const trimmedRef = sourceReference.trim();
       await recordAuditEngagementFeedback(
         engagement.id,
         {
@@ -192,6 +382,8 @@ export function FollowUpThreadPanel({
           action: "response",
           followUpId,
           note: replyNote.trim(),
+          ...(trimmedRef ? { sourceReference: trimmedRef } : {}),
+          ...(selectedAttachment ? { attachment: selectedAttachment } : {}),
         },
         withRequestTimeout(signal),
       );
@@ -199,12 +391,23 @@ export function FollowUpThreadPanel({
       // Retire committed form immediately before awaiting GET refresh.
       replyToken.rotateRequestId();
       setReplyNote("");
+      setSourceReference("");
+      setSelectedAttachmentKey(NO_ATTACHMENT_VALUE);
+      setSelectedDoc(null);
       setReplyRetired(true);
       toast.done("Response sent.");
       onFeedbackCommitted();
       refreshThread();
     } catch (failure: unknown) {
       if (signal.aborted) return;
+      if (isRecordLevelForbiddenError(failure)) {
+        setReplyError(
+          failure.code === "audit_record_withdrawn"
+            ? "Access to this record has been withdrawn."
+            : "This engagement requires a redacted copy before replying.",
+        );
+        return;
+      }
       if (isAuthError(failure)) {
         onAuthFailure(failure);
         return;
@@ -225,6 +428,12 @@ export function FollowUpThreadPanel({
         setReplyError("This engagement is completed, so replies are closed.");
         onFeedbackCommitted();
         onEngagementMissing();
+      } else if (failure instanceof EngagementApiError && failure.code === "invalid_source_reference") {
+        replyToken.rotateRequestId();
+        setReplyError("Supporting reference must be an HTTPS URL or a plain reference identifier.");
+      } else if (failure instanceof EngagementApiError && failure.code === "evidence_tombstoned") {
+        replyToken.rotateRequestId();
+        setReplyError("The selected evidence document was tombstoned and cannot be attached.");
       } else if (failure instanceof EngagementApiError && failure.code === "request_id_reused") {
         replyToken.rotateRequestId();
         setReplyError("This request ID conflicted with a prior reply. Submit again to retry.");
@@ -278,6 +487,14 @@ export function FollowUpThreadPanel({
       refreshThread();
     } catch (failure: unknown) {
       if (signal.aborted) return;
+      if (isRecordLevelForbiddenError(failure)) {
+        setResolveError(
+          failure.code === "audit_record_withdrawn"
+            ? "Access to this record has been withdrawn."
+            : "This engagement requires a redacted copy before resolving this follow-up.",
+        );
+        return;
+      }
       if (isAuthError(failure)) {
         onAuthFailure(failure);
         return;
@@ -312,6 +529,28 @@ export function FollowUpThreadPanel({
 
   const resolutionNoteValid = resolutionNote.trim().length === 0 || isValidFeedbackText(resolutionNote);
   const followUpItemLabel = thread ? formatSelectionLabel(thread.followUp.selection, titles) : undefined;
+  const threadTurnState: FollowUpTurnState | undefined = thread
+    ? (thread.turnState
+      ?? (thread.resolved
+        ? "resolved"
+        : thread.answered || thread.entries.some((entry) => entry.kind === "response")
+          ? "waiting_on_reviewer"
+          : "waiting_on_operator"))
+    : undefined;
+  const chronologicalEntries = useMemo(
+    () => (thread ? [...thread.entries].reverse() : []),
+    [thread],
+  );
+  const attachmentOptions = useMemo(
+    () => [
+      { value: NO_ATTACHMENT_VALUE, label: "No attachment" },
+      ...allKnownDocs.map((doc) => ({
+        value: `${doc.id}:${doc.currentVersion.version}`,
+        label: `${doc.title} (v${doc.currentVersion.version} · ${doc.currentVersion.fileName})`,
+      })),
+    ],
+    [allKnownDocs],
+  );
 
   return (
     <Region
@@ -319,8 +558,8 @@ export function FollowUpThreadPanel({
       headingId="engagement-thread-heading"
       level={headingLevel}
       isFocusTarget
-      meta={thread && <LifecycleText kind="follow_up" state={thread.resolved ? "resolved" : "open"} />}
-      actions={<Button label="Close thread" variant="ghost" onClick={onClose} />}
+      meta={threadTurnState && <FollowUpTurnStateText state={threadTurnState} />}
+      actions={<Button label="Back to feedback" variant="ghost" onClick={onClose} />}
     >
       <ContentStack>
         {loading && <RegionSkeleton label="Loading follow-up thread" rows={3} />}
@@ -373,9 +612,20 @@ export function FollowUpThreadPanel({
 
             <Divider />
 
-            {thread.entries.length > 0 ? (
+            {thread.nextBefore && (
+              <Actions stretchBelow="narrow">
+                <Button
+                  label="Load earlier replies"
+                  variant="secondary"
+                  isLoading={loadingMore}
+                  onClick={() => void loadOlderReplies()}
+                />
+              </Actions>
+            )}
+
+            {chronologicalEntries.length > 0 ? (
               <Rows aria-label="Follow-up replies">
-                {thread.entries.map((entry) => (
+                {chronologicalEntries.map((entry) => (
                   <ListItem
                     key={entry.id}
                     align="start"
@@ -395,6 +645,7 @@ export function FollowUpThreadPanel({
                           }
                         />
                         {entry.message && <WrittenText>{entry.message}</WrittenText>}
+                        <FeedbackAttachments engagementId={engagement.id} entry={entry} />
                       </TightStack>
                     }
                   />
@@ -402,17 +653,6 @@ export function FollowUpThreadPanel({
               </Rows>
             ) : (
               <Text as="p" color="secondary">No replies recorded yet.</Text>
-            )}
-
-            {thread.nextBefore && (
-              <Actions stretchBelow="narrow">
-                <Button
-                  label="Load older replies"
-                  variant="secondary"
-                  isLoading={loadingMore}
-                  onClick={() => void loadOlderReplies()}
-                />
-              </Actions>
             )}
 
             {replyError && <Banner status="error" role="alert" title={replyError} />}
@@ -437,6 +677,63 @@ export function FollowUpThreadPanel({
                     isDisabled={replyBusy}
                     rows={3}
                   />
+                  <TextInput
+                    label="Supporting reference"
+                    description="HTTPS link or ticket reference."
+                    placeholder="https://... or CHG-102"
+                    value={sourceReference}
+                    onChange={setSourceReference}
+                    isOptional
+                    isDisabled={replyBusy}
+                  />
+                  {docsError && (
+                    <PageFailure
+                      kind="load"
+                      title={docsError}
+                      onRetry={() => setDocsReloadKey((value) => value + 1)}
+                    />
+                  )}
+                  {(docNextBefore !== null || docSearch.length > 0) && (
+                    <TextInput
+                      label="Search evidence documents"
+                      type="search"
+                      placeholder="Filter documents by title"
+                      value={docSearch}
+                      onChange={setDocSearch}
+                      hasClear
+                      isOptional
+                      isDisabled={replyBusy}
+                    />
+                  )}
+                  {(allKnownDocs.length > 0 || committedDocSearch.length > 0) && (
+                    <Selector
+                      label="Attach evidence document"
+                      value={selectedAttachmentKey}
+                      onChange={(next) => {
+                        const key = next ?? NO_ATTACHMENT_VALUE;
+                        setSelectedAttachmentKey(key);
+                        setSelectedDoc(
+                          key === NO_ATTACHMENT_VALUE
+                            ? null
+                            : (allKnownDocs.find((doc) => `${doc.id}:${doc.currentVersion.version}` === key) ?? null),
+                        );
+                      }}
+                      options={attachmentOptions}
+                      isOptional
+                      isDisabled={replyBusy}
+                    />
+                  )}
+                  {docNextBefore !== null && (
+                    <Actions stretchBelow="narrow">
+                      <Button
+                        label="Load more documents"
+                        variant="ghost"
+                        isLoading={loadingMoreDocs}
+                        isDisabled={replyBusy}
+                        onClick={() => void loadMoreDocs()}
+                      />
+                    </Actions>
+                  )}
                   <Actions stretchBelow="narrow">
                     <Button
                       type="submit"

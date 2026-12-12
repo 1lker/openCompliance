@@ -1957,6 +1957,15 @@ pub async fn delete_record_to_tombstone(
                          AND e.completed_at IS NULL
                          AND e.revoked_at IS NULL
                    )
+                   AND NOT EXISTS (
+                       SELECT 1 FROM audit_engagement_feedback f
+                       JOIN audit_engagements e
+                         ON (e.workspace_id, e.id) = (f.workspace_id, f.engagement_id)
+                       WHERE (f.workspace_id, f.attachment_document_id, f.attachment_document_version)
+                           = (r.workspace_id, r.document_id, r.document_version)
+                         AND e.completed_at IS NULL
+                         AND e.revoked_at IS NULL
+                   )
                  RETURNING r.redacted_content_digest",
             )
             .bind(params.workspace_id)

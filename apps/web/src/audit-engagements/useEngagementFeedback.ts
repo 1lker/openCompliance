@@ -4,7 +4,7 @@ import { sameMemberScope } from "../shared/access";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { getAuditEngagementFollowUp, listAuditEngagementFeedback } from "./transport";
-import type { AuditFeedbackEvent, AuditFeedbackThread } from "./types";
+import type { AuditFeedbackEvent, AuditFeedbackThread, FollowUpTurnState } from "./types";
 
 /** Owns the engagement feedback ledger pagination and refresh lifecycle. */
 export function useEngagementFeedbackLedger({
@@ -21,6 +21,7 @@ export function useEngagementFeedbackLedger({
   onAuthFailure: (error?: ApiError) => void;
 }) {
   const [entries, setEntries] = useState<AuditFeedbackEvent[]>([]);
+  const [followUpStates, setFollowUpStates] = useState<Record<string, FollowUpTurnState>>({});
   const [nextBefore, setNextBefore] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -31,6 +32,7 @@ export function useEngagementFeedbackLedger({
 
   useEffect(() => {
     setEntries([]);
+    setFollowUpStates({});
     setNextBefore(null);
     setLoading(true);
     setError("");
@@ -55,6 +57,7 @@ export function useEngagementFeedbackLedger({
           return;
         }
         setEntries(page.entries);
+        setFollowUpStates(page.followUpStates ?? {});
         setNextBefore(page.nextBefore ?? null);
         setLoading(false);
       },
@@ -99,6 +102,9 @@ export function useEngagementFeedbackLedger({
         ...prev,
         ...page.entries.filter((entry) => !prev.some((existing) => existing.id === entry.id)),
       ]);
+      if (page.followUpStates) {
+        setFollowUpStates((prev) => ({ ...prev, ...page.followUpStates }));
+      }
       setNextBefore(page.nextBefore ?? null);
     } catch (failure: unknown) {
       if (signal.aborted) return;
@@ -118,6 +124,7 @@ export function useEngagementFeedbackLedger({
 
   return {
     entries,
+    followUpStates,
     nextBefore,
     loading,
     loadingMore,
@@ -212,7 +219,7 @@ export function useFollowUpThread({
   const markResolvedLocally = useCallback(() => {
     setReplyRetired(true);
     setResolveRetired(true);
-    setThread((prev) => (prev ? { ...prev, resolved: true } : prev));
+    setThread((prev) => (prev ? { ...prev, resolved: true, turnState: "resolved" } : prev));
   }, []);
 
   const loadOlderReplies = useCallback(async () => {

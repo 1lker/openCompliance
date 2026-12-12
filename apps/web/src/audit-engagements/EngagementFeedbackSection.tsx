@@ -6,18 +6,21 @@ import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { nonconformityHref } from "../internal-audits/route";
-import { Actions, ContentStack, PageFailure, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { Person, UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { feedbackEntryLabel, FeedbackKindText } from "./FeedbackKindText";
+import { FeedbackAttachments, FollowUpTurnStateText } from "./FollowUpThreadPanel";
 import { formatSelectionLabel, roleLabel, type SelectionTitles } from "./helpers";
-import type { AuditFeedbackEvent, FeedbackSelection } from "./types";
+import type { AuditFeedbackEvent, FeedbackSelection, FollowUpTurnState } from "./types";
 
 export function EngagementFeedbackSection({
+  engagementId,
   titles,
   entries,
+  followUpStates,
   nextBefore,
   loading,
   loadingMore,
@@ -31,8 +34,10 @@ export function EngagementFeedbackSection({
   onOpenFollowUp,
   onRaiseNonconformity,
 }: {
+  engagementId: string;
   titles: SelectionTitles;
   entries: AuditFeedbackEvent[];
+  followUpStates?: Readonly<Record<string, FollowUpTurnState>>;
   nextBefore: string | null;
   loading: boolean;
   loadingMore: boolean;
@@ -70,14 +75,12 @@ export function EngagementFeedbackSection({
             {entries.map((entry) => {
               const selectionLabel = formatSelectionLabel(entry.selection, titles);
               const targetThreadId = entry.kind === "follow_up" ? entry.id : entry.followUpId ?? undefined;
+              const turnState = entry.kind === "follow_up" ? followUpStates?.[entry.id] : undefined;
               const isException = entry.kind === "disposition" && entry.disposition === "exception_noted";
               const linkedNonconformityId = isException ? nonconformitiesByFeedbackId?.get(entry.id) : undefined;
               const summary = feedbackEntryLabel(entry.kind, entry.disposition);
               const menuItems = [
                 { label: `Inspect ${selectionLabel}`, onClick: () => onInspectSelection(entry.selection) },
-                ...(targetThreadId
-                  ? [{ label: `Open thread ${targetThreadId}`, onClick: () => onOpenFollowUp(targetThreadId) }]
-                  : []),
                 ...(isException && !linkedNonconformityId && operator && onRaiseNonconformity
                   ? [{ label: "Raise nonconformity", onClick: () => onRaiseNonconformity(entry) }]
                   : []),
@@ -86,13 +89,33 @@ export function EngagementFeedbackSection({
                 <ListItem
                   key={entry.id}
                   align="start"
-                  label={<FeedbackKindText kind={entry.kind} disposition={entry.disposition} />}
+                  label={
+                    turnState ? (
+                      <InlineRow>
+                        <FeedbackKindText kind={entry.kind} disposition={entry.disposition} />
+                        <FollowUpTurnStateText state={turnState} />
+                      </InlineRow>
+                    ) : (
+                      <FeedbackKindText kind={entry.kind} disposition={entry.disposition} />
+                    )
+                  }
                   endContent={
-                    <MoreMenu
-                      label={`Actions for ${summary} on ${selectionLabel}`}
-                      alignment="end"
-                      items={menuItems}
-                    />
+                    <InlineRow>
+                      {targetThreadId && (
+                        <Button
+                          label={`View thread for ${selectionLabel}`}
+                          variant="ghost"
+                          onClick={() => onOpenFollowUp(targetThreadId)}
+                        >
+                          View thread
+                        </Button>
+                      )}
+                      <MoreMenu
+                        label={`Actions for ${summary} on ${selectionLabel}`}
+                        alignment="end"
+                        items={menuItems}
+                      />
+                    </InlineRow>
                   }
                   description={
                     <TightStack>
@@ -111,10 +134,21 @@ export function EngagementFeedbackSection({
                         }
                       />
                       {entry.message && <WrittenText>{entry.message}</WrittenText>}
+                      <FeedbackAttachments engagementId={engagementId} entry={entry} />
                       {isException && linkedNonconformityId && (
                         <Link href={nonconformityHref(linkedNonconformityId)} hasUnderline>
                           View nonconformity
                         </Link>
+                      )}
+                      {isException && !linkedNonconformityId && operator && onRaiseNonconformity && (
+                        <InlineRow vAlign="center">
+                          <Text type="supporting" color="secondary">No corrective action yet</Text>
+                          <Button
+                            label="Raise nonconformity"
+                            variant="ghost"
+                            onClick={() => onRaiseNonconformity(entry)}
+                          />
+                        </InlineRow>
                       )}
                     </TightStack>
                   }

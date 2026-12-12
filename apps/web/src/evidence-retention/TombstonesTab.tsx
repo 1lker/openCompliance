@@ -2,21 +2,19 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
 import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import {
-  FilterBar,
+  ContentStack,
   InlineFacts,
   ItemLines,
   PageFailure,
-  Region,
   RegisterTable,
   TightStack,
   TruncatedMachineValue,
@@ -28,7 +26,6 @@ import { formatTombstonePeekParam, TombstonePeek } from "./TombstonePeek";
 import { isRetentionScopeFailure, readRetentionTombstones } from "./transport";
 import {
   DELETION_TRIGGER_LABELS,
-  EVIDENCE_CLASS_FILTER_OPTIONS,
   EVIDENCE_CLASS_LABELS,
   SYSTEM_RETENTION_ACTOR,
   SYSTEM_RETENTION_ACTOR_LABEL,
@@ -62,14 +59,14 @@ export function TombstonesTab({
   access,
   evidenceClass,
   peekId,
-  onEvidenceClassChange,
+  onCountChange,
   onPeekChange,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
   evidenceClass: EvidenceRetentionClass | "all";
   peekId?: string | null;
-  onEvidenceClassChange: (next: EvidenceRetentionClass | "all") => void;
+  onCountChange?: (count: string | undefined) => void;
   onPeekChange?: (nextPeekId: string | null, options?: { replace?: boolean; unwindPeek?: boolean }) => void;
   onAccessChange?: (error?: ApiError) => void;
 }) {
@@ -229,7 +226,7 @@ export function TombstonesTab({
   const narrowColumns: TableColumn<RetentionTombstone>[] = [
     {
       key: "tombstone",
-      header: "Tombstone",
+      header: "Deletion receipt",
       width: proportional(1),
       renderCell: (row) => (
         <ItemLines
@@ -264,13 +261,23 @@ export function TombstonesTab({
     },
   ];
 
+  const showPagination = pageNumber > 1 || hasMore;
+  const countText = !unavailable && tombstonesQuery.data
+    ? `${showPagination ? "Showing " : ""}${tombstones.length.toLocaleString()} ${tombstones.length === 1 ? "deletion" : "deletions"}`
+    : undefined;
+
+  useEffect(() => {
+    onCountChange?.(countText);
+    return () => onCountChange?.(undefined);
+  }, [countText, onCountChange]);
+
   if (unavailable) {
     return (
       <PageFailure
         kind="denied"
         headingLevel={2}
-        title="Tombstones unavailable"
-        description="Could not confirm access to tombstones in this workspace."
+        title="Deletion log unavailable"
+        description="Could not confirm access to the deletion log in this workspace."
         action={onAccessChange
           ? <Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />
           : undefined}
@@ -278,15 +285,10 @@ export function TombstonesTab({
     );
   }
 
-  const showPagination = pageNumber > 1 || hasMore;
-  const countText = tombstonesQuery.data
-    ? `${showPagination ? "Showing " : ""}${tombstones.length.toLocaleString()} ${tombstones.length === 1 ? "tombstone" : "tombstones"}`
-    : undefined;
-
   const pagination = showPagination ? (
     <Pagination
       variant="none"
-      label="Tombstone pages"
+      label="Deletion log pages"
       page={pageNumber}
       hasMore={hasMore}
       isDisabled={tombstonesQuery.isFetching || tombstonesQuery.isPlaceholderData}
@@ -295,77 +297,59 @@ export function TombstonesTab({
   ) : undefined;
 
   return (
-    <>
-      <FilterBar label="Filter tombstones" count={countText}>
-        <Selector
-          label="Evidence class"
-          isLabelHidden
-          value={evidenceClass}
-          options={[...EVIDENCE_CLASS_FILTER_OPTIONS]}
-          onChange={(value) => {
-            if (activePeekId !== null && !onPeekChange) setLocalPeekId(null);
-            onEvidenceClassChange((value ?? "all") as EvidenceRetentionClass | "all");
-          }}
-        />
-      </FilterBar>
-
+    <ContentStack as="section" aria-label="Deletion log">
       {tombstonesQuery.isError && (
         <PageFailure
           kind={tombstones.length > 0 ? "refresh" : "load"}
           announcement="alert"
           headingLevel={2}
-          title="Could not load tombstones"
-          description={tombstones.length > 0 ? "Showing the last loaded tombstones." : "Try loading tombstones again."}
+          title="Could not load deletion log"
+          description={tombstones.length > 0 ? "Showing the last loaded deletions." : "Try loading the deletion log again."}
           onRetry={() => void tombstonesQuery.refetch()}
         />
       )}
 
-      <Region
-        title="Verifiable tombstones"
-        description="Immutable digest records written whenever scheduled retention, a manual run, or DSR erasure deletes stored bytes and personal fields."
-      >
-        {tombstonesQuery.isPending && tombstones.length === 0 ? (
-          <RegionSkeleton label="Loading tombstones" rows={4} />
-        ) : tombstonesQuery.isError && tombstones.length === 0 ? null : tombstones.length === 0 && pageNumber > 1 ? (
-          <EmptyState
-            isCompact
-            headingLevel={3}
-            title="No tombstones on this page"
-            description="Return to the first page to see recorded tombstones."
-            actions={<Button label="Go to first page" variant="secondary" onClick={() => handlePageChange(1)} />}
-          />
-        ) : tombstones.length === 0 ? (
-          <EmptyState
-            isCompact
-            headingLevel={3}
-            title="No tombstones recorded yet"
-            description="When expired evidence or DSR erasure removes stored bytes and personal fields, its digest tombstone is preserved here."
-          />
-        ) : (
-          <RegisterTable
-            kind="log"
-            aria-label="Retention tombstones"
-            aria-busy={tombstonesQuery.isFetching}
-            data={tombstones}
-            idKey="id"
-            verticalAlign="top"
-            columns={columns}
-            narrowColumns={narrowColumns}
-            pagination={pagination}
-          />
-        )}
-
-        <TombstonePeek
-          peekId={activePeekId}
-          tombstone={peekTombstone}
-          isSettled={isSettled}
-          selfMemberId={access.memberId}
-          onClose={closePeek}
-          onPrevious={previousTombstone ? () => openPeek(previousTombstone.id, true) : undefined}
-          onNext={nextTombstone ? () => openPeek(nextTombstone.id, true) : undefined}
-          hasNavigation={peekIndex >= 0 && tombstones.length > 1}
+      {tombstonesQuery.isPending && tombstones.length === 0 ? (
+        <RegionSkeleton label="Loading deletion log" rows={4} />
+      ) : tombstonesQuery.isError && tombstones.length === 0 ? null : tombstones.length === 0 && pageNumber > 1 ? (
+        <EmptyState
+          isCompact
+          headingLevel={2}
+          title="No deletions on this page"
+          description="Return to the first page to see recorded deletions."
+          actions={<Button label="Go to first page" variant="secondary" onClick={() => handlePageChange(1)} />}
         />
-      </Region>
-    </>
+      ) : tombstones.length === 0 ? (
+        <EmptyState
+          isCompact
+          headingLevel={2}
+          title="No deletions recorded yet"
+          description="Verifiable deletion receipts appear here after scheduled retention, manual runs, or erasure requests remove stored files and personal details."
+        />
+      ) : (
+        <RegisterTable
+          kind="log"
+          aria-label="Deletion log"
+          aria-busy={tombstonesQuery.isFetching}
+          data={tombstones}
+          idKey="id"
+          verticalAlign="top"
+          columns={columns}
+          narrowColumns={narrowColumns}
+          pagination={pagination}
+        />
+      )}
+
+      <TombstonePeek
+        peekId={activePeekId}
+        tombstone={peekTombstone}
+        isSettled={isSettled}
+        selfMemberId={access.memberId}
+        onClose={closePeek}
+        onPrevious={previousTombstone ? () => openPeek(previousTombstone.id, true) : undefined}
+        onNext={nextTombstone ? () => openPeek(nextTombstone.id, true) : undefined}
+        hasNavigation={peekIndex >= 0 && tombstones.length > 1}
+      />
+    </ContentStack>
   );
 }

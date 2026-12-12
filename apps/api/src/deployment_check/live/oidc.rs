@@ -5,13 +5,14 @@ use crate::{
 
 use super::{FIX_CONFIGURATION, Probe, ProbeId, Setup};
 
-const PREVIEW_SIGN_IN: &str = "Sign-in uses preview access, so there is no identity provider to check. Shared installs need OIDC sign-in.";
+const PREVIEW_SIGN_IN: &str = "Sign-in uses preview access, so there is no identity provider to check. Shared workspaces require single sign-on.";
+const PREVIEW_SIGN_IN_ACR: &str = "Requires single sign-on to check.";
 
 pub(super) async fn probes(setup: &Setup<ProviderSettings>) -> Vec<Probe> {
     match setup {
         Setup::Disabled => vec![
             Probe::skipped(ProbeId::OidcDiscovery, "preview_sign_in", PREVIEW_SIGN_IN),
-            Probe::skipped(ProbeId::OidcAcr, "preview_sign_in", PREVIEW_SIGN_IN),
+            Probe::skipped(ProbeId::OidcAcr, "preview_sign_in", PREVIEW_SIGN_IN_ACR),
         ],
         Setup::Invalid => vec![
             Probe::skipped(

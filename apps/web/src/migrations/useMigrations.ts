@@ -1,11 +1,12 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { invalidateControlData } from "../controls/useControlRegister";
+import { useCursorPagedQuery } from "../data/useCursorPagedQuery";
 import { invalidatePolicyData } from "../policies/queries";
-import { isScopeFailure, merge } from "../program-scope/useScopeRecords";
-import { ApiError, isAuthError } from "../shared/apiError";
+import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import type { MigrationLimitSettings } from "./labels";
 import { migrationKeys } from "./queries";
@@ -42,72 +43,53 @@ export function isAbortFailure(failure: unknown): boolean {
 
 /** Cursor-paged list of past workspace migrations (newest first) plus server storage limits. */
 export function useMigrationList(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
-  const queryClient = useQueryClient();
-  const [unavailable, setUnavailable] = useState(false);
-  const queryKey = migrationKeys.list(access);
-  const keyRef = useRef(queryKey);
-  keyRef.current = queryKey;
-
-  const query = useInfiniteQuery({
-    queryKey,
-    queryFn: ({ pageParam, signal }) => listMigrations(access, pageParam, signal),
-    initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.nextBefore,
-    enabled: !unavailable,
+  const family = migrationKeys.list(access);
+  const paged = useCursorPagedQuery<MigrationListPage>({
+    family,
+    pageKey: (before) => [...family, before ?? "first"] as const,
+    read: (before, signal) => listMigrations(access, before, signal),
+    getNextCursor: (page) => page.nextBefore,
+    isOutOfScope: isScopeFailure,
   });
 
-  const rejectScope = useCallback((failure: unknown) => {
-    if (!isScopeFailure(failure)) return false;
-    setUnavailable(true);
-    void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
-    queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
-    if (!isAuthError(failure)) onAccessChange(failure instanceof ApiError ? failure : undefined);
-    return true;
-  }, [onAccessChange, queryClient]);
-
-  const failure = query.error;
-  useLayoutEffect(() => {
-    if (failure) rejectScope(failure);
-  }, [failure, rejectScope]);
-
-  const data = unavailable ? undefined : query.data;
-  const firstPage = data?.pages[0];
-  const imports = useMemo<MigrationImportSummary[] | undefined>(() => {
-    if (!data) return undefined;
-    return data.pages.reduce<MigrationImportSummary[]>((items, next) => merge(items, next.imports), []);
-  }, [data]);
-  const nextBefore = data?.pages[data.pages.length - 1]?.nextBefore ?? null;
-  const status = unavailable
+  const data = paged.data;
+  const pagingError = paged.status === "error" && paged.page > 1;
+  const status = paged.unavailable
     ? "unavailable"
-    : query.isFetchingNextPage || (query.isFetching && !data)
-      ? "loading"
-      : query.isError && !query.isFetchNextPageError ? "error" : data ? "ready" : "loading";
+    : paged.status === "error" && !pagingError
+      ? "error"
+      : data
+        ? "ready"
+        : "loading";
 
   return {
     status,
-    busy: query.isFetching,
-    loadingMore: query.isFetchingNextPage,
-    pagingError: query.isFetchNextPageError,
-    imports,
-    nextBefore,
-    settings: firstPage ? {
-      documentStorageAvailable: firstPage.documentStorageAvailable,
-      maxArchiveBytes: firstPage.maxArchiveBytes,
-      maxChunkBytes: firstPage.maxChunkBytes,
-      maxStagedArchiveBytes: firstPage.maxStagedArchiveBytes,
-      maxEvidenceFileBytes: firstPage.maxEvidenceFileBytes,
-      allowedEvidenceTypes: firstPage.allowedEvidenceTypes,
+    busy: paged.isFetching,
+    pagingError,
+    imports: data?.imports,
+    page: paged.page,
+    hasMore: paged.hasMore,
+    settled: paged.settled,
+    settings: data ? {
+      documentStorageAvailable: data.documentStorageAvailable,
+      maxArchiveBytes: data.maxArchiveBytes,
+      maxChunkBytes: data.maxChunkBytes,
+      maxStagedArchiveBytes: data.maxStagedArchiveBytes,
+      maxEvidenceFileBytes: data.maxEvidenceFileBytes,
+      allowedEvidenceTypes: data.allowedEvidenceTypes,
     } satisfies MigrationLimitSettings : undefined,
-    retry: () => {
-      if (!query.isFetching && !unavailable) void query.refetch();
-    },
-    loadMore: () => {
-      if (!query.isFetching && !unavailable && nextBefore) void query.fetchNextPage();
-    },
+    retry: paged.retry,
+    goTo: paged.goTo,
+    onAccessChange,
   } as const;
 }
 
-/** Reads one persisted migration report and supports loading older link/unresolved pages. */
+type CursorPageSlice<Item> = {
+  items: Item[];
+  nextCursor: string | null;
+};
+
+/** Reads one persisted migration report with cursor-paged migrated links and unresolved items. */
 export function useMigrationReport(
   access: WorkspaceAccess,
   importId: string | null,
@@ -115,12 +97,18 @@ export function useMigrationReport(
 ) {
   const queryClient = useQueryClient();
   const [unavailable, setUnavailable] = useState(false);
-  const [extraLinks, setExtraLinks] = useState<MigrationSourceLink[]>([]);
-  const [extraUnresolved, setExtraUnresolved] = useState<MigrationUnresolvedItem[]>([]);
-  const [nextLinkCursor, setNextLinkCursor] = useState<string | null | undefined>(undefined);
-  const [nextUnresolvedCursor, setNextUnresolvedCursor] = useState<string | null | undefined>(undefined);
+  const [linkPage, setLinkPage] = useState(1);
+  const [linkPages, setLinkPages] = useState<Map<number, CursorPageSlice<MigrationSourceLink>>>(() => new Map());
+  const [linkFailedTarget, setLinkFailedTarget] = useState<{ page: number; cursor: string } | null>(null);
+  const [unresolvedPage, setUnresolvedPage] = useState(1);
+  const [unresolvedPages, setUnresolvedPages] = useState<Map<number, CursorPageSlice<MigrationUnresolvedItem>>>(
+    () => new Map(),
+  );
+  const [unresolvedFailedTarget, setUnresolvedFailedTarget] = useState<{ page: number; cursor: string } | null>(null);
   const [loadingLinks, setLoadingLinks] = useState(false);
   const [loadingUnresolved, setLoadingUnresolved] = useState(false);
+  const [completeLinks, setCompleteLinks] = useState<MigrationSourceLink[] | null>(null);
+  const [completeUnresolved, setCompleteUnresolved] = useState<MigrationUnresolvedItem[] | null>(null);
   const [pagingError, setPagingError] = useState<"links" | "unresolved" | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState(false);
@@ -132,12 +120,16 @@ export function useMigrationReport(
     lifetime.current = controller;
     exportInFlight.current = false;
     setUnavailable(false);
-    setExtraLinks([]);
-    setExtraUnresolved([]);
-    setNextLinkCursor(undefined);
-    setNextUnresolvedCursor(undefined);
+    setLinkPage(1);
+    setLinkPages(new Map());
+    setLinkFailedTarget(null);
+    setUnresolvedPage(1);
+    setUnresolvedPages(new Map());
+    setUnresolvedFailedTarget(null);
     setLoadingLinks(false);
     setLoadingUnresolved(false);
+    setCompleteLinks(null);
+    setCompleteUnresolved(null);
     setPagingError(null);
     setExporting(false);
     setExportError(false);
@@ -166,66 +158,113 @@ export function useMigrationReport(
   }, [failure, notFound, onAccessChange, queryClient]);
 
   const base = unavailable || notFound ? undefined : query.data;
-  const sourceLinks = useMemo(() => {
-    if (!base) return [];
-    const byId = new Map<string, MigrationSourceLink>();
-    for (const item of [...base.sourceLinks, ...extraLinks]) byId.set(item.id, item);
-    return [...byId.values()];
-  }, [base, extraLinks]);
-  const unresolvedItems = useMemo(() => {
-    if (!base) return [];
-    const byId = new Map<string, MigrationUnresolvedItem>();
-    for (const item of [...base.unresolvedItems, ...extraUnresolved]) byId.set(item.id, item);
-    return [...byId.values()];
-  }, [base, extraUnresolved]);
-  const afterLinkId = nextLinkCursor === undefined ? (base?.nextAfterLinkId ?? null) : nextLinkCursor;
-  const afterUnresolvedId = nextUnresolvedCursor === undefined ? (base?.nextAfterUnresolvedId ?? null) : nextUnresolvedCursor;
+  const currentLinkSlice: CursorPageSlice<MigrationSourceLink> | undefined = linkPage === 1
+    ? (base ? { items: base.sourceLinks, nextCursor: base.nextAfterLinkId } : undefined)
+    : linkPages.get(linkPage);
+  const currentUnresolvedSlice: CursorPageSlice<MigrationUnresolvedItem> | undefined = unresolvedPage === 1
+    ? (base ? { items: base.unresolvedItems, nextCursor: base.nextAfterUnresolvedId } : undefined)
+    : unresolvedPages.get(unresolvedPage);
 
-  const loadMoreLinks = useCallback(async () => {
+  const sourceLinks = currentLinkSlice?.items ?? base?.sourceLinks ?? [];
+  const unresolvedItems = currentUnresolvedSlice?.items ?? base?.unresolvedItems ?? [];
+  const hasMoreLinks = currentLinkSlice?.nextCursor !== null && currentLinkSlice?.nextCursor !== undefined;
+  const hasMoreUnresolved = currentUnresolvedSlice?.nextCursor !== null && currentUnresolvedSlice?.nextCursor !== undefined;
+
+  const fetchLinksPage = useCallback(async (targetPage: number, cursor: string) => {
     const signal = lifetime.current?.signal;
-    if (!importId || !afterLinkId || !signal || loadingLinks || exportInFlight.current) return;
+    if (!importId || !signal || loadingLinks || exportInFlight.current) return;
     setLoadingLinks(true);
     setPagingError(null);
+    setLinkFailedTarget(null);
     try {
-      const next = await getMigrationReport(access, importId, { afterLinkId }, signal);
+      const next = await getMigrationReport(access, importId, { afterLinkId: cursor }, signal);
       if (signal.aborted) return;
-      setExtraLinks((current) => [...current, ...next.sourceLinks]);
-      setNextLinkCursor((current) => (current === null ? null : next.nextAfterLinkId));
+      setLinkPages((current) => {
+        const updated = new Map(current);
+        updated.set(targetPage, { items: next.sourceLinks, nextCursor: next.nextAfterLinkId });
+        return updated;
+      });
+      setLinkPage(targetPage);
     } catch (error) {
       if (signal.aborted) return;
       if (isAccessDenied(error)) {
         setUnavailable(true);
         onAccessChange(error instanceof ApiError ? error : undefined);
       } else {
+        setLinkFailedTarget({ page: targetPage, cursor });
         setPagingError("links");
       }
     } finally {
       if (!signal.aborted) setLoadingLinks(false);
     }
-  }, [access, afterLinkId, importId, loadingLinks, onAccessChange]);
+  }, [access, importId, loadingLinks, onAccessChange]);
 
-  const loadMoreUnresolved = useCallback(async () => {
+  const goToLinksPage = useCallback((target: number) => {
+    if (loadingLinks || exportInFlight.current || target < 1 || target === linkPage) return;
+    if (target === 1 || linkPages.has(target)) {
+      setPagingError((current) => (current === "links" ? null : current));
+      setLinkFailedTarget(null);
+      setLinkPage(target);
+      return;
+    }
+    if (target === linkPage + 1 && currentLinkSlice?.nextCursor) {
+      void fetchLinksPage(target, currentLinkSlice.nextCursor);
+    }
+  }, [currentLinkSlice, fetchLinksPage, linkPage, linkPages, loadingLinks]);
+
+  const retryLinksPage = useCallback(() => {
+    if (linkFailedTarget) {
+      void fetchLinksPage(linkFailedTarget.page, linkFailedTarget.cursor);
+    }
+  }, [fetchLinksPage, linkFailedTarget]);
+
+  const fetchUnresolvedPage = useCallback(async (targetPage: number, cursor: string) => {
     const signal = lifetime.current?.signal;
-    if (!importId || !afterUnresolvedId || !signal || loadingUnresolved || exportInFlight.current) return;
+    if (!importId || !signal || loadingUnresolved || exportInFlight.current) return;
     setLoadingUnresolved(true);
     setPagingError(null);
+    setUnresolvedFailedTarget(null);
     try {
-      const next = await getMigrationReport(access, importId, { afterUnresolvedId }, signal);
+      const next = await getMigrationReport(access, importId, { afterUnresolvedId: cursor }, signal);
       if (signal.aborted) return;
-      setExtraUnresolved((current) => [...current, ...next.unresolvedItems]);
-      setNextUnresolvedCursor((current) => (current === null ? null : next.nextAfterUnresolvedId));
+      setUnresolvedPages((current) => {
+        const updated = new Map(current);
+        updated.set(targetPage, { items: next.unresolvedItems, nextCursor: next.nextAfterUnresolvedId });
+        return updated;
+      });
+      setUnresolvedPage(targetPage);
     } catch (error) {
       if (signal.aborted) return;
       if (isAccessDenied(error)) {
         setUnavailable(true);
         onAccessChange(error instanceof ApiError ? error : undefined);
       } else {
+        setUnresolvedFailedTarget({ page: targetPage, cursor });
         setPagingError("unresolved");
       }
     } finally {
       if (!signal.aborted) setLoadingUnresolved(false);
     }
-  }, [access, afterUnresolvedId, importId, loadingUnresolved, onAccessChange]);
+  }, [access, importId, loadingUnresolved, onAccessChange]);
+
+  const goToUnresolvedPage = useCallback((target: number) => {
+    if (loadingUnresolved || exportInFlight.current || target < 1 || target === unresolvedPage) return;
+    if (target === 1 || unresolvedPages.has(target)) {
+      setPagingError((current) => (current === "unresolved" ? null : current));
+      setUnresolvedFailedTarget(null);
+      setUnresolvedPage(target);
+      return;
+    }
+    if (target === unresolvedPage + 1 && currentUnresolvedSlice?.nextCursor) {
+      void fetchUnresolvedPage(target, currentUnresolvedSlice.nextCursor);
+    }
+  }, [currentUnresolvedSlice, fetchUnresolvedPage, loadingUnresolved, unresolvedPage, unresolvedPages]);
+
+  const retryUnresolvedPage = useCallback(() => {
+    if (unresolvedFailedTarget) {
+      void fetchUnresolvedPage(unresolvedFailedTarget.page, unresolvedFailedTarget.cursor);
+    }
+  }, [fetchUnresolvedPage, unresolvedFailedTarget]);
 
   const clearExportError = useCallback(() => {
     setExportError(false);
@@ -247,13 +286,13 @@ export function useMigrationReport(
     }
 
     const linksById = new Map<string, MigrationSourceLink>(
-      sourceLinks.map((item) => [item.id, item]),
+      base.sourceLinks.map((item) => [item.id, item]),
     );
     const unresolvedById = new Map<string, MigrationUnresolvedItem>(
-      unresolvedItems.map((item) => [item.id, item]),
+      base.unresolvedItems.map((item) => [item.id, item]),
     );
-    let linkCursor = afterLinkId;
-    let unresolvedCursor = afterUnresolvedId;
+    let linkCursor = base.nextAfterLinkId;
+    let unresolvedCursor = base.nextAfterUnresolvedId;
 
     if (!linkCursor && !unresolvedCursor) {
       setExportError(false);
@@ -269,10 +308,6 @@ export function useMigrationReport(
     setExportError(false);
     const seenLinkCursors = new Set<string>();
     const seenUnresolvedCursors = new Set<string>();
-    const fetchedLinks: MigrationSourceLink[] = [];
-    const fetchedUnresolved: MigrationUnresolvedItem[] = [];
-    let linksAdvanced = false;
-    let unresolvedAdvanced = false;
 
     try {
       while (linkCursor || unresolvedCursor) {
@@ -306,46 +341,30 @@ export function useMigrationReport(
         if (requestLinkCursor) {
           for (const link of page.sourceLinks) {
             linksById.set(link.id, link);
-            fetchedLinks.push(link);
           }
           linkCursor = page.nextAfterLinkId;
-          linksAdvanced = true;
         }
         if (requestUnresolvedCursor) {
           for (const item of page.unresolvedItems) {
             unresolvedById.set(item.id, item);
-            fetchedUnresolved.push(item);
           }
           unresolvedCursor = page.nextAfterUnresolvedId;
-          unresolvedAdvanced = true;
         }
       }
 
-      if (linksAdvanced) {
-        setExtraLinks((current) => [...current, ...fetchedLinks]);
-        setNextLinkCursor(linkCursor);
-      }
-      if (unresolvedAdvanced) {
-        setExtraUnresolved((current) => [...current, ...fetchedUnresolved]);
-        setNextUnresolvedCursor(unresolvedCursor);
-      }
       setPagingError(null);
+      const allLinks = [...linksById.values()];
+      const allUnresolved = [...unresolvedById.values()];
+      setCompleteLinks(allLinks);
+      setCompleteUnresolved(allUnresolved);
 
       return {
         import: base.import,
-        sourceLinks: [...linksById.values()],
-        unresolvedItems: [...unresolvedById.values()],
+        sourceLinks: allLinks,
+        unresolvedItems: allUnresolved,
       };
     } catch (error) {
       if (signal.aborted) return null;
-      if (linksAdvanced) {
-        setExtraLinks((current) => [...current, ...fetchedLinks]);
-        setNextLinkCursor(linkCursor);
-      }
-      if (unresolvedAdvanced) {
-        setExtraUnresolved((current) => [...current, ...fetchedUnresolved]);
-        setNextUnresolvedCursor(unresolvedCursor);
-      }
       if (isAccessDenied(error)) {
         setUnavailable(true);
         void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
@@ -361,7 +380,7 @@ export function useMigrationReport(
         setExporting(false);
       }
     }
-  }, [access, afterLinkId, afterUnresolvedId, base, importId, onAccessChange, queryClient, sourceLinks, unresolvedItems]);
+  }, [access, base, importId, onAccessChange, queryClient]);
 
   const status = unavailable
     ? "unavailable"
@@ -377,9 +396,17 @@ export function useMigrationReport(
       ...base,
       sourceLinks,
       unresolvedItems,
-      nextAfterLinkId: afterLinkId,
-      nextAfterUnresolvedId: afterUnresolvedId,
+      nextAfterLinkId: currentLinkSlice?.nextCursor ?? null,
+      nextAfterUnresolvedId: currentUnresolvedSlice?.nextCursor ?? null,
     } : undefined,
+    linkPage,
+    hasMoreLinks,
+    unresolvedPage,
+    hasMoreUnresolved,
+    detailSourceLinks: completeLinks ?? sourceLinks,
+    detailUnresolvedItems: completeUnresolved ?? unresolvedItems,
+    hasMoreDetailLinks: completeLinks === null && hasMoreLinks,
+    hasMoreDetailUnresolved: completeUnresolved === null && hasMoreUnresolved,
     loadingLinks,
     loadingUnresolved,
     pagingError,
@@ -388,8 +415,10 @@ export function useMigrationReport(
     retry: () => {
       if (!query.isFetching && !unavailable) void query.refetch();
     },
-    loadMoreLinks,
-    loadMoreUnresolved,
+    goToLinksPage,
+    retryLinksPage,
+    goToUnresolvedPage,
+    retryUnresolvedPage,
     loadCompleteReport,
     clearExportError,
   } as const;
@@ -474,8 +503,7 @@ export function useMigrationRehearsal(
         maxStagedArchiveBytes: current.maxStagedArchiveBytes,
       };
     }
-    const cached = queryClient.getQueryData<InfiniteData<MigrationListPage>>(migrationKeys.list(access));
-    const cachedPage = cached?.pages[0];
+    const cachedPage = queryClient.getQueryData<MigrationListPage>([...migrationKeys.list(access), "first"]);
     if (cachedPage) {
       return {
         maxChunkBytes: cachedPage.maxChunkBytes,
@@ -626,7 +654,7 @@ export function useMigrationRehearsal(
       clearStagedUpload();
       requestIdRef.current = createRequestId();
       queryClient.setQueryData(migrationKeys.report(access, report.import.id), report);
-      void queryClient.invalidateQueries({ queryKey: migrationKeys.list(access), exact: true });
+      void queryClient.invalidateQueries({ queryKey: migrationKeys.list(access) });
       invalidateControlData(queryClient, access);
       invalidatePolicyData(queryClient, access);
     },

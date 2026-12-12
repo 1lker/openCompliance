@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { isProgramRecordId } from "../program-scope/transport";
 import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
 import type { VendorRoute } from "./route";
-import { listVendors, loadVendor, type VendorDetail, type VendorPage } from "./transport";
+import { listVendors, loadVendor, type Vendor, type VendorDetail, type VendorPage } from "./transport";
 
 export type Loaded<T> =
   | { status: "loading"; data: T | null }
@@ -35,7 +35,7 @@ export function useVendors(route: VendorRoute | null, onAccessChange: (error?: A
   const detailRef = useRef<VendorDetail | null>(null);
   const view = route?.view ?? "all";
   const search = route?.search ?? "";
-  const statusKey = route ? route.status.join(",") : "";
+  const statusKey = route && route.view !== "subprocessors" ? route.status.join(",") : "";
   const tierKey = route ? route.tier.join(",") : "";
   const ownerKey = route ? route.owner.join(",") : "";
   const before = route?.before ?? null;
@@ -87,10 +87,36 @@ export function useVendors(route: VendorRoute | null, onAccessChange: (error?: A
     return () => controller.abort();
   }, [enabled, activeDetailId, generation, onAccessChange]);
 
+  const applyVendor = useCallback((updated: Vendor) => {
+    if (detailRef.current?.vendor.id === updated.id) {
+      const revisions = [
+        updated,
+        ...detailRef.current.revisions.filter(({ revision }) => revision !== updated.revision),
+      ];
+      const nextDetail: VendorDetail = { ...detailRef.current, vendor: updated, revisions };
+      detailRef.current = nextDetail;
+      setDetail((current) => (current.id === updated.id ? { id: updated.id, state: { status: "ready", data: nextDetail } } : current));
+    }
+    if (pageRef.current) {
+      const hasRow = pageRef.current.vendors.some((item) => item.id === updated.id);
+      if (hasRow) {
+        const vendors = pageRef.current.vendors.map((item) => (item.id === updated.id ? updated : item));
+        const owners = pageRef.current.owners
+          ? pageRef.current.owners.some((owner) => owner.id === updated.owner.id)
+            ? pageRef.current.owners
+            : [...pageRef.current.owners, updated.owner]
+          : undefined;
+        const nextPage: VendorPage = { ...pageRef.current, vendors, ...(owners ? { owners } : {}) };
+        pageRef.current = nextPage;
+        setPage((current) => (current.data ? { ...current, data: nextPage } : current));
+      }
+    }
+  }, []);
+
   const reload = useCallback(() => setGeneration((value) => value + 1), []);
   const currentDetail: Loaded<VendorDetail> = activeDetailId !== null && detail.id === activeDetailId
     ? detail.state
     : { status: "loading", data: null };
 
-  return { page, detail: currentDetail, reload };
+  return { page, detail: currentDetail, reload, applyVendor };
 }

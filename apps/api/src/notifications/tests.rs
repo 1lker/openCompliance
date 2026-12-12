@@ -33,6 +33,7 @@ use crate::{
     oidc_provider::REQUEST_TIMEOUT,
 };
 
+mod destinations;
 mod github_installation;
 
 const NOTIFICATIONS: &str = "/api/notifications";
@@ -368,7 +369,7 @@ async fn digest_lists_work_due_tomorrow_and_overdue_with_links_that_require_sign
         );
         assert!(message.contains("Access review"));
         assert!(message.contains("Backup restore test"));
-        let link = format!("{ORIGIN}/?view=my-work");
+        let link = format!("{ORIGIN}/my-work");
         assert!(message.contains(&link));
         assert_eq!(
             deliveries(&pool, &workspace).await,
@@ -714,7 +715,9 @@ fn no_message_contains_evidence_text_a_digest_or_a_credential() {
         let stored = serde_json::to_string(message).unwrap();
         let webhook =
             String::from_utf8(message.webhook(ORIGIN, "northwind", 9, Some("priya"))).unwrap();
-        for text in [subject, body, stored, webhook] {
+        let slack = String::from_utf8(message.slack(ORIGIN, "northwind")).unwrap();
+        let teams = String::from_utf8(message.teams(ORIGIN, "northwind")).unwrap();
+        for text in [subject, body, stored, webhook, slack, teams] {
             for value in forbidden {
                 assert!(
                     !text.contains(value),

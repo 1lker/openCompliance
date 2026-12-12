@@ -181,7 +181,7 @@ export function SigningKeySection({ access, onAccessChange, onSettled }: {
           access={access}
           headingLevel={2}
           inSetupCheck={false}
-          onSetupCheckAdvice="Ask your server administrator to provide a readable encryption secret file and restart the server."
+          onSetupCheckAdvice="Ask your server administrator to enable audit handoff signing on this server."
         />
         {body}
       </ContentStack>

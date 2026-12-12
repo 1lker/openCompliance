@@ -1,10 +1,8 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
 import {
-  FilterBar,
   InlineFacts,
   ItemLines,
   PageFailure,
@@ -15,9 +13,7 @@ import {
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import {
   blockerKindLabel,
-  EVIDENCE_CLASS_FILTER_OPTIONS,
   EVIDENCE_CLASS_LABELS,
-  type EvidenceRetentionClass,
   type RetentionBlocker,
   type RetentionHeldItem,
   type RetentionPreviewItem,
@@ -62,16 +58,12 @@ function NarrowBlockerSummary({ blockers }: { blockers: readonly RetentionBlocke
 }
 
 export function RetentionPreviewTab({
-  evidenceClass,
-  onEvidenceClassChange,
   preview,
   isPending,
   isFetching,
   isError,
   onRetry,
 }: {
-  evidenceClass: EvidenceRetentionClass | "all";
-  onEvidenceClassChange: (next: EvidenceRetentionClass | "all") => void;
   preview: RetentionPreviewResponse | undefined;
   isPending: boolean;
   isFetching: boolean;
@@ -201,22 +193,8 @@ export function RetentionPreviewTab({
     },
   ];
 
-  const filterCount = preview
-    ? `${preview.eligibleCount.toLocaleString()} eligible · ${preview.heldCount.toLocaleString()} held`
-    : undefined;
-
   return (
     <>
-      <FilterBar label="Filter deletion preview" count={filterCount}>
-        <Selector
-          label="Evidence class"
-          isLabelHidden
-          value={evidenceClass}
-          options={[...EVIDENCE_CLASS_FILTER_OPTIONS]}
-          onChange={(value) => onEvidenceClassChange((value ?? "all") as EvidenceRetentionClass | "all")}
-        />
-      </FilterBar>
-
       {isError && (
         <PageFailure
           kind={preview ? "refresh" : "load"}
@@ -235,14 +213,14 @@ export function RetentionPreviewTab({
           <Region
             title="Eligible for deletion"
             meta={preview.eligibleCount.toLocaleString()}
-            description="Records past their scheduled retention date with no active holder. Running retention removes stored bytes and personal fields to an immutable digest tombstone while previously exported handoff packages stay verifiable offline."
+            description="Removes stored files and personal details while keeping a verifiable deletion receipt."
           >
             {preview.eligible.length === 0 ? (
               <EmptyState
                 isCompact
                 headingLevel={3}
                 title="No records eligible for deletion"
-                description="Records appear here after their scheduled retention date passes with no control pin, open engagement, open remediation task, active Trust Center publication, or legal hold."
+                description="Records appear here once past their retention period with no active hold."
               />
             ) : (
               <RegisterTable
@@ -259,21 +237,21 @@ export function RetentionPreviewTab({
           </Region>
 
           <Region
-            title="Held records — skipped on next run"
+            title="Held records"
             meta={preview.heldCount.toLocaleString()}
-            description="Records past their scheduled retention date that cannot be deleted because at least one active holder preserves them."
+            description="Skipped during deletion while held by a control pin, open audit engagement, open remediation task, Trust Center publication, active member, or legal hold."
           >
             {preview.held.length === 0 ? (
               <EmptyState
                 isCompact
                 headingLevel={3}
-                title="No held records past retention"
-                description="Expired records held by a control pin, open audit engagement, open remediation task, active Trust Center publication, active workspace member, or legal hold appear here."
+                title="No held records"
+                description="Expired records protected by an active hold appear here."
               />
             ) : (
               <RegisterTable
                 kind="records"
-                aria-label="Held records skipped on next run"
+                aria-label="Held records"
                 aria-busy={isFetching}
                 data={preview.held}
                 idKey={(item) => `${item.evidenceClass}:${item.recordId}`}

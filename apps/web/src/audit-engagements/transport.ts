@@ -41,6 +41,7 @@ import type {
 import {
   isAuditEngagement,
   isAuditFeedbackEvent,
+  isFollowUpTurnState,
   isOptionalWithdrawalFields,
   isPinnedSelection,
   isEngagementReviewer,
@@ -57,6 +58,7 @@ import {
   type AuditCheckEvidence,
   type AuditEngagement,
   type AuditEngagementDetail,
+  type AuditEngagementListFilters,
   type AuditEngagementPage,
   type AuditEngagementPolicyResponse,
   type AuditEngagementPolicyRosterResponse,
@@ -69,6 +71,7 @@ import {
   type EngagementActor,
   type EngagementExportRestrictionsResponse,
   type EngagementFrameworkReadiness,
+  type FollowUpTurnState,
   type ManualEvidenceSelection,
   type PinnedManualEvidenceSelection,
   type RedactionSummary,
@@ -466,10 +469,14 @@ export { fetchJson, parseErrorResponse } from "./http";
 export async function listAuditEngagements(
   after?: string,
   signal?: AbortSignal,
+  filters?: AuditEngagementListFilters,
 ): Promise<AuditEngagementPage> {
-  const path = after
-    ? `/api/audit-engagements?${new URLSearchParams({ after })}`
-    : "/api/audit-engagements";
+  const params = new URLSearchParams();
+  if (after) params.set("after", after);
+  if (filters?.q?.trim()) params.set("q", filters.q.trim());
+  if (filters?.state) params.set("state", filters.state);
+  const query = params.toString();
+  const path = query ? `/api/audit-engagements?${query}` : "/api/audit-engagements";
   const payload = await fetchJson(path, { method: "GET", signal });
   if (!isRecord(payload)
     || !isMember(payload.access)
@@ -740,10 +747,25 @@ export async function listAuditEngagementFeedback(
     || (payload.nextBefore !== undefined && payload.nextBefore !== null && !isNonEmptyString(payload.nextBefore))) {
     throw new Error("Invalid audit engagement feedback page");
   }
+  let followUpStates: Record<string, FollowUpTurnState> | undefined;
+  if (payload.followUpStates !== undefined) {
+    if (!isRecord(payload.followUpStates)) {
+      throw new Error("Invalid audit engagement feedback page");
+    }
+    const decoded: Record<string, FollowUpTurnState> = {};
+    for (const [id, state] of Object.entries(payload.followUpStates)) {
+      if (!isNonEmptyString(id) || !isFollowUpTurnState(state)) {
+        throw new Error("Invalid audit engagement feedback page");
+      }
+      decoded[id] = state;
+    }
+    followUpStates = decoded;
+  }
   return {
     access: payload.access,
     entries: payload.entries,
     nextBefore: payload.nextBefore ?? null,
+    ...(followUpStates ? { followUpStates } : {}),
   };
 }
 
@@ -760,15 +782,22 @@ export async function getAuditEngagementFollowUp(
     || !isMember(payload.access)
     || !isAuditFeedbackEvent(payload.followUp)
     || typeof payload.resolved !== "boolean"
+    || (payload.answered !== undefined && typeof payload.answered !== "boolean")
+    || (payload.turnState !== undefined && !isFollowUpTurnState(payload.turnState))
     || !Array.isArray(payload.entries)
     || !payload.entries.every(isAuditFeedbackEvent)
     || (payload.nextBefore !== undefined && payload.nextBefore !== null && !isNonEmptyString(payload.nextBefore))) {
     throw new Error("Invalid audit engagement follow-up thread");
   }
+  const answered = payload.answered ?? payload.entries.some((entry) => entry.kind === "response");
+  const turnState: FollowUpTurnState = payload.turnState
+    ?? (payload.resolved ? "resolved" : answered ? "waiting_on_reviewer" : "waiting_on_operator");
   return {
     access: payload.access,
     followUp: payload.followUp,
     resolved: payload.resolved,
+    answered,
+    turnState,
     entries: payload.entries,
     nextBefore: payload.nextBefore ?? null,
   };

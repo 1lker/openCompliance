@@ -80,7 +80,7 @@ function Loaded({ state: { detail: { entry, periods, firstDayCorrections }, revi
             {entry.linkedControls} {entry.linkedControls === 1 ? "control" : "controls"} · {entry.linkedRisks}{" "}
             {entry.linkedRisks === 1 ? "risk" : "risks"} (current revisions)
           </MetadataListItem>
-          <MetadataListItem label="Current revision">
+          <MetadataListItem label="Revision">
             Revision {entry.revision} · <bdi>{personInSentence(entry.revisedBy ?? entry.revisedByMemberId)}</bdi> ·{" "}
             <CheckTimestamp value={entry.revisedAt} />
           </MetadataListItem>
@@ -119,26 +119,28 @@ function Loaded({ state: { detail: { entry, periods, firstDayCorrections }, revi
           </Rows>
         </PeekBlock>
       )}
-      <PeekBlock title="History">
-        <Rows aria-label="History">
-          {revisions.map((revision) => (
-            <ListItem
-              key={revision.revision}
-              label={revision.name}
-              description={(
-                <TightStack>
-                  <InlineFacts>
-                    <InlineFact><bdi>{personInSentence(revision.revisedBy ?? revision.revisedByMemberId)}</bdi></InlineFact>
-                    <InlineFact><CheckTimestamp value={revision.revisedAt} /></InlineFact>
-                    <InlineFact>Revision {revision.revision}</InlineFact>
-                  </InlineFacts>
-                  <Text color="primary">{revision.description}</Text>
-                </TightStack>
-              )}
-            />
-          ))}
-        </Rows>
-      </PeekBlock>
+      {revisions.length > 1 && (
+        <PeekBlock title="History">
+          <Rows aria-label="History">
+            {revisions.map((revision) => (
+              <ListItem
+                key={revision.revision}
+                label={revision.name}
+                description={(
+                  <TightStack>
+                    <InlineFacts>
+                      <InlineFact><bdi>{personInSentence(revision.revisedBy ?? revision.revisedByMemberId)}</bdi></InlineFact>
+                      <InlineFact><CheckTimestamp value={revision.revisedAt} /></InlineFact>
+                      <InlineFact>Revision {revision.revision}</InlineFact>
+                    </InlineFacts>
+                    <Text color="primary">{revision.description}</Text>
+                  </TightStack>
+                )}
+              />
+            ))}
+          </Rows>
+        </PeekBlock>
+      )}
     </>
   );
 }
