@@ -1,10 +1,9 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
-import { Facts, PageFailure } from "../ui/layout";
+import { Facts, NotFound, PageFailure } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -107,12 +106,7 @@ export function FindingPeek({
       {activeDetailState.kind === "loading" && !details ? (
         <FindingPeekSkeleton />
       ) : activeDetailState.kind === "unavailable" ? (
-        <EmptyState
-          isCompact
-          title="Finding unavailable"
-          description="This finding could not be found or you do not have access to it."
-          headingLevel={2}
-        />
+        <NotFound headingLevel={3} hint="It may not exist, or it may not be shared with you.">Finding not found</NotFound>
       ) : activeDetailState.kind === "error" ? (
         <PageFailure
           kind="load"

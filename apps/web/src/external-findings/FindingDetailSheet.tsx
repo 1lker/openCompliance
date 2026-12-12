@@ -24,6 +24,7 @@ import {
   Facts,
   InlineFacts,
   InlineRow,
+  NotFound,
   Page,
   PageFailure,
   Region,
@@ -241,12 +242,13 @@ export function FindingDetailSheet({
   if (detailState.kind === "unavailable") {
     return (
       <Page id="finding-detail" type="record" title="Finding" breadcrumbs={crumbs} overlays={overlays}>
-        <EmptyState
-          title="Finding unavailable"
-          description="This finding could not be found or you do not have access to it."
+        <NotFound
           headingLevel={2}
-          actions={<Button label="Back to findings" variant="secondary" href={listHref} />}
-        />
+          hint="It may not exist, or it may not be shared with you."
+          action={<Button label="Back to findings" variant="secondary" href={listHref} />}
+        >
+          Finding not found
+        </NotFound>
       </Page>
     );
   }

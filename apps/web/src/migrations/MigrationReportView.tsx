@@ -10,7 +10,7 @@ import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, ItemLines, Page, PageFailure, Region, TightStack } from "../ui/layout";
+import { ContentStack, Facts, ItemLines, NotFound, Page, PageFailure, Region, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
@@ -68,11 +68,7 @@ export default function MigrationReportView({
   if (!importId || vm.status === "not_found") {
     return (
       <Page type="record" title="Import report" breadcrumbs={breadcrumbs}>
-        <EmptyState
-          headingLevel={2}
-          title="Import report unavailable"
-          description="This import report was not found in this workspace."
-        />
+        <NotFound headingLevel={2} hint="It may not exist in this workspace.">Import report not found</NotFound>
       </Page>
     );
   }
