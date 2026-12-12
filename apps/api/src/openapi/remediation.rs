@@ -15,5 +15,6 @@ define_openapi! {
         remediation_tasks::due_dates,
         remediation_tasks::close,
         remediation_tasks::control_reviews::record
-    )
+    ),
+    components(schemas(remediation_tasks::RemediationListStatus))
 }

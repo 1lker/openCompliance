@@ -3,7 +3,6 @@ import { isValidMemberId } from "../assignment-members/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
 import { peopleOf, personOf } from "../people/personRecord";
 import { isProgramRecordId } from "../program-scope/transport";
-import type { VerifiedProof } from "../remediation/types";
 import {
   riskAcceptanceReasonCodes, riskAcceptanceReasons, type RiskAcceptanceReason,
 } from "../risk-register/acceptance";
@@ -21,8 +20,8 @@ export function isExceptionReasonCode(value: unknown): value is ExceptionReasonC
 }
 
 export type Decision = "approved" | "rejected";
-export type ExceptionState = "pending" | "approved" | "rejected" | "expired" | "lapsed" | "undecidable";
-const exceptionStates: readonly unknown[] = ["pending", "approved", "rejected", "expired", "lapsed", "undecidable"];
+export type ExceptionState = "pending" | "approved" | "rejected" | "withdrawn" | "expired" | "lapsed" | "undecidable";
+const exceptionStates: readonly unknown[] = ["pending", "approved", "rejected", "withdrawn", "expired", "lapsed", "undecidable"];
 
 function isExceptionState(value: unknown): value is ExceptionState {
   return exceptionStates.includes(value);
@@ -46,20 +45,35 @@ type RecordedDecision = {
   /** The proposer or an owner approved it without an independent approver. */
   singleOperator?: boolean;
 };
+export type RecordedWithdrawal = {
+  withdrawnByMemberId: string;
+  withdrawnBy?: PersonRecord;
+  withdrawnAt: string;
+};
 export type VerifiedRetest = {
   remediationId: string;
-  proofRunId: string;
+  proofRunId?: string;
   proofCheckId: string;
   proofEvidenceRevisionDigest: string;
   observedAt: string;
   verifiedAt: string;
-  verifiedByMemberId: string;
+  verifiedByMemberId?: string;
   verifiedBy?: PersonRecord;
   linkedAt: string;
   linkedByMemberId: string;
   linkedBy?: PersonRecord;
 };
-export type RetestCandidate = { id: string; proof: VerifiedProof };
+export type RetestCandidate = {
+  id: string;
+  proof: {
+    runId?: string;
+    checkId: string;
+    observedAt: string;
+    verifiedAt: string;
+    verifiedBy?: string;
+    verifiedByPerson?: PersonRecord;
+  };
+};
 export type CheckException = Omit<Proposal, "reasonCode"> & {
   id: string;
   /** The check the exception was recorded on: this run, or another run of the same rule and target. */
@@ -72,6 +86,7 @@ export type CheckException = Omit<Proposal, "reasonCode"> & {
   proposedAt: string;
   state: ExceptionState;
   decision: RecordedDecision | null;
+  withdrawal?: RecordedWithdrawal | null;
   verifiedRetest?: VerifiedRetest;
   riskTitle?: string | null;
 };
@@ -133,6 +148,7 @@ export type ExceptionDraft =
     /** Approve as the proposer or an owner, without an independent approver. */
     singleOperator?: boolean;
   }
+  | { kind: "withdraw"; exceptionId: string; exception: CheckException }
   | { kind: "retest"; exception: CheckException; remediation: RetestCandidate };
 
 export class ExceptionScopeError extends Error {
@@ -215,15 +231,40 @@ function decodeVerifiedRetest(value: unknown): VerifiedRetest | undefined {
   const {
     remediationId, proofRunId, proofCheckId, proofEvidenceRevisionDigest, observedAt, verifiedAt, verifiedByMemberId, linkedAt, linkedByMemberId,
   } = raw;
-  const people = peopleOf(raw, { verifiedBy: "verifiedByMemberId", linkedBy: "linkedByMemberId" });
-  if (!people || !isProgramRecordId(remediationId) || !isProgramRecordId(proofRunId) || typeof proofCheckId !== "string" || !proofCheckId
+  const hasVerifier = verifiedByMemberId !== undefined && verifiedByMemberId !== null;
+  const people = hasVerifier
+    ? peopleOf(raw, { verifiedBy: "verifiedByMemberId", linkedBy: "linkedByMemberId" })
+    : peopleOf(raw, { linkedBy: "linkedByMemberId" });
+  if (!people || !isProgramRecordId(remediationId)
+    || (proofRunId !== undefined && proofRunId !== null && !isProgramRecordId(proofRunId))
+    || typeof proofCheckId !== "string" || !proofCheckId
     || typeof proofEvidenceRevisionDigest !== "string" || !digestPattern.test(proofEvidenceRevisionDigest)
     || !timestamp(observedAt) || !timestamp(verifiedAt) || !timestamp(linkedAt)
-    || !isValidMemberId(verifiedByMemberId) || !isValidMemberId(linkedByMemberId)) throw new ExceptionScopeError();
+    || (hasVerifier && !isValidMemberId(verifiedByMemberId))
+    || !isValidMemberId(linkedByMemberId)) throw new ExceptionScopeError();
   return {
-    remediationId, proofRunId, proofCheckId, proofEvidenceRevisionDigest, observedAt, verifiedAt, verifiedByMemberId, linkedAt, linkedByMemberId,
+    remediationId,
+    ...(typeof proofRunId === "string" ? { proofRunId } : {}),
+    proofCheckId,
+    proofEvidenceRevisionDigest,
+    observedAt,
+    verifiedAt,
+    ...(typeof verifiedByMemberId === "string" ? { verifiedByMemberId } : {}),
+    linkedAt,
+    linkedByMemberId,
     ...people,
   };
+}
+
+function decodeWithdrawal(value: unknown): RecordedWithdrawal | null {
+  if (value === undefined || value === null) return null;
+  const raw = record(value);
+  const { withdrawnByMemberId, withdrawnAt } = raw;
+  const people = peopleOf(raw, { withdrawnBy: "withdrawnByMemberId" });
+  if (!people || !isValidMemberId(withdrawnByMemberId) || !timestamp(withdrawnAt)) {
+    throw new ExceptionScopeError();
+  }
+  return { withdrawnByMemberId, ...people, withdrawnAt };
 }
 
 /** One exception as the API sends it; throws `ExceptionScopeError` on anything it cannot read. */
@@ -231,7 +272,7 @@ export function decodeException(value: unknown): CheckException | null {
   if (value === null) return null;
   const raw = record(value);
   const {
-    id, checkId, ownerMemberId, proposedByMemberId, proposedAt, reasonCode, reason, expiresAt, state, decision, compensatingControl,
+    id, checkId, ownerMemberId, proposedByMemberId, proposedAt, reasonCode, reason, expiresAt, state, decision, withdrawal, compensatingControl,
     verifiedRetest, riskId, riskTitle, renewsExceptionId,
   } = raw;
   const people = peopleOf(raw, { owner: "ownerMemberId", proposedBy: "proposedByMemberId" });
@@ -245,13 +286,22 @@ export function decodeException(value: unknown): CheckException | null {
     throw new ExceptionScopeError();
   }
   const recorded = decodeDecision(decision);
-  if (((state === "pending" || state === "lapsed" || state === "undecidable") && recorded !== null) || (state === "approved" && recorded?.decision !== "approved")
-    || (state === "rejected" && recorded?.decision !== "rejected") || (state === "expired" && recorded?.decision !== "approved")) {
+  const recordedWithdrawal = decodeWithdrawal(withdrawal);
+  if (recordedWithdrawal !== null && (recorded !== null || recordedWithdrawal.withdrawnByMemberId !== proposedByMemberId)) {
+    throw new ExceptionScopeError();
+  }
+  if ((state === "withdrawn" && (recorded !== null || recordedWithdrawal === null))
+    || (state !== "withdrawn" && recordedWithdrawal !== null)
+    || ((state === "pending" || state === "lapsed" || state === "undecidable") && recorded !== null)
+    || (state === "approved" && recorded?.decision !== "approved")
+    || (state === "rejected" && recorded?.decision !== "rejected")
+    || (state === "expired" && recorded?.decision !== "approved")) {
     throw new ExceptionScopeError();
   }
   return {
     id, checkId: (checkId as string | null | undefined) ?? null,
     ...people, ownerMemberId, proposedByMemberId, proposedAt, reasonCode: decodedReasonCode, reason, expiresAt, state, decision: recorded,
+    ...(recordedWithdrawal ? { withdrawal: recordedWithdrawal } : {}),
     compensatingControl: decodeCompensatingControl(compensatingControl),
     verifiedRetest: decodeVerifiedRetest(verifiedRetest),
     riskId: (riskId as string | null | undefined) ?? null,
@@ -410,10 +460,22 @@ export async function saveCheckException(scope: ExceptionScope, draft: Exception
     const saved = result.exception;
     const proof = saved?.verifiedRetest;
     if (!saved || !proof || !sameProposal(saved, exception) || !retainedDecision(saved.decision, exception.decision)
-      || proof.remediationId !== remediation.id || proof.proofRunId !== remediation.proof.runId
+      || proof.remediationId !== remediation.id
+      || (proof.proofRunId ?? undefined) !== (remediation.proof.runId ?? undefined)
       || proof.proofCheckId !== remediation.proof.checkId || proof.observedAt !== remediation.proof.observedAt
-      || proof.verifiedAt !== remediation.proof.verifiedAt || proof.verifiedByMemberId !== remediation.proof.verifiedBy
+      || proof.verifiedAt !== remediation.proof.verifiedAt
+      || (proof.verifiedByMemberId ?? undefined) !== (remediation.proof.verifiedBy ?? undefined)
       || proof.linkedByMemberId !== access.memberId) throw new ExceptionScopeError();
+    return result;
+  }
+  if (draft.kind === "withdraw") {
+    if (!exceptionId(draft.exceptionId)) throw new ExceptionScopeError();
+    const result = await request(scope, `${path}/${encodeURIComponent(draft.exceptionId)}/withdraw`, signal, binding);
+    const saved = result.exception;
+    if (!saved || saved.id !== draft.exceptionId || saved.state !== "withdrawn"
+      || saved.withdrawal?.withdrawnByMemberId !== access.memberId || !sameProposal(saved, draft.exception)) {
+      throw new ExceptionScopeError();
+    }
     return result;
   }
   if (draft.kind === "decision" && !exceptionId(draft.exceptionId)) throw new ExceptionScopeError();

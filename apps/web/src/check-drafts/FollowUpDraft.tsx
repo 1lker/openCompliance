@@ -31,9 +31,9 @@ const ACTION: Record<DraftEvent["action"], string> = {
 };
 
 const DONE: Record<DraftDecision, string> = {
-  edit: "Follow-up request saved.",
-  approve: "Follow-up request approved.",
-  dismiss: "Follow-up request dismissed.",
+  edit: "Follow-up request saved",
+  approve: "Follow-up request approved",
+  dismiss: "Follow-up request dismissed",
 };
 
 const GENERATION_FAILURE: Record<DraftFailure, string> = {
@@ -162,6 +162,10 @@ export function FollowUpDraft({
     <Button ref={opener} label="Review draft" variant="secondary"
       onClick={() => { clearFailure(); setReviewing(true); }} />
   ) : undefined;
+
+  if (load.kind === "ready" && state && !draft && state.drafting === "not_configured" && state.earlier.length === 0) {
+    return null;
+  }
 
   return (
     <Region

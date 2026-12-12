@@ -404,8 +404,7 @@ test("self-reported checks across complete, incomplete, and not_stated coverage 
     await expect(details.getByText(label)).toBeVisible();
     if (reason) await expect(details.getByText(reason)).toBeVisible();
     await expect(details.getByText("Repository", { exact: true })).toHaveCount(0);
-    await expect(page.getByRole("region", { name: "Independent review", exact: true }).getByText("Pending review", { exact: true }))
-      .toBeVisible();
+    await expect(page.getByRole("region", { name: "Independent review", exact: true })).toHaveCount(0);
     const table = page.getByRole("table", { name: "Checks", exact: true });
     const rowLinkSpec = page.getByRole("link", { name: `${evidence.title} ${evidence.repository} Self-reported`, exact: true });
     const rowLink = table.getByRole("link", { name: `${evidence.title} ${evidence.repository} Self-reported`, exact: true });

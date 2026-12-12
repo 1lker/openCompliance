@@ -792,7 +792,7 @@ fn select_prefix() -> String {
          LEFT JOIN LATERAL (
               SELECT proposal.reason_code, proposal.reason
               FROM check_exception_proposals proposal
-              WHERE a.kind = 'check_exception_proposed'
+              WHERE a.kind IN ('check_exception_proposed', 'check_exception_withdrawn')
                 AND (proposal.workspace_id, proposal.check_id, proposal.proposed_by_member_id)
                   = (a.workspace_id, a.check_id, a.member_id)
                 AND (

@@ -353,16 +353,11 @@ pub(crate) fn prepare_capture(
     );
     let contract_outcome = connector_contract::github::outcome(&coverage, outcome);
     let status = contract_outcome.as_str();
-    let (title, description) = if source.is_some() {
-        (
-            format!("Synthetic change approval #{number}"),
-            format!("Synthetic approval evidence for pull request #{number}."),
-        )
+    let description = github_approval::explain(&record.snapshot, number);
+    let title = if source.is_some() {
+        format!("Synthetic change approval #{number}")
     } else {
-        (
-            "Change approval".to_owned(),
-            format!("Approval evidence for GitHub pull request #{number}."),
-        )
+        "Change approval".to_owned()
     };
     Ok(PreparedCapture {
         number,

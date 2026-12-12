@@ -218,6 +218,7 @@ export function EvidenceExportAction({
       link.download = bundle ? "evidence-bundle.tar" : "evidence.json";
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+      toast.done(bundle ? "Verification bundle downloaded" : "Evidence downloaded");
     } catch (failure) {
       if (controller.signal.aborted) return;
       if (failure instanceof ApiError && failure.status === 401) {

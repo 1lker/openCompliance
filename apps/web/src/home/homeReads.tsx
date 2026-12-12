@@ -21,7 +21,7 @@ const homeParts = {
   checklist: "the setup checklist",
   counts: "the framework counts",
   activity: "recent activity",
-  remediations: "GitHub remediations",
+  remediations: "fixes in progress",
   overdue: "the overdue evidence requests",
   overduePolicies: "the overdue policy acknowledgements",
   scopedEvidence: "the control evidence by program scope",
