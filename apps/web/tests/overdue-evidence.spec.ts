@@ -145,6 +145,15 @@ test("opens an exact overdue request by keyboard and submits evidence to its pin
   await expect(overdue).toContainText("No overdue evidence requests assigned to you.");
 });
 
+test("opens an overdue request from anywhere on its row", async ({ page }) => {
+  await mockWorkspace(page);
+  await page.route(readiness, (route) => route.fulfill({ json: pageBody("mine", [old]) }));
+  await page.goto("/");
+
+  await panel(page).getByRole("listitem").getByText(old.controlTitle, { exact: true }).click();
+  await expect(page).toHaveURL((url) => `${url.pathname}${url.search}` === focusPath);
+});
+
 test("paginates using the exact composite cursor and shows inactive assignees only in their actual scope", async ({ page }) => {
   await mockWorkspace(page);
   const last = { ...third, id: "9007199254740998", prompt: "Confirm final overdue approval" };

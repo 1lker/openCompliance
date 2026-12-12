@@ -1,10 +1,11 @@
-import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { listScopeEntries, type ScopeEntry, type ScopePage } from "../program-scope/transport";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import {
+  type Click,
   clearScopedDrillDownState,
   peekScopedDrillDown,
   recordScopedDrillDown,
@@ -13,6 +14,7 @@ import {
 import {
   checkOutcomesMatchScope,
   countEvidenceStatuses,
+  scopedControlHref,
   scopedTotal,
   listScopedControlEvidence,
   type ControlEvidenceReadiness,
@@ -121,7 +123,6 @@ export function useScopedControlEvidence(
   const selectorRef = useRef<HTMLButtonElement>(null);
   const loadOlderScopesRef = useRef<HTMLButtonElement>(null);
   const loadMoreRef = useRef<HTMLButtonElement>(null);
-  const controlLinks = useRef(new Map<string, HTMLAnchorElement | HTMLButtonElement>());
 
   const pendingScopeFocus = useRef<{ trigger: HTMLButtonElement } | undefined>(undefined);
   const pendingReadinessFocus = useRef<
@@ -130,6 +131,15 @@ export function useScopedControlEvidence(
   const pendingBackFocus = useRef<PendingBackFocus | undefined>(undefined);
 
   const shown = readinessPage?.scopeEntry.id === selectedScopeId ? readinessPage : undefined;
+
+  /** The link of a listed control's row, found by the address the row links to; nothing when the control is not listed. */
+  const controlLink = useCallback((controlId: string): HTMLElement | undefined => {
+    const control = shown?.controls.find((candidate) => candidate.id === controlId);
+    if (!control) return undefined;
+    const href = scopedControlHref(control.id, control.revision);
+    return document.getElementById(SCOPED_EVIDENCE_HEADING_ID)?.closest("section")
+      ?.querySelector<HTMLElement>(`a[href="${CSS.escape(href)}"]`) ?? undefined;
+  }, [shown]);
 
   const markScopeUnavailable = useCallback((failure: unknown) => {
     restoreGenRef.current += 1;
@@ -561,7 +571,7 @@ export function useScopedControlEvidence(
     }
   }, [loadMoreControls, loadReadinessFirstPage, readinessErrorKind, selectedScopeId, shown]);
 
-  const recordControlDrillDown = useCallback((event: MouseEvent, controlId: string) => {
+  const recordControlDrillDown = useCallback((event: Click, controlId: string) => {
     const scopeId = shown?.scopeEntry.id;
     if (!scopeId) return;
     recordScopedDrillDown(event, access, {
@@ -571,6 +581,22 @@ export function useScopedControlEvidence(
       controlId,
     });
   }, [access, shown]);
+
+  // A click on a control's link, or anywhere on its row (which clicks the link), remembers where Home was before it leaves.
+  const controlRowsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const container = controlRowsRef.current;
+    if (!container || !shown) return;
+    const onClick = (event: globalThis.MouseEvent) => {
+      const href = event.target instanceof Element ? event.target.closest("a[href]")?.getAttribute("href") : null;
+      const control = href
+        ? shown.controls.find((candidate) => scopedControlHref(candidate.id, candidate.revision) === href)
+        : undefined;
+      if (control) recordControlDrillDown(event, control.id);
+    };
+    container.addEventListener("click", onClick, true);
+    return () => container.removeEventListener("click", onClick, true);
+  }, [recordControlDrillDown, shown]);
 
   useLayoutEffect(() => {
     const move = pendingScopeFocus.current;
@@ -586,9 +612,9 @@ export function useScopedControlEvidence(
     if (!move || move.scopeId !== selectedScopeId || shown?.nextBefore !== null) return;
     if (document.activeElement !== document.body && document.activeElement !== move.trigger) return;
     (move.nextControlId
-      ? controlLinks.current.get(move.nextControlId) ?? document.getElementById(SCOPED_EVIDENCE_HEADING_ID)
+      ? controlLink(move.nextControlId) ?? document.getElementById(SCOPED_EVIDENCE_HEADING_ID)
       : document.getElementById(SCOPED_EVIDENCE_HEADING_ID))?.focus();
-  }, [selectedScopeId, shown]);
+  }, [controlLink, selectedScopeId, shown]);
 
   useLayoutEffect(() => {
     const restore = pendingBackFocus.current;
@@ -597,11 +623,11 @@ export function useScopedControlEvidence(
     if (restore.skipIfMoved) return;
     if (restore.kind === "row") {
       if (restore.scopeId !== selectedScopeId) return;
-      (controlLinks.current.get(restore.controlId) ?? document.getElementById(SCOPED_EVIDENCE_HEADING_ID))?.focus();
+      (controlLink(restore.controlId) ?? document.getElementById(SCOPED_EVIDENCE_HEADING_ID))?.focus();
     } else {
       document.getElementById(SCOPED_EVIDENCE_HEADING_ID)?.focus();
     }
-  }, [scopeStatus, readinessStatus, selectedScopeId, shown]);
+  }, [controlLink, scopeStatus, readinessStatus, selectedScopeId, shown]);
 
   return {
     scopeStatus,
@@ -618,10 +644,9 @@ export function useScopedControlEvidence(
     refreshReadiness,
     retryReadiness,
     loadMoreControls,
-    recordControlDrillDown,
+    controlRowsRef,
     selectorRef,
     loadOlderScopesRef,
     loadMoreRef,
-    controlLinks,
   };
 }
