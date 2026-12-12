@@ -87,6 +87,21 @@ pub(super) fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
+            "/program/policies/{id}/owner",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::governance::change_owner,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/program/policies/{id}/governance/revisions",
+            route_guard::get(
+                Members(READ_POLICIES),
+                control_register::policies::governance::list_revisions,
+            ),
+        )
+        .route(
             "/program/policies/required",
             route_guard::get(
                 Members(MANAGE_PROGRAM),
