@@ -160,15 +160,17 @@ function blockAncestor(node: Node, stopAt: Element): Element {
   return stopAt;
 }
 
-function clippingAncestor(element: Element | null, cell: Element): Element | null {
+function clippingState(element: Element | null, cell: Element): { clip: Element | null; clipsText: boolean } {
   let clip: Element | null = null;
+  let clipsText = false;
   for (let cur = element; cur && cur !== cell; cur = cur.parentElement) {
-    // `.oc-facts-line` uses `overflow: hidden` only to hide a wrapped line's leading decorative "·" slot, never to truncate text.
-    if (window.getComputedStyle(cur).overflowX !== "visible" && !cur.classList.contains("oc-facts-line")) {
+    if (window.getComputedStyle(cur).overflowX !== "visible") {
       clip = cur;
+      // `.oc-facts-line` uses `overflow: hidden` only to hide a wrapped line's leading decorative "·" slot, never to truncate text.
+      if (!cur.classList.contains("oc-facts-line")) clipsText = true;
     }
   }
-  return clip;
+  return { clip, clipsText };
 }
 
 /**
@@ -187,10 +189,14 @@ function cellOverflows(cell: HTMLTableCellElement, range: Range): boolean {
   range.selectNodeContents(cell);
   const overflowsRight = range.getBoundingClientRect().right > contentRight;
 
+  for (const factsLine of cell.querySelectorAll<HTMLElement>(".oc-facts-line")) {
+    if (factsLine.scrollWidth > factsLine.clientWidth) return true;
+  }
+
   if (overflowsRight) {
     for (const unit of cell.querySelectorAll<HTMLElement>(WHOLE_UNIT_SELECTOR)) {
       if (unit.getClientRects().length === 0) continue;
-      if (clippingAncestor(unit, cell)) continue;
+      if (clippingState(unit, cell).clip) continue;
       if (unit.getBoundingClientRect().right > contentRight) return true;
     }
   }
@@ -201,13 +207,14 @@ function cellOverflows(cell: HTMLTableCellElement, range: Range): boolean {
     const node = current as Text;
     const text = node.textContent ?? "";
     if (!text.trim()) continue;
-    const clip = clippingAncestor(node.parentElement, cell);
+    const { clip, clipsText } = clippingState(node.parentElement, cell);
     if (clip) {
       if (overflowsRight && clip.getBoundingClientRect().right > contentRight) return true;
-      prevVisible = null;
-      continue;
-    }
-    if (overflowsRight) {
+      if (clipsText) {
+        prevVisible = null;
+        continue;
+      }
+    } else if (overflowsRight) {
       for (const word of text.matchAll(/\S+/g)) {
         const start = word.index ?? 0;
         range.setStart(node, start);
@@ -251,7 +258,7 @@ function cellOverflows(cell: HTMLTableCellElement, range: Range): boolean {
           range.setEnd(prevVisible.node, prevVisible.index + 1);
           prevRect = range.getBoundingClientRect();
         }
-        if (prevRect && prevRect.width > 0 && prevRect.height > 0 && dotRect.top >= prevRect.bottom - 1) {
+        if (prevRect && prevRect.width > 0 && prevRect.height > 0 && dotRect.top >= prevRect.bottom) {
           return true;
         }
       }

@@ -1,4 +1,6 @@
-import { Children, Fragment, isValidElement, type ReactNode } from "react";
+import { Link } from "@astryxdesign/core/Link";
+import { Text } from "@astryxdesign/core/Text";
+import { Children, cloneElement, Fragment, isValidElement, type ReactNode } from "react";
 
 /** CSS class for inline units that never split across lines (`Revision 1`, `force ·`, etc.). */
 export const WHOLE_UNIT_CLASS = "oc-whole-unit";
@@ -11,16 +13,19 @@ export const PERSON_WHOLE_CLASS = "oc-person-whole";
  * Prose quantifiers like `Every 24 hours` or `and 2 more` are excluded because a lowercase counted word follows the number.
  */
 export const LABEL_NUMBER_SOURCE =
-  "\\b(?:[Rr]evision|[Vv]ersion|[Rr]ound|[Ss]tep|[Tt]ier|[Cc]lause|[Ll]evel|[Pp]art|[Pp]hase)\\s+\\d+\\b"
-  + "|\\b\\d+\\s+of\\s+\\d+\\b"
-  + "|\\b[A-Z]{2}[A-Z0-9/-]*\\s+\\d+(?:[.:]\\d+)*\\b"
-  + "|\\b[A-Z][A-Za-z/-]*\\s+\\d+(?:\\.\\d+)*(?=$|[.,;)\\]·—–]|\\s+(?:[^a-z]|$))";
+  "\\b(?:[Rr]evision|[Vv]ersion|[Rr]ound|[Ss]tep|[Tt]ier|[Cc]lause|[Ll]evel|[Pp]art|[Pp]hase) +\\d+\\b"
+  + "|\\b\\d+ +of +\\d+\\b"
+  + "|\\b[A-Z]{2}[A-Z0-9/-]* +\\d+(?:[.:]\\d+)*\\b"
+  + "|\\b[A-Z][A-Za-z/-]* +\\d+(?:\\.\\d+)*(?=$|[.,;)\\]·—–]| +(?:[^a-z]|$))";
 
 /** Any unit in plain text that must never split: a label with its number (and any trailing `·`), or any word with a trailing `·`. */
 const WHOLE_UNIT_PATTERN = new RegExp(`(?:(?:${LABEL_NUMBER_SOURCE})(?: ·)?|\\S+ ·)`, "g");
 
 /** The trailing unit of a status label before a `·` separator: a trailing label+number, or the final word. */
-const TRAILING_UNIT_PATTERN = new RegExp(`((?:${LABEL_NUMBER_SOURCE})|\\S+)\\s*$`);
+const TRAILING_UNIT_PATTERN = new RegExp(`((?:${LABEL_NUMBER_SOURCE})|\\S+) *$`);
+
+/** Inline phrasing wrappers whose children can safely be walked to keep whole units intact. */
+const WRAPPABLE_TYPES = new Set<unknown>(["span", "bdi", "em", "strong", "small", "a", Text, Link]);
 
 /** Wraps each non-splitting unit in `text` with a no-wrap inline span while keeping plain ASCII text intact. */
 export function keepWholeUnits(text: string): ReactNode {
@@ -49,20 +54,34 @@ export function splitTrailingUnit(label: string): { head: string; tail: string }
   };
 }
 
-/** Applies `keepWholeUnits` to a string or the direct text children of a Fragment. */
+function transformChildList(children: ReactNode): ReactNode[] {
+  return Children.toArray(children).map((child, index) => {
+    if (typeof child !== "string") return keepWholeUnitsInNode(child);
+    const glued = index > 0 ? child.replace(/^ ·(?=\s|$)/, "\u00a0·") : child;
+    const next = keepWholeUnits(glued);
+    return typeof next === "string" ? next : <Fragment key={index}>{next}</Fragment>;
+  });
+}
+
+/** Applies `keepWholeUnits` to strings and walks safe inline phrasing wrappers (`Fragment`, `Text`, `Link`, `span`, `bdi`). */
 export function keepWholeUnitsInNode(node: ReactNode): ReactNode {
   if (typeof node === "string") return keepWholeUnits(node);
-  if (isValidElement<{ children?: ReactNode }>(node) && node.type === Fragment) {
-    const items = Children.toArray(node.props.children);
-    return (
-      <>
-        {items.map((child, index) => {
-          if (typeof child !== "string") return child;
-          const glued = index > 0 ? child.replace(/^ ·(?=\s|$)/, "\u00a0·") : child;
-          return <Fragment key={index}>{keepWholeUnits(glued)}</Fragment>;
-        })}
-      </>
-    );
+  if (Array.isArray(node)) return transformChildList(node);
+  if (isValidElement<{ children?: ReactNode }>(node)) {
+    if (node.type === Fragment) {
+      return <Fragment key={node.key}>{transformChildList(node.props.children)}</Fragment>;
+    }
+    if (WRAPPABLE_TYPES.has(node.type) && node.props.children !== undefined) {
+      const current = node.props.children;
+      if (typeof current === "string") {
+        const next = keepWholeUnits(current);
+        if (next === current) return node;
+        return Array.isArray(next)
+          ? cloneElement(node, undefined, ...next)
+          : cloneElement(node, undefined, next);
+      }
+      return cloneElement(node, undefined, ...transformChildList(current));
+    }
   }
   return node;
 }

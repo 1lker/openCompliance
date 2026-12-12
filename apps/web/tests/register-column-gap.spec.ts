@@ -151,16 +151,17 @@ function readSpacing(table: Locator): Promise<Spacing> {
       }
       return Number.isFinite(left) ? { left, right } : null;
     };
+    const isSelectionCell = (cell: Element) =>
+      cell.classList.contains("oc-selection-cell")
+      || Boolean(cell.querySelector('[role="checkbox"], input[type="checkbox"]') && !textEdges(cell));
     const firstRow = element.querySelector(":scope > tbody > tr");
     const columns = firstRow
-      ? [...firstRow.children].filter(
-          (cell) => visible(cell) && !(cell.querySelector('[role="checkbox"], input[type="checkbox"]') && !textEdges(cell)),
-        ).length
+      ? [...firstRow.children].filter((cell) => visible(cell) && !isSelectionCell(cell)).length
       : 0;
     let closest: number | null = null;
     for (const row of element.querySelectorAll(":scope > thead > tr, :scope > tbody > tr")) {
       let previous: { left: number; right: number } | null = null;
-      for (const cell of [...row.children].filter(visible)) {
+      for (const cell of [...row.children].filter((c) => visible(c) && !isSelectionCell(c))) {
         const edges = textEdges(cell);
         if (!edges) continue;
         if (previous) closest = Math.min(closest ?? Infinity, edges.left - previous.right);
@@ -177,11 +178,12 @@ type PhraseReport = { columns: number; linesByPhrase: Record<string, number | nu
 function measurePhrases(table: Locator, phrases: readonly string[]): Promise<PhraseReport> {
   return table.evaluate((element, wanted) => {
     const visible = (node: Element) => node.getClientRects().length > 0;
+    const isSelectionCell = (cell: Element) =>
+      cell.classList.contains("oc-selection-cell")
+      || Boolean(cell.querySelector('[role="checkbox"], input[type="checkbox"]') && !(cell.textContent ?? "").trim());
     const firstRow = element.querySelector(":scope > tbody > tr");
     const columns = firstRow
-      ? [...firstRow.children].filter(
-          (cell) => visible(cell) && !(cell.querySelector('[role="checkbox"], input[type="checkbox"]') && !(cell.textContent ?? "").trim()),
-        ).length
+      ? [...firstRow.children].filter((cell) => visible(cell) && !isSelectionCell(cell)).length
       : 0;
     const cells = [...element.querySelectorAll<HTMLElement>(":scope > tbody > tr > td")].filter(visible);
     const linesByPhrase: Record<string, number | null> = {};
