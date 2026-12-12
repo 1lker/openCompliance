@@ -448,3 +448,162 @@ test("finding risk picker queries /api/program/risks?q= to link risks beyond pag
     findings: [{ title: "Missing subprocessor notice", riskId: "42" }],
   });
 });
+
+test("finding risk picker renders all returned page items without a 10-item cap, hints when more match, surfaces load failures with Retry, and rechecks access on scope mismatch", async ({ page }) => {
+  type RiskRow = paths["/api/program/risks"]["get"]["responses"][200]["content"]["application/json"]["risks"][number];
+  const makeRisk = (index: number): RiskRow => ({
+    id: String(100 + index),
+    title: `Vendor exposure risk ${index}`,
+    riskStatement: `Risk statement ${index}.`,
+    ownerMemberId: "priya",
+    owner: person("priya", "Priya Shah"),
+    ownerActive: true,
+    scopeEntries: [],
+    likelihood: "medium",
+    impact: "high",
+    residualLikelihood: null,
+    residualImpact: null,
+    treatment: { strategy: "mitigate", rationale: "Mitigate." },
+    annexACodes: [],
+    exceptions: [],
+    acceptance: null,
+    ownerAcceptance: null,
+    revision: 1,
+    createdAt: "2026-11-01T09:00:00Z",
+    createdByMemberId: "priya",
+    createdBy: person("priya", "Priya Shah"),
+    revisedAt: "2026-11-01T09:00:00Z",
+    revisedByMemberId: "priya",
+    revisedBy: person("priya", "Priya Shah"),
+  });
+  const fifteenRisks = Array.from({ length: 15 }, (_, index) => makeRisk(index + 1));
+
+  let mode: "page" | "error" | "scope" = "page";
+  let sessionReads = 0;
+
+  await openVendorRecord(page);
+  await routeStandardDocuments(page);
+  await page.unroute("**/api/session");
+  await page.route("**/api/session", (route) => {
+    sessionReads += 1;
+    return route.fulfill({ json: operator });
+  });
+  await page.unroute(/\/api\/program\/risks(?:\?|$)/);
+  await page.route(/\/api\/program\/risks(?:\?|$)/, (route) => {
+    if (mode === "error") {
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    }
+    if (mode === "scope") {
+      return route.fulfill({
+        json: {
+          access: { ...operator, workspaceId: "different-workspace" },
+          risks: [],
+          nextBefore: null,
+        },
+      });
+    }
+    return route.fulfill({
+      json: { access: operator, risks: fifteenRisks, nextBefore: "100" },
+    });
+  });
+
+  await page.getByRole("button", { name: "Record review", exact: true }).first().click();
+  const reviewDrawer = page.getByRole("dialog", { name: "Record review", exact: true });
+  await reviewDrawer.getByRole("textbox", { name: /^Finding/ }).fill("Subprocessor visibility gap");
+
+  const riskInput = reviewDrawer.getByRole("combobox", { name: /^Linked risk/ });
+  await riskInput.click();
+  await expect(page.getByRole("option", { name: "Vendor exposure risk 15", exact: true })).toBeVisible();
+  await expect(page.getByRole("option")).toHaveCount(15);
+  await expect(page.getByText(/More risks match/i)).toBeVisible();
+
+  // Server 500 surfaces a retryable failure instead of hiding behind "No matching risks".
+  mode = "error";
+  await riskInput.fill("outage");
+  await expect(reviewDrawer.getByRole("alert")).toBeVisible();
+  const retryButton = reviewDrawer.getByRole("button", { name: "Retry", exact: true });
+  await expect(retryButton).toBeVisible();
+
+  mode = "page";
+  await retryButton.click();
+  await expect(reviewDrawer.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("option", { name: "Vendor exposure risk 1", exact: true })).toBeVisible();
+
+  // Scope mismatch (ControlScopeError) forwards to access revalidation instead of swallowing it.
+  const sessionReadsBeforeScope = sessionReads;
+  mode = "scope";
+  await riskInput.fill("scope-check");
+  await expect.poll(() => sessionReads).toBeGreaterThan(sessionReadsBeforeScope);
+});
+
+test("opening Record review from a Medium-tier VendorRecord surfaces saved in-app questionnaire draft without marking required evidence Optional", async ({ page }) => {
+  const mediumTiering: Tiering = {
+    ...tiering,
+    tiers: [
+      { id: "medium", reviewInterval: "yearly", reviewMustExamineOneOf: ["report", "questionnaire", "certificate"], source: "ISO/IEC 27001" },
+      ...tiering.tiers,
+    ],
+  };
+  const mediumVendor: Vendor = {
+    ...payroll,
+    id: "19",
+    name: "Linear Tracker",
+    dataShared: "internal",
+    processingRole: "none",
+    tier: "medium",
+    tierAnswers: { system_access: "yes" },
+  };
+  const writes: Array<Record<string, unknown>> = [];
+
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/workspace/members*", (route) =>
+    route.fulfill({ json: memberPage(operator, [[operator.memberId, "Priya Shah"]]) }));
+  await page.route(/\/api\/program\/risks(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, risks: [], nextBefore: null } }));
+  await page.route("**/api/vendors/19", (route) =>
+    route.fulfill({ json: { access: operator, tiering: mediumTiering, vendor: mediumVendor, reviews: [], revisions: [mediumVendor], revisionsNextBefore: null } satisfies VendorDetail }));
+  await page.route("**/api/vendors/19/review-questions/draft", (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        vendorId: "19",
+        draft: {
+          answers: { "VRQ-GOV-01": "security@linear.example", "VRQ-GOV-05": "no" },
+          excludedRuleIds: [],
+          questionnaire: null,
+          updatedAt: "2026-11-10T10:00:00Z",
+          updatedBy: person("priya", "Priya Shah"),
+        },
+      },
+    }));
+  await page.route("**/api/vendors/19/reviews", (route) => {
+    writes.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({ status: 201, json: { access: operator, vendor: { ...mediumVendor, revision: 6, change: "reviewed" } } });
+  });
+
+  await page.goto("/vendors?vendor=19");
+  await expect(page.getByRole("heading", { name: mediumVendor.name, level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Record review", exact: true }).first().click();
+
+  const reviewDrawer = page.getByRole("dialog", { name: "Record review", exact: true });
+  await expect(reviewDrawer).toBeVisible();
+
+  // Required tier evidence slots must not contradict the tier requirement by reading Optional.
+  await expect(reviewDrawer.locator("#vendor-review-report-label")).not.toContainText("Optional");
+  await expect(reviewDrawer.locator("#vendor-review-questionnaire-label")).not.toContainText("Optional");
+  await expect(reviewDrawer.getByText(/Certificate\s*·\s*Optional/)).toHaveCount(0);
+
+  // Saved in-app draft surfaces automatically and satisfies Medium-tier submit without file upload.
+  const draftCheckbox = reviewDrawer.getByRole("checkbox", { name: /Include in-app questionnaire answers \(2 answers\)/ });
+  await expect(draftCheckbox).toBeVisible();
+  await expect(draftCheckbox).toBeChecked();
+
+  const submitButton = reviewDrawer.getByRole("button", { name: "Record review", exact: true });
+  await expect(submitButton).toBeEnabled();
+  await submitButton.click();
+  await expect(reviewDrawer).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({ useQuestionnaireDraft: true });
+});

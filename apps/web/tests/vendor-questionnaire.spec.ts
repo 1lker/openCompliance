@@ -2024,3 +2024,78 @@ test("restores focus after closing Record review and Answer tier questions drawe
   await expect(notifications(page)).toContainText(mediumVendor.name);
   await expect(main.getByRole("textbox", { name: questionTextById("VRQ-GOV-01"), exact: true })).toBeVisible();
 });
+
+test("ended vendor direct questionnaire URL waits for draft hydration before exports and surfaces draft load failures with Retry", async ({ page }) => {
+  const endedTieredVendor: Vendor = {
+    ...mediumVendor,
+    id: "46",
+    status: "ended",
+    endedOn: "2026-11-01",
+    dataDisposition: "deleted",
+    dispositionConfirmation: "Purged.",
+    change: "ended",
+  };
+  const savedDraftPayload = {
+    answers: { "VRQ-GOV-05": "no" },
+    excludedRuleIds: [],
+    questionnaire: null,
+    updatedAt: "2026-10-20T10:00:00Z",
+    updatedBy: priya,
+  };
+
+  // Part 1: Hold GET /review-questions/draft pending while questions return immediately.
+  // The page must stay loading and never expose Export CSV or blank answers before hydration finishes.
+  const draftRequested = deferred();
+  const releaseDraft = deferred();
+  let failDraft = false;
+  let draftReads = 0;
+
+  await routeBase(page, operator, endedTieredVendor, () => makeDetail(operator, endedTieredVendor));
+  await page.route(new RegExp(`/api/vendors/${endedTieredVendor.id}/review-questions(?:\\?|$)`), (route) => {
+    const answersQuery = new URL(route.request().url()).searchParams.get("answers");
+    return route.fulfill({ json: makeQuestionsResponse(operator, endedTieredVendor, answersQuery) });
+  });
+  await page.route(new RegExp(`/api/vendors/${endedTieredVendor.id}/review-questions/draft$`), async (route) => {
+    draftReads += 1;
+    if (draftReads === 1) {
+      draftRequested.resolve();
+      await releaseDraft.promise;
+    }
+    if (failDraft) {
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    }
+    return route.fulfill({
+      json: { access: operator, vendorId: endedTieredVendor.id, draft: savedDraftPayload },
+    });
+  });
+
+  try {
+    await page.goto(`/?view=vendors&vendor=${endedTieredVendor.id}&tab=questionnaire`);
+    const main = questionnaireMain(page);
+    await draftRequested.promise;
+    await expect(main.getByRole("button", { name: "Export CSV", exact: true })).toHaveCount(0);
+    await expect(questionGroup(main, "VRQ-GOV-05")).toHaveCount(0);
+
+    releaseDraft.resolve();
+    const noRadio = questionGroup(main, "VRQ-GOV-05").getByRole("radio", { name: "No", exact: true });
+    await expect(noRadio).toBeChecked();
+    await expect(noRadio).toBeDisabled();
+    await expect(main.getByRole("button", { name: "Export CSV", exact: true })).toBeEnabled();
+
+    // Part 2: Reload when GET /review-questions/draft fails with 500 -> shows failure alert + Retry, not blank 0 answers.
+    failDraft = true;
+    await page.reload();
+    await expect(errorAlert(main)).toHaveCount(1);
+    await expect(main.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+    await expect(questionGroup(main, "VRQ-GOV-05")).toHaveCount(0);
+
+    // Clicking Retry recovers and hydrates the saved answer read-only.
+    failDraft = false;
+    await main.getByRole("button", { name: "Retry", exact: true }).click();
+    await expect(errorAlert(main)).toHaveCount(0);
+    await expect(questionGroup(main, "VRQ-GOV-05").getByRole("radio", { name: "No", exact: true })).toBeChecked();
+    await expect(questionGroup(main, "VRQ-GOV-05").getByRole("radio", { name: "No", exact: true })).toBeDisabled();
+  } finally {
+    releaseDraft.resolve();
+  }
+});

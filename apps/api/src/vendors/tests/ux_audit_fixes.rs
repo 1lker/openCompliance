@@ -563,3 +563,637 @@ async fn certificate_documented_and_question_finding_titles_are_returned() {
         assert!(!title.is_empty() && title.chars().count() <= 80, "{q}");
     }
 }
+
+async fn post_raw(
+    app: &Router,
+    path: &str,
+    cookie: &str,
+    body: Value,
+) -> (StatusCode, Vec<u8>) {
+    let request = Request::builder()
+        .method("POST")
+        .uri(path)
+        .header(header::COOKIE, cookie)
+        .header(header::ORIGIN, ORIGIN)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), 65536)
+        .await
+        .unwrap()
+        .to_vec();
+    (status, bytes)
+}
+
+async fn put_draft(
+    app: &Router,
+    path: &str,
+    cookie: &str,
+    body: Value,
+) -> (StatusCode, Value) {
+    let request = Request::builder()
+        .method("PUT")
+        .uri(path)
+        .header(header::COOKIE, cookie)
+        .header(header::ORIGIN, ORIGIN)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), 65536)
+        .await
+        .unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn questionnaire_draft_and_review_validate_answers_against_vendor_scope() {
+    let fx = fixture(Some(30)).await;
+
+    // 1. Medium-tier / internal-data vendor: personal-data question VRQ-PRI-01 does not apply.
+    let med = fx
+        .create("scope-med", "Internal Tool", "internal", "none")
+        .await;
+    let med = fx.tier(&med, "yes", "no").await;
+    assert_eq!(med["tier"], "medium");
+    let med = fx.in_use(&med).await;
+    let med_id = med["id"].as_str().unwrap();
+    let med_draft_path = format!("{VENDORS}/{med_id}/review-questions/draft");
+
+    // Out-of-scope personal-data question is rejected on draft save (400 invalid_input).
+    let (status, body) = put_draft(
+        &fx.app,
+        &med_draft_path,
+        &fx.operator,
+        json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "answers": { "VRQ-PRI-01": "yes" },
+            "excludedRuleIds": [],
+            "questionnaire": null,
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["error"], "invalid_input");
+
+    // Gated-off follow-up question (VRQ-AI-02 when VRQ-AI-01 is "no") is rejected on draft save.
+    let (status, body) = put_draft(
+        &fx.app,
+        &med_draft_path,
+        &fx.operator,
+        json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "answers": { "VRQ-AI-01": "no", "VRQ-AI-02": "no" },
+            "excludedRuleIds": [],
+            "questionnaire": null,
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["error"], "invalid_input");
+
+    // High-only question is rejected on a Medium-tier vendor.
+    let (status, body) = put_draft(
+        &fx.app,
+        &med_draft_path,
+        &fx.operator,
+        json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "answers": { "VRQ-AI-08": "yes" },
+            "excludedRuleIds": [],
+            "questionnaire": null,
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+
+    // 2. Vendor edited from personal/High down to internal/Medium after saving VRQ-PRI-01:
+    // POST /reviews with useQuestionnaireDraft must refuse the stale out-of-scope draft answer.
+    let downgraded = fx
+        .create("scope-down", "Downscoped SaaS", "personal", "processor")
+        .await;
+    let downgraded = fx.tier(&downgraded, "yes", "no").await;
+    let down_id = downgraded["id"].as_str().unwrap();
+    let down_draft_path = format!("{VENDORS}/{down_id}/review-questions/draft");
+    let (status, saved_pri) = put_draft(
+        &fx.app,
+        &down_draft_path,
+        &fx.operator,
+        json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "answers": { "VRQ-PRI-01": "yes" },
+            "excludedRuleIds": [],
+            "questionnaire": null,
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved_pri}");
+
+    // Edit vendor down to internal/none (clears tier because answers no longer match? Wait: answers still match Medium).
+    let mut edit = fx.vendor_body("scope-down-edit", "Downscoped SaaS", "internal", "none");
+    edit["expectedRevision"] = downgraded["revision"].clone();
+    let (status, edited) = call(
+        &fx.app,
+        &format!("{VENDORS}/{down_id}/revisions"),
+        Some(&fx.operator),
+        Some(edit),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{edited}");
+    assert_eq!(edited["vendor"]["tier"], "medium");
+
+    // Submitting useQuestionnaireDraft: true with only stale VRQ-PRI-01 must be refused (400).
+    let (status, refused_review) = fx
+        .review(
+            &edited["vendor"],
+            "scope-down-review",
+            json!({ "useQuestionnaireDraft": true }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{refused_review}");
+    assert_eq!(refused_review["error"], "invalid_input");
+
+    // 3. One valid applicable answer on the internal/Medium vendor succeeds.
+    let (status, ok_draft) = put_draft(
+        &fx.app,
+        &med_draft_path,
+        &fx.operator,
+        json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "answers": { "VRQ-GOV-01": "security@internal.example" },
+            "excludedRuleIds": [],
+            "questionnaire": null,
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{ok_draft}");
+    let (status, ok_review) = fx
+        .review(
+            &med,
+            "scope-med-valid",
+            json!({ "useQuestionnaireDraft": true }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{ok_review}");
+    assert_eq!(ok_review["review"]["questionnaireAnswerCount"], 1);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn reopening_ended_vendor_records_reason_and_allows_departed_owner() {
+    let fx = fixture(Some(30)).await;
+    let omar = sign_in(&fx.pool, &fx.app, &fx.workspace, "omar", Role::Operator).await;
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id,member_id,display_name) VALUES ($1,'omar','Omar Haddad')",
+    )
+    .bind(&fx.workspace)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+
+    // Create and offboard two vendors owned by priya.
+    let v1 = fx
+        .create("departed-v1", "Archive Payroll", "personal", "processor")
+        .await;
+    let v1_ended = fx
+        .changed(
+            &v1,
+            "offboarding",
+            "departed-end-1",
+            json!({
+                "endedOn": fx.today.to_string(),
+                "dataDisposition": "deleted",
+                "confirmation": "Deletion confirmed.",
+            }),
+        )
+        .await;
+    let v1_id = v1_ended["id"].as_str().unwrap();
+    let v1_reopen_path = format!("{VENDORS}/{v1_id}/reopen");
+
+    // Reopen requires a non-empty reason within TEXT_MAX.
+    for bad_payload in [
+        json!({
+            "workspaceId": fx.workspace,
+            "memberId": "omar",
+            "requestId": "reopen-no-reason",
+            "expectedRevision": v1_ended["revision"],
+        }),
+        json!({
+            "workspaceId": fx.workspace,
+            "memberId": "omar",
+            "requestId": "reopen-blank-reason",
+            "expectedRevision": v1_ended["revision"],
+            "reason": "   ",
+        }),
+        json!({
+            "workspaceId": fx.workspace,
+            "memberId": "omar",
+            "requestId": "reopen-long-reason",
+            "expectedRevision": v1_ended["revision"],
+            "reason": "x".repeat(TEXT_MAX + 1),
+        }),
+    ] {
+        let (status, err) = call(&fx.app, &v1_reopen_path, Some(&omar), Some(bad_payload)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+    }
+
+    // Create a second vendor for role-changed owner check before priya leaves.
+    let v2 = fx
+        .create("role-changed-v2", "Legacy Billing", "internal", "none")
+        .await;
+    let v2_ended = fx
+        .changed(
+            &v2,
+            "offboarding",
+            "departed-end-2",
+            json!({
+                "endedOn": fx.today.to_string(),
+                "dataDisposition": "returned",
+                "confirmation": "Data exported.",
+            }),
+        )
+        .await;
+    let v2_id = v2_ended["id"].as_str().unwrap();
+    let v2_reopen_path = format!("{VENDORS}/{v2_id}/reopen");
+
+    // Scenario A: priya changes role to Reviewer -> Omar can still reopen v2.
+    sqlx::query(
+        "UPDATE workspace_members SET role = 'reviewer' WHERE workspace_id = $1 AND member_id = 'priya'",
+    )
+    .bind(&fx.workspace)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    let (status, v2_reopened) = call(
+        &fx.app,
+        &v2_reopen_path,
+        Some(&omar),
+        Some(json!({
+            "workspaceId": fx.workspace,
+            "memberId": "omar",
+            "requestId": "reopen-role-changed",
+            "expectedRevision": v2_ended["revision"],
+            "reason": "Re-engaging vendor after audit.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{v2_reopened}");
+    assert_eq!(v2_reopened["vendor"]["status"], "proposed");
+    assert_eq!(v2_reopened["vendor"]["ownerMemberId"], "priya");
+    assert_eq!(
+        v2_reopened["vendor"]["reopenReason"],
+        "Re-engaging vendor after audit."
+    );
+
+    // Scenario B: priya leaves the workspace completely -> Omar can still reopen v1.
+    sqlx::query("DELETE FROM workspace_members WHERE workspace_id = $1 AND member_id = 'priya'")
+        .bind(&fx.workspace)
+        .execute(&fx.pool)
+        .await
+        .unwrap();
+    let (status, v1_reopened) = call(
+        &fx.app,
+        &v1_reopen_path,
+        Some(&omar),
+        Some(json!({
+            "workspaceId": fx.workspace,
+            "memberId": "omar",
+            "requestId": "reopen-departed",
+            "expectedRevision": v1_ended["revision"],
+            "reason": "Renewed annual payroll contract.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{v1_reopened}");
+    assert_eq!(v1_reopened["vendor"]["status"], "proposed");
+    assert_eq!(v1_reopened["vendor"]["ownerMemberId"], "priya");
+    assert_eq!(v1_reopened["vendor"]["owner"]["active"], false);
+    assert_eq!(
+        v1_reopened["vendor"]["reopenReason"],
+        "Renewed annual payroll contract."
+    );
+
+    // Omar can immediately reassign ownership to himself, and the next revision clears reopenReason.
+    let (status, reassigned) = call(
+        &fx.app,
+        &format!("{VENDORS}/{v1_id}/owner"),
+        Some(&omar),
+        Some(json!({
+            "workspaceId": fx.workspace,
+            "memberId": "omar",
+            "requestId": "reassign-after-reopen",
+            "expectedRevision": v1_reopened["vendor"]["revision"],
+            "ownerMemberId": "omar",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{reassigned}");
+    assert_eq!(reassigned["vendor"]["ownerMemberId"], "omar");
+    assert!(
+        reassigned["vendor"].get("reopenReason").is_none()
+            || reassigned["vendor"]["reopenReason"].is_null(),
+        "{reassigned}"
+    );
+
+    // History returns reopenReason on the reopened revision and omits it on others.
+    let (status, detail) = call(&fx.app, &format!("{VENDORS}/{v1_id}"), Some(&omar), None).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let revisions = detail["revisions"].as_array().unwrap();
+    let reopened_rev = revisions
+        .iter()
+        .find(|rev| rev["change"] == "reopened")
+        .expect("reopened revision in history");
+    assert_eq!(
+        reopened_rev["reopenReason"],
+        "Renewed annual payroll contract."
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn owner_and_reopen_enforce_full_refusal_matrix() {
+    let fx = fixture(Some(30)).await;
+    let omar = sign_in(&fx.pool, &fx.app, &fx.workspace, "omar", Role::Operator).await;
+    let reviewer = sign_in(&fx.pool, &fx.app, &fx.workspace, "auditor", Role::Reviewer).await;
+    let tester = sign_in(&fx.pool, &fx.app, &fx.workspace, "qa", Role::Tester).await;
+    let participant =
+        sign_in(&fx.pool, &fx.app, &fx.workspace, "staff", Role::Participant).await;
+
+    let other_ws = access::random_token().unwrap();
+    let other_op = sign_in(&fx.pool, &fx.app, &other_ws, "foreign-op", Role::Operator).await;
+
+    let open = fx
+        .create("refusal-open", "Refusal Vendor", "internal", "none")
+        .await;
+    let open_id = open["id"].as_str().unwrap();
+    let owner_path = format!("{VENDORS}/{open_id}/owner");
+    let reopen_path = format!("{VENDORS}/{open_id}/reopen");
+
+    // 1. Foreign workspace returns byte-identical 404 to a missing vendor ID on /owner.
+    let foreign_owner_body = json!({
+        "workspaceId": other_ws,
+        "memberId": "foreign-op",
+        "requestId": "foreign-owner-404",
+        "expectedRevision": open["revision"],
+        "ownerMemberId": "foreign-op",
+    });
+    let (foreign_status, foreign_bytes) =
+        post_raw(&fx.app, &owner_path, &other_op, foreign_owner_body.clone()).await;
+    let (missing_status, missing_bytes) = post_raw(
+        &fx.app,
+        &format!("{VENDORS}/999999999/owner"),
+        &other_op,
+        foreign_owner_body,
+    )
+    .await;
+    assert_eq!(foreign_status, StatusCode::NOT_FOUND);
+    assert_eq!(missing_status, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_bytes, missing_bytes);
+
+    // 2. Assigning an operator from another workspace as ownerMemberId returns 404.
+    let (status, _) = call(
+        &fx.app,
+        &owner_path,
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "requestId": "owner-foreign-target",
+            "expectedRevision": open["revision"],
+            "ownerMemberId": "foreign-op",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // 3. Malformed ownerMemberId returns 400.
+    for bad_owner in ["", "bad member!", "owner/slash"] {
+        let (status, _) = call(
+            &fx.app,
+            &owner_path,
+            Some(&fx.operator),
+            Some(json!({
+                "workspaceId": fx.workspace,
+                "memberId": "priya",
+                "requestId": format!("owner-bad-{}", bad_owner.len()),
+                "expectedRevision": open["revision"],
+                "ownerMemberId": bad_owner,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "owner={bad_owner:?}");
+    }
+
+    // 4. Wrong roles return 403 role_not_allowed on /owner and /reopen.
+    for (cookie, member_id) in [
+        (&reviewer, "auditor"),
+        (&tester, "qa"),
+        (&participant, "staff"),
+    ] {
+        let (status, err) = call(
+            &fx.app,
+            &owner_path,
+            Some(cookie),
+            Some(json!({
+                "workspaceId": fx.workspace,
+                "memberId": member_id,
+                "requestId": format!("owner-role-{member_id}"),
+                "expectedRevision": open["revision"],
+                "ownerMemberId": "omar",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{err}");
+        assert_eq!(err["error"], "role_not_allowed");
+
+        let (status, err) = call(
+            &fx.app,
+            &reopen_path,
+            Some(cookie),
+            Some(json!({
+                "workspaceId": fx.workspace,
+                "memberId": member_id,
+                "requestId": format!("reopen-role-{member_id}"),
+                "expectedRevision": open["revision"],
+                "reason": "Should be forbidden.",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{err}");
+        assert_eq!(err["error"], "role_not_allowed");
+    }
+
+    // 5. Reopening a non-ended vendor returns 409 vendor_not_ended.
+    let (status, err) = call(
+        &fx.app,
+        &reopen_path,
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "requestId": "reopen-open-vendor",
+            "expectedRevision": open["revision"],
+            "reason": "Not ended yet.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{err}");
+    assert_eq!(err["error"], "vendor_not_ended");
+
+    // 6. Change owner, then verify 409 request_id_reused with differing payload and 409 revision_changed.
+    let (status, moved) = call(
+        &fx.app,
+        &owner_path,
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "requestId": "owner-reuse-key",
+            "expectedRevision": open["revision"],
+            "ownerMemberId": "omar",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{moved}");
+
+    let (status, reused) = call(
+        &fx.app,
+        &owner_path,
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "requestId": "owner-reuse-key",
+            "expectedRevision": open["revision"],
+            "ownerMemberId": "priya",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{reused}");
+    assert_eq!(reused["error"], "request_id_reused");
+
+    let (status, stale) = call(
+        &fx.app,
+        &owner_path,
+        Some(&omar),
+        Some(json!({
+            "workspaceId": fx.workspace,
+            "memberId": "omar",
+            "requestId": "owner-stale-check",
+            "expectedRevision": 1,
+            "ownerMemberId": "priya",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{stale}");
+    assert_eq!(stale["error"], "revision_changed");
+
+    // 7. Offboard vendor, then check /owner (409 vendor_ended) and /reopen refusals.
+    let ended = fx
+        .changed(
+            &moved["vendor"],
+            "offboarding",
+            "refusal-end",
+            json!({
+                "endedOn": fx.today.to_string(),
+                "dataDisposition": "deleted",
+                "confirmation": "Confirmed.",
+            }),
+        )
+        .await;
+
+    let (status, ended_owner) = call(
+        &fx.app,
+        &owner_path,
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "requestId": "owner-when-ended",
+            "expectedRevision": ended["revision"],
+            "ownerMemberId": "priya",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{ended_owner}");
+    assert_eq!(ended_owner["error"], "vendor_ended");
+
+    // Foreign workspace returns byte-identical 404 to a missing vendor ID on /reopen.
+    let foreign_reopen_body = json!({
+        "workspaceId": other_ws,
+        "memberId": "foreign-op",
+        "requestId": "foreign-reopen-404",
+        "expectedRevision": ended["revision"],
+        "reason": "Cross-workspace attempt.",
+    });
+    let (foreign_status, foreign_bytes) =
+        post_raw(&fx.app, &reopen_path, &other_op, foreign_reopen_body.clone()).await;
+    let (missing_status, missing_bytes) = post_raw(
+        &fx.app,
+        &format!("{VENDORS}/999999999/reopen"),
+        &other_op,
+        foreign_reopen_body,
+    )
+    .await;
+    assert_eq!(foreign_status, StatusCode::NOT_FOUND);
+    assert_eq!(missing_status, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_bytes, missing_bytes);
+
+    // Stale expectedRevision on /reopen returns 409 revision_changed.
+    let (status, stale_reopen) = call(
+        &fx.app,
+        &reopen_path,
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "requestId": "reopen-stale-check",
+            "expectedRevision": 1,
+            "reason": "Stale revision.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{stale_reopen}");
+    assert_eq!(stale_reopen["error"], "revision_changed");
+
+    // Reopen, then verify 409 request_id_reused when the same requestId carries a different reason.
+    let (status, reopened) = call(
+        &fx.app,
+        &reopen_path,
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "requestId": "reopen-reuse-key",
+            "expectedRevision": ended["revision"],
+            "reason": "First reopen reason.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{reopened}");
+
+    let (status, reused_reopen) = call(
+        &fx.app,
+        &reopen_path,
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "requestId": "reopen-reuse-key",
+            "expectedRevision": ended["revision"],
+            "reason": "Different reopen reason.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{reused_reopen}");
+    assert_eq!(reused_reopen["error"], "request_id_reused");
+}

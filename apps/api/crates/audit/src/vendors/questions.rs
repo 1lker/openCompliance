@@ -805,6 +805,26 @@ mod tests {
         assert_refused_by(&overlong, &[&q0, "80 characters"]);
     }
 
+    #[test]
+    fn finding_title_uses_shared_title_max_limit() {
+        let q0 = question_id(0);
+        let title_85 = "x".repeat(85);
+        let accepted = problems_after(|set| {
+            set["questions"][0]["findingTitle"] = json!(title_85);
+        });
+        assert!(
+            accepted.is_empty(),
+            "85-char findingTitle should be accepted under TITLE_MAX ({}): {accepted:?}",
+            crate::limits::TITLE_MAX
+        );
+
+        let over_limit = problems_after(|set| {
+            set["questions"][0]["findingTitle"] = json!("x".repeat(crate::limits::TITLE_MAX + 1));
+        });
+        let limit_phrase = format!("{} characters", crate::limits::TITLE_MAX);
+        assert_refused_by(&over_limit, &[&q0, &limit_phrase]);
+    }
+
     /// The startup problems of the shipped set after `change`; empty when it is still accepted.
     fn problems_after(change: impl FnOnce(&mut Value)) -> Vec<String> {
         let mut broken = shipped_json();

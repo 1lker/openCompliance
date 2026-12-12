@@ -777,3 +777,190 @@ test("failed earlier vendor revisions page retries in place without re-reading v
   expect(revisionCursors).toEqual(["cursor-4", "cursor-4", "cursor-4", "cursor-3"]);
   expect(detailReads).toBe(1);
 });
+
+test("reopen vendor dialog requires a reason, keeps consequence copy above error alerts, sends reason, and shows it in History", async ({ page }) => {
+  const endedVendor: Vendor = {
+    ...activeVendor,
+    status: "ended",
+    endedOn: "2026-11-25",
+    dataDisposition: "deleted",
+    dispositionConfirmation: "Signed deletion certificate.",
+    change: "ended",
+    revision: 6,
+  };
+  const reopenedVendor = {
+    ...activeVendor,
+    status: "proposed" as const,
+    endedOn: null,
+    dataDisposition: null,
+    dispositionConfirmation: null,
+    approvedOn: null,
+    approvedByMemberId: null,
+    approvedBy: null,
+    approvalConditions: null,
+    nextReviewOn: null,
+    change: "reopened" as const,
+    revision: 7,
+    reopenReason: "Contract renewed for 2027.",
+  } as Vendor;
+
+  let current: Vendor = endedVendor;
+  let revisions: Vendor[] = [endedVendor, activeVendor];
+  let failOnce = true;
+  const reopenBodies: Array<Record<string, unknown>> = [];
+
+  await routeVendorDetail(page, operator, () => makeDetail(operator, current, [], revisions));
+  await page.route(`**/api/vendors/${activeVendor.id}/reopen`, (route) => {
+    reopenBodies.push(route.request().postDataJSON() as Record<string, unknown>);
+    if (failOnce) {
+      failOnce = false;
+      return route.fulfill({ status: 409, json: { error: "revision_changed" } });
+    }
+    current = reopenedVendor;
+    revisions = [reopenedVendor, endedVendor, activeVendor];
+    return route.fulfill({ status: 201, json: { access: operator, vendor: reopenedVendor } });
+  });
+
+  await page.goto(`/?view=vendors&vendor=${activeVendor.id}`);
+  await page.getByRole("button", { name: `More actions for ${endedVendor.name}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Reopen vendor", exact: true }).click();
+
+  const dialog = page.getByRole("dialog", { name: `Reopen ${endedVendor.name}?`, exact: true });
+  await expect(dialog).toBeVisible();
+  const reasonInput = dialog.getByRole("textbox", { name: /Reason/i });
+  const submitButton = dialog.getByRole("button", { name: "Reopen vendor", exact: true });
+  await expect(submitButton).toBeDisabled();
+
+  await reasonInput.fill("Contract renewed for 2027.");
+  await expect(submitButton).toBeEnabled();
+  await submitButton.click();
+
+  // Error renders in an alert Banner while preserving the consequence description.
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(dialog.getByText(/returns to Proposed/i)).toBeVisible();
+
+  await submitButton.click();
+  await expect(dialog).toHaveCount(0);
+  expect(reopenBodies).toHaveLength(2);
+  expect(reopenBodies[1]).toMatchObject({ reason: "Contract renewed for 2027." });
+
+  await page.getByRole("tab", { name: "History", exact: true }).click();
+  const panel = page.getByRole("tabpanel");
+  await expect(panel.getByText("Contract renewed for 2027.", { exact: true })).toBeVisible();
+});
+
+test("Catalog reference on VendorRecord Details omits Add-vendor Contracting entity form instructions", async ({ page }) => {
+  const datadogVendor: Vendor = {
+    ...activeVendor,
+    id: "21",
+    name: "Datadog",
+    catalogVendorId: "datadog",
+  };
+  await routeVendorDetail(page, operator, () => makeDetail(operator, datadogVendor, [], [datadogVendor]));
+  await page.route("**/api/vendors/catalog", (route) => route.fulfill({
+    json: {
+      access: operator,
+      formatVersion: 1,
+      note: "Starter catalog.",
+      vendors: [{
+        id: "datadog",
+        name: "Datadog",
+        service: "Monitoring and observability",
+        category: "monitoring-and-incident",
+        website: "https://www.datadoghq.com",
+        lastChecked: "2026-12-01",
+        legalEntities: [
+          { name: "Datadog, Inc.", country: "US", role: "US entity", sourceUrl: "https://www.datadoghq.com/legal/", dateRead: "2026-12-01" },
+          { name: "Datadog France SAS", country: "FR", role: "EU entity", sourceUrl: "https://www.datadoghq.com/legal/", dateRead: "2026-12-01" },
+        ],
+        certifications: [],
+        typicalDataAccess: ["system-telemetry"],
+        hosting: null,
+        parent: null,
+        dpaUrl: null,
+        privacyPolicyUrl: null,
+        securityContact: null,
+        securityPageUrl: null,
+        statusPageUrl: null,
+        subprocessorsUrl: null,
+        trustPageUrl: null,
+      }],
+    },
+  }));
+
+  await page.goto(`/?view=vendors&vendor=${datadogVendor.id}&tab=details`);
+  const catalogRegion = page.getByRole("region", { name: "Catalog reference", exact: true });
+  await expect(catalogRegion).toBeVisible();
+  await catalogRegion.getByRole("button", { name: /View catalog details/ }).click();
+  await expect(catalogRegion.getByText("Datadog France SAS", { exact: true })).toBeVisible();
+  await expect(catalogRegion).not.toContainText("Use Contracting entity above");
+  await expect(catalogRegion).not.toContainText("not saved with the vendor");
+});
+
+test("inline owner change applies updated vendor revision before resolving so consecutive changes never send stale expectedRevision", async ({ page }) => {
+  const omar = person("omar", "Omar Haddad");
+  const sara = person("sara", "Sara Lin");
+  let current: Vendor = activeVendor;
+  let detailReads = 0;
+  let releaseSecondDetail = () => {};
+  const holdSecondDetail = new Promise<void>((resolve) => { releaseSecondDetail = resolve; });
+  const ownerBodies: Array<Record<string, unknown>> = [];
+
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/workspace/members*", (route) => route.fulfill({
+    json: {
+      access: operator,
+      memberIds: ["priya", "omar", "sara"],
+      members: [
+        { memberId: "priya", displayName: "Priya Shah" },
+        { memberId: "omar", displayName: "Omar Haddad" },
+        { memberId: "sara", displayName: "Sara Lin" },
+      ],
+      nextAfter: null,
+    },
+  }));
+  await page.route(`**/api/vendors/${activeVendor.id}`, async (route) => {
+    detailReads += 1;
+    if (detailReads === 2) await holdSecondDetail;
+    return route.fulfill({ json: makeDetail(operator, current, [], [current]) });
+  });
+  await page.route(`**/api/vendors/${activeVendor.id}/owner`, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    ownerBodies.push(body);
+    const nextOwner = body.ownerMemberId === "omar" ? omar : sara;
+    current = {
+      ...current,
+      ownerMemberId: nextOwner.id,
+      owner: nextOwner,
+      revision: current.revision + 1,
+      change: "edited",
+    };
+    return route.fulfill({ status: 201, json: { access: operator, vendor: current } });
+  });
+
+  try {
+    await page.goto(`/?view=vendors&vendor=${activeVendor.id}`);
+    const ownerTrigger = page.getByRole("combobox", { name: "Owner: Priya Shah" });
+    await expect(ownerTrigger).toBeVisible();
+
+    // First owner change: follow-up GET is still held, yet the screen must reflect Omar and revision 6 immediately.
+    await ownerTrigger.click();
+    await page.getByRole("option", { name: /Omar Haddad/ }).click();
+    await expect(notifications(page).getByText("Owner updated.")).toBeVisible();
+    const omarTrigger = page.getByRole("combobox", { name: "Owner: Omar Haddad" });
+    await expect(omarTrigger).toBeVisible();
+
+    // Second owner change while the first follow-up GET is still pending must send expectedRevision: 6.
+    await omarTrigger.click();
+    await page.getByRole("option", { name: /Sara Lin/ }).click();
+    await expect(page.getByRole("combobox", { name: "Owner: Sara Lin" })).toBeVisible();
+
+    expect(ownerBodies).toHaveLength(2);
+    expect(ownerBodies[0]).toMatchObject({ expectedRevision: 5, ownerMemberId: "omar" });
+    expect(ownerBodies[1]).toMatchObject({ expectedRevision: 6, ownerMemberId: "sara" });
+  } finally {
+    releaseSecondDetail();
+  }
+});
