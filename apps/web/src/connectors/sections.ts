@@ -13,7 +13,7 @@ export const CONNECTOR_OVERVIEW_ITEMS: readonly { view: ConnectorTabView; label:
 ];
 
 /** Connectors that have no standalone screen (reached via Connectors, Connector coverage, or Tests). */
-export type ScreenlessConnectorProvider = "people_joins";
+export type ScreenlessConnectorProvider = "people_joins" | "tenable_vm" | "qualys_vmdr";
 export type ScreenConnectorProvider = Exclude<ConnectorProvider, ScreenlessConnectorProvider>;
 
 export const PROVIDER_VIEW = {

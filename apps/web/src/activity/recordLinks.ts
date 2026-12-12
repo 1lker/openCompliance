@@ -52,6 +52,8 @@ const CONNECTOR_KIND_PREFIXES = [
   "linear_",
   "snyk_",
   "people_joins_",
+  "tenable_vm_",
+  "qualys_vmdr_",
 ] as const;
 
 export function isDsrEventKind(kind: string): boolean {

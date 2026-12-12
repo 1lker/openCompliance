@@ -91,6 +91,8 @@ pub(crate) fn provider_display_name(provider: Provider) -> &'static str {
         Provider::Linear => "Linear",
         Provider::Snyk => "Snyk",
         Provider::PeopleJoins => "People joins",
+        Provider::TenableVm => "Tenable Vulnerability Management",
+        Provider::QualysVmdr => "Qualys VMDR",
     }
 }
 
@@ -134,6 +136,8 @@ pub(crate) fn provider_connection_path(provider: Provider) -> &'static str {
         Provider::Linear => "/linear",
         Provider::Snyk => "/snyk",
         Provider::PeopleJoins => "/connectors",
+        Provider::TenableVm => "/connectors",
+        Provider::QualysVmdr => "/connectors",
     }
 }
 

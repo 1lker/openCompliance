@@ -26,6 +26,7 @@ const peopleJoinsPath = /\/api\/people-joins$/;
 const contractProviders = (JSON.parse(readFileSync(new URL("../openapi.json", import.meta.url), "utf8")) as {
   components: { schemas: { ConnectorProvider: { enum: string[] } } };
 }).components.schemas.ConnectorProvider.enum;
+const screenlessProviders = new Set(["people_joins", "tenable_vm", "qualys_vmdr"]);
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { workspaceId: "northwind", memberId: "marcus-lee", role: "reviewer" } satisfies WorkspaceAccess;
 
@@ -985,10 +986,10 @@ test("every connector in the contract has a row, and the rail links to none of t
   const table = page.getByRole("table", { name: "Connectors" });
   await expect(table.getByRole("row")).toHaveCount(1 + contractProviders.length);
   const links = table.getByRole("row").getByRole("link");
-  // People joins has no standalone connection screen yet, so it renders plain text with no /connectors self-link.
-  await expect(links).toHaveCount(contractProviders.length - 1);
+  // Screenless connectors have no standalone connection screen yet, so they render plain text with no /connectors self-link.
+  await expect(links).toHaveCount(contractProviders.length - screenlessProviders.size);
   const connectorPages = new Set(await links.evaluateAll((items) => items.map((item) => item.getAttribute("href"))));
-  expect(connectorPages.size).toBe(contractProviders.length - 1);
+  expect(connectorPages.size).toBe(contractProviders.length - screenlessProviders.size);
   expect(connectorPages.has("/connectors")).toBe(false);
 
   const rail = await openNavigation(page);
@@ -1086,7 +1087,7 @@ test("every connector page a row links to needs the capability that Connectors n
   for (const provider of Object.keys(providerDisplay) as (keyof typeof providerDisplay)[]) {
     const { href } = providerDisplay[provider].setup;
     if (href === null) {
-      expect(provider).toBe("people_joins");
+      expect(screenlessProviders.has(provider), provider).toBe(true);
       continue;
     }
     const view = viewForPath(href);
@@ -1122,7 +1123,7 @@ test("an Administrator, who holds only workspace administration, reads every con
   // The Slack row also links to its page from the secret reference cell, so the pages are counted, not the links.
   const links = page.getByRole("table", { name: "Connectors" }).getByRole("row").getByRole("link");
   const hrefs = [...new Set(await links.evaluateAll((items) => items.map((item) => item.getAttribute("href") ?? "")))];
-  expect(hrefs).toHaveLength(contractProviders.length - 1);
+  expect(hrefs).toHaveLength(contractProviders.length - screenlessProviders.size);
   expect(hrefs).not.toContain("/connectors");
   await page.route("**/api/connectors/**", (route) => route.fulfill({ status: 500, json: { error: "unavailable" } }));
   for (const href of hrefs) {
@@ -1400,7 +1401,7 @@ test("the public demo operator opens Connectors, sees every connector as not ena
   await page.goto("/?view=connectors");
   await expect(page.getByRole("heading", { name: "Connectors", level: 1 })).toBeVisible();
   const links = page.getByRole("table", { name: "Connectors" }).getByRole("row").getByRole("link");
-  await expect(links).toHaveCount(contractProviders.length - 1);
+  await expect(links).toHaveCount(contractProviders.length - screenlessProviders.size);
   await expect(page.getByRole("table", { name: "Connectors" }).getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
   await expect(page.getByText("No server-configured connectors are enabled on this server yet.", { exact: false })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Actions for|^Validate/ })).toHaveCount(0);

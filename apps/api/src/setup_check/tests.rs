@@ -227,6 +227,14 @@ async fn only_an_operator_reads_the_setup_check_for_its_own_workspace() {
         status_of(&own, "snyk_connection"),
         ("skipped", "not_enabled")
     );
+    assert_eq!(
+        status_of(&own, "tenable_vm_connection"),
+        ("skipped", "not_enabled")
+    );
+    assert_eq!(
+        status_of(&own, "qualys_vmdr_connection"),
+        ("skipped", "not_enabled")
+    );
     assert_eq!(status_of(&own, "tls_certificate").0, "skipped");
     assert_eq!(status_of(&own, "clock_skew").0, "ok");
     assert_eq!(own["ready"], true);
@@ -366,6 +374,8 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        tenable_vm: ConnectorSetup::Disabled,
+        qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -607,6 +617,8 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
+            tenable_vm: ConnectorSetup::Disabled,
+            qualys_vmdr: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -650,6 +662,8 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        tenable_vm: ConnectorSetup::Disabled,
+        qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -989,6 +1003,8 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
+            tenable_vm: ConnectorSetup::Disabled,
+            qualys_vmdr: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1032,6 +1048,8 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        tenable_vm: ConnectorSetup::Disabled,
+        qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1230,6 +1248,8 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
+            tenable_vm: ConnectorSetup::Disabled,
+            qualys_vmdr: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1273,6 +1293,8 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        tenable_vm: ConnectorSetup::Disabled,
+        qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1425,6 +1447,8 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
+            tenable_vm: ConnectorSetup::Disabled,
+            qualys_vmdr: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1468,6 +1492,8 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        tenable_vm: ConnectorSetup::Disabled,
+        qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1618,6 +1644,8 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
+            tenable_vm: ConnectorSetup::Disabled,
+            qualys_vmdr: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1661,6 +1689,8 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        tenable_vm: ConnectorSetup::Disabled,
+        qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1807,6 +1837,8 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
+            tenable_vm: ConnectorSetup::Disabled,
+            qualys_vmdr: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1850,6 +1882,8 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        tenable_vm: ConnectorSetup::Disabled,
+        qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -2011,6 +2045,8 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
             jira: live::jira::load_with(&policy, true, find(&jira_entries)),
             linear: live::linear::load_with(&policy, true, find(&linear_entries)),
             snyk: ConnectorSetup::Disabled,
+            tenable_vm: ConnectorSetup::Disabled,
+            qualys_vmdr: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -2054,6 +2090,8 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        tenable_vm: ConnectorSetup::Disabled,
+        qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -2208,6 +2246,8 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
                     .find_map(|(name, value)| (*name == key).then(|| (*value).to_owned()))
             }),
             snyk: ConnectorSetup::Disabled,
+            tenable_vm: ConnectorSetup::Disabled,
+            qualys_vmdr: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -2376,6 +2416,8 @@ async fn snyk_setup_check_probes_scope_to_workspace_and_never_leak_secrets() {
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             snyk,
+            tenable_vm: ConnectorSetup::Disabled,
+            qualys_vmdr: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -2436,4 +2478,220 @@ async fn snyk_setup_check_probes_scope_to_workspace_and_never_leak_secrets() {
     let own_text = own_json.to_string();
     assert!(!own_text.contains(snyk_secret));
     assert!(!own_text.contains(snyk_file.to_str().unwrap()));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn tenable_vm_and_qualys_vmdr_setup_check_probes_scope_to_workspace_and_never_leak_secrets() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: policy.clone(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state.clone(), Path::new("unused"));
+    let operator = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
+    let _other = sign_in(&pool, &app, &other_workspace, "priya-shah", Role::Operator).await;
+    let mut headers = HeaderMap::new();
+    headers.insert(header::COOKIE, operator.parse().unwrap());
+
+    let dir = tempfile::tempdir().unwrap();
+    let tenable_access_file = dir.path().join("tenable-access");
+    let tenable_secret_file = dir.path().join("tenable-secret");
+    let tenable_access_secret = "tenable-setup-access-sentinel-never-print";
+    let tenable_secret_secret = "tenable-setup-secret-sentinel-never-print";
+    std::fs::write(&tenable_access_file, format!("{tenable_access_secret}\n")).unwrap();
+    std::fs::write(&tenable_secret_file, format!("{tenable_secret_secret}\n")).unwrap();
+
+    let qualys_user_file = dir.path().join("qualys-user");
+    let qualys_pass_file = dir.path().join("qualys-pass");
+    let qualys_user_secret = "qualys_setup_user_sentinel";
+    let qualys_pass_secret = "qualys-setup-pass-sentinel-never-print";
+    std::fs::write(&qualys_user_file, format!("{qualys_user_secret}\n")).unwrap();
+    std::fs::write(&qualys_pass_file, format!("{qualys_pass_secret}\n")).unwrap();
+
+    let make_target = |owner_workspace: Option<&str>| {
+        let tenable_vm = match owner_workspace {
+            Some(owner) => {
+                let owned = vec![
+                    (
+                        "OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE".to_owned(),
+                        owner.to_owned(),
+                    ),
+                    (
+                        "OPEN_COMPLIANCE_TENABLE_VM_DEPLOYMENT".to_owned(),
+                        "cloud".to_owned(),
+                    ),
+                    (
+                        "OPEN_COMPLIANCE_TENABLE_VM_ACCESS_KEY_FILE".to_owned(),
+                        tenable_access_file.to_str().unwrap().to_owned(),
+                    ),
+                    (
+                        "OPEN_COMPLIANCE_TENABLE_VM_SECRET_KEY_FILE".to_owned(),
+                        tenable_secret_file.to_str().unwrap().to_owned(),
+                    ),
+                ];
+                live::tenable_vm::load_with(&policy, true, move |key| {
+                    owned
+                        .iter()
+                        .find_map(|(name, value)| (name == key).then(|| value.clone()))
+                })
+            }
+            None => ConnectorSetup::Disabled,
+        };
+        let qualys_vmdr = match owner_workspace {
+            Some(owner) => {
+                let owned = vec![
+                    (
+                        "OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE".to_owned(),
+                        owner.to_owned(),
+                    ),
+                    (
+                        "OPEN_COMPLIANCE_QUALYS_VMDR_PLATFORM".to_owned(),
+                        "US1".to_owned(),
+                    ),
+                    (
+                        "OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE".to_owned(),
+                        qualys_user_file.to_str().unwrap().to_owned(),
+                    ),
+                    (
+                        "OPEN_COMPLIANCE_QUALYS_VMDR_PASSWORD_FILE".to_owned(),
+                        qualys_pass_file.to_str().unwrap().to_owned(),
+                    ),
+                ];
+                live::qualys_vmdr::load_with(&policy, true, move |key| {
+                    owned
+                        .iter()
+                        .find_map(|(name, value)| (name == key).then(|| value.clone()))
+                })
+            }
+            None => ConnectorSetup::Disabled,
+        };
+        Target {
+            origin: ORIGIN.to_owned(),
+            public_demo: false,
+            oidc: Setup::Disabled,
+            github: Setup::Disabled,
+            google: Setup::Disabled,
+            google_cloud: Setup::Disabled,
+            aws: Ok(None),
+            prowler_workspace: Setup::Disabled,
+            azure: Setup::Disabled,
+            entra: ConnectorSetup::Disabled,
+            okta: ConnectorSetup::Disabled,
+            rippling: ConnectorSetup::Disabled,
+            jumpcloud: ConnectorSetup::Disabled,
+            supabase: ConnectorSetup::Disabled,
+            vercel: ConnectorSetup::Disabled,
+            cloudflare: ConnectorSetup::Disabled,
+            netlify: ConnectorSetup::Disabled,
+            heroku: ConnectorSetup::Disabled,
+            render: ConnectorSetup::Disabled,
+            digitalocean: ConnectorSetup::Disabled,
+            mongodb_atlas: ConnectorSetup::Disabled,
+            intune: ConnectorSetup::Disabled,
+            jamf_pro: ConnectorSetup::Disabled,
+            kandji: ConnectorSetup::Disabled,
+            azure_devops: ConnectorSetup::Disabled,
+            bitbucket: ConnectorSetup::Disabled,
+            gitlab: ConnectorSetup::Disabled,
+            crowdstrike_falcon: ConnectorSetup::Disabled,
+            microsoft_defender_endpoint: ConnectorSetup::Disabled,
+            datadog: ConnectorSetup::Disabled,
+            knowbe4: ConnectorSetup::Disabled,
+            onepassword: ConnectorSetup::Disabled,
+            pagerduty: ConnectorSetup::Disabled,
+            bamboohr: ConnectorSetup::Disabled,
+            deel: ConnectorSetup::Disabled,
+            jira: ConnectorSetup::Disabled,
+            linear: ConnectorSetup::Disabled,
+            snyk: ConnectorSetup::Disabled,
+            tenable_vm,
+            qualys_vmdr,
+            evidence_directory: None,
+            thresholds: Thresholds::from_environment(),
+        }
+    };
+    let serve = |target| {
+        route_guard_app::serving(
+            &state.access,
+            Method::GET,
+            "/workspace/setup-check",
+            check(&state, &headers, target),
+        )
+    };
+
+    let disabled = make_target(None);
+    let other = make_target(Some(&other_workspace));
+    let Ok(without) = serve(&disabled).await else {
+        panic!("operator reads setup check");
+    };
+    let Ok(with_other) = serve(&other).await else {
+        panic!("operator reads setup check");
+    };
+    for probe_id in [ProbeId::TenableVmConnection, ProbeId::QualysVmdrConnection] {
+        let pick = |report: &SetupCheck| {
+            serde_json::to_value(
+                report
+                    .probes
+                    .iter()
+                    .find(|probe| probe.id == probe_id)
+                    .unwrap(),
+            )
+            .unwrap()
+        };
+        assert_eq!(pick(&with_other), pick(&without));
+    }
+    for ws_probe_id in [ProbeId::TenableVmWorkspace, ProbeId::QualysVmdrWorkspace] {
+        assert!(!with_other.probes.iter().any(|probe| probe.id == ws_probe_id));
+    }
+    let other_text = serde_json::to_value(&with_other).unwrap().to_string();
+    for secret in [
+        other_workspace.as_str(),
+        tenable_access_secret,
+        tenable_secret_secret,
+        qualys_user_secret,
+        qualys_pass_secret,
+        tenable_access_file.to_str().unwrap(),
+        tenable_secret_file.to_str().unwrap(),
+        qualys_user_file.to_str().unwrap(),
+        qualys_pass_file.to_str().unwrap(),
+    ] {
+        assert!(!other_text.contains(secret), "leaked {secret}");
+    }
+
+    let own = make_target(Some(&workspace));
+    let Ok(with_own) = serve(&own).await else {
+        panic!("operator reads setup check");
+    };
+    let own_json = serde_json::to_value(&with_own).unwrap();
+    for (id, expected) in [
+        ("tenable_vm_connection", ("ok", "configured")),
+        ("tenable_vm_workspace", ("ok", "workspace_exists")),
+        ("qualys_vmdr_connection", ("ok", "configured")),
+        ("qualys_vmdr_workspace", ("ok", "workspace_exists")),
+    ] {
+        assert_eq!(status_of(&own_json, id), expected, "{id}");
+    }
+    let own_text = own_json.to_string();
+    for secret in [
+        tenable_access_secret,
+        tenable_secret_secret,
+        qualys_user_secret,
+        qualys_pass_secret,
+        tenable_access_file.to_str().unwrap(),
+        tenable_secret_file.to_str().unwrap(),
+        qualys_user_file.to_str().unwrap(),
+        qualys_pass_file.to_str().unwrap(),
+    ] {
+        assert!(!own_text.contains(secret), "leaked {secret}");
+    }
 }

@@ -714,6 +714,16 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "notification_delivery_retried",
         "Notification delivery retried",
     ),
+    ("tenable_vm_collected", "Tenable VM check run"),
+    (
+        "tenable_vm_schedule_configured",
+        "Tenable VM schedule updated",
+    ),
+    ("qualys_vmdr_collected", "Qualys VMDR check run"),
+    (
+        "qualys_vmdr_schedule_configured",
+        "Qualys VMDR schedule updated",
+    ),
 ];
 
 /// Returns true when `kind` is a known `access_events.kind` value.

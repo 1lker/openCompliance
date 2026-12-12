@@ -3240,3 +3240,280 @@ async fn github_undecided_feature_off_alert_sla_runs_never_cover_or_inflate_fram
         false
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn tenable_vm_coverage_tracks_unset_settings_and_decided_runs() {
+    use open_compliance_connectors::test_settings::{
+        self, Change as SettingChange, Value as SettingValue,
+    };
+
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let fake = crate::tenable_vm::test_support::FakeTenableVm::start().await;
+    let (_dir, access_path, secret_path) = crate::tenable_vm::test_support::key_files();
+    let config = crate::tenable_vm::Config::with_origin_for_test(
+        &workspace,
+        crate::tenable_vm::Deployment::Cloud,
+        fake.origin.clone(),
+        access_path,
+        secret_path,
+    );
+
+    let deployment = app(&pool, None).layer(axum::Extension(config.clone()));
+    let operator = sign_in(&pool, &deployment, &workspace, "operator", Role::Operator).await;
+
+    // 1. Run with scan_window_days unset: neither Tenable VM rule counts as covered, while the
+    // configured scope stays listed with SettingNotSet unread reason.
+    let unset_settings = crate::tenable_vm::RuleSettings::defaults();
+    let unset_collected = crate::tenable_vm::collect_with_settings(
+        &config,
+        Vec::new(),
+        &unset_settings,
+        crate::tenable_vm::deadline(),
+    )
+    .await;
+    {
+        let mut tx = pool.begin().await.unwrap();
+        crate::tenable_vm::store_run(
+            &mut tx,
+            &config,
+            crate::tenable_vm::Trigger::Manual,
+            Some("operator"),
+            unset_collected,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    let (status, unset_view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{unset_view}");
+    for rule_id in [
+        crate::tenable_vm::rules::SCANNED_RULE_ID,
+        crate::tenable_vm::rules::SLA_RULE_ID,
+    ] {
+        let entry = test_of(&unset_view, "tenable_vm", rule_id);
+        assert_eq!(entry["covers"], false, "{rule_id}: {entry}");
+        assert!(
+            entry["partialReasons"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|reason| reason == "setting_not_set"),
+            "{rule_id}: {entry}"
+        );
+        assert_eq!(
+            entry["unreadScopes"][0]["targetId"],
+            config.scope_id(),
+            "{rule_id}: {entry}"
+        );
+        assert_eq!(
+            entry["unreadScopes"][0]["kind"], "account",
+            "{rule_id}: {entry}"
+        );
+    }
+
+    // 2. Configure scan_window_days on both Tenable VM rules and run clean scan: both rules become
+    // decided and covered.
+    {
+        let mut tx = pool.begin().await.unwrap();
+        for rule_id in [
+            crate::tenable_vm::rules::SCANNED_RULE_ID,
+            crate::tenable_vm::rules::SLA_RULE_ID,
+        ] {
+            test_settings::change(
+                &mut tx,
+                &workspace,
+                rule_id,
+                &crate::tenable_vm::rules::SCAN_WINDOW_DAYS,
+                SettingChange::Operator {
+                    value: SettingValue::Days { days: 7 },
+                },
+                "operator",
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        }
+        tx.commit().await.unwrap();
+    }
+    let resolved = {
+        let mut conn = pool.acquire().await.unwrap();
+        crate::tenable_vm::RuleSettings::resolve(&mut conn, &workspace)
+            .await
+            .unwrap()
+    };
+    let clean_collected = crate::tenable_vm::collect_with_settings(
+        &config,
+        Vec::new(),
+        &resolved,
+        crate::tenable_vm::deadline(),
+    )
+    .await;
+    {
+        let mut tx = pool.begin().await.unwrap();
+        crate::tenable_vm::store_run(
+            &mut tx,
+            &config,
+            crate::tenable_vm::Trigger::Manual,
+            Some("operator"),
+            clean_collected,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    let (status, decided_view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{decided_view}");
+    assert_eq!(connector(&decided_view, "tenable_vm")["state"], "healthy");
+    for rule_id in [
+        crate::tenable_vm::rules::SCANNED_RULE_ID,
+        crate::tenable_vm::rules::SLA_RULE_ID,
+    ] {
+        let entry = test_of(&decided_view, "tenable_vm", rule_id);
+        assert_eq!(entry["covers"], true, "{rule_id}: {entry}");
+        assert!(entry["lastCompleteRunAt"].is_string(), "{rule_id}: {entry}");
+        assert_eq!(entry["partialReasons"], json!([]), "{rule_id}: {entry}");
+        assert_eq!(entry["unreadScopes"], json!([]), "{rule_id}: {entry}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn qualys_vmdr_coverage_tracks_unset_settings_and_decided_runs() {
+    use open_compliance_connectors::test_settings::{
+        self, Change as SettingChange, Value as SettingValue,
+    };
+
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let fake = crate::qualys_vmdr::test_support::FakeQualysVmdr::start().await;
+    let (_dir, user_path, pass_path) = crate::qualys_vmdr::test_support::credential_files();
+    let config = crate::qualys_vmdr::Config::with_origin_for_test(
+        &workspace,
+        crate::qualys_vmdr::QualysPlatform::Us1,
+        fake.origin.clone(),
+        user_path,
+        pass_path,
+    );
+
+    let deployment = app(&pool, None).layer(axum::Extension(config.clone()));
+    let operator = sign_in(&pool, &deployment, &workspace, "operator", Role::Operator).await;
+
+    // 1. Run with scan_window_days unset: neither Qualys VMDR rule counts as covered.
+    let unset_settings = crate::qualys_vmdr::RuleSettings::defaults();
+    let unset_collected = crate::qualys_vmdr::collect_with_settings(
+        &config,
+        Vec::new(),
+        &unset_settings,
+        crate::qualys_vmdr::deadline(),
+    )
+    .await;
+    {
+        let mut tx = pool.begin().await.unwrap();
+        crate::qualys_vmdr::store_run(
+            &mut tx,
+            &config,
+            crate::qualys_vmdr::Trigger::Manual,
+            Some("operator"),
+            unset_collected,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    let (status, unset_view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{unset_view}");
+    for rule_id in [
+        crate::qualys_vmdr::rules::SCANNED_RULE_ID,
+        crate::qualys_vmdr::rules::SLA_RULE_ID,
+    ] {
+        let entry = test_of(&unset_view, "qualys_vmdr", rule_id);
+        assert_eq!(entry["covers"], false, "{rule_id}: {entry}");
+        assert!(
+            entry["partialReasons"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|reason| reason == "setting_not_set"),
+            "{rule_id}: {entry}"
+        );
+        assert_eq!(
+            entry["unreadScopes"][0]["targetId"],
+            config.scope_id(),
+            "{rule_id}: {entry}"
+        );
+        assert_eq!(
+            entry["unreadScopes"][0]["kind"], "account",
+            "{rule_id}: {entry}"
+        );
+    }
+
+    // 2. Configure scan_window_days on both Qualys VMDR rules and run clean scan: both rules become
+    // decided and covered.
+    {
+        let mut tx = pool.begin().await.unwrap();
+        for rule_id in [
+            crate::qualys_vmdr::rules::SCANNED_RULE_ID,
+            crate::qualys_vmdr::rules::SLA_RULE_ID,
+        ] {
+            test_settings::change(
+                &mut tx,
+                &workspace,
+                rule_id,
+                &crate::qualys_vmdr::rules::SCAN_WINDOW_DAYS,
+                SettingChange::Operator {
+                    value: SettingValue::Days { days: 7 },
+                },
+                "operator",
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        }
+        tx.commit().await.unwrap();
+    }
+    let resolved = {
+        let mut conn = pool.acquire().await.unwrap();
+        crate::qualys_vmdr::RuleSettings::resolve(&mut conn, &workspace)
+            .await
+            .unwrap()
+    };
+    let clean_collected = crate::qualys_vmdr::collect_with_settings(
+        &config,
+        Vec::new(),
+        &resolved,
+        crate::qualys_vmdr::deadline(),
+    )
+    .await;
+    {
+        let mut tx = pool.begin().await.unwrap();
+        crate::qualys_vmdr::store_run(
+            &mut tx,
+            &config,
+            crate::qualys_vmdr::Trigger::Manual,
+            Some("operator"),
+            clean_collected,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    let (status, decided_view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{decided_view}");
+    assert_eq!(connector(&decided_view, "qualys_vmdr")["state"], "healthy");
+    for rule_id in [
+        crate::qualys_vmdr::rules::SCANNED_RULE_ID,
+        crate::qualys_vmdr::rules::SLA_RULE_ID,
+    ] {
+        let entry = test_of(&decided_view, "qualys_vmdr", rule_id);
+        assert_eq!(entry["covers"], true, "{rule_id}: {entry}");
+        assert!(entry["lastCompleteRunAt"].is_string(), "{rule_id}: {entry}");
+        assert_eq!(entry["partialReasons"], json!([]), "{rule_id}: {entry}");
+        assert_eq!(entry["unreadScopes"], json!([]), "{rule_id}: {entry}");
+    }
+}

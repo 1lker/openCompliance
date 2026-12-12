@@ -64,6 +64,8 @@ pub enum Provider {
     Linear,
     Snyk,
     PeopleJoins,
+    TenableVm,
+    QualysVmdr,
 }
 
 impl Provider {
@@ -106,6 +108,8 @@ impl Provider {
             Self::Linear => "linear",
             Self::Snyk => "snyk",
             Self::PeopleJoins => "people_joins",
+            Self::TenableVm => "tenable_vm",
+            Self::QualysVmdr => "qualys_vmdr",
         }
     }
 

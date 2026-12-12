@@ -1192,11 +1192,13 @@ const KNOWN_FILES: [&str; 45] = [
     "crates/okta/src/okta_connector.rs",
     "crates/onepassword/src/onepassword.rs",
     "crates/pagerduty/src/pagerduty_connector.rs",
+    "crates/qualys-vmdr/src/qualys_vmdr.rs",
     "crates/remediation/src/remediation_tasks.rs",
     "crates/render/src/render_connector.rs",
     "crates/slack/src/slack_connector.rs",
     "crates/snyk/src/snyk.rs",
     "crates/supabase/src/supabase.rs",
+    "crates/tenable-vm/src/tenable_vm.rs",
     "crates/vercel/src/vercel.rs",
     "crates/views/src/test_catalog_routes.rs",
 ];

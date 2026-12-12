@@ -48,6 +48,8 @@ fn base_report() -> Report {
         jira: OptionalConfiguration::Disabled,
         linear: OptionalConfiguration::Disabled,
         snyk: OptionalConfiguration::Disabled,
+        tenable_vm: OptionalConfiguration::Disabled,
+        qualys_vmdr: OptionalConfiguration::Disabled,
     }
 }
 
@@ -1323,6 +1325,211 @@ async fn snyk_offline_check_validates_settings_region_org_id_and_token_file() {
     std::fs::write(&token_file, "snyk-offline-service-account-token\n").unwrap();
     assert_eq!(
         OptionalConfiguration::snyk(load()).await,
+        OptionalConfiguration::Configured
+    );
+}
+
+#[tokio::test]
+async fn tenable_vm_offline_check_validates_settings_deployment_and_key_files() {
+    let directory = tempfile::tempdir().unwrap();
+    let access_file = directory.path().join("tenable-access");
+    let secret_file = directory.path().join("tenable-secret");
+    let policy =
+        crate::access::AccessPolicy::new("https://compliance.example.com", false, false).unwrap();
+
+    let mut ready = base_report();
+    ready.tenable_vm = OptionalConfiguration::Configured;
+    assert!(ready.ready());
+    assert_eq!(
+        serde_json::to_value(&ready).unwrap()["tenableVm"],
+        "configured"
+    );
+
+    let mut invalid = base_report();
+    invalid.tenable_vm = OptionalConfiguration::Invalid;
+    assert!(!invalid.ready());
+    assert_eq!(
+        serde_json::to_value(&invalid).unwrap()["tenableVm"],
+        "invalid"
+    );
+
+    assert_eq!(
+        OptionalConfiguration::tenable_vm(crate::tenable_vm::Config::from_settings(
+            &policy,
+            true,
+            lookup(&[]),
+        ))
+        .await,
+        OptionalConfiguration::Disabled
+    );
+
+    for bad in [
+        vec![
+            ("OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_TENABLE_VM_DEPLOYMENT", "evilcloud"),
+            (
+                "OPEN_COMPLIANCE_TENABLE_VM_ACCESS_KEY_FILE",
+                access_file.to_str().unwrap(),
+            ),
+            (
+                "OPEN_COMPLIANCE_TENABLE_VM_SECRET_KEY_FILE",
+                secret_file.to_str().unwrap(),
+            ),
+        ],
+        vec![
+            ("OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE", "demo"),
+            (
+                "OPEN_COMPLIANCE_TENABLE_VM_ACCESS_KEY_FILE",
+                access_file.to_str().unwrap(),
+            ),
+            (
+                "OPEN_COMPLIANCE_TENABLE_VM_SECRET_KEY_FILE",
+                secret_file.to_str().unwrap(),
+            ),
+        ],
+    ] {
+        assert_eq!(
+            OptionalConfiguration::tenable_vm(crate::tenable_vm::Config::from_settings(
+                &policy,
+                true,
+                lookup(&bad),
+            ))
+            .await,
+            OptionalConfiguration::Invalid
+        );
+    }
+
+    let entries = [
+        ("OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_TENABLE_VM_DEPLOYMENT", "fedcloud"),
+        (
+            "OPEN_COMPLIANCE_TENABLE_VM_ACCESS_KEY_FILE",
+            access_file.to_str().unwrap(),
+        ),
+        (
+            "OPEN_COMPLIANCE_TENABLE_VM_SECRET_KEY_FILE",
+            secret_file.to_str().unwrap(),
+        ),
+    ];
+    let load = || crate::tenable_vm::Config::from_settings(&policy, true, lookup(&entries));
+    assert_eq!(
+        OptionalConfiguration::tenable_vm(load()).await,
+        OptionalConfiguration::Invalid
+    );
+    std::fs::write(&access_file, "tenable-access-key-valid\n").unwrap();
+    assert_eq!(
+        OptionalConfiguration::tenable_vm(load()).await,
+        OptionalConfiguration::Invalid
+    );
+    std::fs::write(&secret_file, "bad;secret\n").unwrap();
+    assert_eq!(
+        OptionalConfiguration::tenable_vm(load()).await,
+        OptionalConfiguration::Invalid
+    );
+    std::fs::write(&secret_file, "tenable-secret-key-valid\n").unwrap();
+    assert_eq!(
+        OptionalConfiguration::tenable_vm(load()).await,
+        OptionalConfiguration::Configured
+    );
+}
+
+#[tokio::test]
+async fn qualys_vmdr_offline_check_validates_settings_platform_and_credential_files() {
+    let directory = tempfile::tempdir().unwrap();
+    let user_file = directory.path().join("qualys-user");
+    let pass_file = directory.path().join("qualys-pass");
+    let policy =
+        crate::access::AccessPolicy::new("https://compliance.example.com", false, false).unwrap();
+
+    let mut ready = base_report();
+    ready.qualys_vmdr = OptionalConfiguration::Configured;
+    assert!(ready.ready());
+    assert_eq!(
+        serde_json::to_value(&ready).unwrap()["qualysVmdr"],
+        "configured"
+    );
+
+    let mut invalid = base_report();
+    invalid.qualys_vmdr = OptionalConfiguration::Invalid;
+    assert!(!invalid.ready());
+    assert_eq!(
+        serde_json::to_value(&invalid).unwrap()["qualysVmdr"],
+        "invalid"
+    );
+
+    assert_eq!(
+        OptionalConfiguration::qualys_vmdr(crate::qualys_vmdr::Config::from_settings(
+            &policy,
+            true,
+            lookup(&[]),
+        ))
+        .await,
+        OptionalConfiguration::Disabled
+    );
+
+    for bad in [
+        vec![
+            ("OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_QUALYS_VMDR_PLATFORM", "XX9"),
+            (
+                "OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE",
+                user_file.to_str().unwrap(),
+            ),
+            (
+                "OPEN_COMPLIANCE_QUALYS_VMDR_PASSWORD_FILE",
+                pass_file.to_str().unwrap(),
+            ),
+        ],
+        vec![
+            ("OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE", "demo"),
+            ("OPEN_COMPLIANCE_QUALYS_VMDR_PLATFORM", "US1"),
+            (
+                "OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE",
+                user_file.to_str().unwrap(),
+            ),
+            (
+                "OPEN_COMPLIANCE_QUALYS_VMDR_PASSWORD_FILE",
+                pass_file.to_str().unwrap(),
+            ),
+        ],
+    ] {
+        assert_eq!(
+            OptionalConfiguration::qualys_vmdr(crate::qualys_vmdr::Config::from_settings(
+                &policy,
+                true,
+                lookup(&bad),
+            ))
+            .await,
+            OptionalConfiguration::Invalid
+        );
+    }
+
+    let entries = [
+        ("OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_QUALYS_VMDR_PLATFORM", "eu2"),
+        (
+            "OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE",
+            user_file.to_str().unwrap(),
+        ),
+        (
+            "OPEN_COMPLIANCE_QUALYS_VMDR_PASSWORD_FILE",
+            pass_file.to_str().unwrap(),
+        ),
+    ];
+    let load = || crate::qualys_vmdr::Config::from_settings(&policy, true, lookup(&entries));
+    assert_eq!(
+        OptionalConfiguration::qualys_vmdr(load()).await,
+        OptionalConfiguration::Invalid
+    );
+    std::fs::write(&user_file, "bad:user\n").unwrap();
+    std::fs::write(&pass_file, "qualys-valid-pass\n").unwrap();
+    assert_eq!(
+        OptionalConfiguration::qualys_vmdr(load()).await,
+        OptionalConfiguration::Invalid
+    );
+    std::fs::write(&user_file, "qualys_reader\n").unwrap();
+    assert_eq!(
+        OptionalConfiguration::qualys_vmdr(load()).await,
         OptionalConfiguration::Configured
     );
 }

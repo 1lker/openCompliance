@@ -72,6 +72,8 @@ const connectorMarkIds: Readonly<Record<string, string>> = {
   atlassian: "jira",
   linear: "linear",
   snyk: "snyk",
+  tenable: "tenable_vm",
+  qualys: "qualys_vmdr",
 };
 
 /**

@@ -67,6 +67,8 @@ pub(crate) struct Report {
     jira: OptionalConfiguration,
     linear: OptionalConfiguration,
     snyk: OptionalConfiguration,
+    tenable_vm: OptionalConfiguration,
+    qualys_vmdr: OptionalConfiguration,
 }
 
 impl Report {
@@ -114,6 +116,8 @@ impl Report {
             && self.jira.valid()
             && self.linear.valid()
             && self.snyk.valid()
+            && self.tenable_vm.valid()
+            && self.qualys_vmdr.valid()
             && self.evidence_store.valid()
             && matches!(self.database, Database::Current)
     }
@@ -259,6 +263,8 @@ pub(crate) async fn inspect() -> Report {
         jira,
         linear,
         snyk,
+        tenable_vm,
+        qualys_vmdr,
     } = inspect_async_connectors().await;
     let (heroku, render, digitalocean, mongodb_atlas) = match runtime_access_configuration() {
         Ok(runtime) if runtime.seed_example => (
@@ -392,5 +398,7 @@ pub(crate) async fn inspect() -> Report {
         jira,
         linear,
         snyk,
+        tenable_vm,
+        qualys_vmdr,
     }
 }

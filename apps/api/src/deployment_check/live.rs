@@ -57,10 +57,12 @@ mod oidc;
 pub(crate) mod okta;
 pub(crate) mod onepassword;
 pub(crate) mod pagerduty;
+pub(crate) mod qualys_vmdr;
 pub(crate) mod render;
 pub(crate) mod rippling;
 pub(crate) mod snyk;
 pub(crate) mod supabase;
+pub(crate) mod tenable_vm;
 mod tls;
 pub(crate) mod vercel;
 
@@ -152,6 +154,10 @@ pub(crate) enum ProbeId {
     LinearWorkspace,
     SnykConnection,
     SnykWorkspace,
+    TenableVmConnection,
+    TenableVmWorkspace,
+    QualysVmdrConnection,
+    QualysVmdrWorkspace,
     TlsCertificate,
     EvidenceDirectory,
     ClockSkew,
@@ -370,6 +376,8 @@ pub(crate) struct Target {
     pub(crate) jira: ConnectorSetup<Arc<crate::jira::Config>, jira::Issue>,
     pub(crate) linear: ConnectorSetup<Arc<crate::linear::Config>, linear::Issue>,
     pub(crate) snyk: ConnectorSetup<Arc<crate::snyk::Config>, snyk::Issue>,
+    pub(crate) tenable_vm: ConnectorSetup<Arc<crate::tenable_vm::Config>, tenable_vm::Issue>,
+    pub(crate) qualys_vmdr: ConnectorSetup<Arc<crate::qualys_vmdr::Config>, qualys_vmdr::Issue>,
     pub(crate) evidence_directory: Option<PathBuf>,
     pub(crate) thresholds: Thresholds,
 }
@@ -420,6 +428,8 @@ impl Target {
             jira: jira::load(policy, shared_oidc),
             linear: linear::load(policy, shared_oidc),
             snyk: snyk::load(policy, shared_oidc),
+            tenable_vm: tenable_vm::load(policy, shared_oidc),
+            qualys_vmdr: qualys_vmdr::load(policy, shared_oidc),
             evidence_directory: setting("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY").map(PathBuf::from),
             thresholds: Thresholds::from_environment(),
         }
@@ -515,6 +525,8 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         jira,
         linear,
         snyk,
+        tenable_vm,
+        qualys_vmdr,
         tls,
         evidence,
         clock,
@@ -566,6 +578,8 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         jira::probes(&target.jira, scope),
         linear::probes(&target.linear, scope),
         snyk::probes(&target.snyk, scope),
+        tenable_vm::probes(&target.tenable_vm, scope),
+        qualys_vmdr::probes(&target.qualys_vmdr, scope),
         tls::certificate(&target.origin, target.thresholds.tls_warning_days),
         evidence::directory(
             target.evidence_directory.as_deref(),
@@ -612,6 +626,8 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
     probes.extend(jira);
     probes.extend(linear);
     probes.extend(snyk);
+    probes.extend(tenable_vm);
+    probes.extend(qualys_vmdr);
     probes.extend(workspaces);
     probes.push(evidence);
     probes.push(clock);

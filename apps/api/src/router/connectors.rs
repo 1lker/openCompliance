@@ -38,10 +38,12 @@ pub(super) fn routes() -> ApiRoutes {
         .merge(open_compliance_okta::routes())
         .merge(open_compliance_onepassword::routes())
         .merge(open_compliance_pagerduty::routes())
+        .merge(open_compliance_qualys_vmdr::routes())
         .merge(open_compliance_render::routes())
         .merge(open_compliance_slack::routes())
         .merge(open_compliance_snyk::routes())
         .merge(open_compliance_supabase::routes())
+        .merge(open_compliance_tenable_vm::routes())
         .merge(open_compliance_vercel::routes())
         .route(
             "/connectors/google-cloud",

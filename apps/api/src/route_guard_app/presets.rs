@@ -472,6 +472,12 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::GET, "/api/connectors/snyk"),
         (Method::POST, "/api/connectors/snyk/runs"),
         (Method::POST, "/api/connectors/snyk/schedule"),
+        (Method::GET, "/api/connectors/tenable-vm"),
+        (Method::POST, "/api/connectors/tenable-vm/runs"),
+        (Method::POST, "/api/connectors/tenable-vm/schedule"),
+        (Method::GET, "/api/connectors/qualys-vmdr"),
+        (Method::POST, "/api/connectors/qualys-vmdr/runs"),
+        (Method::POST, "/api/connectors/qualys-vmdr/schedule"),
         (Method::GET, "/api/people-joins"),
         (Method::POST, "/api/people-joins/screening-imports"),
         (Method::POST, "/api/people-joins/training-imports"),
@@ -970,6 +976,8 @@ const DEEL: &str = "/api/connectors/deel";
 const JIRA: &str = "/api/connectors/jira";
 const LINEAR: &str = "/api/connectors/linear";
 const SNYK: &str = "/api/connectors/snyk";
+const TENABLE_VM: &str = "/api/connectors/tenable-vm";
+const QUALYS_VMDR: &str = "/api/connectors/qualys-vmdr";
 const PEOPLE_JOINS: &str = "/api/people-joins";
 const REVIEWS: &str = "/api/controls/1/reviews";
 const POLICIES: &str = "/api/program/policies";
@@ -1236,6 +1244,24 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 166] = [
     (Preset::Administrator, "GET", SNYK, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", SNYK, Pinned::Refused),
     (Preset::Contributor, "GET", SNYK, Pinned::Refused),
+    // And Tenable VM.
+    (Preset::Administrator, "GET", TENABLE_VM, Pinned::Admitted),
+    (
+        Preset::ComplianceManager,
+        "GET",
+        TENABLE_VM,
+        Pinned::Refused,
+    ),
+    (Preset::Contributor, "GET", TENABLE_VM, Pinned::Refused),
+    // And Qualys VMDR.
+    (Preset::Administrator, "GET", QUALYS_VMDR, Pinned::Admitted),
+    (
+        Preset::ComplianceManager,
+        "GET",
+        QUALYS_VMDR,
+        Pinned::Refused,
+    ),
+    (Preset::Contributor, "GET", QUALYS_VMDR, Pinned::Refused),
     // And People joins.
     (Preset::Administrator, "GET", PEOPLE_JOINS, Pinned::Admitted),
     (

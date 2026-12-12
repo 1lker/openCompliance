@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 65,
+  "version": 66,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -4034,7 +4034,11 @@
         "crowdstrike-falcon-discover-asset-discovery@1",
         "crowdstrike-falcon-spotlight-scanner-active@1",
         "snyk.repositories-monitored@1",
-        "snyk.critical-high-within-sla@1"
+        "snyk.critical-high-within-sla@1",
+        "tenable-vm.assets-scanned@1",
+        "tenable-vm.critical-high-within-sla@1",
+        "qualys-vmdr.hosts-scanned@1",
+        "qualys-vmdr.critical-high-within-sla@1"
       ],
       "mappings": [
         {

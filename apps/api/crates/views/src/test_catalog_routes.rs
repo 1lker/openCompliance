@@ -25,7 +25,7 @@ use crate::{
     knowbe4, linear, microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
     onepassword,
     page_cursor::{AfterQuery, after_cursor},
-    pagerduty_connector, render_connector, rippling, snyk, supabase,
+    pagerduty_connector, qualys_vmdr, render_connector, rippling, snyk, supabase, tenable_vm,
     test_catalog::{SHIPPED, direct},
     test_catalog_view::{self as view, Catalog, DetailError, RuleDetail, Sources, Viewer},
     vercel,
@@ -74,6 +74,8 @@ pub(crate) type DeelConfig = Option<Extension<Arc<deel::Config>>>;
 pub(crate) type JiraConfig = Option<Extension<Arc<jira::Config>>>;
 pub(crate) type LinearConfig = Option<Extension<Arc<linear::Config>>>;
 pub(crate) type SnykConfig = Option<Extension<Arc<snyk::Config>>>;
+pub(crate) type TenableVmConfig = Option<Extension<Arc<tenable_vm::Config>>>;
+pub(crate) type QualysVmdrConfig = Option<Extension<Arc<qualys_vmdr::Config>>>;
 
 /// Deployment configurations of the platform, device, and code-host connectors bundled into one
 /// extractor so handlers stay within Axum's extractor limit.
@@ -104,6 +106,8 @@ pub struct PlatformConfigs {
     pub jira: JiraConfig,
     pub linear: LinearConfig,
     pub snyk: SnykConfig,
+    pub tenable_vm: TenableVmConfig,
+    pub qualys_vmdr: QualysVmdrConfig,
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
@@ -234,6 +238,16 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             snyk: parts
                 .extensions
                 .get::<Arc<snyk::Config>>()
+                .cloned()
+                .map(Extension),
+            tenable_vm: parts
+                .extensions
+                .get::<Arc<tenable_vm::Config>>()
+                .cloned()
+                .map(Extension),
+            qualys_vmdr: parts
+                .extensions
+                .get::<Arc<qualys_vmdr::Config>>()
                 .cloned()
                 .map(Extension),
         })
@@ -1137,6 +1151,68 @@ pub(crate) async fn sources(
     let people_joins = open_compliance_hr::people_joins::store::health_state(tx, workspace)
         .await
         .map_err(errors::database_unavailable)?;
+    // Tenable VM is configured by the deployment for one workspace; before its first run it reads
+    // as configured.
+    let tenable_vm_configured =
+        tenable_vm::routes::configured_for(&platforms.tenable_vm, workspace).is_some();
+    let tenable_vm = if tenable_vm_configured {
+        match connector_inventory::collection_state(tx, workspace, Provider::TenableVm, true)
+            .await
+            .map_err(errors::database_unavailable)?
+        {
+            CollectionState::Connected => match health::current(tx, workspace, Provider::TenableVm)
+                .await
+                .map_err(errors::database_unavailable)?
+            {
+                HealthState::NotConfigured => HealthState::Configured,
+                recorded => recorded,
+            },
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let tenable_vm_interval_hours = if tenable_vm != HealthState::NotConfigured {
+        tenable_vm::interval_hours(tx, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        None
+    };
+    // Qualys VMDR is configured by the deployment for one workspace; before its first run it reads
+    // as configured.
+    let qualys_vmdr_configured =
+        qualys_vmdr::routes::configured_for(&platforms.qualys_vmdr, workspace).is_some();
+    let qualys_vmdr = if qualys_vmdr_configured {
+        match connector_inventory::collection_state(tx, workspace, Provider::QualysVmdr, true)
+            .await
+            .map_err(errors::database_unavailable)?
+        {
+            CollectionState::Connected => {
+                match health::current(tx, workspace, Provider::QualysVmdr)
+                    .await
+                    .map_err(errors::database_unavailable)?
+                {
+                    HealthState::NotConfigured => HealthState::Configured,
+                    recorded => recorded,
+                }
+            }
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let qualys_vmdr_interval_hours = if qualys_vmdr != HealthState::NotConfigured {
+        qualys_vmdr::interval_hours(tx, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        None
+    };
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
@@ -1179,6 +1255,8 @@ pub(crate) async fn sources(
             (Provider::Linear, linear),
             (Provider::Snyk, snyk),
             (Provider::PeopleJoins, people_joins),
+            (Provider::TenableVm, tenable_vm),
+            (Provider::QualysVmdr, qualys_vmdr),
         ],
         github_installation,
         github_interval_hours,
@@ -1215,6 +1293,8 @@ pub(crate) async fn sources(
         jira_interval_hours,
         linear_interval_hours,
         snyk_interval_hours,
+        tenable_vm_interval_hours,
+        qualys_vmdr_interval_hours,
     })
 }
 

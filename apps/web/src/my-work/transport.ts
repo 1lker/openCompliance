@@ -179,6 +179,8 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   linear: "linear",
   snyk: "snyk",
   people_joins: "connectors",
+  tenable_vm: "connectors",
+  qualys_vmdr: "connectors",
 };
 
 /** The response does not describe the signed-in member's own queue. */

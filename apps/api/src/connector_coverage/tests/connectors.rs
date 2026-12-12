@@ -68,6 +68,8 @@ async fn with_nothing_connected_every_connector_is_not_set_up_and_nothing_is_cov
             "linear",
             "snyk",
             "people_joins",
+            "tenable_vm",
+            "qualys_vmdr",
         ]
     );
     for provider in providers {

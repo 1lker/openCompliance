@@ -274,6 +274,18 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     category: "people",
     setup: { href: null, label: "Open setup guide", guideAnchor: "people-joins-setup" },
   },
+  tenable_vm: {
+    label: "Tenable VM",
+    resources: "Assets and vulnerability findings",
+    category: "security",
+    setup: { href: null, label: "Open setup guide", guideAnchor: "tenable-vulnerability-management-setup" },
+  },
+  qualys_vmdr: {
+    label: "Qualys VMDR",
+    resources: "Hosts and vulnerability detections",
+    category: "security",
+    setup: { href: null, label: "Open setup guide", guideAnchor: "qualys-vmdr-setup" },
+  },
 };
 
 /** The connector whose own screen is at this address; that screen's title carries the connector's mark. */

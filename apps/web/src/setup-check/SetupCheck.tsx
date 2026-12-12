@@ -89,6 +89,10 @@ const probeLabels: Record<ProbeId, string> = {
   linear_workspace: "Linear connector workspace",
   snyk_connection: "Snyk connection",
   snyk_workspace: "Snyk connector workspace",
+  tenable_vm_connection: "Tenable VM connection",
+  tenable_vm_workspace: "Tenable VM connector workspace",
+  qualys_vmdr_connection: "Qualys VMDR connection",
+  qualys_vmdr_workspace: "Qualys VMDR connector workspace",
   tls_certificate: "HTTPS certificate",
   evidence_directory: "Evidence storage",
   clock_skew: "Database clock",
@@ -111,6 +115,8 @@ const connectorIds: readonly ProbeId[] = [
   "bamboohr_connection", "bamboohr_workspace", "deel_connection", "deel_workspace",
   "jira_connection", "jira_workspace", "linear_connection", "linear_workspace",
   "snyk_connection", "snyk_workspace",
+  "tenable_vm_connection", "tenable_vm_workspace",
+  "qualys_vmdr_connection", "qualys_vmdr_workspace",
   "prowler_workspace",
 ];
 
@@ -182,6 +188,10 @@ const connectorMarkIds: Partial<Record<ProbeId, string>> = {
   linear_workspace: "linear",
   snyk_connection: "snyk",
   snyk_workspace: "snyk",
+  tenable_vm_connection: "tenable_vm",
+  tenable_vm_workspace: "tenable_vm",
+  qualys_vmdr_connection: "qualys_vmdr",
+  qualys_vmdr_workspace: "qualys_vmdr",
   prowler_workspace: "prowler",
 };
 

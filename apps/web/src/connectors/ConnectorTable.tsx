@@ -109,6 +109,8 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
         ? `${resources[0]} · all organizations`
         : count(resources.length, "organization", "organizations")
   ),
+  tenable_vm: ({ resources }) => (resources.length > 0 ? count(resources.length, "deployment", "deployments") : providerDisplay.tenable_vm.resources),
+  qualys_vmdr: ({ resources }) => (resources.length > 0 ? count(resources.length, "platform", "platforms") : providerDisplay.qualys_vmdr.resources),
   // The AWS account comes first; the Regions follow, and none configured means every enabled Region.
   aws: ({ resources }) => (resources.length <= 1 ? "Every enabled Region" : count(resources.length - 1, "Region", "Regions")),
   supabase: ({ resources }) => count(resources.length, "organization", "organizations"),

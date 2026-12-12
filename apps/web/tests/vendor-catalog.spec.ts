@@ -1632,6 +1632,8 @@ test("catalogMark maps every shipped catalog vendor to its connector or vendor m
     atlassian: "jira",
     linear: "linear",
     snyk: "snyk",
+    tenable: "tenable_vm",
+    qualys: "qualys_vmdr",
   };
   const byId = new Map(shipped.map((vendor) => [vendor.id, vendor]));
 
