@@ -1137,14 +1137,16 @@ async fn revision(
     id: i64,
     number: i32,
 ) -> Result<PolicyRevision, AppError> {
-    sqlx::query_as(&format!("SELECT {REVISION_SELECT_BODY} AND draft.revision=$3"))
-        .bind(&member.workspace_id)
-        .bind(id)
-        .bind(number)
-        .fetch_optional(connection)
-        .await
-        .map_err(errors::database_unavailable)?
-        .ok_or_else(not_found)
+    sqlx::query_as(&format!(
+        "SELECT {REVISION_SELECT_BODY} AND draft.revision=$3"
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(number)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)
 }
 
 async fn revision_with_creation_digest(
