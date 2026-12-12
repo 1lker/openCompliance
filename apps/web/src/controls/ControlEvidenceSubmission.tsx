@@ -13,7 +13,7 @@ import type { WorkspaceAccess } from "../api";
 import { classificationLabels, type Classification } from "../evidence-documents/transport";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
-import { isValidText } from "../shared/decoders";
+import { isValidText, trimProgramText } from "../shared/decoders";
 import { TITLE_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
@@ -68,7 +68,13 @@ function ExistingEvidence({ access, request, selected, onSelect, onScopeError }:
             )} />
           ))}
         </Rows>
-      ) : catalogue.page && <Text as="p" color="secondary">No evidence for this revision in the loaded records.</Text>}
+      ) : catalogue.page && (
+        <Text as="p" color="secondary">
+          {cursor !== null
+            ? "No evidence for this revision on this page. Load older records to check earlier entries."
+            : "No evidence is recorded on this control yet. Upload a file or reference a document kept elsewhere instead."}
+        </Text>
+      )}
       <ScopePageActions label="existing evidence" status={catalogue.status} hasOlder={cursor !== null}
         load={() => void catalogue.load(cursor)} />
     </ContentStack>
@@ -107,7 +113,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
       return;
     }
     const next: Record<string, string> = {};
-    const name = title.trim();
+    const name = trimProgramText(title);
     if (!isValidText(name, TITLE_MAX)) next.title = "Enter a title of up to 160 characters.";
     if (!isControlDate(evidenceOn)) next.evidenceOn = "Enter the date the evidence is about.";
     const declared = period();
@@ -116,9 +122,13 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
     if (method === "file" && (!file || file.size === 0)) next.file = "Choose a file to upload.";
     let metadata;
     if (method === "reference") {
-      const checksum = digest.trim().toLowerCase();
-      metadata = { title: name, evidenceOn: evidenceOn ?? "", documentReference: reference.trim(),
-        documentDigest: checksum.startsWith("sha256:") ? checksum : `sha256:${checksum}` };
+      const checksum = trimProgramText(digest).toLowerCase();
+      metadata = {
+        title: name,
+        evidenceOn: evidenceOn ?? "",
+        documentReference: trimProgramText(reference),
+        documentDigest: checksum ? (checksum.startsWith("sha256:") ? checksum : `sha256:${checksum}`) : null,
+      };
       const failure = validateEvidenceMetadata(metadata);
       if (failure?.field === "documentReference") next.reference = failure.message;
       else if (failure?.field === "documentDigest") next.digest = failure.message;
@@ -132,8 +142,9 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
 
   const status = (key: string) => problems[key] ? { type: "error" as const, message: problems[key] } : undefined;
   return (
-    <FormDrawer title="Submit evidence" subtitle={`${request.controlTitle} · Revision ${request.controlRevision}`} size="wide"
-      onClose={onCancel} onSubmit={submit} submitLabel="Submit evidence" isSubmitting={busy} isDirty={dirty}
+    <FormDrawer title="Submit evidence" subtitle={`${request.controlTitle} (Revision ${request.controlRevision})`} size="wide"
+      onClose={onCancel} onSubmit={submit} submitLabel="Submit evidence" isSubmitting={busy}
+      isSubmitDisabled={method === "existing" && !existing} isDirty={dirty}
       error={serverError.shown} onFormChange={serverError.edited}>
       <TightStack>
         <WrittenText as="p" weight="semibold">{request.prompt}</WrittenText>
@@ -173,19 +184,19 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
           )}
           {method === "reference" && (
             <>
-              <TextInput label="Document reference" description="Identifier or location of the file kept outside Open Compliance."
+              <TextInput label="Document reference" description="URL, folder path, or identifier of the file kept outside Open Compliance."
                 value={reference} onChange={setReference} status={status("reference")} isDisabled={busy} />
-              <TextInput label="File checksum" description="64-character checksum from the file (the sha256: prefix is optional)."
+              <TextInput label="File checksum" isOptional description="64-character checksum from the file (the sha256: prefix is optional)."
                 value={digest} onChange={setDigest} autoCapitalize="none" status={status("digest")} isDisabled={busy} />
             </>
           )}
-          <DateField label="Evidence date" description="The day the evidence is about. Can't be later than today."
+          <DateField label="Evidence date" description="Today or earlier."
             value={evidenceOn} onChange={setEvidenceOn} status={status("evidenceOn")} isDisabled={busy} />
           {!request.period && (
             <>
               <DateField label="Covers from" value={coversFrom} onChange={setCoversFrom} isOptional isDisabled={busy}
                 status={status("period")} />
-              <DateField label="Covers to" description="When the evidence is about a period, its last day. Can't be later than today."
+              <DateField label="Covers to"
                 value={coversTo} onChange={setCoversTo} isOptional isDisabled={busy} />
             </>
           )}

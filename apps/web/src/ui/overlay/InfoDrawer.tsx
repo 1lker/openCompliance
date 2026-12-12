@@ -1,7 +1,7 @@
 import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Mark } from "../marks/Mark";
 import type { MarkRef } from "../marks/manifest";
@@ -13,6 +13,7 @@ import {
   hasOpenMenuOrListbox,
   isDialogElementOpen,
   OverlayPresenceReset,
+  placeToastViewport,
   raiseToastViewport,
   useDrawerClosingState,
   useDrawerPresenceSync,
@@ -161,6 +162,14 @@ export function InfoDrawer({ title, mark, subtitle, size = "wide", isOpen, onClo
     },
     isClosing,
   );
+
+  const hasFooter = Boolean(retained.footer);
+  useLayoutEffect(() => {
+    placeToastViewport();
+    if (!effectiveOpen) return;
+    const frame = window.requestAnimationFrame(raiseToastViewport);
+    return () => window.cancelAnimationFrame(frame);
+  }, [effectiveOpen, hasFooter]);
 
   const titleNode = retained.mark ? <Mark {...retained.mark} size="lg" inline>{retained.title}</Mark> : retained.title;
 
