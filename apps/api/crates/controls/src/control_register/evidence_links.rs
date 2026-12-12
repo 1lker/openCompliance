@@ -13,6 +13,7 @@ use utoipa::ToSchema;
 
 use super::{
     ControlActivity, ControlQuery, PAGE_SIZE, invalid, not_found, positive_id, record_activity,
+    retirement::require_not_retired,
     revisions::{current_revision, require_control},
 };
 use crate::{
@@ -276,6 +277,7 @@ pub async fn attach(
     input.validate(&member)?;
     require_control(&mut tx, &member, id, true).await?;
     super::revisions::require_own_control(&mut tx, &member, id).await?;
+    require_not_retired(&mut tx, &member, id).await?;
 
     let (link, created) = ensure_link_row(
         &state,

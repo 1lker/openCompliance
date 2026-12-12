@@ -33,6 +33,7 @@ use crate::{
             periods::{PersonRef, person},
         },
         record_activity,
+        retirement::require_not_retired,
         revisions::require_control,
     },
     errors::{self, conflict, invalid, invalid_code},
@@ -315,7 +316,7 @@ fn register_sql() -> String {
             FROM program_controls c
             {LATEST_CONTROL_REVISION}
             {freshness}
-            WHERE c.workspace_id=$1 AND EXISTS (SELECT 1 FROM control_evidence_requests listed
+            WHERE c.workspace_id=$1 AND c.retired_at IS NULL AND EXISTS (SELECT 1 FROM control_evidence_requests listed
                 WHERE (listed.workspace_id,listed.control_id)=(c.workspace_id,c.id))
          ), classified AS MATERIALIZED (
             SELECT request.workspace_id,request.control_id,request.id,request.due_on,request.assignee_member_id,
@@ -599,6 +600,7 @@ async fn lock_controls(
     let controls: BTreeSet<i64> = keys.iter().map(|&(control_id, _)| control_id).collect();
     for control_id in controls {
         require_control(connection, member, control_id, true).await?;
+        require_not_retired(connection, member, control_id).await?;
     }
     Ok(())
 }
