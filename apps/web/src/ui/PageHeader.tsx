@@ -15,12 +15,14 @@ import {
   useContext,
   useId,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
   type MouseEvent,
   type ReactElement,
   type ReactNode,
   type Ref,
+  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import { useIsNarrow, useMediaQuery } from "./breakpoints";
@@ -101,27 +103,40 @@ function isHeaderMenu(node: ReactNode): node is HeaderMenu {
   return isValidElement(node) && (node.type === PageHeaderMenu || node.type === MoreMenu);
 }
 
-/** A button the "..." can carry as an item: it runs a handler or opens a link, and needs nothing a menu row cannot hold. */
+/**
+ * A button the "..." can carry as an item: it runs a handler or opens a link, and needs nothing a menu row cannot
+ * hold. A button with a tooltip, a description, its own accessible name or an id stays where the caller put it, so
+ * its reason, name and anchor never change with the width.
+ */
 function isFoldable(button: ActionButton): boolean {
-  const { label, children, onClick, clickAction, href, as, form, type, endContent } = button.props;
+  const { label, children, onClick, clickAction, href, as, form, type, endContent, tooltip, id } = button.props;
   return (
     (onClick !== undefined || clickAction !== undefined || href !== undefined)
     && as === undefined
     && form === undefined
     && endContent === undefined
+    && tooltip === undefined
+    && id === undefined
+    && button.props["aria-describedby"] === undefined
+    && button.props["aria-label"] === undefined
     && (type === undefined || type === "button")
     && (typeof label === "string" || typeof children === "string")
   );
 }
 
-function toMenuItem(button: ActionButton): DropdownMenuOption {
+/**
+ * The folded button's handler sees the "..." trigger as the event's `currentTarget`: the menu item unmounts as the
+ * menu closes, and a handler that keeps `currentTarget` as the opener of a drawer needs an element that survives.
+ */
+function toMenuItem(button: ActionButton, trigger: RefObject<HTMLButtonElement | null>): DropdownMenuOption {
   const { label, children, onClick, clickAction, href, target, rel, isDisabled, isLoading, variant } = button.props;
   return {
     label: typeof children === "string" ? children : label,
     onClick: onClick || clickAction
       ? (event: MouseEvent) => {
-        if (onClick) onClick(event as MouseEvent<HTMLButtonElement>);
-        else void clickAction?.(event as MouseEvent<HTMLButtonElement>);
+        const opener = trigger.current ? Object.create(event, { currentTarget: { value: trigger.current } }) : event;
+        if (onClick) onClick(opener as MouseEvent<HTMLButtonElement>);
+        else void clickAction?.(opener as MouseEvent<HTMLButtonElement>);
       }
       : undefined,
     href,
@@ -137,7 +152,7 @@ function menuItemCount(items: DropdownMenuOption[]): number {
 }
 
 type ArrangedActions = {
-  /** Anything the header cannot classify: it stays where the caller put it, before the secondaries. */
+  /** Anything the header cannot classify or fold, such as a button with an id: it stays where the caller put it, before the secondaries. */
   lead: ReactNode[];
   /** The visible secondary buttons: one beside a primary, and the caller's own when the page has no primary. */
   secondaries: ActionButton[];
@@ -157,6 +172,7 @@ function arrangeActions(
   nodes: ActionNode[],
   narrow: boolean,
   title: string,
+  trigger: RefObject<HTMLButtonElement | null>,
 ): ArrangedActions {
   const primaryButton = nodes.find(({ node }) => isButton(node) && node.props.variant === "primary")?.node as ActionButton | undefined;
   const lead: ReactNode[] = [];
@@ -190,21 +206,27 @@ function arrangeActions(
   } else {
     visible = [];
   }
-  const folded = [...choosable, ...forcedIntoMenu].filter((button) => !visible.includes(button)).map(toMenuItem);
+  const folded = [...choosable, ...forcedIntoMenu].filter((button) => !visible.includes(button)).map((button) => toMenuItem(button, trigger));
 
   const merged: DropdownMenuOption[] = folded.length > 0 && menuItems.length > 0
     ? [...folded, { type: "divider" }, ...menuItems]
     : [...folded, ...menuItems];
   const baseMenu = menus[0];
+  const callerRef = baseMenu?.props.ref;
+  const triggerRef = (node: HTMLButtonElement | null) => {
+    trigger.current = node;
+    if (typeof callerRef === "function") callerRef(node);
+    else if (callerRef) callerRef.current = node;
+  };
   const menu = merged.length === 0
     ? undefined
     : baseMenu
-      ? cloneElement(baseMenu, { items: merged })
-      : <PageHeaderMenu key="header-menu" label={`More actions for ${title}`} items={merged} />;
+      ? cloneElement(baseMenu, { items: merged, ref: triggerRef })
+      : <PageHeaderMenu key="header-menu" ref={triggerRef} label={`More actions for ${title}`} items={merged} />;
 
   const filled = (button: ActionButton) => (narrow ? cloneElement(button, { width: "100%" }) : button);
   return {
-    lead,
+    lead: lead.map((node) => (isButton(node) ? filled(node) : node)),
     secondaries: visible.map(filled),
     menu,
     primary: [...tail, ...(primaryButton ? [filled(primaryButton)] : [])],
@@ -254,7 +276,8 @@ export function PageHeader({
   collectActionNodes(primaryAction, "primary", "p", nodes);
   collectActionNodes(secondaryActions, "secondary", "s", nodes);
   collectActionNodes(actions, "actions", "a", nodes);
-  const arranged = arrangeActions(nodes, narrow, title);
+  const menuTrigger = useRef<HTMLButtonElement | null>(null);
+  const arranged = arrangeActions(nodes, narrow, title, menuTrigger);
   const slot = areaRefs ? <div ref={areaRefs.actions} className="oc-portal-slot" /> : null;
   const hasActions = nodes.length > 0 || areaRefs !== undefined;
 

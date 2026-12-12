@@ -418,6 +418,38 @@ for (let start = 0; start < operatorViews.length; start += VIEW_BATCH_SIZE) {
   });
 }
 
+test("the Frameworks header places Import custom pack and Add starter controls like every other page", { tag: "@narrow" }, async ({ page }) => {
+  const width = page.viewportSize()?.width ?? 1440;
+  await mockOperatorWorkspace(page);
+  await page.goto(viewPaths.frameworks);
+  const header = pageHeader(page);
+  const title = header.getByRole("heading", { level: 1, name: "Frameworks", exact: true });
+  const primary = header.getByRole("button", { name: "Add starter controls", exact: true });
+  const menu = header.getByRole("button", { name: "More framework actions", exact: true });
+  await expect(primary).toBeVisible();
+  const [headerBox, titleBox, primaryBox] = await Promise.all([header.boundingBox(), title.boundingBox(), primary.boundingBox()]);
+  expect(headerBox && titleBox && primaryBox, "header boxes").toBeTruthy();
+  if (width >= 640) {
+    await expect(menu, "no menu from 640 px up").toHaveCount(0);
+    expect(await actionLabels(header.locator(".oc-header-actions")), "secondary, then the primary last").toEqual(["Import custom pack", "Add starter controls"]);
+    expect(Math.abs((primaryBox!.y + primaryBox!.height / 2) - (titleBox!.y + titleBox!.height / 2)), "primary level with the title")
+      .toBeLessThanOrEqual(titleBox!.height);
+    return;
+  }
+  await expect(menu, "the menu sits beside the title").toBeVisible();
+  const menuBox = await menu.boundingBox();
+  expect(menuBox!.y, "menu shares the title line").toBeLessThan(titleBox!.y + titleBox!.height);
+  expect(menuBox!.y + menuBox!.height, "menu shares the title line").toBeGreaterThan(titleBox!.y);
+  expect(primaryBox!.y, "primary is under the title line").toBeGreaterThanOrEqual(titleBox!.y + titleBox!.height);
+  expect(primaryBox!.width, `primary fills the header (${Math.round(primaryBox!.width)} vs ${Math.round(headerBox!.width)})`)
+    .toBeGreaterThanOrEqual(headerBox!.width - 2);
+  await expect(header.getByRole("button", { name: "Import custom pack", exact: true }), "Import custom pack is a menu item, not a second bar").toHaveCount(0);
+  await menu.click();
+  await expect(page.getByRole("menuitem", { name: "Import custom pack", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+});
+
 test("each navigation label is the title of the page it opens", async ({ page }) => {
   await mockOperatorWorkspace(page);
   await page.goto(viewPaths.overview);
