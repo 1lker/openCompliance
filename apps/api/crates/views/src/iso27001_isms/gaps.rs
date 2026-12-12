@@ -20,8 +20,8 @@ pub(super) fn build_gaps(
             kind: IsmsGapKind::AnnexAUnlinked,
             severity: IsmsGapSeverity::High,
             reference_code: Some(row.identifier.clone()),
-            title: format!("{} — {}", row.identifier, row.title),
-            detail: "Applicable Annex A requirement has no mapped workspace control.".to_owned(),
+            title: row.title,
+            detail: "No control mapped.".to_owned(),
             target_kind: "soa_entry".to_owned(),
             target_id: row.identifier,
             secondary_id: None,
@@ -141,15 +141,15 @@ pub(super) fn build_gaps(
             };
             let detail = match pol_gap.state {
                 "control_not_adopted" => format!(
-                    "Required policy carrier control is not adopted ({}).",
+                    "Required starter control is not adopted yet ({}).",
                     pol_gap.requirements.join(", ")
                 ),
                 "no_policy_linked" => format!(
-                    "No policy is linked to the carrier control ({}).",
+                    "No policy is linked to the required control ({}).",
                     pol_gap.requirements.join(", ")
                 ),
                 _ => format!(
-                    "Linked policy does not have a published revision in force ({}).",
+                    "Linked policy is not in force yet ({}).",
                     pol_gap.requirements.join(", ")
                 ),
             };

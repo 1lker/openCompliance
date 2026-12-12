@@ -58498,6 +58498,8 @@ export interface operations {
                 state?: components["schemas"]["RequirementState"];
                 /** @description Only this requirement and its descendants */
                 section?: string;
+                /** @description Preview an inactive framework's requirements without activating it */
+                preview?: boolean;
             };
             header?: never;
             path: {

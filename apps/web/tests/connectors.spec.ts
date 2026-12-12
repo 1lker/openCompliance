@@ -2001,7 +2001,7 @@ test("invalidates connector coverage after connector actions and framework chang
   await expect(page.getByRole("heading", { name: "Frameworks", level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "Actions for ISO/IEC 27001" }).click();
   await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
-  await page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" }).getByRole("button", { name: "Activate framework" }).click();
+  await page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" }).getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
 
   const readsBeforeReturn = coverageReads;

@@ -298,6 +298,9 @@ test("maps and unmaps active framework requirements from the Mappings tab and re
   const initialReadinessReads = readinessReads.length;
 
   await page.getByRole("link", { name: control.title, exact: true }).click();
+  await page.getByRole("dialog", { name: control.title, exact: true })
+    .getByRole("link", { name: "Open full record", exact: true })
+    .click();
   await page.getByRole("button", { name: "Mappings", exact: true }).click();
 
   const section = page.getByRole("region", { name: "Framework requirements", exact: true });
@@ -332,6 +335,9 @@ test("maps and unmaps active framework requirements from the Mappings tab and re
 
   // Return in-app to the control, unmap CC6.1, and click Undo in the toast to restore it cleanly.
   await page.getByRole("link", { name: control.title, exact: true }).click();
+  await page.getByRole("dialog", { name: control.title, exact: true })
+    .getByRole("link", { name: "Open full record", exact: true })
+    .click();
   await page.getByRole("button", { name: "Mappings", exact: true }).click();
   const cc61Row = mappedList.getByRole("listitem").filter({ hasText: "CC6.1" });
   await cc61Row.getByRole("button", { name: "More actions for CC6.1", exact: true }).click();
@@ -351,6 +357,9 @@ test("maps and unmaps active framework requirements from the Mappings tab and re
 
   // Unmap CC6.1 again without Undo and follow CC8.1 in-app to confirm readiness drops back to 50%.
   await page.getByRole("link", { name: control.title, exact: true }).click();
+  await page.getByRole("dialog", { name: control.title, exact: true })
+    .getByRole("link", { name: "Open full record", exact: true })
+    .click();
   await page.getByRole("button", { name: "Mappings", exact: true }).click();
   await mappedList.getByRole("listitem").filter({ hasText: "CC6.1" })
     .getByRole("button", { name: "More actions for CC6.1", exact: true }).click();
