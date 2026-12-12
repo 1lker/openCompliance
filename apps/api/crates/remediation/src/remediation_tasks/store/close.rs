@@ -14,6 +14,7 @@ use crate::access::{self, Member};
 struct CloseTask {
     source_kind: SourceKind,
     closure_note: Option<String>,
+    failure_run_id: Option<i64>,
     failure_check_id: Option<String>,
     verified_at: Option<DateTime<Utc>>,
     proof_check_id: Option<String>,
@@ -36,13 +37,14 @@ pub(crate) async fn close(
     let CloseTask {
         source_kind: kind,
         closure_note: recorded,
+        failure_run_id,
         failure_check_id,
         verified_at,
         proof_check_id,
         fix_document_id,
     } = sqlx::query_as::<_, CloseTask>(
-        "SELECT source_kind, closure_note, failure_check_id, verified_at, proof_check_id,
-                fix_document_id
+        "SELECT source_kind, closure_note, failure_run_id, failure_check_id, verified_at,
+                proof_check_id, fix_document_id
          FROM remediation_tasks WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
     )
     .bind(workspace)
@@ -121,20 +123,23 @@ pub(crate) async fn close(
             }
             let provider = match kind {
                 SourceKind::GithubScheduledCheck => Some("github".to_owned()),
-                SourceKind::ConnectorCheck => match failure_check_id.as_deref() {
-                    Some(check_id) => {
-                        sqlx::query_scalar::<_, String>(
-                            "SELECT provider FROM connector_check_records
-                             WHERE workspace_id = $1 AND check_id = $2
-                               AND target_id NOT LIKE 'prowler:%'",
-                        )
-                        .bind(workspace)
-                        .bind(check_id)
-                        .fetch_optional(&mut **tx)
-                        .await?
-                    }
-                    None => None,
-                },
+                SourceKind::ConnectorCheck => {
+                    let recorded_provider = match failure_check_id.as_deref() {
+                        Some(check_id) => {
+                            sqlx::query_scalar::<_, String>(
+                                "SELECT provider FROM connector_check_records
+                                 WHERE workspace_id = $1 AND check_id = $2
+                                   AND target_id NOT LIKE 'prowler:%'",
+                            )
+                            .bind(workspace)
+                            .bind(check_id)
+                            .fetch_optional(&mut **tx)
+                            .await?
+                        }
+                        None => None,
+                    };
+                    recorded_provider.or_else(|| failure_run_id.map(|_| "github".to_owned()))
+                }
                 _ => None,
             };
             let Some(provider) = provider else {

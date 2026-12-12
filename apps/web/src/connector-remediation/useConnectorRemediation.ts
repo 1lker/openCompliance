@@ -21,7 +21,7 @@ export type WriteFailure =
   | "failed";
 
 /** What the operator chose in the drawer; a due date other than the default carries a reason. */
-export type Assignment = { ownerMemberId: string; severity: Severity; dueOn?: string; dueReason?: string };
+export type Assignment = { ownerMemberId: string; severity?: Severity; dueOn?: string; dueReason?: string };
 
 export function failureOf(error: unknown): WriteFailure {
   if (!(error instanceof ApiError)) return "failed";
@@ -145,13 +145,17 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
     }
   }, [access, authFailure, checkId, queryClient, toast]);
 
-  const changeOwner = useCallback(async (ownerMemberId: string, severity: Severity, requestId: string) => {
+  const changeOwner = useCallback(async (
+    ownerMemberId: string,
+    severity: Severity | null | undefined,
+    requestId: string,
+  ) => {
     const task = await assignTask(access, {
       requestId,
       sourceKind: "connector_check",
       sourceId: checkId,
       ownerMemberId,
-      severity,
+      ...(severity ? { severity } : {}),
     });
     queryClient.setQueryData<RemediationTask[]>(taskKeyRef.current, (current) => [
       task,

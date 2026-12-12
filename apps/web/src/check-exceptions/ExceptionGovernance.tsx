@@ -199,7 +199,9 @@ function RetestSummary({ retest, placement }: { retest: VerifiedRetest; placemen
         <MetadataListItem label="Observed"><DateText value={retest.observedAt} withTime /></MetadataListItem>
         <MetadataListItem label="Verified by">
           <TightStack>
-            <MemberPerson person={retest.verifiedBy} inline />
+            {retest.verifiedByMemberId
+              ? <MemberPerson person={retest.verifiedBy} inline />
+              : <Text>Passing run</Text>}
             <Text type="supporting" color="secondary"><DateText value={retest.verifiedAt} withTime /></Text>
           </TightStack>
         </MetadataListItem>
@@ -213,7 +215,9 @@ function RetestSummary({ retest, placement }: { retest: VerifiedRetest; placemen
       <Facts placement={placement}>
         <MetadataListItem label="Remediation"><Identifier value={retest.remediationId} label="remediation" /></MetadataListItem>
         <MetadataListItem label="Proof check"><Identifier value={retest.proofCheckId} label="proof check" /></MetadataListItem>
-        <MetadataListItem label="Scheduled run"><Identifier value={retest.proofRunId} label="scheduled run" /></MetadataListItem>
+        {retest.proofRunId && (
+          <MetadataListItem label="Scheduled run"><Identifier value={retest.proofRunId} label="scheduled run" /></MetadataListItem>
+        )}
         <MetadataListItem label="Proof revision fingerprint">
           <Identifier value={retest.proofEvidenceRevisionDigest} label="proof revision fingerprint" />
         </MetadataListItem>

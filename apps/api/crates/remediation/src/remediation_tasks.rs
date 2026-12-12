@@ -69,8 +69,10 @@ pub struct AssignRemediationTask {
     /// The failed check, the check with the noted exception, the finding, or the vendor finding.
     source_id: String,
     owner_member_id: String,
-    /// How urgent the fix is. Fixed when the task is first recorded.
-    severity: Severity,
+    /// How urgent the fix is. Required when opening a new task and fixed once recorded; omitted
+    /// when reassigning a migrated GitHub task that carries no severity.
+    #[serde(default)]
+    severity: Option<Severity>,
     /// Day the fix is due (UTC); the severity's default when absent. Fixed when the task is first
     /// recorded.
     due_on: Option<NaiveDate>,
@@ -616,6 +618,7 @@ fn store_error(error: store::Error) -> AppError {
         // Another member's task reads as not found, as another member's evidence request does.
         store::Error::NotFound | store::Error::NotAssigned => errors::not_found(),
         store::Error::InvalidOwner => errors::invalid_code(ErrorCode::InvalidRemediationOwner),
+        store::Error::SeverityRequired => errors::invalid(),
         store::Error::NotEligible => errors::conflict(ErrorCode::RemediationNotEligible),
         store::Error::DueDateFixed => errors::conflict(ErrorCode::DueDateFixed),
         store::Error::SeverityFixed => errors::conflict(ErrorCode::SeverityFixed),

@@ -3,7 +3,6 @@ import { isValidMemberId } from "../assignment-members/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
 import { peopleOf, personOf } from "../people/personRecord";
 import { isProgramRecordId } from "../program-scope/transport";
-import type { VerifiedProof } from "../remediation/types";
 import {
   riskAcceptanceReasonCodes, riskAcceptanceReasons, type RiskAcceptanceReason,
 } from "../risk-register/acceptance";
@@ -53,18 +52,28 @@ export type RecordedWithdrawal = {
 };
 export type VerifiedRetest = {
   remediationId: string;
-  proofRunId: string;
+  proofRunId?: string;
   proofCheckId: string;
   proofEvidenceRevisionDigest: string;
   observedAt: string;
   verifiedAt: string;
-  verifiedByMemberId: string;
+  verifiedByMemberId?: string;
   verifiedBy?: PersonRecord;
   linkedAt: string;
   linkedByMemberId: string;
   linkedBy?: PersonRecord;
 };
-export type RetestCandidate = { id: string; proof: VerifiedProof };
+export type RetestCandidate = {
+  id: string;
+  proof: {
+    runId?: string;
+    checkId: string;
+    observedAt: string;
+    verifiedAt: string;
+    verifiedBy?: string;
+    verifiedByPerson?: PersonRecord;
+  };
+};
 export type CheckException = Omit<Proposal, "reasonCode"> & {
   id: string;
   /** The check the exception was recorded on: this run, or another run of the same rule and target. */
@@ -222,13 +231,30 @@ function decodeVerifiedRetest(value: unknown): VerifiedRetest | undefined {
   const {
     remediationId, proofRunId, proofCheckId, proofEvidenceRevisionDigest, observedAt, verifiedAt, verifiedByMemberId, linkedAt, linkedByMemberId,
   } = raw;
-  const people = peopleOf(raw, { verifiedBy: "verifiedByMemberId", linkedBy: "linkedByMemberId" });
-  if (!people || !isProgramRecordId(remediationId) || !isProgramRecordId(proofRunId) || typeof proofCheckId !== "string" || !proofCheckId
+  const hasVerifier = verifiedByMemberId !== undefined && verifiedByMemberId !== null;
+  const people = peopleOf(
+    raw,
+    hasVerifier
+      ? { verifiedBy: "verifiedByMemberId", linkedBy: "linkedByMemberId" }
+      : { linkedBy: "linkedByMemberId" },
+  );
+  if (!people || !isProgramRecordId(remediationId)
+    || (proofRunId !== undefined && proofRunId !== null && !isProgramRecordId(proofRunId))
+    || typeof proofCheckId !== "string" || !proofCheckId
     || typeof proofEvidenceRevisionDigest !== "string" || !digestPattern.test(proofEvidenceRevisionDigest)
     || !timestamp(observedAt) || !timestamp(verifiedAt) || !timestamp(linkedAt)
-    || !isValidMemberId(verifiedByMemberId) || !isValidMemberId(linkedByMemberId)) throw new ExceptionScopeError();
+    || (hasVerifier && !isValidMemberId(verifiedByMemberId))
+    || !isValidMemberId(linkedByMemberId)) throw new ExceptionScopeError();
   return {
-    remediationId, proofRunId, proofCheckId, proofEvidenceRevisionDigest, observedAt, verifiedAt, verifiedByMemberId, linkedAt, linkedByMemberId,
+    remediationId,
+    ...(typeof proofRunId === "string" ? { proofRunId } : {}),
+    proofCheckId,
+    proofEvidenceRevisionDigest,
+    observedAt,
+    verifiedAt,
+    ...(typeof verifiedByMemberId === "string" ? { verifiedByMemberId } : {}),
+    linkedAt,
+    linkedByMemberId,
     ...people,
   };
 }
@@ -437,9 +463,11 @@ export async function saveCheckException(scope: ExceptionScope, draft: Exception
     const saved = result.exception;
     const proof = saved?.verifiedRetest;
     if (!saved || !proof || !sameProposal(saved, exception) || !retainedDecision(saved.decision, exception.decision)
-      || proof.remediationId !== remediation.id || proof.proofRunId !== remediation.proof.runId
+      || proof.remediationId !== remediation.id
+      || (proof.proofRunId ?? undefined) !== (remediation.proof.runId ?? undefined)
       || proof.proofCheckId !== remediation.proof.checkId || proof.observedAt !== remediation.proof.observedAt
-      || proof.verifiedAt !== remediation.proof.verifiedAt || proof.verifiedByMemberId !== remediation.proof.verifiedBy
+      || proof.verifiedAt !== remediation.proof.verifiedAt
+      || (proof.verifiedByMemberId ?? undefined) !== (remediation.proof.verifiedBy ?? undefined)
       || proof.linkedByMemberId !== access.memberId) throw new ExceptionScopeError();
     return result;
   }

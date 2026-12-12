@@ -72,6 +72,7 @@ export default function AssignTaskDrawer({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<WriteFailure | null>(null);
   const [recorded, setRecorded] = useState(false);
+  const existingTask = task !== null;
   const fixedDue = task?.dueOn ?? undefined;
 
   const readDefaults = useCallback((signal: AbortSignal) => {
@@ -102,7 +103,7 @@ export default function AssignTaskDrawer({
   const ready = defaults.phase === "ready" ? defaults.value : null;
   const defaultDue = ready?.defaults.find((item) => item.severity === severity)?.dueOn;
   const defaultPassed = !!ready && !!defaultDue && defaultDue < ready.today;
-  const differs = !fixedDue && !!due && due !== defaultDue;
+  const differs = !existingTask && !!due && due !== defaultDue;
 
   function chooseSeverity(next: Severity) {
     setSeverity(next);
@@ -113,17 +114,17 @@ export default function AssignTaskDrawer({
   }
 
   const missing = !owner ? "Choose an owner."
-    : !severity ? "Choose a severity."
-      : !fixedDue && !due ? "Choose a due date."
+    : !existingTask && !severity ? "Choose a severity."
+      : !existingTask && !due ? "Choose a due date."
         : differs && !reason.trim() ? "Give a reason for the different date."
           : "";
 
   async function submit() {
-    if (missing || busy || !severity) return;
+    if (missing || busy || (!existingTask && !severity)) return;
     setBusy(true);
     setFailure(null);
-    const result = await onAssign(fixedDue
-      ? { ownerMemberId: owner, severity }
+    const result = await onAssign(existingTask
+      ? { ownerMemberId: owner, ...(severity ? { severity } : {}) }
       : { ownerMemberId: owner, severity, dueOn: due, ...(differs && { dueReason: reason.trim() }) });
     setBusy(false);
     if (result) setFailure(result);
@@ -140,17 +141,21 @@ export default function AssignTaskDrawer({
       <PersonPicker access={access} role="operator" label="Owner" value={owner}
         onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy}
         knownPeople={task?.owner ? [task.owner] : undefined} />
-      {fixedDue ? (
-        <Facts placement="stack">
-          {task?.severity && (
-            <MetadataListItem label="Severity">
-              <Text>{SEVERITY_LABEL[task.severity]} · fixed when the task was recorded</Text>
-            </MetadataListItem>
-          )}
-          <MetadataListItem label="Due date">
-            <Text><DateText value={fixedDue} /> · fixed when the task was recorded</Text>
-          </MetadataListItem>
-        </Facts>
+      {existingTask ? (
+        (task?.severity || fixedDue) && (
+          <Facts placement="stack">
+            {task?.severity && (
+              <MetadataListItem label="Severity">
+                <Text>{SEVERITY_LABEL[task.severity]} · fixed when the task was recorded</Text>
+              </MetadataListItem>
+            )}
+            {fixedDue && (
+              <MetadataListItem label="Due date">
+                <Text><DateText value={fixedDue} /> · fixed when the task was recorded</Text>
+              </MetadataListItem>
+            )}
+          </Facts>
+        )
       ) : (
         <>
           {defaults.phase === "error" && (

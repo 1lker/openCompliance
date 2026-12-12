@@ -715,3 +715,251 @@ test("created redacted copy can be viewed in side panel, downloaded, and its fin
   expect(download.suggestedFilename()).toBe("check-chk-red-1-redacted-77.json");
   expect(downloadCalls).toBeGreaterThanOrEqual(2);
 });
+
+test("migrated GitHub task changes owner inline without severity, VerifiedRetestPicker lists connector_check tasks, and reviewers keep read-only remediation visibility", async ({ page }) => {
+  const githubCheck: Check = {
+    id: "chk-gh-migrated-1",
+    title: "Change approval",
+    description: "Pull request #201 merged without independent review on final head aaaaaaa.",
+    repository: "acme/legacy",
+    checkedAt: CHECKED_AT,
+    status: "failed",
+    rule: "The latest effective decision by an independent reviewer must approve the final pull request head before merge.",
+    observations: [
+      {
+        id: "obs-gh-mig-1",
+        label: "Pull request",
+        detail: "acme/legacy#201 merged without independent approval.",
+        recordedAt: CHECKED_AT,
+        source: "GitHub pull request #201",
+      },
+    ],
+    source: {
+      provider: "github",
+      ruleId: "github.change-approval",
+      targetName: "acme/legacy",
+      coverage: "complete",
+      coverageReasons: [],
+      health: "verified",
+    },
+  };
+
+  let migratedTask: Record<string, unknown> = {
+    id: "510",
+    sourceKind: "connector_check",
+    sourceId: githubCheck.id,
+    checkId: githubCheck.id,
+    title: githubCheck.title,
+    targetName: "acme/legacy",
+    provider: "github",
+    connectorDisconnected: false,
+    connectorDisconnectedAt: null,
+    failedAt: CHECKED_AT,
+    owner: priya,
+    unowned: false,
+    severity: null,
+    defaultDueOn: null,
+    dueOn: null,
+    dueReason: null,
+    overdue: false,
+    status: "open",
+    closedBy: null,
+    proofCheckId: null,
+    proofCheckedAt: null,
+    fixDocument: null,
+    fixedAt: null,
+    fixedBy: null,
+    selfVerified: false,
+    fixerMayVerify: false,
+    closureNote: null,
+    vendor: null,
+    verifiedAt: null,
+    verifiedBy: null,
+    history: [
+      { kind: "assigned", actor: priya, owner: priya, recordedAt: CHECKED_AT },
+    ],
+  };
+
+  const assignPayloads: Record<string, unknown>[] = [];
+  await routeBase(page, [githubCheck]);
+  await page.route("**/api/remediations*", (route) => {
+    const req = route.request();
+    if (req.method() === "POST") {
+      const body = req.postDataJSON() as Record<string, unknown>;
+      assignPayloads.push(body);
+      migratedTask = {
+        ...migratedTask,
+        owner: secondOperator,
+        history: [
+          ...(migratedTask.history as Record<string, unknown>[]),
+          { kind: "assigned", actor: priya, owner: secondOperator, recordedAt: "2026-12-12T09:15:00Z" },
+        ],
+      };
+      return route.fulfill({ json: migratedTask });
+    }
+    return route.fulfill({
+      json: {
+        workspaceId: operator.workspaceId,
+        memberId: operator.memberId,
+        tasks: [migratedTask],
+        nextBefore: null,
+      },
+    });
+  });
+
+  await page.goto("/evidence?check=chk-gh-migrated-1");
+  const remediation = page.getByRole("region", { name: "Remediation", exact: true });
+  await expect(remediation).toBeVisible();
+  await remediation.getByRole("button", { name: "Owner: Priya Shah" }).click();
+  await page.getByRole("option", { name: /Marco Alvarez/ }).click();
+  await expect(remediation.getByRole("button", { name: "Owner: Marco Alvarez" })).toBeVisible();
+  expect(assignPayloads).toHaveLength(1);
+  expect(assignPayloads[0]).toMatchObject({
+    sourceKind: "connector_check",
+    sourceId: "chk-gh-migrated-1",
+    ownerMemberId: "marco-alvarez",
+  });
+  expect(assignPayloads[0].severity).toBeUndefined();
+
+  // VerifiedRetestPicker lists a verified connector_check remediation task from /api/remediations?checkId=
+  // and links it via POST .../retest without requiring /api/remediations/github.
+  const verifiedConnectorTask: Record<string, unknown> = {
+    ...migratedTask,
+    id: "511",
+    status: "verified",
+    closedBy: "run",
+    proofCheckId: "chk-gh-passed-201",
+    proofCheckedAt: "2026-12-12T10:00:00Z",
+    verifiedAt: "2026-12-12T10:00:00Z",
+    verifiedBy: null,
+  };
+  let linkedRetest: Record<string, unknown> | undefined;
+  let retestLinks = 0;
+  const approvedException = {
+    id: "612",
+    ownerMemberId: priya.id,
+    owner: priya,
+    proposedByMemberId: priya.id,
+    proposedBy: priya,
+    proposedAt: "2026-12-11T10:00:00Z",
+    reasonCode: "RESIDUAL_RISK_WITHIN_APPETITE",
+    reason: "Approved while remediating.",
+    expiresAt: "2027-01-11T10:00:00Z",
+    state: "approved",
+    decision: {
+      decision: "approved",
+      reason: "Independent approval recorded.",
+      decidedByMemberId: secondOperator.id,
+      decidedBy: secondOperator,
+      decidedAt: "2026-12-11T12:00:00Z",
+      decidedAs: "operator",
+      singleOperator: false,
+    },
+  };
+  await page.route("**/api/remediations?*", (route) => route.fulfill({
+    json: {
+      workspaceId: operator.workspaceId,
+      memberId: operator.memberId,
+      tasks: [verifiedConnectorTask],
+      nextBefore: null,
+    },
+  }));
+  await page.route("**/api/checks/chk-gh-migrated-1/exceptions/612/retest", (route) => {
+    retestLinks += 1;
+    linkedRetest = {
+      remediationId: "511",
+      proofCheckId: "chk-gh-passed-201",
+      proofEvidenceRevisionDigest: REDACTED_DIGEST,
+      observedAt: "2026-12-12T10:00:00Z",
+      verifiedAt: "2026-12-12T10:00:00Z",
+      linkedAt: "2026-12-12T10:05:00Z",
+      linkedByMemberId: priya.id,
+      linkedBy: priya,
+    };
+    return route.fulfill({
+      status: 201,
+      json: {
+        access: operator,
+        checkId: githubCheck.id,
+        evidenceRevisionDigest: DIGEST,
+        eligible: true,
+        exception: { ...approvedException, verifiedRetest: linkedRetest },
+        earlier: [],
+        earlierNextBefore: null,
+        coveredBy: null,
+      },
+    });
+  });
+  await page.route(/\/api\/checks\/chk-gh-migrated-1\/exceptions(?:\?|$)/, (route) => route.fulfill({
+    json: {
+      access: operator,
+      checkId: githubCheck.id,
+      evidenceRevisionDigest: DIGEST,
+      eligible: true,
+      exception: linkedRetest ? { ...approvedException, verifiedRetest: linkedRetest } : approvedException,
+      earlier: [],
+      earlierNextBefore: null,
+      coveredBy: null,
+    },
+  }));
+
+  await page.reload();
+  const governance = page.getByRole("region", { name: "Exception governance", exact: true });
+  await governance.getByRole("button", { name: "Choose verified retest", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Choose verified retest", exact: true });
+  await expect(picker).toContainText("chk-gh-passed-201");
+  await expect(picker).toContainText("Passing run");
+  await picker.getByRole("button", { name: "Link verified retest", exact: true }).click();
+  await expect(picker).toBeHidden();
+  expect(retestLinks).toBe(1);
+  await expect(governance.getByRole("region", { name: "Verified retest", exact: true })).toBeVisible();
+
+  // Reviewer on a failed GitHub check with check.source keeps read-only Remediation visibility
+  // and makes zero operator-only /api/remediations requests.
+  const reviewerAccess: WorkspaceAccess = {
+    workspaceId: operator.workspaceId,
+    memberId: "auditor-1",
+    role: "reviewer",
+  };
+  let reviewerRemediationCalls = 0;
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.route("**/api/session", (route) => route.fulfill({ json: reviewerAccess }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access: reviewerAccess, checks: [githubCheck] } }));
+  await page.route("**/api/checks/*/review", (route) => route.fulfill({
+    json: {
+      ...reviewerAccess,
+      checkId: githubCheck.id,
+      evidenceRevisionDigest: DIGEST,
+      evidence: githubCheck,
+      disposition: "pending_review",
+      currentDisposition: null,
+      dispositionHistory: [],
+      followUps: [],
+    },
+  }));
+  await page.route("**/api/checks/*/exceptions*", (route) => route.fulfill({
+    json: {
+      access: reviewerAccess,
+      checkId: githubCheck.id,
+      evidenceRevisionDigest: DIGEST,
+      eligible: false,
+      exception: null,
+      earlier: [],
+      earlierNextBefore: null,
+      coveredBy: null,
+    },
+  }));
+  await page.route("**/api/remediations*", (route) => {
+    reviewerRemediationCalls += 1;
+    return route.fulfill({ status: 403, json: { error: "forbidden" } });
+  });
+
+  await page.goto("/evidence?check=chk-gh-migrated-1");
+  const reviewerRemediation = page.getByRole("region", { name: "Remediation", exact: true });
+  await expect(reviewerRemediation).toBeVisible();
+  await expect(reviewerRemediation.getByText("Read-only", { exact: true })).toBeVisible();
+  await expect(reviewerRemediation.getByText("Managed by workspace operators.", { exact: true })).toBeVisible();
+  await expect(reviewerRemediation.getByRole("button")).toHaveCount(0);
+  await expect(reviewerRemediation.getByRole("form")).toHaveCount(0);
+  expect(reviewerRemediationCalls).toBe(0);
+});

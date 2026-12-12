@@ -114,6 +114,7 @@ pub(super) fn task_select() -> String {
                 COALESCE(
                     record.provider,
                     CASE WHEN task.source_kind = 'github_scheduled_check'
+                           OR task.failure_run_id IS NOT NULL
                            OR EXISTS (
                                SELECT 1 FROM github_change_captures capture
                                WHERE (capture.workspace_id, capture.check_id)
@@ -145,7 +146,9 @@ pub(super) fn task_select() -> String {
                      WHEN task.closure_note IS NOT NULL THEN 'decision'
                      WHEN task.fix_document_id IS NOT NULL AND task.verified_at IS NOT NULL THEN 'evidence'
                      WHEN task.verified_at IS NOT NULL OR closure.proof_id IS NOT NULL THEN 'run' END AS closed_by,
-                proof.id AS proof_check_id, proof.checked_at AS proof_checked_at,
+                task.proof_run_id::text AS proof_run_id,
+                proof.id AS proof_check_id,
+                COALESCE(proof_run.recorded_at, proof.checked_at) AS proof_checked_at,
                 COALESCE({task_fix_document}, 'null'::jsonb) AS fix_document,
                 task.fixed_at, COALESCE({fixer}, 'null'::jsonb) AS fixed_by,
                 COALESCE(task.verified_at IS NOT NULL AND task.verified_by = task.fixed_by, false) AS self_verified,
@@ -205,8 +208,11 @@ pub(super) fn task_select() -> String {
              SELECT connector_disconnected_at(
                  task.workspace_id,
                  CASE WHEN task.source_kind = 'connector_check'
+                           AND record.provider IS NOT NULL
                            AND record.target_id NOT LIKE 'prowler:%' THEN record.provider
-                      WHEN task.source_kind = 'github_scheduled_check' THEN 'github' END
+                      WHEN task.source_kind = 'github_scheduled_check'
+                        OR (task.source_kind = 'connector_check' AND task.failure_run_id IS NOT NULL)
+                      THEN 'github' END
              ) AS disconnected_at
          ) connector_state
          LEFT JOIN external_findings finding
@@ -235,6 +241,8 @@ pub(super) fn task_select() -> String {
          ) dsr_source ON TRUE
          LEFT JOIN checks proof
            ON (proof.workspace_id, proof.id) = (task.workspace_id, COALESCE(task.proof_check_id, closure.proof_id))
+         LEFT JOIN github_scheduled_check_runs proof_run
+           ON (proof_run.workspace_id, proof_run.id) = (task.workspace_id, task.proof_run_id)
          WHERE task.workspace_id = $1",
         owner = person_json("$1", "task.owner_member_id"),
         owned = member_admitted(REMEDIATION_OWNERS),

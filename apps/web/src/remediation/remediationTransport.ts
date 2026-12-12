@@ -517,7 +517,7 @@ export async function assignFindingRemediation(
     requestId: string;
     findingId: string;
     ownerMemberId: string;
-    severity: Severity;
+    severity?: Severity;
     dueOn?: string;
     dueReason?: string;
   },

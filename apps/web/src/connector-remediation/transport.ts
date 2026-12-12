@@ -79,6 +79,7 @@ export type RemediationTask = {
   /** "fixed": the fix document is recorded and waits for program management to verify it; the task still counts as open. */
   status: "open" | "fixed" | "verified" | "closed_without_proof";
   closedBy: "run" | "evidence" | "decision" | "effectiveness_review" | "without_proof" | null;
+  proofRunId?: string | null;
   proofCheckId: string | null;
   proofCheckedAt: string | null;
   fixDocument: FixDocument | null;
@@ -204,6 +205,7 @@ function decodeTask(value: unknown): RemediationTask {
     overdue: value.overdue === true,
     status: value.status,
     closedBy: closedBy.find((item) => item === value.closedBy) ?? null,
+    ...(text(value.proofRunId) !== null ? { proofRunId: text(value.proofRunId) } : {}),
     proofCheckId: text(value.proofCheckId),
     proofCheckedAt: text(value.proofCheckedAt),
     fixDocument,
@@ -230,6 +232,25 @@ export async function loadCheckTasks(checkId: string, signal?: AbortSignal): Pro
     }));
     if (!isRecord(body) || !Array.isArray(body.tasks)) throw new ApiError(500);
     return body.tasks.map(decodeTask);
+  });
+}
+
+/** Loads a check's tasks while confirming the response matches the active workspace and member scope. */
+export async function loadCheckTasksInScope(
+  checkId: string,
+  workspaceId: string,
+  memberId: string,
+  signal?: AbortSignal,
+): Promise<{ status: "ok"; tasks: RemediationTask[] } | { status: "scope_mismatch" }> {
+  return withRequestTimeout(signal, REMEDIATION_LOOKUP_TIMEOUT_MS, undefined, async (fetchSignal) => {
+    const body = await json(await fetch(`${tasksPath}?${new URLSearchParams({ checkId })}`, {
+      signal: fetchSignal, cache: "no-store",
+    }));
+    if (!isRecord(body) || !Array.isArray(body.tasks)) throw new ApiError(500);
+    if (body.workspaceId !== workspaceId || body.memberId !== memberId) {
+      return { status: "scope_mismatch" };
+    }
+    return { status: "ok", tasks: body.tasks.map(decodeTask) };
   });
 }
 
@@ -273,7 +294,7 @@ export function assignTask(
   access: WorkspaceAccess,
   input: {
     requestId: string; sourceKind: RemediationSourceKind; sourceId: string; ownerMemberId: string;
-    severity: Severity; dueOn?: string; dueReason?: string;
+    severity?: Severity; dueOn?: string; dueReason?: string;
   },
   signal?: AbortSignal,
 ): Promise<RemediationTask> {

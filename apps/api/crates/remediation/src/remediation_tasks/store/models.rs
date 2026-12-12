@@ -56,6 +56,10 @@ pub struct RemediationTask {
     /// exceptions; `fixed` in between), or once program management closed it by decision.
     status: RemediationTaskStatus,
     closed_by: Option<ClosedBy>,
+    /// The GitHub scheduled check run that proved the task fixed, when verified against a scheduled run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    proof_run_id: Option<String>,
     proof_check_id: Option<String>,
     proof_checked_at: Option<DateTime<Utc>>,
     #[sqlx(json)]

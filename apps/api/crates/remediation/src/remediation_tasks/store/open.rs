@@ -79,10 +79,21 @@ pub(crate) async fn open(
         .bind(&input.source_id)
         .fetch_one(&mut **tx)
         .await?;
-        return if kind == input.source_kind
-            && requested.as_deref() == Some(source.as_str())
+        let matches_kind = kind == input.source_kind
+            || (input.source_kind == SourceKind::ConnectorCheck
+                && kind == SourceKind::GithubScheduledCheck);
+        let matches_source = requested.as_deref() == Some(source.as_str())
+            || (input.source_kind == SourceKind::ConnectorCheck
+                && kind == SourceKind::GithubScheduledCheck
+                && source == input.source_id);
+        let matches_severity = match severity {
+            Some(saved) => input.severity.is_none_or(|requested| requested == saved),
+            None => input.severity.is_none(),
+        };
+        return if matches_kind
+            && matches_source
             && owner == input.owner_member_id
-            && severity == Some(input.severity)
+            && matches_severity
             && input.due_on.is_none_or(|due| due_on == Some(due))
             && input
                 .due_reason
@@ -130,6 +141,17 @@ pub(crate) async fn open(
         .bind(&found.subject)
         .execute(&mut **tx)
         .await?;
+    if input.source_kind == SourceKind::ConnectorCheck {
+        sqlx::query(
+            "SELECT pg_advisory_xact_lock(hashtextextended(
+                 jsonb_build_array('remediation-check'::text, $1::text, $2::text)::text, 0
+             ))",
+        )
+        .bind(workspace)
+        .bind(&input.source_id)
+        .execute(&mut **tx)
+        .await?;
+    }
     let organization_rules = github_inventory::organization_rule_ids();
     let existing = sqlx::query_as::<
         _,
@@ -145,7 +167,14 @@ pub(crate) async fn open(
         "SELECT task.id, task.severity, task.due_on, task.due_reason, task.owner_member_id,
                 task.fixed_at IS NOT NULL
          FROM remediation_tasks task
-         WHERE task.workspace_id = $1 AND task.source_kind = $2 AND task.source_id = $3 AND {TASK_OPEN}
+         WHERE task.workspace_id = $1
+           AND (
+               (task.source_kind = $2 AND task.source_id = $3)
+               OR ($2 = 'connector_check'
+                   AND task.source_kind IN ('connector_check', 'github_scheduled_check')
+                   AND task.failure_check_id = $6)
+           )
+           AND {TASK_OPEN}
            AND {current_org}
          ORDER BY task.id DESC LIMIT 1 FOR UPDATE",
         current_org = github_inventory::current_organization_check(
@@ -160,10 +189,12 @@ pub(crate) async fn open(
     .bind(&found.subject)
     .bind(&organization_rules)
     .bind(github_installation.map(|installation| installation.to_string()))
+    .bind(&input.source_id)
     .fetch_optional(&mut **tx)
     .await?;
     let id = match existing {
         None => {
+            let severity = input.severity.ok_or(Error::SeverityRequired)?;
             // Re-evaluate connector-check eligibility and earliest failure after SUBJECT_LOCK and
             // the FOR UPDATE scan on open tasks: under Read Committed, if a concurrent
             // `store::close` just settled the open task without proof, this fresh statement
@@ -181,7 +212,7 @@ pub(crate) async fn open(
             } else {
                 found
             };
-            let default_due_on = input.severity.default_due_on(found.discovered_on)?;
+            let default_due_on = severity.default_due_on(found.discovered_on)?;
             let due_on = input.due_on.unwrap_or(default_due_on);
             if due_on != default_due_on && input.due_reason.is_none() {
                 return Err(Error::DueReasonRequired);
@@ -203,7 +234,7 @@ pub(crate) async fn open(
             .bind(opened_from)
             .bind(&input.owner_member_id)
             .bind(actor)
-            .bind(input.severity)
+            .bind(severity)
             .bind(default_due_on)
             .bind(due_on)
             .bind(input.due_reason.as_deref())
@@ -235,7 +266,7 @@ pub(crate) async fn open(
                 .await?;
             }
             let terms = OpeningTerms {
-                severity: input.severity,
+                severity,
                 default_due_on,
                 due_on,
                 due_reason: input.due_reason.as_deref(),
@@ -251,7 +282,12 @@ pub(crate) async fn open(
             .await?;
             id
         }
-        Some((_, severity, _, _, _, _)) if severity != Some(input.severity) => {
+        Some((_, severity, _, _, _, _))
+            if match severity {
+                Some(saved) => input.severity.is_some_and(|requested| requested != saved),
+                None => input.severity.is_some(),
+            } =>
+        {
             return Err(Error::SeverityFixed);
         }
         Some((_, _, due_on, due_reason, _, _))

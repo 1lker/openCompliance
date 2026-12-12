@@ -1476,6 +1476,722 @@ async fn failed_github_change_approval_check_assigns_on_shared_remediation_path_
     );
 }
 
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn github_change_approval_targets_pull_request_and_keeps_unrelated_prs_separate() {
+    use std::num::NonZeroU64;
+
+    let f = fixture().await;
+    let w = f.workspace.clone();
+    let operator = f.login(&w, "operator", Role::Operator, None).await;
+    let approver = f.login(&w, "approver", Role::Operator, None).await;
+    f.login(&w, "owner1", Role::Operator, None).await;
+    f.login(&w, "owner2", Role::Operator, None).await;
+
+    let repo = crate::github_transport::Repository {
+        owner: "acme",
+        name: "payments",
+    };
+    let failed_snapshot = |merged_at: &str| -> crate::github_approval::ApprovalSnapshot {
+        serde_json::from_value(json!({
+            "authorId": 1,
+            "mergedAt": merged_at,
+            "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "reviewsComplete": true,
+            "dismissalHistoryComplete": true,
+            "reviews": [],
+            "dismissals": []
+        }))
+        .unwrap()
+    };
+    let passed_snapshot: crate::github_approval::ApprovalSnapshot = serde_json::from_value(json!({
+        "authorId": 1,
+        "mergedAt": "2026-01-15T15:00:00Z",
+        "headSha": "cccccccccccccccccccccccccccccccccccccccc",
+        "reviewsComplete": true,
+        "dismissalHistoryComplete": true,
+        "reviews": [{
+            "id": 99,
+            "reviewerId": 2,
+            "reviewerLogin": "reviewer-a",
+            "submittedAt": "2026-01-15T14:30:00Z",
+            "state": "approved",
+            "commitSha": "cccccccccccccccccccccccccccccccccccccccc"
+        }],
+        "dismissals": []
+    }))
+    .unwrap();
+
+    let mut tx = f.pool.begin().await.unwrap();
+    let pr101 = crate::github_store::store_capture(
+        &mut tx,
+        None,
+        &w,
+        &repo,
+        NonZeroU64::new(101).unwrap(),
+        crate::github_transport::Capture {
+            repository_id: NonZeroU64::new(7001),
+            snapshot: failed_snapshot("2026-01-15T12:00:00Z"),
+            review_failure: None,
+            dismissal_failure: None,
+        },
+    )
+    .await
+    .unwrap();
+    let pr102 = crate::github_store::store_capture(
+        &mut tx,
+        None,
+        &w,
+        &repo,
+        NonZeroU64::new(102).unwrap(),
+        crate::github_transport::Capture {
+            repository_id: NonZeroU64::new(7001),
+            snapshot: failed_snapshot("2026-01-15T13:00:00Z"),
+            review_failure: None,
+            dismissal_failure: None,
+        },
+    )
+    .await
+    .unwrap();
+    let pr103 = crate::github_store::store_capture(
+        &mut tx,
+        None,
+        &w,
+        &repo,
+        NonZeroU64::new(103).unwrap(),
+        crate::github_transport::Capture {
+            repository_id: NonZeroU64::new(7001),
+            snapshot: passed_snapshot,
+            review_failure: None,
+            dismissal_failure: None,
+        },
+    )
+    .await
+    .unwrap();
+    // Make PR #103's check strictly newer than PR #101 and PR #102.
+    sqlx::query("UPDATE checks SET checked_at = now() - interval '2 hours' WHERE workspace_id = $1 AND id = $2")
+        .bind(&w).bind(&pr101.check_id).execute(&mut *tx).await.unwrap();
+    sqlx::query("UPDATE checks SET checked_at = now() - interval '1 hour' WHERE workspace_id = $1 AND id = $2")
+        .bind(&w).bind(&pr102.check_id).execute(&mut *tx).await.unwrap();
+    sqlx::query("UPDATE checks SET checked_at = now() - interval '10 minutes' WHERE workspace_id = $1 AND id = $2")
+        .bind(&w).bind(&pr103.check_id).execute(&mut *tx).await.unwrap();
+    tx.commit().await.unwrap();
+
+    // Target IDs are PR-scoped (<repo_id>#<number>), not repository-wide.
+    for (check_id, expected_target) in [
+        (&pr101.check_id, "7001#101"),
+        (&pr102.check_id, "7001#102"),
+        (&pr103.check_id, "7001#103"),
+    ] {
+        let target: String = sqlx::query_scalar(
+            "SELECT target_id FROM connector_check_records WHERE workspace_id = $1 AND check_id = $2",
+        )
+        .bind(&w)
+        .bind(check_id)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+        assert_eq!(target, expected_target);
+    }
+
+    // Later passing PR #103 must neither block nor auto-close failed PR #101 or PR #102,
+    // and separate failed PRs in the same repo get distinct tasks.
+    let due = due_in(14);
+    let (status, task101) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(assignment(&w, "open-101", &pr101.check_id, "owner1", &due)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{task101}");
+    assert_eq!(task101["status"], "open");
+    assert_eq!(task101["proofCheckId"], Value::Null);
+
+    let (status, task102) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(assignment(&w, "open-102", &pr102.check_id, "owner1", &due)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{task102}");
+    assert_eq!(task102["status"], "open");
+    assert_ne!(task101["id"], task102["id"]);
+
+    // Changing owner updates the existing task and never opens a second one.
+    let (status, reassigned) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(json!({
+                "workspaceId": w,
+                "memberId": "operator",
+                "requestId": "reassign-101",
+                "sourceKind": "connector_check",
+                "sourceId": pr101.check_id,
+                "ownerMemberId": "owner2",
+                "severity": "high",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{reassigned}");
+    assert_eq!(reassigned["id"], task101["id"]);
+    assert_eq!(reassigned["owner"]["id"], "owner2");
+
+    let (status, list101) = f
+        .call(
+            &format!("/api/remediations?checkId={}", pr101.check_id),
+            &operator,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{list101}");
+    assert_eq!(list101["tasks"].as_array().unwrap().len(), 1);
+    assert_eq!(list101["tasks"][0]["id"], task101["id"]);
+
+    // A connector_check task proved fixed by a later complete passing check of the same subject
+    // can be linked as a verified retest on an approved check exception.
+    let failed_bp = f
+        .google_run("C03retest", Utc::now() - Duration::hours(2), &[false], None)
+        .await;
+    let (status, bp_task) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(assignment(&w, "open-bp", &failed_bp, "owner1", &due)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{bp_task}");
+    let bp_task_id = bp_task["id"].as_str().unwrap().to_owned();
+
+    let (_, review) = f
+        .call(&format!("/api/checks/{failed_bp}/review"), &operator, None)
+        .await;
+    let digest = review["evidenceRevisionDigest"].as_str().unwrap().to_owned();
+    let exc_route = format!("/api/checks/{failed_bp}/exceptions");
+    let (status, proposed) = f
+        .call(
+            &exc_route,
+            &operator,
+            Some(json!({
+                "workspaceId": w,
+                "memberId": "operator",
+                "requestId": "propose-bp",
+                "evidenceRevisionDigest": digest,
+                "ownerMemberId": "owner1",
+                "reasonCode": "RESIDUAL_RISK_WITHIN_APPETITE",
+                "reason": "Temporary exception while remediating.",
+                "expiresAt": (Utc::now() + Duration::days(7)).to_rfc3339(),
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{proposed}");
+    let exc_id = proposed["exception"]["id"].as_str().unwrap().to_owned();
+    let (status, decided) = f
+        .call(
+            &format!("{exc_route}/{exc_id}/decision"),
+            &approver,
+            Some(json!({
+                "workspaceId": w,
+                "memberId": "approver",
+                "requestId": "approve-bp",
+                "evidenceRevisionDigest": digest,
+                "decision": "approved",
+                "reason": "Approved pending fix verification.",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{decided}");
+
+    // Before a later passing check exists, linking fails with 409 remediation_not_verified.
+    let retest_route = format!("{exc_route}/{exc_id}/retest");
+    let (status, unverified) = f
+        .call(
+            &retest_route,
+            &operator,
+            Some(json!({
+                "workspaceId": w,
+                "memberId": "operator",
+                "requestId": "link-bp-early",
+                "evidenceRevisionDigest": digest,
+                "remediationId": bp_task_id,
+            })),
+        )
+        .await;
+    assert_eq!(
+        (status, unverified["error"].as_str()),
+        (StatusCode::CONFLICT, Some("remediation_not_verified"))
+    );
+
+    // Record a later complete passing run of the same subject.
+    let passed_bp = f
+        .google_run("C03retest", Utc::now() - Duration::minutes(5), &[true], None)
+        .await;
+    let (status, tasks_after) = f
+        .call(&format!("/api/remediations?checkId={failed_bp}"), &operator, None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{tasks_after}");
+    assert_eq!(tasks_after["tasks"][0]["status"], "verified");
+    assert_eq!(tasks_after["tasks"][0]["closedBy"], "run");
+    assert_eq!(tasks_after["tasks"][0]["proofCheckId"], passed_bp);
+
+    let (status, linked) = f
+        .call(
+            &retest_route,
+            &operator,
+            Some(json!({
+                "workspaceId": w,
+                "memberId": "operator",
+                "requestId": "link-bp-ok",
+                "evidenceRevisionDigest": digest,
+                "remediationId": bp_task_id,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{linked}");
+    let retest = &linked["exception"]["verifiedRetest"];
+    assert_eq!(retest["remediationId"], bp_task_id);
+    assert_eq!(retest["proofCheckId"], passed_bp);
+    assert!(retest.get("proofRunId").is_none());
+    assert!(retest.get("verifiedByMemberId").is_none());
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn migration_0217_moves_github_scheduled_tasks_to_connector_check_preserving_state_and_activity()
+{
+    use std::borrow::Cow;
+    use std::num::NonZeroU64;
+
+    use sqlx::{migrate::Migrator, postgres::PgPoolOptions};
+
+    let url = std::env::var(DATABASE).unwrap();
+    let schema = format!("mig0217_{}", &access::random_token().unwrap()[..16]);
+    let admin = crate::test_support::connect_test_pool(&url).await;
+    sqlx::query(&format!("CREATE SCHEMA {schema}"))
+        .execute(&admin)
+        .await
+        .unwrap();
+    let search_path = format!("SET search_path TO {schema}, public");
+    let pool = PgPoolOptions::new()
+        .max_connections(4)
+        .after_connect(move |connection, _| {
+            let search_path = search_path.clone();
+            Box::pin(async move {
+                sqlx::query(&search_path).execute(connection).await?;
+                Ok(())
+            })
+        })
+        .connect_with(crate::test_support::test_connect_options(&url))
+        .await
+        .unwrap();
+
+    // Migrate up to 0216 (before 0217).
+    let all = &open_compliance_migrations::MIGRATOR;
+    let before = Migrator {
+        migrations: Cow::Owned(
+            all.migrations
+                .iter()
+                .filter(|migration| migration.version < 217)
+                .cloned()
+                .collect(),
+        ),
+        ignore_missing: all.ignore_missing,
+        locking: all.locking,
+        no_tx: all.no_tx,
+    };
+    crate::test_support::run_migrations_without_lock_timeout(&pool, &before).await;
+
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let f = Fixture {
+        pool: pool.clone(),
+        app,
+        workspace: access::random_token().unwrap(),
+    };
+    let w = f.workspace.clone();
+    let operator = f.login(&w, "operator", Role::Operator, None).await;
+    let approver = f.login(&w, "approver", Role::Operator, None).await;
+    f.login(&w, "owner1", Role::Operator, None).await;
+    f.login(&w, "owner2", Role::Operator, None).await;
+
+    let repo = crate::github_transport::Repository {
+        owner: "acme",
+        name: "legacy",
+    };
+    let failed_snap = |merged_at: &str| -> crate::github_approval::ApprovalSnapshot {
+        serde_json::from_value(json!({
+            "authorId": 1,
+            "mergedAt": merged_at,
+            "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "reviewsComplete": true,
+            "dismissalHistoryComplete": true,
+            "reviews": [],
+            "dismissals": []
+        }))
+        .unwrap()
+    };
+    let passed_snap: crate::github_approval::ApprovalSnapshot = serde_json::from_value(json!({
+        "authorId": 1,
+        "mergedAt": "2026-01-17T12:00:00Z",
+        "headSha": "dddddddddddddddddddddddddddddddddddddddd",
+        "reviewsComplete": true,
+        "dismissalHistoryComplete": true,
+        "reviews": [{
+            "id": 77,
+            "reviewerId": 2,
+            "reviewerLogin": "reviewer-b",
+            "submittedAt": "2026-01-17T11:30:00Z",
+            "state": "approved",
+            "commitSha": "dddddddddddddddddddddddddddddddddddddddd"
+        }],
+        "dismissals": []
+    }))
+    .unwrap();
+
+    let mut tx = pool.begin().await.unwrap();
+    let pr201 = crate::github_store::store_capture(
+        &mut tx,
+        None,
+        &w,
+        &repo,
+        NonZeroU64::new(201).unwrap(),
+        crate::github_transport::Capture {
+            repository_id: NonZeroU64::new(8001),
+            snapshot: failed_snap("2026-01-15T12:00:00Z"),
+            review_failure: None,
+            dismissal_failure: None,
+        },
+    )
+    .await
+    .unwrap();
+    let pr202 = crate::github_store::store_capture(
+        &mut tx,
+        None,
+        &w,
+        &repo,
+        NonZeroU64::new(202).unwrap(),
+        crate::github_transport::Capture {
+            repository_id: NonZeroU64::new(8001),
+            snapshot: failed_snap("2026-01-16T12:00:00Z"),
+            review_failure: None,
+            dismissal_failure: None,
+        },
+    )
+    .await
+    .unwrap();
+    let pr203 = crate::github_store::store_capture(
+        &mut tx,
+        None,
+        &w,
+        &repo,
+        NonZeroU64::new(203).unwrap(),
+        crate::github_transport::Capture {
+            repository_id: NonZeroU64::new(8001),
+            snapshot: passed_snap,
+            review_failure: None,
+            dismissal_failure: None,
+        },
+    )
+    .await
+    .unwrap();
+    // Simulate pre-0217 repository-only target_id values.
+    sqlx::query(
+        "UPDATE connector_check_records
+         SET target_id = '8001',
+             record = jsonb_set(record, '{target,id}', '\"8001\"'::jsonb, false)
+         WHERE workspace_id = $1",
+    )
+    .bind(&w)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+
+    // Seed scheduled runs and legacy github_scheduled_check tasks (one open, one verified).
+    for (run_id, outcome, check_id, from, due) in [
+        (1i64, "failed", &pr201.check_id, "2026-01-15T00:00:00Z", "2026-01-16T00:00:00Z"),
+        (2i64, "failed", &pr202.check_id, "2026-01-16T00:00:00Z", "2026-01-17T00:00:00Z"),
+        (3i64, "passed", &pr203.check_id, "2026-01-17T00:00:00Z", "2026-01-18T00:00:00Z"),
+    ] {
+        sqlx::query(
+            "INSERT INTO github_scheduled_check_runs
+                 (workspace_id, id, installation_id, repository_id, rule_version, window_from, due_at,
+                  outcome, complete, recorded_at)
+             OVERRIDING SYSTEM VALUE
+             VALUES ($1, $2, 2, 8001, 'github.change-approval@1', $3::timestamptz, $4::timestamptz,
+                     $5::check_status, true, $4::timestamptz)",
+        )
+        .bind(&w)
+        .bind(run_id)
+        .bind(from)
+        .bind(due)
+        .bind(outcome)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO github_scheduled_check_run_checks (workspace_id, run_id, check_id)
+             VALUES ($1, $2, $3)",
+        )
+        .bind(&w)
+        .bind(run_id)
+        .bind(check_id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    }
+
+    let open_task_id: i64 = sqlx::query_scalar(
+        "INSERT INTO remediation_tasks
+             (workspace_id, source_kind, source_id, failure_run_id, failure_check_id, owner_member_id,
+              opened_by, assigned_by, due_on)
+         VALUES ($1, 'github_scheduled_check', $2, 1, $2, 'owner1', 'operator', 'operator', DATE '2026-12-31')
+         RETURNING id",
+    )
+    .bind(&w)
+    .bind(&pr201.check_id)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO remediation_task_history (workspace_id, task_id, kind, actor_member_id, owner_member_id)
+         VALUES ($1, $2, 'assigned', 'operator', 'owner1')",
+    )
+    .bind(&w)
+    .bind(open_task_id)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+
+    let verified_task_id: i64 = sqlx::query_scalar(
+        "INSERT INTO remediation_tasks
+             (workspace_id, source_kind, source_id, failure_run_id, failure_check_id, owner_member_id,
+              opened_by, assigned_by, proof_run_id, proof_check_id, verified_by, verified_at)
+         VALUES ($1, 'github_scheduled_check', $2, 2, $2, 'owner1', 'operator', 'operator',
+                 3, $3, 'operator', '2026-01-18T01:00:00Z'::timestamptz)
+         RETURNING id",
+    )
+    .bind(&w)
+    .bind(&pr202.check_id)
+    .bind(&pr203.check_id)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO remediation_task_history
+             (workspace_id, task_id, kind, actor_member_id, owner_member_id, proof_run_id, proof_check_id)
+         VALUES ($1, $2, 'assigned', 'operator', 'owner1', NULL, NULL),
+                ($1, $2, 'verified', 'operator', 'owner1', 3, $3)",
+    )
+    .bind(&w)
+    .bind(verified_task_id)
+    .bind(&pr203.check_id)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    // Run 0217 migration.
+    crate::test_support::run_migrations_without_lock_timeout(&pool, all).await;
+
+    // 1. Both tasks moved to connector_check, keeping owner, due date, state, proof, and history.
+    let (open_kind, open_source_id, open_due, open_owner): (String, String, Option<chrono::NaiveDate>, Option<String>) =
+        sqlx::query_as(
+            "SELECT source_kind, source_id, due_on, owner_member_id
+             FROM remediation_tasks WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(&w)
+        .bind(open_task_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(open_kind, "connector_check");
+    assert_eq!(
+        open_source_id,
+        r#"["github", "github.change-approval", "8001#201"]"#
+    );
+    assert_eq!(
+        open_due,
+        Some(chrono::NaiveDate::from_ymd_opt(2026, 12, 31).unwrap())
+    );
+    assert_eq!(open_owner.as_deref(), Some("owner1"));
+
+    let (ver_kind, ver_proof_run, ver_proof_check): (String, Option<i64>, Option<String>) =
+        sqlx::query_as(
+            "SELECT source_kind, proof_run_id, proof_check_id
+             FROM remediation_tasks WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(&w)
+        .bind(verified_task_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(ver_kind, "connector_check");
+    assert_eq!(ver_proof_run, Some(3));
+    assert_eq!(ver_proof_check.as_deref(), Some(pr203.check_id.as_str()));
+
+    let migrated_events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events
+         WHERE workspace_id = $1 AND kind = 'github_remediation_migrated'",
+    )
+    .bind(&w)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(migrated_events, 2);
+
+    // Activity route surfaces the migration events with a plain-English label.
+    let (status, activity) = f.call("/api/workspace/activity", &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{activity}");
+    let mig_entries: Vec<&Value> = activity["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["kind"] == "github_remediation_migrated")
+        .collect();
+    assert_eq!(mig_entries.len(), 2);
+
+    // 2. Changing owner on the migrated open task keeps the SAME task ID, keeps due_on and
+    //    severity: null, and never opens a second task.
+    let (status, reassigned) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(json!({
+                "workspaceId": w,
+                "memberId": "operator",
+                "requestId": "reassign-migrated",
+                "sourceKind": "connector_check",
+                "sourceId": pr201.check_id,
+                "ownerMemberId": "owner2",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{reassigned}");
+    assert_eq!(reassigned["id"], open_task_id.to_string());
+    assert_eq!(reassigned["owner"]["id"], "owner2");
+    assert_eq!(reassigned["severity"], Value::Null);
+    assert_eq!(reassigned["dueOn"], "2026-12-31");
+    assert_eq!(reassigned["history"].as_array().unwrap().len(), 2);
+
+    // Trying to invent a severity on a migrated task is refused with 409 severity_fixed.
+    let (status, refused) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(json!({
+                "workspaceId": w,
+                "memberId": "operator",
+                "requestId": "add-sev-migrated",
+                "sourceKind": "connector_check",
+                "sourceId": pr201.check_id,
+                "ownerMemberId": "owner1",
+                "severity": "high",
+            })),
+        )
+        .await;
+    assert_eq!(
+        (status, refused["error"].as_str()),
+        (StatusCode::CONFLICT, Some("severity_fixed"))
+    );
+
+    // 3. The migrated verified task is listed by GET /api/remediations?checkId= with proofRunId
+    //    and can be linked as a verified retest on an exception for pr202.
+    let (status, listed_ver) = f
+        .call(
+            &format!("/api/remediations?checkId={}", pr202.check_id),
+            &operator,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed_ver}");
+    assert_eq!(listed_ver["tasks"][0]["id"], verified_task_id.to_string());
+    assert_eq!(listed_ver["tasks"][0]["status"], "verified");
+    assert_eq!(listed_ver["tasks"][0]["proofRunId"], "3");
+    assert_eq!(listed_ver["tasks"][0]["proofCheckId"], pr203.check_id);
+
+    let (_, rev202) = f
+        .call(&format!("/api/checks/{}/review", pr202.check_id), &operator, None)
+        .await;
+    let digest202 = rev202["evidenceRevisionDigest"].as_str().unwrap().to_owned();
+    let exc_route = format!("/api/checks/{}/exceptions", pr202.check_id);
+    let (status, prop) = f
+        .call(
+            &exc_route,
+            &operator,
+            Some(json!({
+                "workspaceId": w,
+                "memberId": "operator",
+                "requestId": "prop-202",
+                "evidenceRevisionDigest": digest202,
+                "ownerMemberId": "owner1",
+                "reasonCode": "RESIDUAL_RISK_WITHIN_APPETITE",
+                "reason": "Exception on legacy PR #202.",
+                "expiresAt": (Utc::now() + Duration::days(7)).to_rfc3339(),
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{prop}");
+    let exc_id = prop["exception"]["id"].as_str().unwrap().to_owned();
+    let (status, _) = f
+        .call(
+            &format!("{exc_route}/{exc_id}/decision"),
+            &approver,
+            Some(json!({
+                "workspaceId": w,
+                "memberId": "approver",
+                "requestId": "dec-202",
+                "evidenceRevisionDigest": digest202,
+                "decision": "approved",
+                "reason": "Approved.",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, retest_resp) = f
+        .call(
+            &format!("{exc_route}/{exc_id}/retest"),
+            &operator,
+            Some(json!({
+                "workspaceId": w,
+                "memberId": "operator",
+                "requestId": "retest-202",
+                "evidenceRevisionDigest": digest202,
+                "remediationId": verified_task_id.to_string(),
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{retest_resp}");
+    assert_eq!(
+        retest_resp["exception"]["verifiedRetest"]["remediationId"],
+        verified_task_id.to_string()
+    );
+    assert_eq!(
+        retest_resp["exception"]["verifiedRetest"]["proofRunId"],
+        "3"
+    );
+    assert_eq!(
+        retest_resp["exception"]["verifiedRetest"]["proofCheckId"],
+        pr203.check_id
+    );
+
+    drop(f);
+    pool.close().await;
+    sqlx::query(&format!("DROP SCHEMA {schema} CASCADE"))
+        .execute(&admin)
+        .await
+        .unwrap();
+}
+
 mod assignee_check;
 mod disconnected_connector;
 mod exception_coverage;

@@ -98,10 +98,11 @@ pub fn collection(
     coverage: Coverage,
     recorded_at: DateTime<Utc>,
 ) -> Collection {
+    let repo_key = repository_id.map_or_else(|| repository.to_owned(), |id| id.to_string());
     Collection {
         rule: RULE,
         target: Target {
-            id: repository_id.map_or_else(|| repository.to_owned(), |id| id.to_string()),
+            id: format!("{repo_key}{PULL_REQUEST_MARK}{number}"),
             name: repository.to_owned(),
         },
         run: CollectionRun {

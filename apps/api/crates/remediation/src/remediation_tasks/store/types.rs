@@ -23,6 +23,7 @@ pub(crate) enum Error {
     NotAssigned,
     NotEligible,
     InvalidOwner,
+    SeverityRequired,
     DueDateFixed,
     SeverityFixed,
     InvalidDueDate,
@@ -145,7 +146,7 @@ pub(crate) struct Opening {
     /// The failed check, the check with the noted exception, or the finding.
     pub(crate) source_id: String,
     pub(crate) owner_member_id: String,
-    pub(crate) severity: Severity,
+    pub(crate) severity: Option<Severity>,
     /// The chosen due date; the severity's default when absent.
     pub(crate) due_on: Option<NaiveDate>,
     /// Why the chosen due date differs from the default.

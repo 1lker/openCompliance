@@ -249,6 +249,10 @@ const KIND_PREDICATES: Record<string, { withTarget: string; withoutTarget: strin
     withTarget: "verified a GitHub remediation for",
     withoutTarget: "verified a GitHub remediation",
   },
+  github_remediation_migrated: {
+    withTarget: "moved a GitHub remediation to connector remediation for",
+    withoutTarget: "moved a GitHub remediation to connector remediation",
+  },
   sign_in_throttled: {
     withTarget: "triggered sign-in throttling",
     withoutTarget: "triggered sign-in throttling",

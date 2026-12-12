@@ -59,7 +59,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
   onAccessChange: (error?: ApiError) => void;
 }) {
   const internalController = useConnectorRemediation({
-    access, checkId: check.id, onAccessChange, enabled: controller === undefined,
+    access, checkId: check.id, onAccessChange, enabled: controller === undefined && access.role === "operator",
   });
   const { state, reload, assign, changeOwner, dueDates, verify, verifying, sendBack, sendingBack } = controller ?? internalController;
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -128,8 +128,8 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
     setSendBackError("");
   }
 
-  const canInlineOwner = Boolean(mayAssign && open && task?.severity);
-  const showAssign = Boolean(mayAssign && tasks !== undefined && (task === null || failedAgain || (open && !task.severity)));
+  const canInlineOwner = Boolean(mayAssign && open);
+  const showAssign = Boolean(mayAssign && tasks !== undefined && (task === null || failedAgain));
   const hasActions = showAssign || Boolean((mayVerify || maySendBack) && task);
   const actionControls = (
     <>
@@ -148,6 +148,19 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
       )}
     </>
   );
+
+  if (access.role !== "operator") {
+    return (
+      <ContentStack as="section" aria-labelledby="connector-remediation-heading">
+        <Divider />
+        <InlineRow>
+          <Heading level={3} id="connector-remediation-heading">Remediation</Heading>
+          <Text type="supporting" color="secondary">Read-only</Text>
+        </InlineRow>
+        <Text as="p" color="secondary">Managed by workspace operators.</Text>
+      </ContentStack>
+    );
+  }
 
   return (
     <ContentStack as="section" aria-labelledby="connector-remediation-heading">
@@ -186,12 +199,12 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
           <MetadataListItem label="Status"><RemediationStatusText status={task.status} /></MetadataListItem>
           {!fixFacts && (
             <MetadataListItem label="Owner">
-              {canInlineOwner && task.severity ? (
+              {canInlineOwner ? (
                 <OwnerField
                   access={access}
                   owner={task.unowned ? null : task.owner}
                   canChange
-                  onSave={(memberId, requestId) => changeOwner(memberId, task.severity!, requestId)}
+                  onSave={(memberId, requestId) => changeOwner(memberId, task.severity, requestId)}
                   onReload={() => void reload()}
                   onAuthFailure={onAccessChange}
                 />
