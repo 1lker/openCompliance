@@ -193,6 +193,14 @@ export type ListRowProps = {
   activateHint?: string;
   /** Marks the currently selected or inspected row (`aria-current="true"`). */
   isCurrent?: boolean;
+  /** ID of the row's title trigger, for a page that moves focus to a row (after paging or a bulk change). */
+  titleId?: string;
+  /**
+   * Leading selection slot for bulk actions, in front of the title: a `CheckboxInput` (label hidden), or `null` for
+   * a row that cannot be selected, which keeps the slot empty so its title starts where the selectable rows' titles
+   * do. Leave it out on a list without selection.
+   */
+  selection?: ReactNode;
 };
 
 /**
@@ -221,6 +229,8 @@ export function ListRow({
   activateLabel,
   activateHint,
   isCurrent,
+  titleId,
+  selection,
 }: ListRowProps) {
   const kind = useContext(RowsKindContext);
   const interactive = Boolean(href || onActivate);
@@ -244,6 +254,7 @@ export function ListRow({
   const lead = href ? (
     <Link
       href={href}
+      id={titleId}
       color="inherit"
       className="oc-list-row-trigger"
       label={activateLabel}
@@ -260,6 +271,7 @@ export function ListRow({
   ) : onActivate ? (
     <button
       type="button"
+      id={titleId}
       className="oc-list-row-trigger"
       aria-label={activateLabel}
       aria-current={isCurrent ? "true" : undefined}
@@ -280,8 +292,10 @@ export function ListRow({
       data-rows-kind={kind}
       data-interactive={interactive ? "true" : undefined}
       data-current={isCurrent ? "true" : undefined}
+      data-has-selection={selection !== undefined ? "true" : undefined}
       onClick={interactive ? handleRowClick : undefined}
     >
+      {selection !== undefined && <span className="oc-list-row-select">{selection}</span>}
       <div className="oc-list-row">
         <div className="oc-list-row-summary">
           <div className="oc-list-row-head">
