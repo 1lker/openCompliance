@@ -11,10 +11,6 @@ import type {
   EmergencyApprovalStatus,
 } from "./types";
 
-/** Single sentence (<= 90 chars) for the Changes view header per DESIGN.md 4.7. */
-export const CHANGES_VIEW_DESCRIPTION =
-  "Infrastructure, access, database and SaaS changes, with approvals and rollback plans.";
-
 /** Plain 404 / not_found messages for change-record actions that do not target an existing record. */
 export const CHANGE_ACTION_NOT_FOUND_MESSAGES = {
   create: "Creating change records is not available in this workspace. Refresh and try again.",
