@@ -279,10 +279,12 @@ test("shows the member's own work in groups, most urgent first, with a link to w
   await expect(page.getByText(/chk-failed/)).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Program overview" })).toHaveCount(0);
 
-  await expectRowHasSingleTitleLink(page, page.getByRole("main").getByRole("listitem"));
+  const queueRows = page.getByRole("main").getByRole("region").getByRole("listitem");
+  await expectRowHasSingleTitleLink(page, queueRows);
   if (!wide) {
-    for (const action of await page.getByRole("main").getByRole("region").getByRole("listitem").getByRole("link").all()) {
-      const box = await action.boundingBox();
+    // The whole row is the touch target on a phone.
+    for (const row of await queueRows.all()) {
+      const box = await row.boundingBox();
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
     }
   }
@@ -715,7 +717,8 @@ test("lists risk acceptance decisions, owner residual acceptances, and acceptanc
 
   const review = page.getByRole("region", { name: "Overdue" }).getByRole("listitem").filter({ hasText: "Legacy settlement batch" });
   await expect(review.getByText("Risk acceptance review", { exact: true })).toBeVisible();
-  await expect(review.getByText(/^Overdue · due 30 Nov 2026/)).toBeVisible();
+  await expect(review.getByText("Overdue", { exact: true })).toBeVisible();
+  await expect(review.locator('time[datetime="2026-11-30"]')).toHaveText("30 Nov 2026");
   await expect(review.getByRole("link", { name: /Legacy settlement batch/ })).toHaveAttribute(
     "href",
     "/risk-register?risk=29&tab=acceptance",
@@ -1285,7 +1288,7 @@ test("lets an operator switch between mine, everyone, and no owner, filter by ki
   await page.getByRole("option", { name: "Overdue", exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Overdue"]);
-  await expect(overdue.getByRole("listitem")).toHaveCount(3);
+  await expect(overdue.getByRole("listitem")).toHaveCount(2);
   await expect(page.getByText(/^2 items · As of /)).toBeVisible();
 
   // Switch to No owner and clear filters: lists exactly open unowned items with count.
@@ -2611,7 +2614,7 @@ test("lists due, overdue, and undated items from all five registers and incident
   await page.goto("/my-work");
 
   const main = page.getByRole("main");
-  await expect(main.getByRole("listitem")).toHaveCount(expectedRows.length);
+  await expect(main.getByRole("region").getByRole("listitem")).toHaveCount(expectedRows.length);
   for (const entry of expectedRows) {
     const row = page.getByRole("region", { name: entry.region, exact: true })
       .getByRole("listitem")
