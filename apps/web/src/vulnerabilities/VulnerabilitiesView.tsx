@@ -377,7 +377,11 @@ export default function VulnerabilitiesView({
         label={foundDateCount > 0 ? `Found date (${foundDateCount})` : "Found date"}
         variant="ghost"
         endContent={<Icon icon="chevronDown" size="sm" color="secondary" />}
-      />
+      >
+        {foundDateCount > 0
+          ? `Found date (${foundDateCount})`
+          : <Text type="inherit" color="secondary">Found date</Text>}
+      </Button>
     </Popover>
   );
 
