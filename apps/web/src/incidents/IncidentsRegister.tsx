@@ -106,7 +106,7 @@ function SummaryFacts({ summary }: { summary: IncidentRegisterSummary }) {
         {
           label: "Past 72-hour deadline",
           value: summary.breachesPastDeadline > 0
-            ? <StatusMark form="attention" label={String(summary.breachesPastDeadline)} />
+            ? <StatusMark form="attention" appearance="plain" label={String(summary.breachesPastDeadline)} />
             : <Text hasTabularNumbers>{summary.breachesPastDeadline}</Text>,
         },
       ]}
@@ -382,7 +382,7 @@ export default function IncidentsRegister({
     {
       key: "title",
       header: isExercises ? "Exercise" : "Incident",
-      width: proportional(belowWide ? 2.2 : 2.6, { minWidth: 220 }),
+      width: proportional(belowWide ? 2.2 : 2.5, { minWidth: 220 }),
       renderCell: titleCell,
     },
     {
@@ -394,7 +394,7 @@ export default function IncidentsRegister({
     {
       key: "state",
       header: "Status",
-      width: proportional(belowWide ? 1.35 : 1.05, { minWidth: 148 }),
+      width: proportional(belowWide ? 1.35 : 1.15, { minWidth: 148 }),
       renderCell: (incident) => <IncidentStateText state={incident.state} />,
     },
     ...(!belowWide

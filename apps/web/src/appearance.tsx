@@ -133,13 +133,14 @@ const badgeComponents = {
 } as const;
 
 /**
- * The in-progress dot inherits the badge's own ink (`currentColor`, which is `--color-on-info-muted` inside an info
- * badge) so it never takes an Appearance accent hue (`StatusDot` is drawn only by `StatusMark`).
+ * The in-progress dot uses the info badge's strong ink (`--color-on-info-muted`) so it matches the badge label in
+ * both light and dark modes and never takes an Appearance accent hue (`StatusDot` is drawn only by `StatusMark`).
  */
 const statusDotComponents = {
   "status-dot": {
     "variant:accent": {
-      backgroundColor: "currentColor",
+      backgroundColor: "var(--color-on-info-muted)",
+      color: "inherit",
     },
   },
 } as const;
