@@ -4,7 +4,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
-import { ContentStack, Facts, PageFailure } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, PageFailure } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { OwnerField } from "../ui/people/OwnerField";
@@ -177,7 +177,13 @@ export default function ProcessingActivityPeek({
                 />
               </MetadataListItem>
               <MetadataListItem label="DPIA">
-                <DpiaStatusText status={displayDpiaStatus} stale={activity.dpiaScreeningStale} />
+                <InlineFacts
+                  tone="body"
+                  items={[
+                    <DpiaStatusText key="status" status={displayDpiaStatus} stale={activity.dpiaScreeningStale} />,
+                    currentDpia ? `Version ${currentDpia.version}` : null,
+                  ]}
+                />
               </MetadataListItem>
               <MetadataListItem label="Next review">
                 <ActivityReviewText activity={activity} />

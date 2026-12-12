@@ -333,7 +333,8 @@ test("keeps already-loaded rows under an error banner and recovers on Retry", as
   await expect(table).toContainText("DSR-2026-001");
 
   // Trigger a refresh that fails: previous rows remain visible under a warning status banner.
-  await page.getByRole("link", { name: /^Due soon:/ }).click();
+  await page.getByRole("combobox", { name: "Queue state" }).click();
+  await page.getByRole("option", { name: /^Due soon/ }).click();
   const statusBanner = page.getByRole("status").filter({ hasText: /Could not refresh data subject requests/i });
   await expect(statusBanner).toBeVisible();
   await expect(table).toContainText("DSR-2026-001");

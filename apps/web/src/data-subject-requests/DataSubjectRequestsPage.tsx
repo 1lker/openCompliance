@@ -50,7 +50,6 @@ import {
   dsrDisplayTitle,
   dsrFullTitle,
   intakeChannelLabel,
-  isDsrClosed,
   outcomeLabel,
   processingRoleLabel,
   queueStateLabel,
