@@ -552,6 +552,30 @@ test("opens authorized control detail by keyboard, flags a changed revision, and
   expect(genericCatalogueReads).toBe(0);
 });
 
+test("opens a scoped control from anywhere on its row, and Back returns to the entry's control evidence", async ({ page }) => {
+  await mockSession(page);
+  await mockScopeEntries(page);
+  await page.route(readinessPath, (route) =>
+    route.fulfill({
+      json: readinessPayload(
+        primaryScope,
+        { currentEvidence: 1, earlierEvidenceOnly: 0, noEvidence: 0, earlierScopeOnly: 0 },
+        [{ ...controlCurrent, owner: person(actor.memberId, "Priya Shah") }],
+      ),
+    }),
+  );
+  await page.route(`**/api/controls/${controlCurrent.id}/revisions`, (route) =>
+    route.fulfill({ json: { access: actor, revisions: [detailControl], nextBefore: null } }),
+  );
+
+  const block = await openEvidence(page);
+  await scopedRows(block).first().getByText("Priya Shah").click();
+  await expect(page.getByRole("heading", { level: 1, name: controlCurrent.title, exact: true })).toBeFocused();
+
+  await page.goBack();
+  await expect(scopedLinks(block)).toHaveText([controlCurrent.title]);
+});
+
 test("pages through scoped controls, starts over when the counts move, and keeps keyboard focus across a slow page", async ({ page }) => {
   await mockSession(page);
   await mockScopeEntries(page);

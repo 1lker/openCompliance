@@ -14,7 +14,7 @@ export {
   type ShellHeaderDefaults,
   type ShellPageContextValue,
 } from "./PageContext";
-export { RegisterTable, type RegisterTableKind, type RegisterTableProps } from "./RegisterTable";
+export { RegisterTable, SELECTION_COLUMN_KEY, type RegisterTableKind, type RegisterTableProps } from "./RegisterTable";
 export {
   DividerRow,
   DividerRows,

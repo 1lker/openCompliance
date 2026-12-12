@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type { OktaAccountResult, OktaConnection, OktaRun } from "../src/okta-connection/transport";
@@ -563,7 +564,7 @@ for (const member of [controlOwner, complianceManager]) {
     await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Run (now|again)$/ })).toHaveCount(0);
     const narrow = (page.viewportSize()?.width ?? 1440) < 1024;
-    if (narrow) await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+    if (narrow) await navigationToggle(page).click();
     const navigation = narrow
       ? page.getByRole("dialog", { name: "Navigation", exact: true })
       : page.getByRole("navigation", { name: "Workspace navigation", exact: true });

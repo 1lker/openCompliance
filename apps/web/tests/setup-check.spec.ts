@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
@@ -202,7 +203,7 @@ test("lists Settings last in the operator navigation", { tag: "@narrow" }, async
   await expect(page.getByRole("heading", { name: "Workspace", level: 1 })).toBeVisible();
 
   if ((page.viewportSize()?.width ?? 1440) < 1024) {
-    await page.getByRole("button", { name: "Open navigation" }).press("Enter");
+    await navigationToggle(page).press("Enter");
   }
   const navigation = page.getByRole("navigation", { name: "Workspace navigation" }).or(page.getByRole("dialog", { name: "Navigation" }));
   const links = navigation.getByRole("link");

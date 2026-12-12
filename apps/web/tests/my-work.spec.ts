@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { Overview, WorkspaceAccess } from "../src/api";
 import type { MyWork, WorkAction, WorkGroup, WorkItem, WorkKind, WorkScope } from "../src/my-work/transport";
 import { scanAccessibility } from "./support/accessibility";
@@ -190,7 +191,7 @@ async function openNavigation(page: Page): Promise<Locator> {
     await expect(sidebar).toBeVisible();
     return sidebar;
   }
-  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+  await navigationToggle(page).click();
   const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
   await expect(drawer).toBeVisible();
   return drawer;
@@ -346,6 +347,8 @@ test("pages one group with Pagination instead of Show more and returns to the fi
   await expect(overdue.getByRole("row")).toHaveCount(31);
   await expect(overdue.getByText("Showing 1–30 of 35")).toBeVisible();
   await expect(overdue.getByText("Control review 100", { exact: true })).toBeVisible();
+  await expect(rowLink(page, overdue.getByRole("row").filter({ hasText: "Control review 100" }), "Control review 100", "Review control"))
+    .toBeFocused();
   await expectNoHorizontalOverflow(page);
 });
 
@@ -369,6 +372,74 @@ test("keeps the current page when the next page fails to load and recovers throu
   await expect(overdue.getByRole("row")).toHaveCount(2);
   await expect(overdue.getByText("Showing 31 of 31")).toBeVisible();
   await expect(overdue.getByText("More items could not be loaded")).toHaveCount(0);
+});
+
+/** Vendor reviews open their own record, so opening one leaves My work and Back comes back to it. */
+function vendorReviews(from: number, count: number): WorkItem[] {
+  return Array.from({ length: count }, (_, index) => item({
+    kind: "vendor_review",
+    id: String(from + index),
+    title: `Vendor review ${from + index}`,
+    dueOn: "2026-11-20",
+  }));
+}
+
+test("keeps the page of a long group through opening an item and Back, a reload and a refresh of the queue", async ({ page }) => {
+  const firstCursor = "2026-11-20|vendor_review|129";
+  const pageRequests: string[] = [];
+  const open = queue(operator, { overdue: { total: 35, items: vendorReviews(100, 30), nextCursor: firstCursor } });
+  await routeSession(page, operator, async () => ({ status: 200, json: open }));
+  await page.route("**/api/my-work/*", (route) => {
+    pageRequests.push(new URL(route.request().url()).searchParams.get("cursor") ?? "");
+    return route.fulfill({
+      json: { access: operator, asOf: "2026-12-03T09:20:00Z", group: { total: 35, items: vendorReviews(130, 5), nextCursor: null } },
+    });
+  });
+  await page.goto("/my-work");
+
+  const overdue = page.getByRole("region", { name: "Overdue" });
+  const pages = overdue.getByRole("navigation", { name: "Overdue pages" });
+  await pages.getByRole("button", { name: "Go to next page" }).click();
+  await expect(overdue.getByText("Showing 31–35 of 35")).toBeVisible();
+
+  // Opening an item of the second page and coming back lands on the second page, not the first.
+  await overdue.getByRole("link", { name: "Vendor review 132", exact: true }).click();
+  await expect(page).toHaveURL(/\/vendors/);
+  await page.goBack();
+  await expect(overdue.getByText("Showing 31–35 of 35")).toBeVisible();
+  await expect(overdue.getByText("Vendor review 130", { exact: true })).toBeVisible();
+  await expect(overdue.getByText("Vendor review 100", { exact: true })).toHaveCount(0);
+
+  // A reload of the address and a refresh when the tab shows again keep it too.
+  await page.reload();
+  await expect(overdue.getByText("Showing 31–35 of 35")).toBeVisible();
+  await expect(overdue.getByText("Vendor review 130", { exact: true })).toBeVisible();
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(overdue.getByText("Showing 31–35 of 35")).toBeVisible();
+  await expect(overdue.getByText("Vendor review 130", { exact: true })).toBeVisible();
+  expect(pageRequests.every((cursor) => cursor === firstCursor)).toBe(true);
+
+  // The first page is the address without a page: a reload shows it again.
+  await pages.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(overdue.getByText("Showing 1–30 of 35")).toBeVisible();
+  await page.reload();
+  await expect(overdue.getByText("Showing 1–30 of 35")).toBeVisible();
+  await expect(overdue.getByText("Vendor review 100", { exact: true })).toBeVisible();
+});
+
+test("starts a group on its first page when the address names a page the queue cannot place", async ({ page }) => {
+  const firstCursor = "2026-11-20|vendor_review|129";
+  const open = queue(operator, { overdue: { total: 35, items: vendorReviews(100, 30), nextCursor: firstCursor } });
+  await routeSession(page, operator, async () => ({ status: 200, json: open }));
+  await page.route("**/api/my-work/*", (route) => route.fulfill({ status: 400, json: { error: "invalid_cursor" } }));
+
+  for (const pages of ["not-a-page", JSON.stringify({ overdue: [[31, "forged-cursor"]] }), JSON.stringify({ overdue: [[31, firstCursor]] })]) {
+    await page.goto(`/my-work?${new URLSearchParams({ pages })}`);
+    const overdue = page.getByRole("region", { name: "Overdue" });
+    await expect(overdue.getByText("Showing 1–30 of 35")).toBeVisible();
+    await expect(overdue.getByText("Vendor review 100", { exact: true })).toBeVisible();
+    await expect(overdue.getByText("More items could not be loaded")).toHaveCount(0);
+  }
 });
 
 test("asks for the signed-in member's queue only, without any member or workspace parameter", async ({ page }) => {
@@ -991,6 +1062,64 @@ function buildFilteredQueue(
   };
 }
 
+test("starts the item, owner and why columns at the same place in every group, also in a group with nothing to select", { tag: "@narrow" }, async ({ page }) => {
+  const everyone = buildFilteredQueue(operator, "everyone", {
+    overdue: [
+      item({
+        kind: "evidence_request",
+        id: "301",
+        parentId: "701",
+        title: "Production change approval",
+        dueOn: "2026-11-28",
+        owner: dana,
+        ownerActive: true,
+        canAssignOwner: true,
+      }),
+    ],
+    waiting: [item({ kind: "failed_check", id: "chk-failed-1", checkId: "chk-failed-1", title: "Branch protection on main", waitingSince: "2026-12-02" })],
+    upcoming: [item({ kind: "vendor_review", id: "71", title: "Payroll provider review", dueOn: "2026-12-17", owner: dana, ownerActive: true })],
+    noDate: [item({ kind: "remediation_task", id: "41", checkId: "chk-failed-101", title: "Enable branch protection" })],
+  }, null);
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/overview", (route) => route.fulfill({ json: overviewFor(operator) }));
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: everyone }));
+
+  await page.goto("/my-work?scope=everyone");
+  const groups: Array<[string, string]> = [
+    ["Overdue", "Production change approval"],
+    ["Waiting", "Branch protection on main"],
+    ["Upcoming", "Payroll provider review"],
+    ["No due date", "Enable branch protection"],
+  ];
+  const starts = new Map<string, number[]>();
+  const startOf = async (name: string, locator: Locator) => {
+    const box = await locator.boundingBox();
+    expect(box, name).not.toBeNull();
+    starts.set(name, [...(starts.get(name) ?? []), Math.round(box!.x)]);
+  };
+  for (const [name, title] of groups) {
+    const region = page.getByRole("region", { name });
+    await startOf("Item", region.getByRole("link", { name: title, exact: true }));
+    if (!isWide(page)) continue;
+    for (const header of ["Item", "Owner", "Why"]) {
+      // Every group names its columns, a group with nothing to select too. No due date has no Why column when no row
+      // has a reason, so it shares its width over two columns and only its item column compares with the others.
+      if (name === "No due date" && header !== "Item") continue;
+      const column = region.getByRole("columnheader", { name: header, exact: true });
+      await expect(column, `${name} ${header}`).toBeVisible();
+      await startOf(`${header} column`, column);
+    }
+  }
+  for (const [column, xs] of starts) {
+    expect(new Set(xs).size, `${column} starts at ${xs.join(", ")}`).toBe(1);
+  }
+  // Only a group with something to select offers select-all.
+  await expect(page.getByRole("region", { name: "Waiting" }).getByRole("checkbox")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Overdue" }).getByRole("checkbox", { name: "Select all rows" })).toHaveCount(1);
+});
+
 test("lets an operator switch between mine, everyone, and no owner, filter by kind and urgency, and hides the switch from non-managers", async ({ page }) => {
   const queries: string[] = [];
   const everyoneByGroup: Partial<Record<keyof MyWork["groups"], WorkItem[]>> = {
@@ -1328,6 +1457,46 @@ test("renders team owner column and sticky bulk toolbar cleanly across 1440, 768
   await expectNoHorizontalOverflow(page);
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
+});
+
+test("keeps the bulk toolbar and the bottom bar both reachable while rows of a long list are selected on a narrow screen", { tag: "@matrix" }, async ({ page }) => {
+  const rows = Array.from({ length: 30 }, (_, index) => item({
+    kind: "control_review",
+    id: String(100 + index),
+    revision: 1,
+    title: `Control review ${100 + index}`,
+    dueOn: "2026-11-20",
+    owner: dana,
+    ownerActive: true,
+    canAssignOwner: true,
+    canMoveDueDate: true,
+  }));
+  const everyoneQueue = buildFilteredQueue(operator, "everyone", { overdue: rows }, null);
+  await routeSession(page, operator, async () => ({ status: 200, json: everyoneQueue }));
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: everyoneQueue }));
+  await page.goto("/my-work?scope=everyone");
+
+  const overdue = page.getByRole("region", { name: "Overdue" });
+  await overdue.getByRole("checkbox", { name: "Control review 100" }).check();
+  const toolbar = page.getByRole("toolbar", { name: "Selected work items" });
+  await expect(toolbar).toContainText("1 selected");
+
+  // The toolbar sticks to the end of the page while the rows are long, and its action works from there.
+  await toolbar.getByRole("button", { name: "Assign owner", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Assign owner" });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+
+  // Below 640 px the bottom bar stays one tap away beneath the toolbar; wider screens have no bar.
+  const bar = page.getByRole("navigation", { name: "Primary navigation", exact: true });
+  if (isWide(page)) {
+    await expect(bar).toHaveCount(0);
+    return;
+  }
+  await bar.getByRole("link", { name: "Home", exact: true }).click({ trial: true });
+  await bar.getByRole("link", { name: "My work", exact: true }).click({ trial: true });
+  await expect(toolbar.getByRole("button", { name: "Unselect all", exact: true })).toBeVisible();
 });
 
 test("assigns five selected items across urgency groups to a new owner in one step and keeps selection on refusal", async ({ page }) => {

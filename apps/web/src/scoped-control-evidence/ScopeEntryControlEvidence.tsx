@@ -9,6 +9,7 @@ import { workspaceHref } from "../routes/paths";
 import { Actions, ContentStack, EmptyState, Facts, InlineFacts, InlineRow, ListRow, PageFailure, Rows } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { personName } from "../ui/personName";
 import { ConnectionSkeletonBody, PendingBox } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { FreshnessText } from "../ui/status/FreshnessText";
@@ -282,6 +283,7 @@ export default function ScopeEntryControlEvidence({ access, scopeEntryId }: {
                             inline
                           />
                         )}
+                        metaTitle={control.owner && `${personName(control.owner)} · Owner · Revision ${control.revision}`}
                         body={(control.freshness || outcomes || note) ? (
                           <InlineFacts
                             items={[

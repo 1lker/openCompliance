@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import { viewPaths } from "../src/routes/paths";
 import { connector, routeInventory } from "./support/connectorInventory";
@@ -360,7 +361,7 @@ function actionLabels(header: Locator) {
 async function openNavigation(page: Page) {
   const nav = (page.viewportSize()?.width ?? 0) >= NAV_RAIL_MIN_WIDTH
     ? page.getByRole("navigation", { name: "Workspace navigation", exact: true })
-    : (await page.getByRole("button", { name: "Open navigation", exact: true }).click(),
+    : (await navigationToggle(page).click(),
       page.getByRole("dialog", { name: "Navigation", exact: true }));
   await expect(nav.getByRole("group").getByRole("link").first()).toBeVisible();
   return nav;

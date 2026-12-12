@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import { sameSession } from "../src/auditor-review/selectors";
 import type { EvidenceRequest } from "../src/controls/evidenceRequestTransport";
@@ -348,7 +349,7 @@ async function signedInAs(page: Page, access: WorkspaceAccess) {
 
 async function workspaceNavigation(page: Page) {
   if ((page.viewportSize()?.width ?? 1440) < 1024) {
-    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+    await navigationToggle(page).click();
     return page.getByRole("dialog", { name: "Navigation", exact: true });
   }
   return page.getByRole("navigation", { name: "Workspace navigation", exact: true });

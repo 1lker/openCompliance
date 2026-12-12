@@ -435,6 +435,15 @@ test("a request answered from the queue's own row leaves the queue", async ({ pa
   await expect(queueRows(page)).toHaveCount(2);
 });
 
+test("opens an overdue request's peek from anywhere on its row", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  await page.route(/\/api\/controls\/701\/evidence-requests\/301$/, (route) => route.fulfill({ json: { access: operator, request: answeredRequest } }));
+  await page.goto("/");
+
+  await queueRows(page).filter({ hasText: requestPrompt }).getByText("Evidence request", { exact: true }).click();
+  await expect(page.getByRole("dialog", { name: requestPrompt })).toBeVisible();
+});
+
 test("sends a reviewer opening the home path to My work, without operator Home", async ({ page }) => {
   await routeWorkspace(page, reviewer);
   await page.goto("/");

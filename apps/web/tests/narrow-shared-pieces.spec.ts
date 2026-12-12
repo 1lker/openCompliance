@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type { ScopeRegisterEntry } from "../src/program-scope/transport";
@@ -632,7 +633,7 @@ async function openAccountArea(page: Page): Promise<Locator> {
   if ((page.viewportSize()?.width ?? 1440) >= 1024) {
     return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
   }
-  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+  await navigationToggle(page).click();
   const navDrawer = page.getByRole("dialog", { name: "Navigation", exact: true });
   await expect(navDrawer).toBeVisible();
   return navDrawer;

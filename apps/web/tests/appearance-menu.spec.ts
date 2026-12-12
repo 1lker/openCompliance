@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
@@ -83,7 +84,7 @@ async function openAccountArea(page: Page): Promise<Locator> {
   }
   const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
   if (!(await drawer.isVisible())) {
-    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+    await navigationToggle(page).click();
     await expect(drawer).toBeVisible();
     await waitForFiniteAnimations(page);
   }

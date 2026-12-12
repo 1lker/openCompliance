@@ -235,7 +235,7 @@ export default function ScopeEntryDetail({
       {isOpen && state.status === "missing" && (
         <EmptyState
           isCompact
-          headingLevel={2}
+          headingLevel={3}
           title="Scope entry not found"
           description="It does not exist in this workspace. Choose an entry from the register."
         />

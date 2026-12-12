@@ -2223,11 +2223,11 @@ test(
 );
 
 test(
-  "a list row's facts wrap onto a second line on a narrow screen instead of being cut off",
-  { tag: ["@narrow"] },
+  "a list row shows a long title in full at every width instead of cutting it off",
+  { tag: ["@narrow", "@tablet"] },
   async ({ page }) => {
     await mockBaseWorkspace(page, operator);
-    const owner: OperatorPerson = { id: priya.id, displayName: "Alexandra Konstantinopoulou", active: true };
+    const ending = "before the next surveillance audit starts on the first working day of the new year";
     const review = sampleReviewDetail([], {
       id: "2",
       title: "Q2 ISMS management review",
@@ -2235,10 +2235,10 @@ test(
       actions: [{
         id: "901",
         reviewId: "2",
-        title: "Refresh the supplier risk assessment",
+        title: `Refresh the supplier risk assessment, collect the signed security questionnaire from every vendor with access to production data, record the reviewer's sign-off for each one and file the evidence ${ending}`,
         description: "",
-        ownerMemberId: owner.id,
-        owner,
+        ownerMemberId: priya.id,
+        owner: priya,
         dueOn: "2026-11-30",
         overdue: true,
         status: "open",
@@ -2254,26 +2254,22 @@ test(
 
     await page.goto("/internal-audits?review=2&tab=decisions");
     const row = page.getByRole("list", { name: "Management review actions" }).getByRole("listitem");
-    const meta = row.locator(".oc-list-row-meta");
-    await expect(meta).toContainText("Alexandra Konstantinopoulou");
-    await expect(meta).toContainText("30 Nov 2026");
+    const title = row.locator(".oc-list-row-title");
+    await expect(title).toContainText(ending);
 
-    // Every fact stays readable inside the row: none is cut off or hidden behind an ellipsis.
-    const hidden = await meta.evaluate((element) => {
-      const box = element.getBoundingClientRect();
+    // The whole title is on screen: nothing is clipped by its box and nothing sticks out of the row.
+    const cut = await title.evaluate((element) => {
+      const rowBox = element.closest("li")?.getBoundingClientRect();
       const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-      const outside: string[] = [];
+      let outside = false;
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        if (!(node.nodeValue ?? "").trim()) continue;
         const range = document.createRange();
         range.selectNodeContents(node);
-        if (Array.from(range.getClientRects()).some((rect) => rect.right > box.right + 1 || rect.left < box.left - 1)) {
-          outside.push(node.nodeValue ?? "");
-        }
+        outside ||= Array.from(range.getClientRects()).some((rect) => !rowBox || rect.right > rowBox.right + 1 || rect.left < rowBox.left - 1);
       }
-      return outside;
+      return outside || element.scrollWidth > element.clientWidth + 1 || element.scrollHeight > element.clientHeight + 1;
     });
-    expect(hidden, "every fact of the row stays inside its metadata line").toEqual([]);
+    expect(cut, "the row title is shown in full").toBe(false);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
   },

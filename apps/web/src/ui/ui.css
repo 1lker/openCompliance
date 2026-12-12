@@ -593,10 +593,10 @@ nav > ol > li > span:not([aria-hidden="true"]) {
  * past the first and last cell's content; every cell keeps its width, so text stays on the content
  * line. The edge cell turns the part of Astryx's container edge padding beyond `--spacing-3` into a
  * transparent border the fill does not paint. As with Astryx's own row hover, the empty-state row
- * (a plain `tr`, not `.astryx-table-row`) takes no hover fill.
+ * (one cell spanning the whole row, so a `td[colspan]`) takes no hover fill.
  */
 @media (hover: hover) {
-  .oc-register-table[data-oc-row-hover="true"] tbody tr.astryx-table-row:hover {
+  .oc-register-table[data-oc-row-hover="true"] tbody tr:where(:not(:has(> td[colspan]))):hover {
     --oc-row-fill: var(--color-overlay-hover);
   }
 }
@@ -605,7 +605,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   --oc-row-fill: var(--color-overlay-hover);
 }
 
-/* As specific as the hover rule above and after it, so a selected row keeps its fill on hover. */
+/* More specific than the hover rule above and after it, so a selected row keeps its fill on hover. */
 .oc-register-table[data-oc-kind] tbody tr:is([aria-selected="true"], [aria-current="true"], :has([aria-current="true"]:not(.oc-row-trigger))) {
   --oc-row-fill: var(--color-overlay-pressed);
 }
@@ -1156,6 +1156,36 @@ a:has(.oc-break-at-separators) {
   font-size: var(--text-supporting-size);
   line-height: var(--text-supporting-leading);
   font-weight: var(--text-supporting-weight);
+}
+
+/*
+ * A page strip's facts share one row with each column as wide as its fact needs, and the room left over is shared
+ * between them. Equal columns crushed a long value onto three lines beside a short one; `Facts` turns a row that
+ * still wraps a value into label and value pairs.
+ */
+.oc-facts[data-oc-facts-row="true"] > dl {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: auto;
+}
+
+/*
+ * The pairs: one fact per line, the label column as wide as the longest label so the values share one edge, the
+ * same rhythm as the facts below 640 px. The facts keep their elements (each a label over its value), so changing
+ * between row and pairs never remounts a value; the subgrid lines the labels and values up across the facts.
+ */
+.oc-facts[data-oc-facts-pairs="true"] > dl {
+  grid-template-columns: max-content minmax(0, 1fr);
+  row-gap: var(--spacing-2);
+  column-gap: var(--spacing-4);
+}
+
+.oc-facts[data-oc-facts-pairs="true"] > dl > div {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  column-gap: var(--spacing-4);
+  align-items: baseline;
 }
 
 /*

@@ -1,4 +1,5 @@
 import { AppShell } from "@astryxdesign/core/AppShell";
+import { BottomSheet } from "@astryxdesign/core/BottomSheet";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -9,6 +10,7 @@ import {
   SideNavCollapseButton,
   SideNavHeading,
   SideNavItem,
+  SideNavRenderContext,
   SideNavSection,
   useSideNavCollapse,
   useSideNavRenderMode,
@@ -19,7 +21,7 @@ import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { TopNav } from "@astryxdesign/core/TopNav";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
-import { useIsCompact } from "../breakpoints";
+import { useIsCompact, useIsNarrow } from "../breakpoints";
 import type { NavIcon } from "../../workspace-nav";
 import { RailItemIcon } from "../nav-icons";
 import { RailInnerSidebarProvider, useRailInnerSidebarState } from "./RailInnerSidebarContext";
@@ -464,7 +466,7 @@ function RailSelectedItemAligner({
       if (cancelled) return;
       const items = railItemsRef.current;
       const container = isCompact
-        ? items?.closest<HTMLElement>(".astryx-mobile-nav-drawer") ?? null
+        ? items?.closest<HTMLElement>(".astryx-mobile-nav-drawer, .workspace-more-sheet") ?? null
         : sideNavRef.current ?? items?.closest<HTMLElement>("nav.workspace-sidebar") ?? null;
       if (!container || !container.isConnected) {
         scheduleRetry(allowRetry);
@@ -528,6 +530,90 @@ function RailSelectedItemAligner({
   return null;
 }
 
+/** The rail items that stay one tap away in the bottom bar below 640 px, in bar order. */
+const TAB_BAR_KEYS: readonly string[] = ["overview", "my-work"];
+
+/**
+ * Below 640 px the rail's everyday places sit in a bottom bar, and "More" opens the whole rail in a sheet.
+ * An item is marked as current the way the rail marks it: the selected fill alone. "More" carries that fill
+ * while the current page is one the sheet holds.
+ */
+function WorkspaceTabBar({
+  items,
+  isMoreSelected,
+  isMoreOpen,
+  moreButtonRef,
+  onOpenMore,
+  onNavigate,
+}: {
+  items: readonly ShellNavItem[];
+  isMoreSelected: boolean;
+  isMoreOpen: boolean;
+  moreButtonRef: RefObject<HTMLButtonElement | null>;
+  onOpenMore: () => void;
+  onNavigate?: (event: MouseEvent) => void;
+}) {
+  return (
+    <nav aria-label="Primary navigation" className="workspace-tab-bar" data-oc-nav="rail">
+      {items.map((item) => (
+        <a
+          key={item.key}
+          href={item.href}
+          className="workspace-tab-bar-item"
+          aria-current={item.isSelected ? "page" : undefined}
+          onClick={onNavigate}
+        >
+          <RailItemIcon icon={item.icon} isSelected={item.isSelected} />
+          <Text as="span">{item.label}</Text>
+        </a>
+      ))}
+      <button
+        ref={moreButtonRef}
+        type="button"
+        className="workspace-tab-bar-item"
+        aria-haspopup="dialog"
+        aria-expanded={isMoreOpen}
+        data-selected={isMoreSelected ? "true" : undefined}
+        onClick={(event) => {
+          event.currentTarget.focus();
+          onOpenMore();
+        }}
+      >
+        <RailItemIcon icon="menu" isSelected={isMoreSelected} />
+        <Text as="span">More</Text>
+      </button>
+    </nav>
+  );
+}
+
+/** The whole rail (every item, Settings and the account row) in a bottom sheet, as the drawer holds it from 640 px. */
+function WorkspaceMoreSheet({
+  isOpen,
+  onOpenChange,
+  finalFocusRef,
+  children,
+}: {
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
+  finalFocusRef: RefObject<HTMLButtonElement | null>;
+  children: ReactNode;
+}) {
+  return (
+    <BottomSheet
+      isOpen={isOpen}
+      onOpenChange={onOpenChange}
+      finalFocusRef={finalFocusRef}
+      label="Navigation"
+      padding={0}
+      height="tall"
+    >
+      <nav aria-label="Navigation" className="workspace-more-sheet">
+        <SideNavRenderContext value="drawer-content">{children}</SideNavRenderContext>
+      </nav>
+    </BottomSheet>
+  );
+}
+
 /**
  * Shared workspace shell frame (LAYOUT-SPEC §2 "The shell" and Q4):
  * `AppShell` keeps `contentPadding={0}` ([T:shell-side-nav:190]), collapses the SideNav rail
@@ -559,16 +645,23 @@ export function WorkspaceShellFrame({
   children: ReactNode;
 }) {
   const isCompact = useIsCompact();
+  const isNarrow = useIsNarrow();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const { reportedShown, reportedHidden, controller: innerSidebarController } = useRailInnerSidebarState();
   const hasInnerSidebar = reportedShown || (!reportedHidden && !isCompact && expectInnerSidebar);
   const [userCollapsed, setUserCollapsed] = useState<boolean>(() => readRailCollapsed());
   const [innerSidebarExpanded, setInnerSidebarExpanded] = useState(false);
   const expandFocusPendingRef = useRef(false);
   const mobileToggleRef = useRef<HTMLButtonElement>(null);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
   const sideNavRef = useRef<HTMLElement>(null);
   const railItemsRef = useRef<HTMLDivElement>(null);
   const railFooterRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isNarrow) setMoreOpen(false);
+  }, [isNarrow]);
 
   useLayoutEffect(() => {
     if (!hasInnerSidebar) {
@@ -602,6 +695,10 @@ export function WorkspaceShellFrame({
     ...navGroups.flatMap((group) => group.items.map((item) => item.key)),
     pinnedFooterNav?.key ?? "",
   ].join(",");
+
+  const allNavItems = [...(publicLinks ?? []), ...navGroups.flatMap((group) => group.items)];
+  const tabBarItems = TAB_BAR_KEYS.flatMap((key) => allNavItems.filter((item) => item.key === key));
+  const isMoreSelected = selectedKey !== undefined && !tabBarItems.some((item) => item.key === selectedKey);
 
   const handleMobileNavOpenChange = useCallback((open: boolean) => {
     setMobileNavOpen(open);
@@ -648,7 +745,7 @@ export function WorkspaceShellFrame({
               selectedKey={selectedKey}
               navSignature={navSignature}
               isCompact={isCompact}
-              mobileNavOpen={mobileNavOpen}
+              mobileNavOpen={isNarrow ? moreOpen : mobileNavOpen}
               sideNavRef={sideNavRef}
               railItemsRef={railItemsRef}
               railFooterRef={railFooterRef}
@@ -738,7 +835,7 @@ export function WorkspaceShellFrame({
           </Text>
         </HStack>
       )}
-      endContent={(
+      endContent={isNarrow ? undefined : (
         <HStack gap={1} wrap="wrap" justify="end" vAlign="center" className="workspace-top-actions">
           <Tooltip content="Open navigation" placement="below">
             <MobileNavToggle
@@ -759,7 +856,28 @@ export function WorkspaceShellFrame({
       height="fill"
       variant="elevated"
       contentPadding={0}
-      mobileNav={{ breakpoint: "lg", hasToggle: false, onOpenChange: handleMobileNavOpenChange }}
+      data-oc-tab-bar={isNarrow ? "true" : undefined}
+      mobileNav={isNarrow ? {
+        breakpoint: "lg",
+        hasToggle: false,
+        isOpen: moreOpen,
+        onOpenChange: setMoreOpen,
+        content: (
+          <>
+            <WorkspaceTabBar
+              items={tabBarItems}
+              isMoreSelected={isMoreSelected}
+              isMoreOpen={moreOpen}
+              moreButtonRef={moreButtonRef}
+              onOpenMore={() => setMoreOpen(true)}
+              onNavigate={onNavigate}
+            />
+            <WorkspaceMoreSheet isOpen={moreOpen} onOpenChange={setMoreOpen} finalFocusRef={moreButtonRef}>
+              {sideNav}
+            </WorkspaceMoreSheet>
+          </>
+        ),
+      } : { breakpoint: "lg", hasToggle: false, onOpenChange: handleMobileNavOpenChange }}
       sideNav={sideNav}
       topNav={compactTopNav}
     >

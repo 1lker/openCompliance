@@ -1498,16 +1498,15 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
   await expect.poll(() => readMountToken(snapshotsTable)).toBe("risks-snapshots-mounted");
   await expect(inspectSecondSnapBtn).toBeFocused();
 
-  // Invalid deep link ?snapshot=999999 renders explicit not-found banner with Close button and no Retry
+  // Invalid deep link ?snapshot=999999 renders the not-found line, no Retry, and only the drawer's own Close
   await page.goto("/iso-27001?section=risks&snapshot=999999");
   const missingSnapDrawer = page.getByRole("dialog", { name: "Risk assessment snapshot" });
   await expect(missingSnapDrawer).toBeVisible();
-  await expect(missingSnapDrawer.getByRole("alert")).toContainText("Risk assessment snapshot not found");
+  await expect(missingSnapDrawer.getByRole("heading", { name: "Risk assessment snapshot not found" })).toBeVisible();
+  await expect(missingSnapDrawer.getByRole("alert")).toHaveCount(0);
   await expect(missingSnapDrawer.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
-  const notFoundCloseBtn = missingSnapDrawer
-    .getByRole("button", { name: "Close", exact: true })
-    .filter({ hasText: "Close" });
-  await expect(notFoundCloseBtn).toBeVisible();
+  const notFoundCloseBtn = missingSnapDrawer.getByRole("button", { name: "Close", exact: true });
+  await expect(notFoundCloseBtn).toHaveCount(1);
   await notFoundCloseBtn.click();
   await expect(missingSnapDrawer).toHaveCount(0);
   await expect(page).not.toHaveURL(/snapshot=999999/);

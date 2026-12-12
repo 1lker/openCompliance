@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 
 import type { Check, Overview, WorkspaceAccess } from "../src/api";
 import type { paths } from "../src/generated/schema";
@@ -133,7 +134,7 @@ test("keeps navigation and protected data hidden during initial session loading"
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("status").filter({ hasText: "Loading workspace" })).toHaveText("Loading workspace");
     await expect(page.getByRole("navigation")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Open navigation", exact: true })).toHaveCount(0);
+    await expect(navigationToggle(page)).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Overview", exact: true })).toHaveCount(0);
     await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Sign in to Open Compliance", exact: true })).toHaveCount(0);
@@ -160,7 +161,7 @@ test("retains the authenticated workspace shell across native navigation links",
 
   const heading = (name: string) => page.getByRole("heading", { name, exact: true, level: 1 });
   const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  const toggle = page.getByRole("button", { name: "Open navigation", exact: true });
+  const toggle = navigationToggle(page);
   const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
   const viewport = page.viewportSize()?.width ?? 1440;
   const compact = viewport < 1024;
@@ -200,6 +201,9 @@ test("retains the authenticated workspace shell across native navigation links",
     await expect(heading(expectedHeading)).toBeVisible();
     expect(await readSpaInstance(page)).toBe(spaInstance);
     if (compact) await expect(drawer).toBeHidden();
+    // Below 640 px the sheet holds input while it slides away and then returns focus to More; the next key press
+    // waits for that, as a member's next tap does.
+    if (viewport < 640) await expect(toggle).toBeFocused();
     if (originalSidebar) {
       expect(await sidebar.evaluate((element, original) => element === original, originalSidebar)).toBe(true);
     }
@@ -275,7 +279,7 @@ test("verifies session scope on protected links and history transitions without 
 
   const compact = (page.viewportSize()?.width ?? 1440) < 1024;
   const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  const toggle = page.getByRole("button", { name: "Open navigation", exact: true });
+  const toggle = navigationToggle(page);
   const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
   const clickNav = async (name: string) => {
     if (compact) {
@@ -605,7 +609,7 @@ test("ignores stale in-flight session monitor 401 after newer checks confirm the
 
   const compact = (page.viewportSize()?.width ?? 1440) < 1024;
   const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  const toggle = page.getByRole("button", { name: "Open navigation", exact: true });
+  const toggle = navigationToggle(page);
   const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
 
   try {
@@ -1145,7 +1149,7 @@ test("renders Home from GET /api/overview without fetching GET /api/check-summar
 
   const compact = (page.viewportSize()?.width ?? 1440) < 1024;
   const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  const toggle = page.getByRole("button", { name: "Open navigation", exact: true });
+  const toggle = navigationToggle(page);
   const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
   const clickNav = async (name: string) => {
     if (compact) {
@@ -1362,7 +1366,7 @@ test("supersedes held broader GET /api/overview 200 after 401 then same-identity
 
   const compact = (page.viewportSize()?.width ?? 1440) < 1024;
   const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  const toggle = page.getByRole("button", { name: "Open navigation", exact: true });
+  const toggle = navigationToggle(page);
   const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
   const clickNav = async (name: string) => {
     if (compact) {
