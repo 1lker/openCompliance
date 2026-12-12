@@ -807,3 +807,54 @@ fn a_passing_azure_check_says_which_credential_source_signs_in() {
     .collect();
     assert!(hints[0] != hints[1] && hints[1] != hints[2] && hints[0] != hints[2]);
 }
+
+#[tokio::test]
+async fn preview_sign_in_and_plain_http_hints_are_distinct_and_use_workspace_wording() {
+    let oidc_probes = oidc::probes(&Setup::Disabled).await;
+    assert_eq!(oidc_probes.len(), 2);
+    assert_probe(
+        &oidc_probes[0],
+        ProbeId::OidcDiscovery,
+        Status::Skipped,
+        "preview_sign_in",
+    );
+    assert_probe(
+        &oidc_probes[1],
+        ProbeId::OidcAcr,
+        Status::Skipped,
+        "preview_sign_in",
+    );
+    let discovery_hint = oidc_probes[0].hint.expect("discovery hint");
+    let acr_hint = oidc_probes[1].hint.expect("acr hint");
+    assert_ne!(
+        discovery_hint, acr_hint,
+        "OidcDiscovery and OidcAcr must not repeat the exact same hint"
+    );
+    assert!(
+        discovery_hint.contains("Shared workspaces"),
+        "expected workspace wording: {discovery_hint}"
+    );
+    assert!(
+        !discovery_hint.contains("Shared installs") && !acr_hint.contains("Shared installs"),
+        "must not leak 'Shared installs'"
+    );
+
+    let tls_probe =
+        tls::certificate_trusting("http://example.test", Threshold::Default, RootCertStore::empty())
+            .await;
+    assert_probe(
+        &tls_probe,
+        ProbeId::TlsCertificate,
+        Status::Skipped,
+        "origin_not_https",
+    );
+    let tls_hint = tls_probe.hint.expect("tls hint");
+    assert!(
+        tls_hint.contains("Shared workspaces"),
+        "expected workspace wording: {tls_hint}"
+    );
+    assert!(
+        !tls_hint.contains("Shared installs"),
+        "must not leak 'Shared installs': {tls_hint}"
+    );
+}

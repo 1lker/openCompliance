@@ -92,7 +92,7 @@ async function mockSession(
 }
 
 function showFullCheck(page: Page) {
-  return page.getByRole("region", { name: "Full check", exact: true }).getByRole("button", { name: "Show all", exact: true });
+  return page.getByRole("region", { name: "Setup check", exact: true }).getByRole("button", { name: "Show full check", exact: true });
 }
 
 async function expectAccessible(page: Page) {
@@ -112,9 +112,10 @@ test("shows an operator which sign-in, connector and endpoint checks work and wh
   const facts = setupCheck.locator("dl").first();
   await expect(facts.locator("dt")).toHaveText(["Tested live", "Result", "Storage", "Connectors"]);
   await expect(facts.locator("time")).toHaveAttribute("datetime", "2026-12-03T09:30:00Z");
-  await expect(facts).toContainText("9 items tested, 2 need attention.");
+  await expect(facts).toContainText("6 working, 2 need attention, 1 not set up.");
   await expect(facts).toContainText("47.1 GB free");
   await expect(facts).toContainText("1 needs attention");
+  await expect(facts.getByRole("link", { name: "1 needs attention" })).toHaveAttribute("href", "/connectors");
   const attentionList = page.getByRole("list", { name: "Items needing attention" });
   await expect(attentionList.getByRole("listitem")).toHaveCount(2);
   await expect(attentionList).toContainText(scopeHint);
@@ -124,13 +125,17 @@ test("shows an operator which sign-in, connector and endpoint checks work and wh
   const signIn = page.getByRole("list", { name: "Sign-in items" });
   await expect(signIn.getByRole("listitem").filter({ hasText: "Identity provider" })).toContainText("Working");
   const connectors = page.getByRole("list", { name: "Connectors items" });
-  const github = connectors.getByRole("listitem").filter({ hasText: "GitHub App" }).first();
+  const github = connectors.getByRole("listitem").filter({ hasText: "GitHub connection" }).first();
   // A connector probe that failed is a failing connection: a badge in the error tone.
   await expect(github.locator('[data-status-tone="error"]')).toBeVisible();
   await expect(github).not.toContainText("Failed");
   await expect(github).toContainText(scopeHint);
+  // Unconfigured connectors collapse into a single summary row until expanded.
+  const collapsed = connectors.getByRole("listitem").filter({ hasText: "1 connector not enabled" });
+  await expect(collapsed).toBeVisible();
+  await collapsed.getByRole("button", { name: "Show list", exact: true }).click();
   // Each connector state takes its own form: on when connected, a badge when broken, a plain word when not set up.
-  await expect(connectors.getByRole("listitem").filter({ hasText: "Google OAuth client" }).locator('[data-status-form="plain"]')).toBeVisible();
+  await expect(connectors.getByRole("listitem").filter({ hasText: "Google Workspace connection" }).locator('[data-status-form="plain"]')).toBeVisible();
   await expect(connectors.getByRole("listitem").filter({ hasText: "GitHub connector workspace" }).locator('[data-status-form="done"]')).toBeVisible();
   const endpoint = page.getByRole("list", { name: "Endpoint and storage items" });
   const certificate = endpoint.getByRole("listitem").filter({ hasText: "HTTPS certificate" });
@@ -156,7 +161,7 @@ test("asks for the certificate to be renewed instead of saying everything works 
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(expiring, "open_github_connection") }));
   await page.goto("/?view=setup-check");
 
-  await expect(page.getByText("9 items tested, 1 needs attention.")).toBeVisible();
+  await expect(page.getByText("7 working, 1 needs attention, 1 not set up.")).toBeVisible();
   const nextStep = page.getByRole("region", { name: "Next step" });
   await expect(nextStep).toContainText("HTTPS certificate");
   await expect(nextStep.locator("time")).toHaveAttribute("datetime", "2026-12-20T09:00:00Z");
@@ -185,7 +190,7 @@ test("the first check arriving moves nothing already on screen", { tag: "@narrow
   const layoutShift = await observeLayoutShift(page);
   await expect(signing).toHaveCount(0);
   release();
-  await expect(showFullCheck(page)).toBeVisible();
+  await expect(showFullCheck(page)).toBeEnabled();
   await expect(signing).toBeVisible();
   expect(await layoutShift()).toBe(0);
 });
@@ -226,17 +231,19 @@ test("runs again on request, keeps the last result when the refresh fails and le
 
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(banner).toHaveCount(0);
-  await expect(page.getByText("9 items tested, none need attention.")).toBeVisible();
+  await expect(page.getByText("8 working, 1 not set up.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Open the GitHub connection" })).toHaveAttribute("href", "/github");
   expect(requests).toBe(3);
   await expectAccessible(page);
 });
 
-test("points to the evidence once checks exist", async ({ page }) => {
+test("omits stale Next step onboarding copy once checks exist", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(working, "open_evidence") }));
   await page.goto("/?view=setup-check");
-  await expect(page.getByRole("link", { name: "Open evidence" })).toHaveAttribute("href", "/evidence");
+  await expect(page.getByText("8 working, 1 not set up.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Next step" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open evidence" })).toHaveCount(0);
 });
 
 test("shows a retry banner when the first run cannot be completed", async ({ page }) => {
@@ -330,7 +337,7 @@ test("uses Run again in the Setup check region, links to Connectors, and names n
   await expect(signingGroup.getByRole("link", { name: /Workspace settings|Setup check/i })).toHaveCount(0);
   await expect(signingSection).not.toContainText("OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE");
   await expect(signingSection).not.toContainText(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+){2,}\b/);
-  await expect(signingGroup).toContainText(/encryption secret file/i);
+  await expect(signingGroup).toContainText(/enable audit handoff signing/i);
   await expect(signingGroup).not.toContainText(/32 bytes/i);
   await expectAccessible(page);
 });
@@ -421,6 +428,7 @@ test("lists Microsoft Entra ID, Okta, Rippling and JumpCloud probes with their m
   await showFullCheck(page).click();
 
   const connectors = page.getByRole("list", { name: "Connectors items" });
+  await connectors.getByRole("button", { name: "Show list", exact: true }).click();
   const entra = connectors.getByRole("listitem").filter({ hasText: "Microsoft Entra ID connection" });
   await expect(entra.locator('[data-status-form="done"]')).toBeVisible();
   await expect(entra.locator("[data-mark]")).toHaveCount(1);
@@ -480,6 +488,7 @@ test("lists Supabase, Vercel, Cloudflare and Netlify probes with their marks, co
   await showFullCheck(page).click();
 
   const connectors = page.getByRole("list", { name: "Connectors items" });
+  await connectors.getByRole("button", { name: "Show list", exact: true }).click();
   const supabase = connectors.getByRole("listitem").filter({ hasText: "Supabase connection" });
   await expect(supabase.locator('[data-status-form="done"]')).toBeVisible();
   await expect(supabase.locator("[data-mark]")).toHaveCount(1);
@@ -534,6 +543,7 @@ test("lists Heroku, Render, DigitalOcean and MongoDB Atlas probes with their mar
   await showFullCheck(page).click();
 
   const connectors = page.getByRole("list", { name: "Connectors items" });
+  await connectors.getByRole("button", { name: "Show list", exact: true }).click();
   const heroku = connectors.getByRole("listitem").filter({ hasText: "Heroku connection" });
   await expect(heroku.locator('[data-status-form="done"]')).toBeVisible();
   await expect(heroku.locator("[data-mark]")).toHaveCount(1);
@@ -631,6 +641,7 @@ test("lists Azure DevOps, Bitbucket Cloud and GitLab probes with their marks, co
   await showFullCheck(page).click();
 
   const connectors = page.getByRole("list", { name: "Connectors items" });
+  await connectors.getByRole("button", { name: "Show list", exact: true }).click();
   const ado = connectors.getByRole("listitem").filter({ hasText: "Azure DevOps connection" });
   await expect(ado.locator('[data-status-form="done"]')).toBeVisible();
   await expect(ado.locator("[data-mark]")).toHaveCount(1);
