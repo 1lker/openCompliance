@@ -201,7 +201,7 @@ test("opening a FormDialog clears active toasts", async ({ page }) => {
   await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Edit control", exact: true });
   await form.getByLabel("Objective").fill(saved.objective);
-  await form.getByRole("button", { name: "Save revision" }).click();
+  await form.getByRole("button", { name: "Save changes" }).click();
 
   const toast = notifications(page).locator(".astryx-toast").filter({ hasText: "Control revision saved." });
   await expect(toast).toBeVisible();
@@ -256,7 +256,7 @@ test("keeping a peek open after a toast does not churn ResizeObservers or run a 
   await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Edit control", exact: true });
   await form.getByLabel("Objective").fill(saved.objective);
-  await form.getByRole("button", { name: "Save revision" }).click();
+  await form.getByRole("button", { name: "Save changes" }).click();
 
   const toast = notifications(page).locator(".astryx-toast").filter({ hasText: "Control revision saved." });
   await expect(toast).toBeVisible();
