@@ -217,6 +217,29 @@ test("persists URL search, facet, and period filters in API requests and clears 
   await expect(table).not.toContainText(fixedLateFinding.title);
 });
 
+test("counts a set Found date on the Filters button and shows both date fields in the Filters popover", async ({ page }) => {
+  await mockSession(page, () => operator);
+  await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: { access: operator, vulnerabilities: [openPastDueFinding], nextBefore: null, summary: defaultSummary },
+    }),
+  );
+
+  await page.goto("/vulnerabilities?foundFrom=2026-12-01");
+  await expect(page.getByRole("table", { name: "Vulnerabilities" })).toContainText(openPastDueFinding.title);
+
+  const toolbar = page.getByRole("search", { name: "Filter vulnerabilities" });
+  const filters = toolbar.getByRole("button", { name: "Filters (1)", exact: true });
+  await expect(filters).toBeVisible();
+  await expect(filters).toHaveAttribute("data-active", "true");
+
+  // The date fields sit in the Filters popover itself, not behind a second "Found date" popover.
+  await expect(page.getByRole("button", { name: /^Found date/ })).toHaveCount(0);
+  await filters.click();
+  await expect(page.getByLabel("Found from (UTC)", { exact: true })).toHaveValue("1 Dec 2026");
+  await expect(page.getByLabel("Found to (UTC)", { exact: true })).toBeVisible();
+});
+
 test(
   "hides filters and zero counts on an empty register, links scanner connectors, and opens Deadline policy from the header menu",
   async ({ page }) => {
