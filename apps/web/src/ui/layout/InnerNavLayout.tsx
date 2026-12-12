@@ -17,6 +17,7 @@ import { useIsAutoHeightViewport, useIsCompact, useIsNarrow } from "../breakpoin
 import { Mark } from "../marks/Mark";
 import type { MarkRef } from "../marks/manifest";
 import { PageHostProvider } from "./PageHostContext";
+import { useReportInnerSidebar } from "./RailInnerSidebarContext";
 import "../shell.css";
 import "./inner-nav.css";
 
@@ -177,7 +178,10 @@ export function InnerNavLayout({
     </div>
   );
 
-  const panel = isCompact || itemCount <= 1 ? undefined : (
+  const showsInnerSidebar = !isCompact && itemCount > 1;
+  useReportInnerSidebar(showsInnerSidebar);
+
+  const panel = showsInnerSidebar ? (
     <LayoutPanel
       ref={panelRef}
       width={INNER_NAV_WIDTH}
@@ -230,7 +234,7 @@ export function InnerNavLayout({
         })}
       </VStack>
     </LayoutPanel>
-  );
+  ) : undefined;
 
   return (
     <PageHostProvider

@@ -8,7 +8,7 @@ import { dsrKeys, listDataSubjectRequests } from "./data-subject-requests/api";
 import { EMPTY_DSR_FILTERS } from "./data-subject-requests/route";
 import type { DataSubjectRequestDetailResponse, DataSubjectRequestPage } from "./data-subject-requests/types";
 import ExampleWorkspaceTag from "./example-roles/ExampleWorkspaceTag";
-import { useExampleIdentity, useExampleRoster } from "./example-roles/useExampleRoster";
+import { useExampleIdentity, useExampleRoster, type ExampleIdentity } from "./example-roles/useExampleRoster";
 import { packKeys } from "./framework-packs/queries";
 import { listPacks, type PackSummary } from "./framework-packs/transport";
 import { presetLabels } from "./members/transport";
@@ -142,32 +142,26 @@ function rememberRail(access: WorkspaceAccess, change: RememberedRail) {
 
 function WorkspaceRailDock({
   access,
+  identity,
+  rememberedAccount,
   roleLabel,
   onOpenAbout,
   onSignOut,
   signOutBusy,
 }: {
   access: WorkspaceAccess;
+  identity: ExampleIdentity;
+  rememberedAccount?: RememberedRail["account"];
   roleLabel: string;
   onOpenAbout: () => void;
   onSignOut: () => void;
   signOutBusy: boolean;
 }) {
-  const identity = useExampleIdentity(access);
   const roles = useExampleRoster(false);
-  // Until the roster answers, the row keeps the shape this device last saw, so Settings above it does not move. A
-  // participant's shell may never read the roster, so it only ever shows what the roster said.
-  const rosterSettled = roles.state.kind !== "loading";
-  const { isExampleWorkspace, displayName } = rosterSettled || access.role === "participant"
+  // Until the roster answers, the row keeps the shape this device last saw, so Settings above it does not move.
+  const { isExampleWorkspace, displayName } = identity.settled
     ? identity
-    : readRememberedRail(access).account ?? identity;
-  useEffect(() => {
-    if (rosterSettled) {
-      rememberRail(access, {
-        account: { isExampleWorkspace: identity.isExampleWorkspace, displayName: identity.displayName },
-      });
-    }
-  }, [access, rosterSettled, identity.isExampleWorkspace, identity.displayName]);
+    : rememberedAccount ?? identity;
   const { appearance, setAppearance } = useAppearance();
   const person = displayName ? { id: access.memberId, displayName } : null;
   const switchRole =
@@ -247,6 +241,7 @@ export default function WorkspaceShell({
   banners,
   arrivalBack,
   hasOwnHeader = false,
+  screenMounted = true,
   onNavigate,
   children,
 }: {
@@ -262,12 +257,24 @@ export default function WorkspaceShell({
   arrivalBack?: ArrivalBackLinkData;
   /** The content renders its own PageHeader, as a record detail does with the record's name as its title. */
   hasOwnHeader?: boolean;
+  /** False when `App` renders a fallback (loading, denied, error, not-found) instead of the route screen. */
+  screenMounted?: boolean;
   onNavigate?: (event: MouseEvent) => void;
   children: ReactNode;
 }) {
   const [aboutOpen, setAboutOpen] = useState(false);
   const pageHeadingId = useId();
   const { search } = useWorkspaceRoute();
+  const identity = useExampleIdentity(access);
+  const rememberedRail = access ? readRememberedRail(access) : {};
+
+  useEffect(() => {
+    if (access && identity.settled && access.role !== "participant") {
+      rememberRail(access, {
+        account: { isExampleWorkspace: identity.isExampleWorkspace, displayName: identity.displayName },
+      });
+    }
+  }, [access, identity.settled, identity.isExampleWorkspace, identity.displayName]);
 
   const shouldCheckPrivacyPacks = Boolean(
     access
@@ -284,10 +291,11 @@ export default function WorkspaceShell({
     && !isRoleRestricted(access, "tests")
     && parseTestsRoute(search).kind !== "custom";
   const viewLoadsPacks =
-    view === "overview"
-    || view === "frameworks"
-    || view === "applicability-statements"
-    || testsLoadsPacks;
+    screenMounted
+    && (view === "overview"
+      || view === "frameworks"
+      || view === "applicability-statements"
+      || testsLoadsPacks);
 
   const queryClient = useQueryClient();
   const subscribeToQueryCache = useCallback(
@@ -349,6 +357,14 @@ export default function WorkspaceShell({
     || view === "data-subject-requests"
     || view === "processing-activities";
 
+  const bgPrivacyRecordsEnabled = Boolean(
+    shouldCheckPrivacyPacks
+    && packsSettled
+    && !privacyActive
+    && !isPrivacyViewActive
+    && !cachedHasPrivacyRecords,
+  );
+
   const bgPrivacyRecords = useQuery<boolean>({
     queryKey: access
       ? (["shell-privacy-records", ...sessionScopeKey(access)] as const)
@@ -380,13 +396,7 @@ export default function WorkspaceShell({
       if (!dsrSucceeded) throw new Error("Could not check data subject request records");
       return false;
     },
-    enabled: Boolean(
-      shouldCheckPrivacyPacks
-      && packsSettled
-      && !privacyActive
-      && !isPrivacyViewActive
-      && !cachedHasPrivacyRecords,
-    ),
+    enabled: bgPrivacyRecordsEnabled,
     retry: false,
     staleTime: (query) => (query.state.data === true ? Infinity : SHELL_PACKS_STALE_TIME_MS),
     refetchOnWindowFocus: (query) => query.state.data !== true,
@@ -402,7 +412,21 @@ export default function WorkspaceShell({
     if (access && shouldCheckPrivacyPacks && privacyKnown) rememberRail(access, { privacy: privacyShown });
   }, [access, shouldCheckPrivacyPacks, privacyKnown, privacyShown]);
   const rememberedPrivacy = Boolean(
-    access && shouldCheckPrivacyPacks && !privacyKnown && readRememberedRail(access).privacy,
+    access && shouldCheckPrivacyPacks && !privacyKnown && rememberedRail.privacy,
+  );
+  // On a fresh device (nothing remembered yet), hold the rail links and account dock behind a single
+  // skeleton until the privacy and example-roster reads settle, so the first visit paints once without shifting.
+  const privacyGateNeeded = shouldCheckPrivacyPacks && !isPrivacyViewActive;
+  const privacySettled =
+    !privacyGateNeeded
+    || privacyShown
+    || (packsSettled && (!bgPrivacyRecordsEnabled || bgPrivacyRecords.data !== undefined || bgPrivacyRecords.isError));
+  const railPending = Boolean(
+    access
+    && (
+      (privacyGateNeeded && rememberedRail.privacy === undefined && !privacySettled)
+      || (rememberedRail.account === undefined && !identity.settled)
+    ),
   );
   const navGroups = access
     ? resolveWorkflowNavGroups(access, view, { privacyActive: privacyActive || rememberedPrivacy, hasPrivacyRecords })
@@ -437,6 +461,8 @@ export default function WorkspaceShell({
   const footer = access && roleLabel ? (
     <WorkspaceRailDock
       access={access}
+      identity={identity}
+      rememberedAccount={rememberedRail.account}
       roleLabel={roleLabel}
       onOpenAbout={() => setAboutOpen(true)}
       onSignOut={onSignOut ?? (() => undefined)}
@@ -453,6 +479,7 @@ export default function WorkspaceShell({
       navGroups={navGroups}
       pinnedFooterNav={pinnedFooterNav}
       footer={footer}
+      railPending={railPending}
       onNavigate={onNavigate}
       overlays={(
         <OverlayPresence value={aboutOpen}>

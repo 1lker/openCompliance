@@ -18,7 +18,7 @@ export { RegisterTable, type RegisterTableKind, type RegisterTableProps } from "
 export { DividerRow, DividerRows, Rows, type RowsKind, type RowsProps } from "./Rows";
 export { SettingsGroup, type SettingsGroupProps } from "./SettingsGroup";
 export { SplitView, type SplitViewProps } from "./SplitView";
-export { PublicTrustCenterFrame, SignInFrame } from "./StandalonePage";
+export { EntryPendingFrame, PublicTrustCenterFrame, SignInFrame } from "./StandalonePage";
 export {
   AccentSwatch,
   ContentStack,

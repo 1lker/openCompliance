@@ -174,7 +174,7 @@ function WorkspaceApp({
   };
 
   if ((!sessionResolved || (protectedView && state.kind === "loading")) && !access) {
-    return <WorkspaceEntryPending appearanceMenu={appearanceMenu} />;
+    return <WorkspaceEntryPending />;
   }
   if (protectedView && state.kind === "sign_in") {
     return <WorkspaceSignIn view={view} notFound={notFound} onSuccess={signedIn} appearanceMenu={appearanceMenu} />;
@@ -183,6 +183,7 @@ function WorkspaceApp({
     && reachesSection(access, "evidenceDocuments");
   let content: ReactNode;
   let screenHeader = false;
+  let screenMounted = false;
   if (needsStartRedirect && startView) {
     content = <WorkspacePending view={startView} />;
   } else if (protectedView && state.kind === "loading") {
@@ -232,6 +233,7 @@ function WorkspaceApp({
     screenHeader = true;
   } else {
     content = <WorkspaceRouteOutlet view={view} />;
+    screenMounted = true;
     screenHeader = screenOwnsHeader && (
       (!verifyingNavigation && (
         (view === "vendors" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
@@ -296,6 +298,7 @@ function WorkspaceApp({
       description={notFound || roleRestricted ? undefined : headerDescription(view, search)}
       arrivalBack={notFound || roleRestricted ? undefined : arrivalBack}
       hasOwnHeader={screenHeader}
+      screenMounted={screenMounted}
       banners={shellBanners}
       actions={notFound ? undefined : access?.role === "operator" && view === "google-workspace" && !roleRestricted && !verifyingNavigation ? (
         googleHeaderAction
