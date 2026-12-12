@@ -6890,6 +6890,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/policies/{id}/governance/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listProgramPolicyGovernanceRevisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/policies/{id}/owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["changeProgramPolicyOwner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/policies/{id}/periodic-reviews": {
         parameters: {
             query?: never;
@@ -8725,6 +8757,22 @@ export interface paths {
         get: operations["listVulnerabilityHistory"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vulnerabilities/{id}/owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["changeVulnerabilityOwner"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11383,6 +11431,13 @@ export interface components {
         };
         /** @enum {string} */
         ChangeOutcome: "successful" | "rolled_back" | "failed";
+        ChangePolicyOwner: {
+            memberId: string;
+            /** @description An active operator in the same workspace. */
+            ownerMemberId: string;
+            requestId: string;
+            workspaceId: string;
+        };
         ChangeRecord: {
             /** Format: date-time */
             actualAt: string | null;
@@ -11502,6 +11557,14 @@ export interface components {
         };
         /** @enum {string} */
         ChangeType: "standard" | "normal" | "emergency";
+        /** @description Request body for `POST /api/vulnerabilities/{id}/owner`. */
+        ChangeVulnerabilityOwner: {
+            memberId: string;
+            /** @description An active operator in the same workspace. */
+            ownerMemberId: string;
+            requestId: string;
+            workspaceId: string;
+        };
         /** @description How a channel is doing, judged from the newest message attempted on it in the whole log. */
         ChannelHealth: {
             /** @description `email` or `webhook`. */
@@ -24514,6 +24577,28 @@ export interface components {
          * @enum {string}
          */
         PolicyGapState: "control_not_adopted" | "no_policy_linked" | "not_in_force";
+        PolicyGovernanceRevision: {
+            /** Format: date-time */
+            changedAt: string;
+            changedBy: components["schemas"]["PersonRef"];
+            changedByMemberId: string;
+            owner: components["schemas"]["PersonRef"];
+            ownerMemberId: string;
+            policyId: string;
+            previousOwner: components["schemas"]["PersonRef"];
+            previousOwnerMemberId: string;
+            /** Format: int32 */
+            previousReviewIntervalMonths: number | null;
+            /** Format: int32 */
+            reviewIntervalMonths: number | null;
+            /** Format: int32 */
+            revision: number;
+        };
+        PolicyGovernanceRevisionPage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            revisions: components["schemas"]["PolicyGovernanceRevision"][];
+        };
         /**
          * @description Computed by the server from reviews, publications and effective dates.
          * @enum {string}
@@ -67441,6 +67526,167 @@ export interface operations {
             };
         };
     };
+    listProgramPolicyGovernanceRevisions: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 policy governance revisions, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyGovernanceRevisionPage"];
+                };
+            };
+            /** @description Invalid policy ID or revision cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy governance revisions could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    changeProgramPolicyOwner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePolicyOwner"];
+            };
+        };
+        responses: {
+            /** @description Original answer for an exact retry, or owner already set */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicySummaryResponse"];
+                };
+            };
+            /** @description Policy owner updated without touching the review interval; governance revision and Activity entry recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicySummaryResponse"];
+                };
+            };
+            /** @description Invalid owner, policy ID or request ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy or owner unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Retired policy, revision limit reached or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy owner could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     recordProgramPolicyReview: {
         parameters: {
             query?: never;
@@ -78749,6 +78995,87 @@ export interface operations {
                 };
             };
             /** @description Vulnerability history could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    changeVulnerabilityOwner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Vulnerability ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeVulnerabilityOwner"];
+            };
+        };
+        responses: {
+            /** @description Vulnerability owner updated without overwriting other fields; identical retries replay */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VulnerabilityResponse"];
+                };
+            };
+            /** @description Invalid vulnerability ID, owner or request ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vulnerability or owner unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description vulnerability_not_open or request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vulnerability owner could not be updated */
             500: {
                 headers: {
                     [name: string]: unknown;

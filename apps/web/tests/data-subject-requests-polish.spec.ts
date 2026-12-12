@@ -247,12 +247,12 @@ test(
 
     // Desktop row links open the side peek directly; narrow rows link straight to the record page,
     // so open the peek URL directly at narrow viewports to check the full multi-right peek title there too.
-    if ((await rowLink.getAttribute("href"))?.includes("peek=302")) {
+    if (/peek=(?:dsr(?::|%3A))?302/.test((await rowLink.getAttribute("href")) ?? "")) {
       await rowLink.click();
     } else {
-      await page.goto("/data-subject-requests?peek=302");
+      await page.goto("/data-subject-requests?peek=dsr:302");
     }
-    await expect(page).toHaveURL(/peek=302/);
+    await expect(page).toHaveURL(/peek=dsr(%3A|:)302/);
     const peek = page.getByRole("dialog", { name: /DSR-2026-0102/ });
     await expect(peek).toBeVisible();
     const peekHeading = peek.getByRole("heading", { level: 2 }).first();

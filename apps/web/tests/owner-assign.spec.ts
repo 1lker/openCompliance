@@ -253,8 +253,10 @@ test("a vulnerability's owner is assigned by clicking it; a Retry sends the same
   let failNext = true;
   let hold: Promise<void> | null = null;
   await routeVulnerabilities(page, operator, () => current);
-  await page.route(/\/api\/vulnerabilities\/101$/, async (route: Route) => {
-    if (route.request().method() === "GET") return route.fulfill({ json: vulnerabilityDetail(operator, current) });
+  await page.route(/\/api\/vulnerabilities\/101$/, (route: Route) =>
+    route.fulfill({ json: vulnerabilityDetail(operator, current) }),
+  );
+  await page.route(/\/api\/vulnerabilities\/101\/owner$/, async (route: Route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>;
     writes.push(body);
     await hold;
@@ -291,12 +293,11 @@ test("a vulnerability's owner is assigned by clicking it; a Retry sends the same
   await expect(table.getByRole("combobox", { name: "Owner: Omar Haddad" })).toBeVisible();
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
-  expect(writes[1]).toMatchObject({
+  expect(writes[1]).toEqual({
+    workspaceId: operator.workspaceId,
+    memberId: operator.memberId,
+    requestId: expect.any(String),
     ownerMemberId: omar.id,
-    title: current.title,
-    status: "in_progress",
-    severityScale: "cvss_v3",
-    references: ["CVE-2026-41001"],
   });
 
   // A Retry left from a failed choice does nothing once another field has saved a newer owner.
@@ -324,7 +325,7 @@ test("an owner change on a vulnerability closed since the list loaded offers to 
   let current = vulnerability();
   let writes = 0;
   await routeVulnerabilities(page, operator, () => current);
-  await page.route(/\/api\/vulnerabilities\/101$/, (route: Route) => {
+  await page.route(/\/api\/vulnerabilities\/101\/owner$/, (route: Route) => {
     if (route.request().method() !== "POST") return route.fallback();
     writes += 1;
     // Another member marked it fixed after this list loaded.
@@ -362,8 +363,10 @@ test("an owner field shows the record's owner once another field on screen chang
   await routeSession(page, operator);
   let current = vulnerability();
   await routeVulnerabilities(page, operator, () => current);
-  await page.route(/\/api\/vulnerabilities\/101$/, (route: Route) => {
-    if (route.request().method() === "GET") return route.fulfill({ json: vulnerabilityDetail(operator, current) });
+  await page.route(/\/api\/vulnerabilities\/101$/, (route: Route) =>
+    route.fulfill({ json: vulnerabilityDetail(operator, current) }),
+  );
+  await page.route(/\/api\/vulnerabilities\/101\/owner$/, (route: Route) => {
     const body = route.request().postDataJSON() as { ownerMemberId: string };
     const next = body.ownerMemberId === omar.id ? omar : priya;
     current = { ...current, ownerMemberId: next.id, owner: next };

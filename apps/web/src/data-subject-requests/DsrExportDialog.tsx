@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Divider } from "@astryxdesign/core/Divider";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -13,7 +12,7 @@ import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { Facts } from "../ui/layout";
+import { Facts, MachineText } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -151,7 +150,7 @@ function DsrExportDialogBody({
       title="Export data subject requests"
       subtitle="Period log and timeliness summary"
       onSubmit={handleSubmit}
-      submitLabel={result ? "Export period again" : "Export pseudonymised log"}
+      submitLabel={result ? "Export period again" : "Export pseudonymized log"}
       cancelLabel={result ? "Close" : "Cancel"}
       isSubmitting={busy}
       useFormLayout={false}
@@ -206,7 +205,7 @@ function DsrExportDialogBody({
           <PeekBlock title="Ready to download">
             <Facts placement="peek">
               <MetadataListItem label="File">
-                <Code size="inherit">{result.fileName}</Code>
+                <MachineText>{result.fileName}</MachineText>
               </MetadataListItem>
               <MetadataListItem label="Period">
                 <Text>
@@ -225,6 +224,7 @@ function DsrExportDialogBody({
                     ...(dueSoonConfigured || summary.openDueSoon > 0
                       ? [`${summary.openDueSoon} due soon`]
                       : []),
+                    `${summary.openOnTrack} on track`,
                   ].join(" · ")}
                 </Text>
               </MetadataListItem>

@@ -2837,3 +2837,346 @@ async fn csv_import_catches_unicode_case_duplicate_external_keys() {
     assert_eq!(preview_reimport["summary"]["missingFromScanCount"], 0);
     assert_eq!(preview_reimport["summary"]["willCloseCount"], 0);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn vulnerability_owner_changes_on_its_own_without_overwriting_newer_edits() {
+    let pool = pool().await;
+    let app = build_app(pool.clone(), Some(7));
+    let ws = access::random_token().unwrap();
+    let other_ws = access::random_token().unwrap();
+
+    let alice = sign_in(&app, &pool, &ws, "alice", "Alice Chen", Role::Operator).await;
+    let bob = sign_in(&app, &pool, &ws, "bob", "Bob Patel", Role::Operator).await;
+    let _carol = sign_in(&app, &pool, &ws, "carol", "Carol Diaz", Role::Operator).await;
+    let reviewer = sign_in(&app, &pool, &ws, "reviewer", "Rev One", Role::Reviewer).await;
+    let tester = sign_in(&app, &pool, &ws, "tester", "Test One", Role::Tester).await;
+    let participant = sign_in(&app, &pool, &ws, "staff", "Staff One", Role::Participant).await;
+    let foreign = sign_in(
+        &app,
+        &pool,
+        &other_ws,
+        "foreign",
+        "Foreign Op",
+        Role::Operator,
+    )
+    .await;
+
+    let found_at = today_utc().format("%Y-%m-%d").to_string();
+    let (status, created) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities",
+        &alice,
+        Some(json!({
+            "workspaceId": ws,
+            "memberId": "alice",
+            "requestId": "vuln-owner-create-1",
+            "source": "manual",
+            "title": "Original TLS finding",
+            "description": "Original description.",
+            "severity": "high",
+            "foundAt": found_at,
+            "ownerMemberId": "alice",
+            "references": ["CVE-2026-10001"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let id = created["vulnerability"]["id"].as_str().unwrap().to_owned();
+
+    let (status, foreign_created) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities",
+        &foreign,
+        Some(json!({
+            "workspaceId": other_ws,
+            "memberId": "foreign",
+            "requestId": "vuln-owner-foreign-1",
+            "source": "manual",
+            "title": "Foreign finding",
+            "severity": "low",
+            "foundAt": found_at,
+            "ownerMemberId": "foreign",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{foreign_created}");
+    let foreign_id = foreign_created["vulnerability"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // Colleague Bob edits title, description, references and status after Alice loaded the list.
+    let (status, edited) = call(
+        &app,
+        Method::POST,
+        &format!("/api/vulnerabilities/{id}"),
+        &bob,
+        Some(json!({
+            "workspaceId": ws,
+            "memberId": "bob",
+            "requestId": "vuln-owner-colleague-edit",
+            "title": "Newer colleague title",
+            "description": "Updated root cause and mitigation details.",
+            "ownerMemberId": "alice",
+            "severityScale": "cvss_v3",
+            "cvssScore": 8.4,
+            "references": ["CVE-2026-10001", "CVE-2026-10002"],
+            "status": "in_progress",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+
+    let owner_path = format!("/api/vulnerabilities/{id}/owner");
+
+    // Sending editable fields on the owner endpoint is refused (deny_unknown_fields).
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        &owner_path,
+        &alice,
+        Some(json!({
+            "workspaceId": ws,
+            "memberId": "alice",
+            "requestId": "vuln-owner-extra",
+            "ownerMemberId": "bob",
+            "title": "Original TLS finding",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Wrong roles get 403 role_not_allowed.
+    for (member, cookie) in [
+        ("reviewer", &reviewer),
+        ("tester", &tester),
+        ("staff", &participant),
+    ] {
+        let (status, body) = call(
+            &app,
+            Method::POST,
+            &owner_path,
+            cookie,
+            Some(json!({
+                "workspaceId": ws,
+                "memberId": member,
+                "requestId": "vuln-owner-wrong-role",
+                "ownerMemberId": "bob",
+            })),
+        )
+        .await;
+        assert_eq!(
+            (status, body),
+            (StatusCode::FORBIDDEN, json!({"error": "role_not_allowed"}))
+        );
+    }
+
+    // Foreign workspace vulnerability returns byte-identical 404 as a missing vulnerability.
+    let missing_raw = raw_request(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities/999999999/owner",
+        Some(&alice),
+        Some(json!({
+            "workspaceId": ws,
+            "memberId": "alice",
+            "requestId": "vuln-owner-missing",
+            "ownerMemberId": "bob",
+        })),
+    )
+    .await;
+    let foreign_raw = raw_request(
+        &app,
+        Method::POST,
+        &format!("/api/vulnerabilities/{foreign_id}/owner"),
+        Some(&alice),
+        Some(json!({
+            "workspaceId": ws,
+            "memberId": "alice",
+            "requestId": "vuln-owner-foreign",
+            "ownerMemberId": "bob",
+        })),
+    )
+    .await;
+    assert_eq!(missing_raw.0, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_raw, missing_raw);
+
+    // Non-operator target owner is refused with 404.
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        &owner_path,
+        &alice,
+        Some(json!({
+            "workspaceId": ws,
+            "memberId": "alice",
+            "requestId": "vuln-owner-non-op",
+            "ownerMemberId": "reviewer",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Alice changes only the owner to Bob: Bob's newer edits all survive untouched.
+    let change_body = json!({
+        "workspaceId": ws,
+        "memberId": "alice",
+        "requestId": "vuln-owner-change-1",
+        "ownerMemberId": "bob",
+    });
+    let (status, reassigned) = call(
+        &app,
+        Method::POST,
+        &owner_path,
+        &alice,
+        Some(change_body.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reassigned}");
+    assert_eq!(reassigned["vulnerability"]["ownerMemberId"], "bob");
+    assert_eq!(
+        reassigned["vulnerability"]["title"],
+        "Newer colleague title"
+    );
+    assert_eq!(
+        reassigned["vulnerability"]["description"],
+        "Updated root cause and mitigation details."
+    );
+    assert_eq!(
+        reassigned["vulnerability"]["references"],
+        json!(["CVE-2026-10001", "CVE-2026-10002"])
+    );
+    assert_eq!(reassigned["vulnerability"]["status"], "in_progress");
+    assert_eq!(reassigned["vulnerability"]["cvssScore"], 8.4);
+
+    // History records the owner change naming Alice as actor, and Activity records vulnerability_updated.
+    let (status, detail) = call(
+        &app,
+        Method::GET,
+        &format!("/api/vulnerabilities/{id}"),
+        &alice,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let history = detail["history"].as_array().unwrap();
+    assert_eq!(history[0]["kind"], "updated");
+    assert_eq!(history[0]["summary"], "Changed owner.");
+    assert_eq!(history[0]["actorMemberId"], "alice");
+    let history_count_before = history.len();
+
+    let (status, activity) = call(&app, Method::GET, "/api/workspace/activity", &alice, None).await;
+    assert_eq!(status, StatusCode::OK, "{activity}");
+    let updated_events: Vec<&Value> = activity["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| event["kind"] == "vulnerability_updated" && event["memberId"] == "alice")
+        .collect();
+    assert_eq!(updated_events.len(), 1, "{activity}");
+
+    // Exact retry replays 200 without adding another history entry or Activity event.
+    let (status, replayed) = call(&app, Method::POST, &owner_path, &alice, Some(change_body)).await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    assert_eq!(replayed["vulnerability"]["ownerMemberId"], "bob");
+    let (status, detail_after) = call(
+        &app,
+        Method::GET,
+        &format!("/api/vulnerabilities/{id}"),
+        &alice,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        detail_after["history"].as_array().unwrap().len(),
+        history_count_before
+    );
+
+    // Reusing the request ID for a different owner returns 409 request_id_reused.
+    let (status, reused) = call(
+        &app,
+        Method::POST,
+        &owner_path,
+        &alice,
+        Some(json!({
+            "workspaceId": ws,
+            "memberId": "alice",
+            "requestId": "vuln-owner-change-1",
+            "ownerMemberId": "carol",
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, reused),
+        (StatusCode::CONFLICT, json!({"error": "request_id_reused"}))
+    );
+
+    // Setting the already-current owner with a fresh request ID is a 200 no-op.
+    let (status, noop) = call(
+        &app,
+        Method::POST,
+        &owner_path,
+        &alice,
+        Some(json!({
+            "workspaceId": ws,
+            "memberId": "alice",
+            "requestId": "vuln-owner-noop",
+            "ownerMemberId": "bob",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{noop}");
+    let (status, detail_noop) = call(
+        &app,
+        Method::GET,
+        &format!("/api/vulnerabilities/{id}"),
+        &alice,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        detail_noop["history"].as_array().unwrap().len(),
+        history_count_before
+    );
+
+    // Closing the vulnerability causes a subsequent owner change to return 409 vulnerability_not_open.
+    let (status, fixed) = call(
+        &app,
+        Method::POST,
+        &format!("/api/vulnerabilities/{id}/fix"),
+        &bob,
+        Some(json!({
+            "workspaceId": ws,
+            "memberId": "bob",
+            "requestId": "vuln-owner-fix",
+            "evidenceNote": "Patched OpenSSL and restarted ingress.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{fixed}");
+    let (status, closed_err) = call(
+        &app,
+        Method::POST,
+        &owner_path,
+        &alice,
+        Some(json!({
+            "workspaceId": ws,
+            "memberId": "alice",
+            "requestId": "vuln-owner-after-fix",
+            "ownerMemberId": "carol",
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, closed_err),
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "vulnerability_not_open"})
+        )
+    );
+}

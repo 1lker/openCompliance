@@ -14,6 +14,13 @@ import {
   type Ref,
 } from "react";
 import { NARROW_BREAKPOINT_PX, useIsNarrow } from "../breakpoints";
+import {
+  keepWholeUnitsInNode,
+  LABEL_NUMBER_SOURCE,
+  PERSON_WHOLE_CLASS,
+  WHOLE_UNIT_CLASS,
+  WideRegisterProvider,
+} from "../wholeUnits";
 import { usePageHostContext } from "./PageHostContext";
 import "../ui.css";
 
@@ -29,6 +36,15 @@ const WHOLE_WORD_CELL_STYLE = {
   wordBreak: "normal",
   "--_astryx-text-overflow-wrap": "normal",
 } as CSSProperties;
+
+/** Least room between the text of two neighbouring columns. */
+const COLUMN_GAP = "var(--spacing-8)";
+
+/** Astryx `Table`'s own inline cell padding for each density (`balanced` and `compact`). */
+const CELL_PADDING: Record<RegisterTableKind, string> = {
+  records: "var(--spacing-3)",
+  log: "var(--spacing-2)",
+};
 
 /**
  * The one header cell of a stacked list keeps naming its column for screen readers but takes no
@@ -131,11 +147,79 @@ function boxWidth(container: HTMLElement): number {
     - (Number.parseFloat(style.borderInlineEndWidth) || 0);
 }
 
+const LABEL_NUMBER_UNIT = new RegExp(LABEL_NUMBER_SOURCE, "g");
+const WHOLE_UNIT_SELECTOR = `.${WHOLE_UNIT_CLASS}, .${PERSON_WHOLE_CLASS}`;
+
+type BlockTextRun = {
+  block: Element;
+  nodes: Array<{ node: Text; start: number; end: number }>;
+  full: string;
+};
+
+function isInsideTime(element: Element | null, cell: Element): boolean {
+  for (let el = element; el && el !== cell; el = el.parentElement) {
+    if (el.tagName === "TIME") return true;
+  }
+  return false;
+}
+
+function isHiddenSeparator(element: Element | null, cell: Element): boolean {
+  for (let el = element; el && el !== cell; el = el.parentElement) {
+    if (el.classList.contains("oc-fact-mark") || el.getAttribute("aria-hidden") === "true") {
+      return true;
+    }
+  }
+  return false;
+}
+
+function blockRunSplitsUnit(run: BlockTextRun, range: Range): boolean {
+  if (!/\d/.test(run.full)) return false;
+  for (const match of run.full.matchAll(LABEL_NUMBER_UNIT)) {
+    const matchStart = match.index ?? 0;
+    const matchEnd = matchStart + match[0].length;
+    const tops = new Set<number>();
+    for (const entry of run.nodes) {
+      if (entry.end <= matchStart || entry.start >= matchEnd) continue;
+      const localStart = Math.max(0, matchStart - entry.start);
+      const localEnd = Math.min(entry.node.data.length, matchEnd - entry.start);
+      range.setStart(entry.node, localStart);
+      range.setEnd(entry.node, localEnd);
+      for (const rect of range.getClientRects()) {
+        if (rect.width > 0 && rect.height > 0) tops.add(Math.round(rect.top));
+      }
+    }
+    if (tops.size > 1) return true;
+  }
+  return false;
+}
+
+function blockAncestor(node: Node, stopAt: Element): Element {
+  for (let el = node.parentElement; el && el !== stopAt; el = el.parentElement) {
+    const display = window.getComputedStyle(el).display;
+    if (display !== "inline" && display !== "contents") return el;
+  }
+  return stopAt;
+}
+
+function clippingState(element: Element | null, cell: Element): { clip: Element | null; clipsText: boolean } {
+  let clip: Element | null = null;
+  let clipsText = false;
+  for (let cur = element; cur && cur !== cell; cur = cur.parentElement) {
+    if (window.getComputedStyle(cur).overflowX !== "visible") {
+      clip = cur;
+      // `.oc-facts-line` uses `overflow: hidden` only to hide a wrapped line's leading decorative "·" slot, never to truncate text.
+      if (!cur.classList.contains("oc-facts-line")) clipsText = true;
+    }
+  }
+  return { clip, clipsText };
+}
+
 /**
- * True when a word in the cell reaches past its content box. A word can overflow into the cell's
- * padding without growing `scrollWidth`, so this reads each word's own edge. The space a line
- * wraps at may hang past the edge, so only words count. A word in a box that clips it (a
- * truncated line) counts by that box's edge, not by the hidden text.
+ * True when a word or non-splitting unit in the cell reaches past its content box, or when a
+ * non-splitting unit (a label with its number, or a "·" with the text before it) splits across
+ * lines. A word can overflow into the cell's padding without growing `scrollWidth`, so this reads
+ * each word's own edge. The space a line wraps at may hang past the edge, so only words count.
+ * A word in a box that clips it (a truncated line) counts by that box's edge, not by the hidden text.
  */
 function cellOverflows(cell: HTMLTableCellElement, range: Range): boolean {
   if (cell.getClientRects().length === 0) return false;
@@ -144,26 +228,112 @@ function cellOverflows(cell: HTMLTableCellElement, range: Range): boolean {
     - (Number.parseFloat(style.paddingRight) || 0)
     - (Number.parseFloat(style.borderRightWidth) || 0);
   range.selectNodeContents(cell);
-  if (range.getBoundingClientRect().right <= contentRight) return false;
-  const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const text = node.textContent ?? "";
-    if (!text.trim()) continue;
-    let clip: Element | null = null;
-    for (let element = node.parentElement; element && element !== cell; element = element.parentElement) {
-      if (window.getComputedStyle(element).overflowX !== "visible") clip = element;
-    }
-    if (clip) {
-      if (clip.getBoundingClientRect().right > contentRight) return true;
-      continue;
-    }
-    for (const word of text.matchAll(/\S+/g)) {
-      const start = word.index ?? 0;
-      range.setStart(node, start);
-      range.setEnd(node, start + word[0].length);
-      if (range.getBoundingClientRect().right > contentRight) return true;
+  const overflowsRight = range.getBoundingClientRect().right > contentRight;
+
+  for (const factsLine of cell.querySelectorAll<HTMLElement>(".oc-facts-line")) {
+    if (factsLine.scrollWidth > factsLine.clientWidth) return true;
+  }
+
+  if (overflowsRight) {
+    for (const unit of cell.querySelectorAll<HTMLElement>(WHOLE_UNIT_SELECTOR)) {
+      if (unit.getClientRects().length === 0) continue;
+      if (clippingState(unit, cell).clip) continue;
+      if (unit.getBoundingClientRect().right > contentRight) return true;
     }
   }
+
+  const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+  let prevVisible: { node: Text; index: number; block: Element } | null = null;
+  let blockRun: BlockTextRun | null = null;
+  for (let current = walker.nextNode(); current; current = walker.nextNode()) {
+    const node = current as Text;
+    const text = node.textContent ?? "";
+    if (!text) continue;
+    const { clip, clipsText } = clippingState(node.parentElement, cell);
+    const hiddenSeparator = isHiddenSeparator(node.parentElement, cell);
+    const insideTime = isInsideTime(node.parentElement, cell);
+    if (!text.trim()) {
+      if (blockRun && !clipsText && !hiddenSeparator && !insideTime && blockAncestor(node, cell) === blockRun.block) {
+        const start = blockRun.full.length;
+        blockRun.nodes.push({ node, start, end: start + text.length });
+        blockRun.full += text;
+      }
+      continue;
+    }
+    if (clip) {
+      if (overflowsRight && clip.getBoundingClientRect().right > contentRight) return true;
+      if (clipsText) {
+        if (blockRun && blockRunSplitsUnit(blockRun, range)) return true;
+        blockRun = null;
+        prevVisible = null;
+        continue;
+      }
+    } else if (overflowsRight) {
+      for (const word of text.matchAll(/\S+/g)) {
+        const start = word.index ?? 0;
+        range.setStart(node, start);
+        range.setEnd(node, start + word[0].length);
+        if (range.getBoundingClientRect().right > contentRight) return true;
+      }
+    }
+
+    const block = blockAncestor(node, cell);
+    if (prevVisible && prevVisible.block !== block) prevVisible = null;
+    if (blockRun && blockRun.block !== block) {
+      if (blockRunSplitsUnit(blockRun, range)) return true;
+      blockRun = null;
+    }
+
+    if (!hiddenSeparator && text.includes("·")) {
+      for (let i = 0; i < text.length; i += 1) {
+        if (text[i] !== "·") continue;
+        range.setStart(node, i);
+        range.setEnd(node, i + 1);
+        const dotRect = range.getBoundingClientRect();
+        if (dotRect.width === 0 || dotRect.height === 0) continue;
+        let beforeIndex = -1;
+        for (let j = i - 1; j >= 0; j -= 1) {
+          if (!/\s/.test(text[j]!)) {
+            beforeIndex = j;
+            break;
+          }
+        }
+        let prevRect: DOMRect | null = null;
+        if (beforeIndex >= 0) {
+          range.setStart(node, beforeIndex);
+          range.setEnd(node, beforeIndex + 1);
+          prevRect = range.getBoundingClientRect();
+        } else if (prevVisible) {
+          range.setStart(prevVisible.node, prevVisible.index);
+          range.setEnd(prevVisible.node, prevVisible.index + 1);
+          prevRect = range.getBoundingClientRect();
+        }
+        if (prevRect && prevRect.width > 0 && prevRect.height > 0 && dotRect.top >= prevRect.bottom) {
+          return true;
+        }
+      }
+    }
+
+    if (!hiddenSeparator) {
+      if (insideTime) {
+        if (blockRun && blockRunSplitsUnit(blockRun, range)) return true;
+        blockRun = null;
+      } else {
+        if (!blockRun) blockRun = { block, nodes: [], full: "" };
+        const start = blockRun.full.length;
+        blockRun.nodes.push({ node, start, end: start + text.length });
+        blockRun.full += text;
+      }
+
+      for (let i = text.length - 1; i >= 0; i -= 1) {
+        if (!/\s/.test(text[i]!)) {
+          prevVisible = { node, index: i, block };
+          break;
+        }
+      }
+    }
+  }
+  if (blockRun && blockRunSplitsUnit(blockRun, range)) return true;
   return false;
 }
 
@@ -288,10 +458,16 @@ export function RegisterTable<T extends Record<string, unknown>>({
     };
   }, [canStack]);
 
-  const activeColumns = useMemo(
-    () => (narrow && narrowColumns ? alignNarrowColumnKeys(columns, narrowColumns) : columns),
-    [narrow, narrowColumns, columns],
-  );
+  const activeColumns = useMemo(() => {
+    const base = narrow && narrowColumns ? alignNarrowColumnKeys(columns, narrowColumns) : columns;
+    if (!keepsWholeWords) return base;
+    return base.map((column) =>
+      column.renderCell
+        ? { ...column, renderCell: (item: T) => keepWholeUnitsInNode(column.renderCell!(item)) }
+        : column,
+    );
+  }, [narrow, narrowColumns, columns, keepsWholeWords]);
+  const stacked = narrow && Boolean(narrowColumns);
   const hidesHeaderRow = narrow && !plugins && activeColumns.length === 1;
   const density = kind === "log" ? "compact" : "balanced";
   const controlSize = kind === "log" ? "sm" : null;
@@ -417,8 +593,30 @@ export function RegisterTable<T extends Record<string, unknown>>({
       });
       nextPlugins.ocWholeWords = {
         rowModel: "flat",
-        transformHeaderCell: wholeWordCell,
+        transformHeaderCell: (props) => ({
+          ...wholeWordCell(props),
+          content: keepWholeUnitsInNode(props.content),
+        }),
         transformBodyCell: wholeWordCell,
+      };
+    }
+    if (!stacked) {
+      // Each column but the last ends with the room the next column's own padding leaves to `COLUMN_GAP`, so text
+      // never comes closer to the next column's text. A word that no longer fits stacks the register (#558's check).
+      const gapEnd = `calc(${COLUMN_GAP} - ${CELL_PADDING[kind]})`;
+      const columnGapCell = <P extends { htmlProps: HTMLAttributes<HTMLTableCellElement> }>(
+        props: P,
+        column: TableColumn<T>,
+        columnIndex: number,
+        cols: ReadonlyArray<TableColumn<T>>,
+      ): P => {
+        if (column.key === SELECTION_COLUMN_KEY || columnIndex >= cols.length - 1) return props;
+        return { ...props, htmlProps: { ...props.htmlProps, style: { ...props.htmlProps.style, paddingInlineEnd: gapEnd } } };
+      };
+      nextPlugins.ocColumnGap = {
+        rowModel: "flat",
+        transformHeaderCell: (props, column, columnIndex, cols) => columnGapCell(props, column, columnIndex, cols),
+        transformBodyCell: (props, column, _item, columnIndex, cols) => columnGapCell(props, column, columnIndex, cols),
       };
     }
     if (hidesHeaderRow) {
@@ -432,31 +630,37 @@ export function RegisterTable<T extends Record<string, unknown>>({
       };
     }
     return Object.keys(nextPlugins).length > 0 ? nextPlugins : undefined;
-  }, [plugins, selectionWidth, recentlySavedRowId, idKey, onRecentlySavedEnd, keepsWholeWords, hidesHeaderRow]);
+  }, [plugins, selectionWidth, recentlySavedRowId, idKey, onRecentlySavedEnd, keepsWholeWords, hidesHeaderRow, stacked, kind]);
 
   const table = (
     <SizeProvider value={controlSize}>
-      <div ref={observeContainer} className="oc-whole-times oc-register-table">
-        <Table<T>
-          ref={tableRef}
-          tabIndex={tableRef ? -1 : undefined}
-          aria-label={ariaLabel}
-          aria-labelledby={ariaLabelledBy}
-          aria-busy={ariaBusy}
-          data={[...data]}
-          columns={activeColumns}
-          idKey={idKey}
-          density={density}
-          dividers="rows"
-          hasHover={hasHover}
-          verticalAlign={verticalAlign}
-          textOverflow={textOverflow}
-          isStriped={isStriped}
-          plugins={resolvedPlugins}
-          rowIndexStart={rowIndexStart}
-          rowCount={rowCount}
-          emptyState={emptyState}
-        />
+      <div
+        ref={observeContainer}
+        className="oc-whole-times oc-register-table"
+        data-oc-whole-words={keepsWholeWords ? "true" : undefined}
+      >
+        <WideRegisterProvider value={keepsWholeWords}>
+          <Table<T>
+            ref={tableRef}
+            tabIndex={tableRef ? -1 : undefined}
+            aria-label={ariaLabel}
+            aria-labelledby={ariaLabelledBy}
+            aria-busy={ariaBusy}
+            data={[...data]}
+            columns={activeColumns}
+            idKey={idKey}
+            density={density}
+            dividers="rows"
+            hasHover={hasHover}
+            verticalAlign={verticalAlign}
+            textOverflow={textOverflow}
+            isStriped={isStriped}
+            plugins={resolvedPlugins}
+            rowIndexStart={rowIndexStart}
+            rowCount={rowCount}
+            emptyState={emptyState}
+          />
+        </WideRegisterProvider>
       </div>
     </SizeProvider>
   );

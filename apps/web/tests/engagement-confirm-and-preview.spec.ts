@@ -151,6 +151,12 @@ async function setupEngagementRoutes(
 const factValue = (container: Locator, label: string): Locator =>
   container.locator("dt", { hasText: new RegExp(`^${escapeRegExp(label)}$`) }).locator("xpath=following-sibling::dd[1]");
 
+const summaryList = (container: Locator): Locator =>
+  container.getByRole("list", { name: "Redacted and left-out records" });
+
+const summaryRow = (container: Locator, label: string): Locator =>
+  summaryList(container).getByRole("listitem").filter({ hasText: new RegExp(`^${escapeRegExp(label)}`) });
+
 async function expectPackageRow(list: Locator, label: string, count: number) {
   const row = list.getByRole("listitem").filter({ hasText: new RegExp(`^${escapeRegExp(label)}\\s*\\d+$`) });
   await expect(row).toHaveCount(1);
@@ -270,8 +276,8 @@ test(
     await expectPackageRow(contentsList, "GitHub repositories", 2);
     await expectPackageRow(contentsList, "Dispositions and follow-ups", 3);
     await expectPackageRow(contentsList, "Audit team", 3);
-    await expect(factValue(contentsSection, "Redacted")).toHaveText("1");
-    await expect(factValue(contentsSection, "Left out")).toContainText("1 withdrawn");
+    await expectPackageRow(summaryList(contentsSection), "Redacted", 1);
+    await expect(summaryRow(contentsSection, "Left out")).toContainText("1 withdrawn");
     await expect(exportPanel.getByText("no certification decision and no audit opinion", { exact: false })).toBeVisible();
 
     // Escape closes export panel and returns focus to Export handoff.
@@ -419,8 +425,8 @@ test("server export preview refreshes on reopen, separates blocking from left-ou
   await expectPackageRow(contentsList, "Checks", 2);
   await expectPackageRow(contentsList, "GitHub repositories", 2);
   await expectPackageRow(contentsList, "Dispositions and follow-ups", 2);
-  await expect(factValue(contentsSection, "Redacted")).toHaveText("2");
-  const leftOut = factValue(contentsSection, "Left out");
+  await expectPackageRow(summaryList(contentsSection), "Redacted", 2);
+  const leftOut = summaryRow(contentsSection, "Left out");
   await expect(leftOut).toContainText("5");
   await expect(leftOut).toContainText("3 withdrawn");
   await expect(leftOut).toContainText("2 removed without a redacted copy");
@@ -439,7 +445,7 @@ test("server export preview refreshes on reopen, separates blocking from left-ou
   expect(previewCalls).toBe(2);
   await expectPackageRow(contentsList, "Checks", 4);
   await expectPackageRow(contentsList, "Document versions", 3);
-  await expect(factValue(contentsSection, "Redacted")).toHaveText("4");
+  await expectPackageRow(summaryList(contentsSection), "Redacted", 4);
   await expect(contentsSection.getByText("Blocking export", { exact: true })).toHaveCount(0);
   await expect(footerStatus).toHaveCount(0);
   await expect(exportPanel.getByRole("region", { name: "Restricted export" })).toHaveCount(0);
@@ -447,7 +453,7 @@ test("server export preview refreshes on reopen, separates blocking from left-ou
 
   // 3. All-left-out engagement omits Package contents list and renders a visible tag-independent non-empty indicator.
   await reopenWithMode("all_left_out");
-  await expect(factValue(contentsSection, "Left out")).toContainText("2");
+  await expect(summaryRow(contentsSection, "Left out")).toContainText("2");
   expect(previewCalls).toBe(3);
   await expect(contentsList).toHaveCount(0);
   await expect.poll(async () => contentsSection.evaluate((section) => {
@@ -456,7 +462,7 @@ test("server export preview refreshes on reopen, separates blocking from left-ou
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const text = node.textContent?.trim() ?? "";
       const parent = node.parentElement;
-      if (!text || !parent || parent.closest("h1, h2, h3, h4, h5, h6, dl")) continue;
+      if (!text || !parent || parent.closest("h1, h2, h3, h4, h5, h6, dl, ul, ol")) continue;
       if (text.toLowerCase().includes("certification decision")) continue;
       const rect = parent.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) texts.push(text);
@@ -766,8 +772,8 @@ test("EngagementPeek loads fresh server preview without detail pass-through, enf
   await expectPackageRow(contentsList, "Document versions", 1);
   await expectPackageRow(contentsList, "Dispositions and follow-ups", 1);
   await expectPackageRow(contentsList, "Audit team", 2);
-  await expect(factValue(contentsSection, "Redacted")).toHaveText("1");
-  await expect(factValue(contentsSection, "Left out")).toContainText("1 withdrawn");
+  await expectPackageRow(summaryList(contentsSection), "Redacted", 1);
+  await expect(summaryRow(contentsSection, "Left out")).toContainText("1 withdrawn");
   expect(previewCalls).toBe(1);
 
   await page.keyboard.press("Escape");
@@ -791,6 +797,6 @@ test("EngagementPeek loads fresh server preview without detail pass-through, enf
   await expectPackageRow(reviewerList, "Checks", 1);
   await expectPackageRow(reviewerList, "Audit team", 1);
   await expect(reviewerList).not.toContainText("Document versions");
-  await expect(factValue(reviewerContents, "Redacted")).toHaveText("0");
-  await expect(factValue(reviewerContents, "Left out")).toHaveText("0");
+  await expectPackageRow(summaryList(reviewerContents), "Redacted", 0);
+  await expectPackageRow(summaryList(reviewerContents), "Left out", 0);
 });
