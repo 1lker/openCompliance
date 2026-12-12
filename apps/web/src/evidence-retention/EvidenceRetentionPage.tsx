@@ -1,5 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useId, useLayoutEffect, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
@@ -260,6 +261,10 @@ export default function EvidenceRetentionPage({
   const panelId = `${tabIdPrefix}-panel`;
   const activeTabId = `${tabIdPrefix}-tab-${route.tab}`;
 
+  const tabCount = (count: number | undefined) => count === undefined
+    ? undefined
+    : <Text type="supporting" hasTabularNumbers>{count.toLocaleString()}</Text>;
+
   const tabs = (
     <TabList
       role="tablist"
@@ -267,10 +272,28 @@ export default function EvidenceRetentionPage({
       onChange={(value) => updateRoute({ tab: value as RetentionTab })}
       aria-label="Evidence retention sections"
     >
-      <Tab id={`${tabIdPrefix}-tab-rules`} value="rules" label="Rules" panelId={panelId} />
+      <Tab
+        id={`${tabIdPrefix}-tab-rules`}
+        value="rules"
+        label="Rules"
+        panelId={panelId}
+        endContent={tabCount(overview?.rules.filter((rule) => rule.retentionDays !== null).length)}
+      />
       <Tab id={`${tabIdPrefix}-tab-preview`} value="preview" label="Deletion preview" panelId={panelId} />
-      <Tab id={`${tabIdPrefix}-tab-holds`} value="holds" label="Legal holds" panelId={panelId} />
-      <Tab id={`${tabIdPrefix}-tab-tombstones`} value="tombstones" label="Deletion log" panelId={panelId} />
+      <Tab
+        id={`${tabIdPrefix}-tab-holds`}
+        value="holds"
+        label="Legal holds"
+        panelId={panelId}
+        endContent={tabCount(overview?.activeHoldCount)}
+      />
+      <Tab
+        id={`${tabIdPrefix}-tab-tombstones`}
+        value="tombstones"
+        label="Deletion log"
+        panelId={panelId}
+        endContent={tabCount(overview?.tombstoneCount)}
+      />
     </TabList>
   );
 

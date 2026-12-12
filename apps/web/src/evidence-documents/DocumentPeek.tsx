@@ -15,7 +15,6 @@ import { personInSentence } from "../program-scope/ScopeRecords";
 import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
-import { formatDateTime } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
 import { Actions, ContentStack, Facts, InlineFacts, ListRow, PageFailure, Rows, TruncatedMachineValue } from "../ui/layout";
 import { focusAfterClosingModals } from "../ui/overlay/OverlayPresence";
@@ -89,9 +88,6 @@ function DocumentVersionRow({
       </Fragment>
     )
     : false;
-  const uploader = `Uploaded by ${personInSentence(version.uploadedBy ?? version.uploadedByMemberId)}${
-    version.uploadedThrough ? ` through the API token ${version.uploadedThrough}` : ""
-  }`;
   const canDownload = !isTombstoned && isStorageSetUp;
 
   return (
@@ -102,37 +98,33 @@ function DocumentVersionRow({
         : hasLegalHold
           ? <LifecycleText kind="retention" state="active_hold" />
           : undefined}
-      meta={(
-        <InlineFacts
-          items={[
-            !isTombstoned && <bdi key="file">{version.fileName}</bdi>,
-            !isTombstoned && formatBytes(version.sizeBytes),
-            <Fragment key="uploader">
-              Uploaded by <bdi>{personInSentence(version.uploadedBy ?? version.uploadedByMemberId)}</bdi>
-              <ThroughApiToken name={version.uploadedThrough} />
-            </Fragment>,
-            <DateText key="uploadedAt" value={version.uploadedAt} withTime />,
-            isTombstoned && "Deleted under retention",
-            !isTombstoned && !isStorageSetUp && "Download not available",
-          ]}
-        />
+      body={(
+        <>
+          <InlineFacts
+            items={[
+              !isTombstoned && <bdi key="file">{version.fileName}</bdi>,
+              !isTombstoned && formatBytes(version.sizeBytes),
+              <Fragment key="uploader">
+                Uploaded by <bdi>{personInSentence(version.uploadedBy ?? version.uploadedByMemberId)}</bdi>
+                <ThroughApiToken name={version.uploadedThrough} />
+              </Fragment>,
+              <DateText key="uploadedAt" value={version.uploadedAt} withTime />,
+              isTombstoned && "Deleted under retention",
+              !isTombstoned && !isStorageSetUp && "Download not available",
+            ]}
+          />
+          {showRetentionLine && (
+            <InlineFacts
+              items={[
+                retentionDueAt
+                  ? <Fragment key="due">Retention due <DateText value={retentionDueAt} withTime /></Fragment>
+                  : KEPT_INDEFINITELY,
+                holderSummary,
+              ]}
+            />
+          )}
+        </>
       )}
-      metaTitle={[
-        isTombstoned ? null : version.fileName,
-        isTombstoned ? null : formatBytes(version.sizeBytes),
-        uploader,
-        formatDateTime(version.uploadedAt),
-      ].filter(Boolean).join(", ")}
-      body={showRetentionLine ? (
-        <InlineFacts
-          items={[
-            retentionDueAt
-              ? <Fragment key="due">Retention due <DateText value={retentionDueAt} withTime /></Fragment>
-              : KEPT_INDEFINITELY,
-            holderSummary,
-          ]}
-        />
-      ) : undefined}
       menu={canDownload ? (
         <Link
           href={downloadHref(documentId, version.version)}
@@ -200,22 +192,19 @@ function DocumentVersionRedactions({
           <ListRow
             key={redaction.id}
             title={`Version ${version.version}`}
-            meta={(
-              <InlineFacts
-                items={[
-                  redaction.redactedFileName ? <bdi key="name">{redaction.redactedFileName}</bdi> : false,
-                  <TruncatedMachineValue key="redacted" value={redaction.redactedDigest} as="span" />,
-                  `Redacted fields: ${redaction.redactedFields.join(", ")}`,
-                  <DateText key="created" value={redaction.createdAt} withTime />,
-                ]}
-              />
+            body={(
+              <>
+                <InlineFacts
+                  items={[
+                    redaction.redactedFileName ? <bdi key="name">{redaction.redactedFileName}</bdi> : false,
+                    <TruncatedMachineValue key="redacted" value={redaction.redactedDigest} as="span" />,
+                    `Redacted fields: ${redaction.redactedFields.join(", ")}`,
+                    <DateText key="created" value={redaction.createdAt} withTime />,
+                  ]}
+                />
+                <Text color="secondary">Reason: {redaction.reason}</Text>
+              </>
             )}
-            metaTitle={[
-              redaction.redactedFileName,
-              `Redacted fields: ${redaction.redactedFields.join(", ")}`,
-              formatDateTime(redaction.createdAt),
-            ].filter(Boolean).join(", ")}
-            body={<Text color="secondary">Reason: {redaction.reason}</Text>}
             menu={isStorageSetUp ? (
               <Link
                 href={redactionDownloadHref(documentId, version.version, redaction.id)}
