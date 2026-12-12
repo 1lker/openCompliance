@@ -932,10 +932,8 @@ async fn workspace_alert_delivers_once_per_destination_never_once_per_member() {
             .await
             .unwrap();
         sqlx::query(
-            "UPDATE notification_channels SET first_configured_at = statement_timestamp() - interval '1 minute'
-             WHERE workspace_id = $1",
+            "UPDATE notification_channels SET set_up_at = statement_timestamp() - interval '1 minute'",
         )
-        .bind(&workspace)
         .execute(&pool)
         .await
         .unwrap();
@@ -1527,10 +1525,21 @@ async fn email_delivery_sanitizes_header_injection_in_policy_title() {
     deliver(&pool, &cfg, &workspace).await;
     let msgs = received_by(&received, &address);
     assert_eq!(msgs.len(), 1);
-    for line in msgs[0].lines() {
+    let header_block = msgs[0]
+        .split("\r\n\r\n")
+        .next()
+        .or_else(|| msgs[0].split("\n\n").next())
+        .unwrap();
+    assert!(
+        header_block
+            .lines()
+            .any(|line| line.to_ascii_lowercase().starts_with("subject:")),
+        "expected Subject header in: {header_block}"
+    );
+    for line in header_block.lines() {
         assert!(
             !line.to_ascii_lowercase().starts_with("bcc:"),
-            "injected Bcc header line found: {line}"
+            "injected Bcc header line found in headers: {header_block}"
         );
     }
 }
