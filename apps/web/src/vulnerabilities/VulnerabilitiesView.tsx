@@ -9,6 +9,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
@@ -37,6 +38,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import {
   severityLabels,
+  severityScaleLabels,
   sourceLabels,
   statusLabels,
   timelinessLabels,
@@ -57,7 +59,6 @@ import {
 } from "./route";
 import {
   VulnerabilityDueCell,
-  VulnerabilitySeverityText,
   VulnerabilityStatusText,
 } from "./status";
 import { useVulnerabilityStatusToggle } from "./statusToggle";
@@ -418,7 +419,10 @@ export default function VulnerabilitiesView({
             )}
             supporting={(
               <InlineFacts>
-                <InlineFact><VulnerabilitySeverityText vulnerability={item} /></InlineFact>
+                <InlineFact>{severityLabels[item.severity]}</InlineFact>
+                {item.cvssScore !== null && (
+                  <InlineFact>{`${item.cvssScore.toFixed(1)} ${severityScaleLabels[item.severityScale]}`}</InlineFact>
+                )}
                 <InlineFact>{sourceLabels[item.source]}</InlineFact>
                 {item.affectedScope && <InlineFact>{item.affectedScope.name}</InlineFact>}
                 {showOwnerColumn && item.scannerName && <InlineFact>{item.scannerName}</InlineFact>}
@@ -450,7 +454,7 @@ export default function VulnerabilitiesView({
     },
     ...(operator ? [{
       key: "actions",
-      header: "Actions",
+      header: <VisuallyHidden>Actions</VisuallyHidden>,
       width: pixel(56),
       align: "end" as const,
       renderCell: (item: Vulnerability) => (
