@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore,
 import AboutDialog from "./about/AboutDialog";
 import type { WorkspaceAccess } from "./api";
 import { AppearanceMenu, AppearanceMenuItems, useAppearance } from "./appearance";
+import { auditsRouteShowsInnerSidebar, isAuditsView } from "./audits/AuditsShell";
 import { providerDisplay, providerOfScreen } from "./connectors/providerDisplay";
 import { dsrKeys, listDataSubjectRequests } from "./data-subject-requests/api";
 import { EMPTY_DSR_FILTERS } from "./data-subject-requests/route";
@@ -17,6 +18,7 @@ import { listProcessingActivities } from "./processing-activities/transport";
 import type { ProcessingActivityDetail } from "./processing-activities/types";
 import { workspaceHref } from "./routes/paths";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
+import { isSettingsView, visibleSettingsSections } from "./settings/sections";
 import { sameMemberScope, sessionScopeKey } from "./shared/access";
 import { withRequestTimeout } from "./shared/timeouts";
 import { parseTestsRoute } from "./test-catalog/route";
@@ -472,6 +474,19 @@ export default function WorkspaceShell({
     <PublicRailDock onOpenAbout={() => setAboutOpen(true)} />
   );
 
+  // Predict inner-sidebar routes synchronously on render 1 so SideNav mounts already collapsed
+  // across cold loads, `/settings` redirects, and `/audits` -> engagement detail loads instead of
+  // animating closed over freshly rendered page content.
+  const expectInnerSidebar = Boolean(
+    access
+    && view
+    && (
+      ((view === "settings" || (isSettingsView(view) && !isRoleRestricted(access, view)))
+        && visibleSettingsSections(access).length > 1)
+      || (isAuditsView(view) && auditsRouteShowsInnerSidebar(view, search, access))
+    ),
+  );
+
   return (
     <WorkspaceShellFrame
       headingHref={headingHref}
@@ -480,6 +495,7 @@ export default function WorkspaceShell({
       pinnedFooterNav={pinnedFooterNav}
       footer={footer}
       railPending={railPending}
+      expectInnerSidebar={expectInnerSidebar}
       onNavigate={onNavigate}
       overlays={(
         <OverlayPresence value={aboutOpen}>

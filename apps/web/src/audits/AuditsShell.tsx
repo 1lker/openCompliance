@@ -6,7 +6,6 @@ import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { useIsCompact } from "../ui/breakpoints";
 import { InnerNavLayout, type InnerNavGroup } from "../ui/layout/InnerNavLayout";
 import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostContext";
-import { useReportInnerSidebar } from "../ui/layout/RailInnerSidebarContext";
 import { reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
@@ -129,6 +128,34 @@ function sectionLabel(id: AuditsSectionId): string {
   }
 }
 
+export function isAuditsDetailSearch(view: AuditsView, search: string): boolean {
+  const params = new URLSearchParams(search);
+  if (view === "engagements") {
+    return Boolean(params.get("engagement")?.trim());
+  }
+  if (view === "internal-audits") {
+    return Boolean(
+      params.get("audit")?.trim()
+      || params.get("review")?.trim()
+      || params.get("nonconformity")?.trim(),
+    );
+  }
+  return Boolean(params.get("finding")?.trim());
+}
+
+/** True when this desktop Audits route renders an inner sidebar (either AuditsShell or EngagementDetailSheet). */
+export function auditsRouteShowsInnerSidebar(
+  view: AuditsView,
+  search: string,
+  access: WorkspaceAccess | undefined,
+): boolean {
+  if (!access || isRoleRestricted(access, view)) return false;
+  if (isAuditsDetailSearch(view, search)) {
+    return view === "engagements" && access.role !== "tester";
+  }
+  return visibleAuditsSections(access).length > 1;
+}
+
 /**
  * Area host for Audits views (`Audit engagements`, `Internal audits`, `Management reviews`,
  * `Corrective actions`, and `External findings`):
@@ -153,20 +180,7 @@ export default function AuditsShell({
   const { access, search, onNavigateSearch } = useWorkspaceRoute();
   const isCompact = useIsCompact();
 
-  const isDetail = useMemo(() => {
-    const params = new URLSearchParams(search);
-    if (view === "engagements") {
-      return Boolean(params.get("engagement")?.trim());
-    }
-    if (view === "internal-audits") {
-      return Boolean(
-        params.get("audit")?.trim()
-        || params.get("review")?.trim()
-        || params.get("nonconformity")?.trim(),
-      );
-    }
-    return Boolean(params.get("finding")?.trim());
-  }, [search, view]);
+  const isDetail = useMemo(() => isAuditsDetailSearch(view, search), [search, view]);
 
   const visibleSections = useMemo(() => visibleAuditsSections(access), [access]);
   const activeId = useMemo(() => resolveActiveSectionId(view, search, access), [access, search, view]);
@@ -196,13 +210,6 @@ export default function AuditsShell({
       onNavigateSearch(selected.search);
     },
     [activeId, onNavigateSearch, visibleSections],
-  );
-
-  // Opening an audit engagement swaps the Audits inner sidebar for EngagementDetailSheet's own inner
-  // sidebar once the record loads; hold the reservation across the transition so the outer rail does
-  // not bounce open and re-collapse over the newly mounted engagement record.
-  useReportInnerSidebar(
-    !isCompact && view === "engagements" && isDetail && Boolean(access && access.role !== "tester"),
   );
 
   const compactTopLevel = !isDetail && isCompact && visibleSections.length > 1;

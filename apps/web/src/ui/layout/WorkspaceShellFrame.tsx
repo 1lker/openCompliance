@@ -560,6 +560,7 @@ export function WorkspaceShellFrame({
   pinnedFooterNav,
   footer,
   railPending = false,
+  expectInnerSidebar = false,
   onNavigate,
   overlays,
   children,
@@ -571,13 +572,16 @@ export function WorkspaceShellFrame({
   footer: ReactNode;
   /** True on a fresh device while the rail's privacy and account gates resolve for the first time. */
   railPending?: boolean;
+  /** True when the active desktop route hosts an inner sidebar, so SideNav mounts collapsed on render 1. */
+  expectInnerSidebar?: boolean;
   onNavigate?: (event: MouseEvent) => void;
   overlays?: ReactNode;
   children: ReactNode;
 }) {
   const isCompact = useIsCompact();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const { hasInnerSidebar, controller: innerSidebarController } = useRailInnerSidebarState();
+  const { hasInnerSidebar: reportedInnerSidebar, controller: innerSidebarController } = useRailInnerSidebarState();
+  const hasInnerSidebar = reportedInnerSidebar || (!isCompact && expectInnerSidebar);
   const [userCollapsed, setUserCollapsed] = useState<boolean>(() => readRailCollapsed());
   const [innerSidebarExpanded, setInnerSidebarExpanded] = useState(false);
   const expandFocusPendingRef = useRef(false);
