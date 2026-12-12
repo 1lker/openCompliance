@@ -338,11 +338,9 @@ export function useMyWork({
     const shownStart = shownCursors.at(-1)?.startIndex ?? 1;
     const { [key]: _current, ...others } = pagesRef.current;
 
-    focusAfterLoad.current.add(key);
     if (targetPage === 1) {
       const first = baseGroup.items[0];
       if (first) setFocusRow(workItemKey(first));
-      focusAfterLoad.current.delete(key);
       onPagesChangeRef.current(others);
       return;
     }
@@ -354,11 +352,13 @@ export function useMyWork({
         cursor: nextCursor,
         startIndex: shownStart + shownGroup.items.length,
       };
+      focusAfterLoad.current.add(key);
       onPagesChangeRef.current({ ...others, [key]: [...shownCursors, nextEntry] });
       return;
     }
 
     if (targetPage < shownPage) {
+      focusAfterLoad.current.add(key);
       onPagesChangeRef.current({ ...others, [key]: shownCursors.slice(0, targetPage - 1) });
     }
   }, [groupPaging]);
