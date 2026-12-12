@@ -667,6 +667,19 @@ test("details tab for a minimal untiered unapproved vendor shows unanswered tier
   await expect(links).toContainText(/none/i);
 });
 
+test("a vendor fact with no value is left out of the details facts", { tag: "@narrow" }, async ({ page }) => {
+  const noCountry: Vendor = { ...activeVendor, country: "" };
+  await routeVendorDetail(page, operator, () => makeDetail(operator, noCountry, [], [noCountry]));
+
+  await page.goto(`/?view=vendors&vendor=${noCountry.id}&tab=details`);
+  await expect(page.getByRole("heading", { level: 1, name: noCountry.name })).toBeVisible();
+
+  const panel = page.getByRole("tabpanel");
+  await expect(factValue(panel, "Data shared")).toBeVisible();
+  await expect(factValue(panel, "Processing role")).toBeVisible();
+  await expect(panel.getByRole("term").filter({ hasText: /^Country$/ })).toHaveCount(0);
+});
+
 test("failed earlier vendor revisions page retries in place without re-reading vendor detail and restores paging until exhausted", async ({ page }) => {
   const rev4: Vendor = {
     ...activeVendor,
