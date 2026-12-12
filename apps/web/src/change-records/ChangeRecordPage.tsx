@@ -743,7 +743,7 @@ export default function ChangeRecordPage({
                     <Text>{record.systemName}</Text>
                   </MetadataListItem>
                 )}
-                {record.plannedAt && (
+                {record.plannedAt && record.actualAt && (
                   <MetadataListItem label="Planned time">
                     <Text><DateText value={record.plannedAt} withTime /></Text>
                   </MetadataListItem>
