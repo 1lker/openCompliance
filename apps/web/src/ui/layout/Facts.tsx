@@ -1,6 +1,17 @@
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Children, Fragment, cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
-import { useIsCompact, useIsNarrow } from "../breakpoints";
+import {
+  Children,
+  Fragment,
+  cloneElement,
+  isValidElement,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+import { useIsNarrow } from "../breakpoints";
+import { SCROLL_EPSILON_PX } from "../scrollRestore";
 import "../ui.css";
 
 export type FactItem = {
@@ -10,8 +21,10 @@ export type FactItem = {
 
 export type FactsProps = {
   /**
-   * `"page"` (default): multi-column vertical MetadataList with top labels ([T:table-page:899-903]), no frame.
-   * Below 640 px the facts are inline "label value" pairs in one column, so five facts take about 150 px.
+   * `"page"` (default): one row of facts with top labels ([T:table-page:899-903]), no frame, each column as wide as
+   * its fact needs. The strip measures its own box, not the window: when the row does not fit (a value would wrap
+   * onto a second line), the facts are inline "label value" pairs in one column instead, as they are below 640 px,
+   * so five facts take about 150 px and no value is crushed. A wider box tries the row again.
    * `"pane"`: auto-reflowing multi-column vertical MetadataList with top labels ([T:table-page:899-903],
    * `columns="multi"`), for split-view detail panes where fixed 4–5 equal columns would cramp labels and values;
    * inline pairs below 640 px.
@@ -53,9 +66,40 @@ function filledFacts(nodes: ReactNode, keyPrefix = ""): ReactElement[] {
   return facts;
 }
 
+/** True when a fact value in `root` runs onto a second line: its text rects start more than one line apart. */
+function factValueWraps(root: Element): boolean {
+  const range = document.createRange();
+  for (const value of root.querySelectorAll("dd")) {
+    const rects: DOMRect[] = [];
+    const walker = document.createTreeWalker(value, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.textContent?.trim()) continue;
+      range.selectNodeContents(node);
+      for (const rect of range.getClientRects()) {
+        // Visually hidden text is a one-pixel box; it is not a line the reader sees.
+        if (rect.width > SCROLL_EPSILON_PX && rect.height > SCROLL_EPSILON_PX) rects.push(rect);
+      }
+    }
+    rects.sort((a, b) => a.top - b.top);
+    let lineBottom = Number.NEGATIVE_INFINITY;
+    let lines = 0;
+    for (const rect of rects) {
+      if (rect.top >= lineBottom - SCROLL_EPSILON_PX) {
+        lines += 1;
+        if (lines > 1) return true;
+        lineBottom = rect.bottom;
+      } else {
+        lineBottom = Math.max(lineBottom, rect.bottom);
+      }
+    }
+  }
+  return false;
+}
+
 /**
  * Record-level and connection-level facts (LAYOUT-SPEC §2 and §3, DESIGN 5.1 `RecordFacts`, facts-strip spec).
- * Renders a frameless `MetadataList` with at most five facts on one row from 1024 px and reflowing below.
+ * Renders a frameless `MetadataList`: at most five facts on one row while they fit the strip's own width, else
+ * inline label and value pairs.
  * Labels are secondary 12 px text over primary 14 px values (`.oc-facts` in `ui.css`); facts with no value are dropped.
  */
 export function Facts({
@@ -65,7 +109,10 @@ export function Facts({
   children,
 }: FactsProps) {
   const narrow = useIsNarrow();
-  const isCompact = useIsCompact();
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  // While the facts show as pairs because the row did not fit: the strip width at which it did not.
+  const [rowMisfitAt, setRowMisfitAt] = useState<number | null>(null);
+  const misfitTextRef = useRef<string | null>(null);
   const facts = items
     ? items
       .filter((item) => hasFactValue(item.value))
@@ -76,6 +123,39 @@ export function Facts({
       ))
     : filledFacts(children);
   const itemCount = facts.length;
+  const measuresRow = placement === "page" && !narrow && itemCount > 1;
+
+  // The row is checked before the browser paints, on every resize of the strip and whenever a value's height changes
+  // (a late font, an async value). A row that wraps a value becomes pairs; the pairs try the row again in a wider
+  // strip, or when the facts' text changes.
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!measuresRow || !root) return undefined;
+    const check = () => {
+      const width = root.getBoundingClientRect().width;
+      if (width <= 0) return;
+      const text = root.textContent ?? "";
+      if (rowMisfitAt !== null) {
+        if (width > rowMisfitAt || text !== misfitTextRef.current) {
+          misfitTextRef.current = null;
+          setRowMisfitAt(null);
+        }
+        return;
+      }
+      if (factValueWraps(root)) {
+        misfitTextRef.current = text;
+        setRowMisfitAt(width);
+      }
+    };
+    check();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(check);
+    observer.observe(root);
+    const list = root.querySelector("dl");
+    if (list) observer.observe(list);
+    return () => observer.disconnect();
+  });
+
   if (itemCount === 0) return null;
 
   if (placement === "peek") {
@@ -106,9 +186,10 @@ export function Facts({
     );
   }
 
-  if (narrow) {
+  if (narrow || (placement === "page" && rowMisfitAt !== null)) {
     return (
       <MetadataList
+        ref={rootRef}
         columns="single"
         orientation="vertical"
         label={{ position: "start" }}
@@ -134,17 +215,15 @@ export function Facts({
     );
   }
 
-  const pageColumns = itemCount <= 1
-    ? "single"
-    : (!isCompact && itemCount <= 5 ? itemCount : "multi");
-
   return (
     <MetadataList
-      columns={pageColumns}
+      ref={rootRef}
+      columns={itemCount <= 1 ? "single" : itemCount}
       orientation="vertical"
       label={{ position: "top" }}
       aria-label={ariaLabel}
       className="oc-facts"
+      data-oc-facts-row={itemCount > 1 ? "true" : undefined}
     >
       {facts}
     </MetadataList>
