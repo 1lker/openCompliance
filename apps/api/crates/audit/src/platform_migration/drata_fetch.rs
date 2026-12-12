@@ -723,7 +723,6 @@ impl<'a> DrataClient<'a> {
         target: net_guard::ValidatedHttpTarget,
         endpoint_label: &str,
     ) -> Result<DownloadOutcome, DrataFetchError> {
-
         let response = if target.pinned_addrs().is_some() {
             let pinned_client = target
                 .build_client()

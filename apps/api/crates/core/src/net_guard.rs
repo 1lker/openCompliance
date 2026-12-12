@@ -1066,7 +1066,10 @@ mod tests {
 
         // Port 0 is rejected for both production destinations and loopback-test HTTP URLs.
         for (kind, zero_port_url) in [
-            (DestinationKind::Webhook, "https://hooks.acme.example:0/hook"),
+            (
+                DestinationKind::Webhook,
+                "https://hooks.acme.example:0/hook",
+            ),
             (DestinationKind::Webhook, "https://93.184.216.34:0/hook"),
             (
                 DestinationKind::Slack,
@@ -1556,7 +1559,10 @@ mod tests {
                 build_pinned_http_client(false, Some(("pinned-http.invalid", &[http_target])))
                     .unwrap();
             let resp = http_client
-                .get(format!("http://pinned-http.invalid:{}/ok", http_target.port()))
+                .get(format!(
+                    "http://pinned-http.invalid:{}/ok",
+                    http_target.port()
+                ))
                 .send()
                 .await
                 .expect("pinned HTTP client must bypass HTTP_PROXY and reach pinned target");
