@@ -62,7 +62,13 @@ function hasTooLongAnswer(answers: Readonly<QuestionnaireAnswers>): boolean {
   );
 }
 
-function hasSaveInputContent(input: SaveVendorQuestionnaireDraftInput): boolean {
+interface NormalizedDraftSaveInput extends SaveVendorQuestionnaireDraftInput {
+  answers: QuestionnaireAnswers;
+  excludedRuleIds: string[];
+  questionnaire: { documentId: string; version: number } | null;
+}
+
+function hasSaveInputContent(input: NormalizedDraftSaveInput): boolean {
   return Object.keys(input.answers).length > 0
     || input.excludedRuleIds.length > 0
     || input.questionnaire !== null;
@@ -71,7 +77,7 @@ function hasSaveInputContent(input: SaveVendorQuestionnaireDraftInput): boolean 
 function toSaveInput(
   snapshot: DraftSnapshot,
   knownQuestions: readonly ReviewQuestion[],
-): SaveVendorQuestionnaireDraftInput {
+): NormalizedDraftSaveInput {
   const pruned = pruneDraftForQuestions(knownQuestions, snapshot.answers, snapshot.excludedRuleIds);
   const cleanedAnswers: QuestionnaireAnswers = {};
   for (const [id, value] of Object.entries(pruned.answers)) {
