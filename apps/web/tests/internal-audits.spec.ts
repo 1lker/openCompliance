@@ -2223,7 +2223,7 @@ test(
 );
 
 test(
-  "an audit finding row wraps its meta line so the clause reference stays readable on a narrow screen",
+  "an audit finding row keeps its meta on one line and its clause reference readable in the body on a narrow screen",
   { tag: ["@narrow", "@tablet"] },
   async ({ page }) => {
     await mockBaseWorkspace(page, operator);
@@ -2253,24 +2253,38 @@ test(
     const row = page.getByRole("list", { name: "Audit findings" }).getByRole("listitem");
     await expect(row).toHaveCount(1);
     const meta = row.locator(".oc-list-row-meta");
-    await expect(meta).toContainText("Revision 2");
-    await expect(meta).toContainText("Clause A.5.18");
+    const facts = row.locator(".oc-list-row-body .oc-facts-line");
+    await expect(meta).not.toContainText("Clause");
+    await expect(meta).not.toContainText("Revision");
+    await expect(facts).toContainText("Revision 2");
+    await expect(facts).toContainText("Clause A.5.18");
 
-    // Every line of the meta text sits inside the meta box: nothing is cut off at its end.
-    const cutOff = await meta.evaluate((element) => {
-      const bounds = element.getBoundingClientRect();
+    const lines = (element: Element) => {
+      const tops = new Set<number>();
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!(node.nodeValue ?? "").trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const rect of Array.from(range.getClientRects())) tops.add(Math.round(rect.top));
+      }
+      return tops.size;
+    };
+    expect(await meta.evaluate(lines), "the meta line stays one line").toBe(1);
+
+    // Every piece of the facts line sits inside the row: the clause is never cut off at the end of a line.
+    const rowBox = (await row.boundingBox())!;
+    const cutOff = await facts.evaluate((element, limit) => {
       const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
       const outside: string[] = [];
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         if (!(node.nodeValue ?? "").trim()) continue;
         const range = document.createRange();
         range.selectNodeContents(node);
-        if (Array.from(range.getClientRects()).some((rect) => rect.right > bounds.right + 1 || rect.left < bounds.left - 1)) {
-          outside.push(node.nodeValue ?? "");
-        }
+        if (Array.from(range.getClientRects()).some((rect) => rect.right > limit + 1)) outside.push(node.nodeValue ?? "");
       }
       return outside;
-    });
+    }, rowBox.x + rowBox.width);
     expect(cutOff, "the clause and every other fact stay inside the row").toEqual([]);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);

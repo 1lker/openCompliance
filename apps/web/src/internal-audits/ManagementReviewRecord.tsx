@@ -742,19 +742,14 @@ export default function ManagementReviewRecord({
                     key={action.id}
                     title={action.title}
                     status={<ReviewActionStatusText status={action.status} />}
-                    wrapMeta
                     meta={(
                       <InlineFacts
                         items={[
                           action.owner ? personFact(action.owner, ["owner"]) : `${UNKNOWN_MEMBER_LABEL} (owner)`,
                           action.status === "open" ? (
-                            <DueText
-                              key="due"
-                              date={action.dueOn}
-                              state={action.overdue ? "overdue" : "none"}
-                              prefix="Due"
-                              size="supporting"
-                            />
+                            <InlineFact key="due">
+                              {action.overdue ? "Overdue, due" : "Due"} <DateText value={action.dueOn} />
+                            </InlineFact>
                           ) : action.completedAt ? (
                             <InlineFact key="completed">
                               Completed <DateText value={action.completedAt} withTime />

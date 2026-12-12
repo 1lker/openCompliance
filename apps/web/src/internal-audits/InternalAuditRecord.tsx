@@ -537,33 +537,30 @@ export default function InternalAuditRecord({
                   key={finding.id}
                   title={finding.title}
                   status={<FindingGradeText grade={finding.grade} />}
-                  wrapMeta
                   meta={(
                     <InlineFacts>
                       <InlineFact>{finding.recordedBy ? personName(finding.recordedBy) : "Recorded"}</InlineFact>
                       <InlineFact><DateText value={finding.recordedAt} withTime /></InlineFact>
-                      <InlineFact>Revision {finding.auditRevision}</InlineFact>
-                      {finding.clauseRef && <InlineFact>Clause {finding.clauseRef}</InlineFact>}
                     </InlineFacts>
                   )}
                   body={(
                     <>
                       <WrittenText as="p">{finding.description}</WrittenText>
-                      {(finding.controlTitle || finding.nonconformityIds.length > 0) && (
-                        <InlineFacts>
-                          {finding.controlTitle && <InlineFact>{finding.controlTitle}</InlineFact>}
-                          {finding.nonconformityIds.map((ncId) => (
-                            <InlineFact key={ncId}>
-                              <Link
-                                type="supporting"
-                                href={nonconformityHref(ncId, pinnedEngagementId ? { engagementId: pinnedEngagementId } : undefined)}
-                              >
-                                Corrective action NC-{ncId}
-                              </Link>
-                            </InlineFact>
-                          ))}
-                        </InlineFacts>
-                      )}
+                      <InlineFacts>
+                        <InlineFact>Revision {finding.auditRevision}</InlineFact>
+                        {finding.clauseRef && <InlineFact>Clause {finding.clauseRef}</InlineFact>}
+                        {finding.controlTitle && <InlineFact>{finding.controlTitle}</InlineFact>}
+                        {finding.nonconformityIds.map((ncId) => (
+                          <InlineFact key={ncId}>
+                            <Link
+                              type="supporting"
+                              href={nonconformityHref(ncId, pinnedEngagementId ? { engagementId: pinnedEngagementId } : undefined)}
+                            >
+                              Corrective action NC-{ncId}
+                            </Link>
+                          </InlineFact>
+                        ))}
+                      </InlineFacts>
                     </>
                   )}
                   menu={canMutate && finding.nonconformityIds.length === 0 ? (

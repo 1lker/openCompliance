@@ -377,29 +377,6 @@ button.oc-list-row-trigger {
   content: none;
 }
 
-/*
- * `wrapMeta`: the generic facts line (ui.css), whose facts break between each other and never begin or end a line
- * with the separator, in place of the single truncating line above.
- */
-.oc-list-row-meta[data-wrap="true"] .oc-facts-line {
-  display: flex;
-  text-overflow: clip;
-  white-space: normal;
-}
-
-.oc-list-row-meta[data-wrap="true"] .oc-facts-line .oc-fact {
-  position: relative;
-  margin-inline-start: calc(-1 * var(--oc-fact-slot));
-  padding-inline-start: var(--oc-fact-slot);
-}
-
-.oc-list-row-meta[data-wrap="true"] .oc-facts-line .oc-fact:not(:has(> .oc-fact-mark))::before {
-  content: "·";
-  content: "·" / "";
-  position: absolute;
-  inline-size: var(--oc-fact-slot);
-}
-
 .oc-list-row-body {
   display: flex;
   flex-direction: column;
