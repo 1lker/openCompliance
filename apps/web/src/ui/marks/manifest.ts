@@ -2082,14 +2082,6 @@ export const vendorMarks: Record<string, VendorMark> = {
     rule: "Snowflake's official white-on-blue (#29B5E8) square snowflake icon SVG from docs.snowflake.com/images/favicon/favicon.svg, one colour file that reads on both light and dark.",
     checkedOn: "2026-12-11",
   },
-  sophos: {
-    decision: "file",
-    owner: "Sophos Ltd",
-    sourceUrl: "https://commons.wikimedia.org/wiki/File:Sophos_logo.svg",
-    guidelinesUrl: "not_found",
-    rule: "Sophos's official geometric S emblem cut from Sophos_logo.svg in Sophos blue (#007AFF), one colour file that reads on both light and dark.",
-    checkedOn: "2026-12-11",
-  },
   splunk: {
     decision: "file",
     owner: "Splunk LLC (a Cisco company)",
@@ -2659,7 +2651,6 @@ export const markAssets: MarkAsset[] = [
   assetOf("vendor", "smartsheet", vendorMarks.smartsheet!, "smartsheet-light.svg", "light", 45.4, 55.5, "https://www.smartsheet.com/sites/default/files/smartsheet-logo-blue-new.svg"),
   assetOf("vendor", "smartsheet", vendorMarks.smartsheet!, "smartsheet-dark.svg", "dark", 45.4, 55.5, "https://www.smartsheet.com/sites/default/files/smartsheet-logo-blue-new.svg"),
   assetOf("vendor", "snowflake", vendorMarks.snowflake!, "snowflake.svg", "any", 150, 150, "https://docs.snowflake.com/images/favicon/favicon.svg"),
-  assetOf("vendor", "sophos", vendorMarks.sophos!, "sophos.svg", "any", 31.03, 33.06, "https://upload.wikimedia.org/wikipedia/commons/7/78/Sophos_logo.svg"),
   assetOf("vendor", "splunk", vendorMarks.splunk!, "splunk.png", "any", 152, 152),
   assetOf("vendor", "statsig", vendorMarks.statsig!, "statsig-light.svg", "light", 23.4, 20.5, "https://docs.statsig.com/images/logo/light.svg"),
   assetOf("vendor", "statsig", vendorMarks.statsig!, "statsig-dark.svg", "dark", 23.4, 20.5, "https://docs.statsig.com/images/logo/dark.svg"),
