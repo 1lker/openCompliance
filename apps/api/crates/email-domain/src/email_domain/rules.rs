@@ -181,6 +181,16 @@ impl<'a> Tally<'a> {
         );
     }
 
+    fn dns_note(&mut self, key: &str, label: &str, name: &str, detail: String) {
+        self.push(
+            key.to_owned(),
+            label,
+            detail,
+            format!("DNS TXT {name} through {}", self.context.resolver),
+            self.context.at,
+        );
+    }
+
     fn resolver_note(&mut self, key: &str, label: &str, detail: String) {
         self.push(
             key.to_owned(),
@@ -377,9 +387,10 @@ fn spf_fails_unapproved(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String
             ),
         ),
         SpfAll::Unresolvable(target) => {
-            tally.note(
+            tally.dns_note(
                 "redirect",
                 "SPF redirect",
+                domain,
                 format!("The redirect to {target} loops, is too long or uses a macro, so it cannot be followed."),
             );
             (
@@ -412,9 +423,10 @@ fn spf_lookup_limit(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
     match &result {
         SpfCount::Within(count) => {
             tally.read("SPF record", domain, |texts| joined(&spf_only(texts)));
-            tally.note(
+            tally.dns_note(
                 "lookups",
                 "SPF DNS lookups",
+                domain,
                 format!("{count} of {MAX_SPF_LOOKUPS} allowed."),
             );
             (
@@ -426,9 +438,10 @@ fn spf_lookup_limit(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
         }
         SpfCount::Over(count) => {
             tally.read("SPF record", domain, |texts| joined(&spf_only(texts)));
-            tally.note(
+            tally.dns_note(
                 "lookups",
                 "SPF DNS lookups",
+                domain,
                 format!("At least {count}, more than the {MAX_SPF_LOOKUPS} allowed."),
             );
             (
@@ -440,9 +453,10 @@ fn spf_lookup_limit(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
         }
         SpfCount::NoRecord => {
             tally.read("SPF record", domain, |texts| joined(&spf_only(texts)));
-            tally.note(
+            tally.dns_note(
                 "lookups",
                 "SPF DNS lookups",
+                domain,
                 "The domain publishes no SPF record, so there is nothing to count.".to_owned(),
             );
             (
@@ -454,9 +468,10 @@ fn spf_lookup_limit(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
         }
         SpfCount::MissingTarget(name) | SpfCount::Several(name) => {
             tally.read("SPF record", name, |texts| joined(&spf_only(texts)));
-            tally.note(
+            tally.dns_note(
                 "lookups",
                 "SPF DNS lookups",
+                name,
                 format!("{name} does not publish exactly one SPF record, so receivers return a permanent error."),
             );
             (
@@ -468,7 +483,7 @@ fn spf_lookup_limit(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
         }
         SpfCount::Unreadable(name, reason) => {
             tally.read("SPF record", name, |texts| joined(&spf_only(texts)));
-            tally.note("lookups", "SPF DNS lookups", unreadable(name, *reason));
+            tally.dns_note("lookups", "SPF DNS lookups", name, unreadable(name, *reason));
             (
                 Outcome::InsufficientEvidence,
                 format!(
@@ -479,9 +494,10 @@ fn spf_lookup_limit(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
         }
         SpfCount::Unexpandable(name) => {
             tally.read("SPF record", name, |texts| joined(&spf_only(texts)));
-            tally.note(
+            tally.dns_note(
                 "lookups",
                 "SPF DNS lookups",
+                name,
                 format!("The record at {name} names an include through a macro, which cannot be expanded."),
             );
             (
@@ -759,9 +775,10 @@ fn dmarc_published(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
                 };
                 (Outcome::Passed, summary)
             } else {
-                tally.note(
+                tally.dns_note(
                     "policy",
                     "DMARC policy",
+                    &walk::dmarc_name(&at),
                     "The record has no valid p tag.".to_owned(),
                 );
                 (
@@ -771,9 +788,10 @@ fn dmarc_published(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
             }
         }
         Some(DmarcLookup::Several { at, .. }) => {
-            tally.note(
+            tally.dns_note(
                 "several",
                 "DMARC record",
+                &walk::dmarc_name(&at),
                 format!("{at} publishes several DMARC records, so receivers discard all of them."),
             );
             (
@@ -796,7 +814,7 @@ fn dmarc_published(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
                     format!("No DMARC record is published at {domain} or any parent domain."),
                 ),
             };
-            tally.note("missing", "DMARC record", detail);
+            tally.dns_note("missing", "DMARC record", &walk::dmarc_name(domain), detail);
             (Outcome::Failed, summary)
         }
         Some(DmarcLookup::Unreadable { .. }) | None => (
@@ -832,7 +850,7 @@ fn dmarc_policy(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
                     .map_or_else(|| "absent".to_owned(), |value| value.to_string()),
                 if record.testing() { "set" } else { "not set" },
             );
-            tally.note("policy", "DMARC policy", detail);
+            tally.dns_note("policy", "DMARC policy", &walk::dmarc_name(&at), detail);
             let origin = if at == domain {
                 format!("DMARC record at {domain}")
             } else {
@@ -884,9 +902,10 @@ fn dmarc_subdomain_policy(tally: &mut Tally<'_>, domain: &str) -> (Outcome, Stri
         Some(DmarcLookup::Found { at, record, .. }) => {
             let weaker =
                 |policy: Option<Policy>| policy.is_some_and(|policy| policy < MINIMUM_DMARC_POLICY);
-            tally.note(
+            tally.dns_note(
                 "subdomain",
                 "DMARC subdomain policy",
+                &walk::dmarc_name(&at),
                 format!(
                     "sp {}, np {}.",
                     record.subdomain_policy().map_or("absent", Policy::as_str),
@@ -934,9 +953,10 @@ fn dmarc_subdomain_policy(tally: &mut Tally<'_>, domain: &str) -> (Outcome, Stri
             }
         }
         Some(DmarcLookup::Several { .. }) | Some(DmarcLookup::Missing { .. }) => {
-            tally.note(
+            tally.dns_note(
                 "subdomain",
                 "DMARC subdomain policy",
+                &walk::dmarc_name(domain),
                 "No DMARC record applies, so there is no subdomain policy to compare.".to_owned(),
             );
             (
@@ -971,7 +991,7 @@ fn dmarc_address(tally: &mut Tally<'_>, domain: &str, aggregate: bool) -> (Outco
             } else {
                 format!("{tag}: {}.", addresses.join(", "))
             };
-            tally.note(tag, "DMARC report address", detail);
+            tally.dns_note(tag, "DMARC report address", &walk::dmarc_name(&at), detail);
             let origin = if at == domain {
                 format!("DMARC record at {domain}")
             } else {
@@ -990,9 +1010,10 @@ fn dmarc_address(tally: &mut Tally<'_>, domain: &str, aggregate: bool) -> (Outco
             }
         }
         Some(DmarcLookup::Several { .. }) | Some(DmarcLookup::Missing { .. }) => {
-            tally.note(
+            tally.dns_note(
                 tag,
                 "DMARC report address",
+                &walk::dmarc_name(domain),
                 format!("No DMARC record applies, so there is no {tag} address."),
             );
             (
@@ -1022,9 +1043,10 @@ fn dmarc_report_authorised(tally: &mut Tally<'_>, domain: &str) -> (Outcome, Str
             format!("Could not read DMARC report destinations for {domain}."),
         ),
         DmarcLookup::Several { .. } | DmarcLookup::Missing { .. } => {
-            tally.note(
+            tally.dns_note(
                 "destinations",
                 "DMARC report destinations",
+                &walk::dmarc_name(domain),
                 "No DMARC record applies, so there are no report addresses to authorise."
                     .to_owned(),
             );
@@ -1047,9 +1069,10 @@ fn dmarc_report_authorised(tally: &mut Tally<'_>, domain: &str) -> (Outcome, Str
                 }
             };
             if destinations.is_empty() {
-                tally.note(
+                tally.dns_note(
                     "destinations",
                     "DMARC report destinations",
+                    &walk::dmarc_name(at),
                     "The record names no report address.".to_owned(),
                 );
                 let origin = if at == domain {
@@ -1091,9 +1114,16 @@ fn dmarc_report_authorised(tally: &mut Tally<'_>, domain: &str) -> (Outcome, Str
                         )
                     }
                 };
-                tally.note(
+                let dmarc_source = walk::dmarc_name(at);
+                let source_name = destination
+                    .names
+                    .first()
+                    .map(String::as_str)
+                    .unwrap_or(&dmarc_source);
+                tally.dns_note(
                     &format!("destination-{}", destination.address),
                     "Report destination",
+                    source_name,
                     detail,
                 );
             }

@@ -3227,7 +3227,8 @@ async fn failed_spf_inherited_dmarc_and_dnssec_source_report_plain_reasons() {
         dmarc.description()
     );
 
-    // Missing rua on inherited DMARC states the exact failing reason.
+    // Missing rua on inherited DMARC states the exact failing reason and attributes the parsed
+    // DMARC report address note to the governing DNS TXT record, not domain settings.
     let rua = find(Rule::DmarcAggregateAddress);
     assert_eq!(rua.outcome(), Outcome::Failed);
     assert!(
@@ -3237,4 +3238,27 @@ async fn failed_spf_inherited_dmarc_and_dnssec_source_report_plain_reasons() {
         "unexpected rua failure description: {}",
         rua.description()
     );
+    let report_obs = rua
+        .observations()
+        .iter()
+        .find(|obs| obs.label == "DMARC report address")
+        .expect("DMARC report address observation");
+    assert_ne!(
+        report_obs.source, "Open Compliance domain settings",
+        "parsed DNS notes must attribute to the DNS record, not domain settings"
+    );
+    assert!(
+        report_obs.source.contains("DNS TXT _dmarc.example.com"),
+        "expected governing DMARC TXT record source, got: {}",
+        report_obs.source
+    );
+
+    // DKIM selector note still attributes to Open Compliance domain settings.
+    let dkim = find(Rule::DkimKeyPublished);
+    let selector_obs = dkim
+        .observations()
+        .iter()
+        .find(|obs| obs.label == "DKIM selectors")
+        .expect("DKIM selectors observation");
+    assert_eq!(selector_obs.source, "Open Compliance domain settings");
 }

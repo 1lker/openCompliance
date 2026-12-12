@@ -153,7 +153,9 @@ pub struct Evaluation {
 pub fn evaluate(snapshot: &ApprovalSnapshot) -> Evaluation {
     Evaluation {
         rule_version: RULE_VERSION,
-        outcome: evaluate_history(snapshot).unwrap_or(Outcome::InsufficientEvidence),
+        outcome: evaluate_detailed(snapshot)
+            .map(|detail| detail.outcome)
+            .unwrap_or(Outcome::InsufficientEvidence),
     }
 }
 
@@ -173,23 +175,20 @@ fn reviewer_label(review: &Review) -> String {
 
 /// Plain-English deciding reason for a GitHub change-approval capture, suitable for check
 /// descriptions without changing the stored `Record` or `Evaluation` structure.
+/// Derives both the passing approver and the deciding failure cause from the same per-reviewer
+/// effective-decision evaluation used by [`evaluate`].
 pub fn explain(snapshot: &ApprovalSnapshot, number: NonZeroU64) -> String {
-    let outcome = evaluate(snapshot).outcome;
+    let detailed = evaluate_detailed(snapshot);
+    let outcome = detailed
+        .as_ref()
+        .map(|detail| detail.outcome)
+        .unwrap_or(Outcome::InsufficientEvidence);
     let head = snapshot.head_sha.as_ref().map(short_sha);
     match outcome {
         Outcome::Passed => {
-            let approver = snapshot
-                .reviews
-                .as_deref()
-                .unwrap_or(&[])
-                .iter()
-                .rev()
-                .find(|review| {
-                    review.reviewer_id != snapshot.author_id
-                        && review.state == Some(ReviewState::Approved)
-                        && review.commit_sha.as_ref() == snapshot.head_sha.as_ref()
-                        && review.submitted_at < snapshot.merged_at
-                })
+            let approver = detailed
+                .as_ref()
+                .and_then(|detail| detail.passing_approver)
                 .map(reviewer_label);
             match (head, approver) {
                 (Some(sha), Some(who)) => format!(
@@ -222,52 +221,36 @@ pub fn explain(snapshot: &ApprovalSnapshot, number: NonZeroU64) -> String {
         }
         Outcome::Failed => {
             let reviews = snapshot.reviews.as_deref().unwrap_or(&[]);
-            let dismissals = snapshot.dismissals.as_deref().unwrap_or(&[]);
             let head_label = head.unwrap_or("merged head");
-            // 1. An independent reviewer approved an earlier commit rather than the merged head.
-            if let Some((who, approved_sha)) = reviews.iter().rev().find_map(|review| {
-                let is_independent = review.reviewer_id != snapshot.author_id;
-                let before_merge = review.submitted_at < snapshot.merged_at;
-                let approved_other = review.state == Some(ReviewState::Approved)
-                    && review.commit_sha.as_ref().is_some()
-                    && review.commit_sha.as_ref() != snapshot.head_sha.as_ref();
-                (is_independent && before_merge && approved_other).then(|| {
-                    (
-                        reviewer_label(review),
-                        short_sha(review.commit_sha.as_ref().unwrap()),
-                    )
-                })
-            }) {
-                return format!(
-                    "Pull request #{number} merged commit {head_label} without approval of that commit; independent reviewer {who} approved earlier commit {approved_sha}."
-                );
-            }
-            // 2. An independent reviewer requested changes before merge.
-            if let Some(who) = reviews.iter().rev().find_map(|review| {
-                (review.reviewer_id != snapshot.author_id
-                    && review.submitted_at < snapshot.merged_at
-                    && review.state == Some(ReviewState::ChangesRequested))
-                .then(|| reviewer_label(review))
-            }) {
+            // 1. An independent reviewer's latest effective pre-merge decision requested changes.
+            if let Some(review) = detailed
+                .as_ref()
+                .and_then(|detail| detail.changes_requested)
+            {
+                let who = reviewer_label(review);
                 return format!(
                     "Pull request #{number} merged commit {head_label} while independent reviewer {who} had requested changes."
                 );
             }
-            // 3. An independent approval was dismissed before merge.
-            let has_dismissed_approval = reviews.iter().any(|review| {
-                review.reviewer_id != snapshot.author_id
-                    && review.state == Some(ReviewState::Dismissed)
-                    && review.id.is_some_and(|rid| {
-                        dismissals.iter().any(|d| {
-                            d.review_id == Some(rid)
-                                && d.prior_state == Some(ReviewDecision::Approved)
-                                && d.dismissed_at < snapshot.merged_at
-                        })
-                    })
-            });
-            if has_dismissed_approval {
+            // 2. An independent approval on the merged head commit was dismissed before merge.
+            if detailed
+                .as_ref()
+                .is_some_and(|detail| detail.dismissed_head_approval)
+            {
                 return format!(
                     "Pull request #{number} had its independent approval dismissed before commit {head_label} was merged."
+                );
+            }
+            // 3. An independent reviewer's latest effective pre-merge decision approved an earlier commit.
+            if let Some(review) = detailed
+                .as_ref()
+                .and_then(|detail| detail.earlier_commit_approval)
+                && let Some(commit_sha) = review.commit_sha.as_ref()
+            {
+                let who = reviewer_label(review);
+                let approved_sha = short_sha(commit_sha);
+                return format!(
+                    "Pull request #{number} merged commit {head_label} without approval of that commit; independent reviewer {who} approved earlier commit {approved_sha}."
                 );
             }
             // 4. An independent approval arrived only after merge.
@@ -296,7 +279,24 @@ pub fn explain(snapshot: &ApprovalSnapshot, number: NonZeroU64) -> String {
     }
 }
 
-fn evaluate_history(snapshot: &ApprovalSnapshot) -> Option<Outcome> {
+struct DetailedEvaluation<'a> {
+    outcome: Outcome,
+    passing_approver: Option<&'a Review>,
+    changes_requested: Option<&'a Review>,
+    dismissed_head_approval: bool,
+    earlier_commit_approval: Option<&'a Review>,
+}
+
+fn newer_review<'a>(current: Option<&'a Review>, candidate: &'a Review) -> Option<&'a Review> {
+    match current {
+        Some(existing) if (existing.submitted_at, existing.id) >= (candidate.submitted_at, candidate.id) => {
+            Some(existing)
+        }
+        _ => Some(candidate),
+    }
+}
+
+fn evaluate_detailed(snapshot: &ApprovalSnapshot) -> Option<DetailedEvaluation<'_>> {
     if !snapshot.reviews_complete || !snapshot.dismissal_history_complete {
         return None;
     }
@@ -329,7 +329,8 @@ fn evaluate_history(snapshot: &ApprovalSnapshot) -> Option<Outcome> {
         }
     }
 
-    let mut decisions = BTreeMap::<_, BTreeMap<_, DecisionGroup>>::new();
+    let mut dismissed_head_approval = false;
+    let mut decisions = BTreeMap::<_, BTreeMap<_, DecisionGroup<'_>>>::new();
     for (review_id, review) in reviews {
         let reviewer = review.reviewer_id?;
         let submitted = review.submitted_at?;
@@ -345,10 +346,13 @@ fn evaluate_history(snapshot: &ApprovalSnapshot) -> Option<Outcome> {
             _ => return None,
         };
 
-        if reviewer == author
-            || submitted > merge
-            || dismissed_at.is_some_and(|dismissed| dismissed < merge)
-        {
+        if reviewer == author || submitted > merge {
+            continue;
+        }
+        if dismissed_at.is_some_and(|dismissed| dismissed < merge) {
+            if decision == ReviewDecision::Approved && review.commit_sha.as_ref() == Some(head_sha) {
+                dismissed_head_approval = true;
+            }
             continue;
         }
 
@@ -371,16 +375,44 @@ fn evaluate_history(snapshot: &ApprovalSnapshot) -> Option<Outcome> {
         group.approval |= approval;
         group.other_decision |= other_decision;
         group.certain |= submitted < merge && dismissed_at != Some(merge);
+        if approval && !other_decision {
+            group.approved_head_review = newer_review(group.approved_head_review, review);
+        }
+        if decision == ReviewDecision::ChangesRequested {
+            group.changes_requested_review = newer_review(group.changes_requested_review, review);
+        }
+        if decision == ReviewDecision::Approved
+            && review
+                .commit_sha
+                .as_ref()
+                .is_some_and(|commit_sha| commit_sha != head_sha)
+        {
+            group.earlier_commit_review = newer_review(group.earlier_commit_review, review);
+        }
     }
 
     let mut outcome = Outcome::Failed;
+    let mut changes_requested = None;
+    let mut earlier_commit_approval = None;
     for history in decisions.values() {
         let mut approval = false;
         let mut other_decision = false;
         let mut certain = false;
+        let mut reviewer_approver = None;
+        let mut reviewer_changes_requested = None;
+        let mut reviewer_earlier_approval = None;
         for group in history.values().rev() {
             approval |= group.approval;
             other_decision |= group.other_decision;
+            if reviewer_approver.is_none() {
+                reviewer_approver = group.approved_head_review;
+            }
+            if reviewer_changes_requested.is_none() {
+                reviewer_changes_requested = group.changes_requested_review;
+            }
+            if reviewer_earlier_approval.is_none() {
+                reviewer_earlier_approval = group.earlier_commit_review;
+            }
             // An uncertain group can be skipped. A certain group rules out older decisions.
             if group.certain {
                 certain = true;
@@ -388,20 +420,40 @@ fn evaluate_history(snapshot: &ApprovalSnapshot) -> Option<Outcome> {
             }
         }
         if approval && certain && !other_decision {
-            return Some(Outcome::Passed);
+            return Some(DetailedEvaluation {
+                outcome: Outcome::Passed,
+                passing_approver: reviewer_approver,
+                changes_requested: None,
+                dismissed_head_approval,
+                earlier_commit_approval: None,
+            });
         }
         if approval {
             outcome = Outcome::InsufficientEvidence;
         }
+        if let Some(review) = reviewer_changes_requested {
+            changes_requested = newer_review(changes_requested, review);
+        } else if let Some(review) = reviewer_earlier_approval {
+            earlier_commit_approval = newer_review(earlier_commit_approval, review);
+        }
     }
-    Some(outcome)
+    Some(DetailedEvaluation {
+        outcome,
+        passing_approver: None,
+        changes_requested,
+        dismissed_head_approval,
+        earlier_commit_approval,
+    })
 }
 
 #[derive(Default)]
-struct DecisionGroup {
+struct DecisionGroup<'a> {
     approval: bool,
     other_decision: bool,
     certain: bool,
+    approved_head_review: Option<&'a Review>,
+    changes_requested_review: Option<&'a Review>,
+    earlier_commit_review: Option<&'a Review>,
 }
 
 #[cfg(test)]
@@ -798,5 +850,83 @@ mod tests {
         let self_only = snapshot(vec![review(14, 1, 10)]);
         let self_text = explain(&self_only, pr(104));
         assert!(self_text.contains("self-approval"), "{self_text}");
+    }
+
+    #[test]
+    fn explain_uses_effective_per_reviewer_decisions_for_pass_changes_requested_and_dismissals() {
+        let pr = |n: u64| NonZeroU64::new(n).unwrap();
+
+        // 1. Passed: Reviewer A approves head at T=10; Reviewer B approves head at T=12 then
+        //    requests changes at T=15. The passing approver must be Reviewer A, never Reviewer B.
+        let mut rev_a = review(20, 2, 10);
+        rev_a.reviewer_login = Some("reviewer-a".to_owned());
+        let mut rev_b_approve = review(21, 3, 12);
+        rev_b_approve.reviewer_login = Some("reviewer-b".to_owned());
+        let mut rev_b_changes = review(22, 3, 15);
+        rev_b_changes.reviewer_login = Some("reviewer-b".to_owned());
+        rev_b_changes.state = Some(ReviewState::ChangesRequested);
+        let passed = snapshot(vec![rev_a, rev_b_approve, rev_b_changes]);
+        assert_eq!(evaluate(&passed).outcome, Outcome::Passed);
+        let passed_text = explain(&passed, pr(201));
+        assert!(passed_text.contains("reviewer-a"), "{passed_text}");
+        assert!(!passed_text.contains("reviewer-b"), "{passed_text}");
+
+        // 2. Failed: Reviewer A approves older commit at T=10 then requests changes on head at T=15.
+        //    The effective decision is ChangesRequested, not the superseded earlier-commit approval.
+        let mut older_app = review(30, 2, 10);
+        older_app.reviewer_login = Some("reviewer-a".to_owned());
+        older_app.commit_sha = sha(OLDER);
+        let mut later_req = review(31, 2, 15);
+        later_req.reviewer_login = Some("reviewer-a".to_owned());
+        later_req.state = Some(ReviewState::ChangesRequested);
+        let failed_changes = snapshot(vec![older_app, later_req]);
+        assert_eq!(evaluate(&failed_changes).outcome, Outcome::Failed);
+        let changes_text = explain(&failed_changes, pr(202));
+        assert!(
+            changes_text.contains("requested changes") && changes_text.contains("reviewer-a"),
+            "{changes_text}"
+        );
+
+        // 3. Failed: Reviewer A approved older commit at T=10, then approved head at T=12 and that
+        //    head approval was dismissed at T=15. Must report dismissed head approval.
+        let mut older_app2 = review(40, 2, 10);
+        older_app2.reviewer_login = Some("reviewer-a".to_owned());
+        older_app2.commit_sha = sha(OLDER);
+        let mut dismissed_head = review(41, 2, 12);
+        dismissed_head.reviewer_login = Some("reviewer-a".to_owned());
+        dismissed_head.state = Some(ReviewState::Dismissed);
+        let mut failed_dismissed_head = snapshot(vec![older_app2, dismissed_head]);
+        failed_dismissed_head.dismissals = Some(vec![Dismissal {
+            event_id: id(1),
+            review_id: id(41),
+            dismissed_at: time(15),
+            prior_state: Some(ReviewDecision::Approved),
+        }]);
+        assert_eq!(evaluate(&failed_dismissed_head).outcome, Outcome::Failed);
+        let dismissed_head_text = explain(&failed_dismissed_head, pr(203));
+        assert!(
+            dismissed_head_text.contains("dismissed"),
+            "{dismissed_head_text}"
+        );
+
+        // 4. Failed: A dismissed approval on an OLDER (non-head) commit must not be reported as a
+        //    dismissed approval of the merged head commit.
+        let mut dismissed_old = review(50, 2, 10);
+        dismissed_old.reviewer_login = Some("reviewer-a".to_owned());
+        dismissed_old.commit_sha = sha(OLDER);
+        dismissed_old.state = Some(ReviewState::Dismissed);
+        let mut failed_dismissed_old = snapshot(vec![dismissed_old]);
+        failed_dismissed_old.dismissals = Some(vec![Dismissal {
+            event_id: id(2),
+            review_id: id(50),
+            dismissed_at: time(15),
+            prior_state: Some(ReviewDecision::Approved),
+        }]);
+        assert_eq!(evaluate(&failed_dismissed_old).outcome, Outcome::Failed);
+        let dismissed_old_text = explain(&failed_dismissed_old, pr(204));
+        assert!(
+            !dismissed_old_text.contains("dismissed"),
+            "dismissed non-head approval should not claim head approval was dismissed: {dismissed_old_text}"
+        );
     }
 }
