@@ -150,6 +150,8 @@ async function mockControlWorkspace(page: Page, options?: { withLibraryChanges?:
     route.fulfill({ json: { access: operator, evidence: [], nextBefore: null } }));
   await page.route("**/api/controls/12/document-pins*", (route) =>
     route.fulfill({ json: { access: operator, pins: [], nextBefore: null } }));
+  await page.route("**/api/controls/12/policies*", (route) =>
+    route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
   await page.route("**/api/controls/12/prowler-evidence*", (route) =>
     route.fulfill({
       json: {

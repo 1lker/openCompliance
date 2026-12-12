@@ -161,6 +161,7 @@ fn a_control_owner_is_asked_only_for_their_reviews_and_the_work_assigned_to_them
             "control_review",
             "evidence_request",
             "remediation_task",
+            "policy_acknowledgement",
             "risk_owner_acceptance",
             "corrective_action",
             "setup_evidence",
@@ -397,6 +398,7 @@ fn a_contributor_is_asked_only_for_the_requests_and_tasks_assigned_to_them() {
         [
             "evidence_request",
             "remediation_task",
+            "policy_acknowledgement",
             "risk_owner_acceptance",
             "corrective_action",
         ]
@@ -405,6 +407,7 @@ fn a_contributor_is_asked_only_for_the_requests_and_tasks_assigned_to_them() {
     assert_eq!(
         offered_kinds(&administrator),
         [
+            "policy_acknowledgement",
             "risk_owner_acceptance",
             "connector_attention",
             "setup_step",
@@ -428,6 +431,7 @@ fn an_approver_is_asked_only_for_approval_items_and_owned_risk_acceptances() {
         offered_kinds(&approver),
         [
             "exception_decision",
+            "policy_acknowledgement",
             "policy_approval",
             "risk_acceptance_decision",
             "risk_owner_acceptance",

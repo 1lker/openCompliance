@@ -3603,6 +3603,7 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
         queue["asked"],
         json!([
             "exception_decision",
+            "policy_acknowledgement",
             "policy_approval",
             "risk_acceptance_decision",
             "risk_owner_acceptance"

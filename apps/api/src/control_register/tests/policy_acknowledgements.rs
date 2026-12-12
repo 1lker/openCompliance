@@ -32,7 +32,9 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
     assert_eq!(status, StatusCode::OK, "{profile}");
     assert_eq!(profile["role"], "participant");
     let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
-    assert_eq!(call(&app, MINE, Some(&reviewer), None).await, wrong_role);
+    let (status, reviewer_empty) = call(&app, MINE, Some(&reviewer), None).await;
+    assert_eq!(status, StatusCode::OK, "{reviewer_empty}");
+    assert_eq!(reviewer_empty["assignments"], json!([]));
     let (_, empty) = call(&app, MINE, Some(&participant), None).await;
     assert_eq!(empty["assignments"], json!([]));
     sqlx::query(
@@ -178,10 +180,10 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
         .0,
         StatusCode::CREATED
     );
-    let mut wrong_role = grant.clone();
-    wrong_role["recipientMemberId"] = json!("reviewer");
+    let mut unknown_recipient = grant.clone();
+    unknown_recipient["recipientMemberId"] = json!("nonexistent-member");
     assert_eq!(
-        call(&app, &issuance, Some(&operator), Some(wrong_role)).await,
+        call(&app, &issuance, Some(&operator), Some(unknown_recipient)).await,
         hidden
     );
 
@@ -205,7 +207,7 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
     assert_eq!(call(&app, &detail_path, Some(&foreign), None).await, hidden);
     assert_eq!(
         call(&app, &detail_path, Some(&operator), None).await,
-        (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}))
+        hidden
     );
     assert_eq!(
         call(&app, &policy, Some(&participant), None).await,
@@ -624,4 +626,500 @@ async fn oidc_session(
         .next()
         .unwrap()
         .to_owned()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn any_workspace_member_can_read_and_acknowledge_only_their_own_assignment() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let admin = sign_in(&pool, &app, &workspace, "admin-op", Role::Operator).await;
+    let operator = sign_in(&pool, &app, &workspace, "assigned-op", Role::Operator).await;
+    let reviewer = sign_in(&pool, &app, &workspace, "assigned-rev", Role::Reviewer).await;
+    let tester = sign_in(&pool, &app, &workspace, "assigned-test", Role::Tester).await;
+    let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+
+    // Create, approve and publish a policy.
+    let (status, created) = call(
+        &app,
+        POLICIES,
+        Some(&admin),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "admin-op",
+            "requestId": "create-pol",
+            "title": "Security Operations Policy",
+            "content": "Every workspace member must read and acknowledge this policy."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let policy_id = created["revision"]["policyId"].as_str().unwrap().to_owned();
+    let (status, _) = call(
+        &app,
+        &format!("{POLICIES}/{policy_id}/revisions/1/review"),
+        Some(&admin),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "admin-op",
+            "requestId": "approve-pol",
+            "decision": "approved",
+            "reason": "Ready for distribution.",
+            "singleOperator": true,
+            "effectiveFrom": sqlx::query_scalar::<_, String>("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date::text").fetch_one(&pool).await.unwrap()
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // Issue a distribution round directly to assigned-op by memberId.
+    let (status, round) = call(
+        &app,
+        &format!("{POLICIES}/{policy_id}/distribution/rounds"),
+        Some(&admin),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "admin-op",
+            "requestId": "round-op",
+            "trigger": "initial",
+            "groupIds": [],
+            "personIds": [],
+            "memberIds": ["assigned-op"],
+            "dueDays": 14,
+            "saveAsPolicyDefaults": false
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{round}");
+    let op_assignment_id = round["recipients"][0]["assignmentId"]
+        .as_str()
+        .expect("operator recipient receives an assignmentId")
+        .to_owned();
+
+    // Directly assign reviewer and tester too.
+    let mut direct_ids = Vec::new();
+    for (idx, (member_id, cookie)) in [("assigned-rev", &reviewer), ("assigned-test", &tester)]
+        .into_iter()
+        .enumerate()
+    {
+        let (status, assigned) = call(
+            &app,
+            &format!("{POLICIES}/{policy_id}/revisions/1/acknowledgements"),
+            Some(&admin),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "admin-op",
+                "requestId": format!("assign-{idx}"),
+                "recipientMemberId": member_id
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{assigned}");
+        let aid = assigned["assignment"]["id"].as_str().unwrap().to_owned();
+        direct_ids.push((member_id, cookie, aid));
+    }
+
+    // Operator sees their own assignment in /api/my-work and /api/policy-acknowledgements.
+    let (status, my_work) = call(&app, "/api/my-work", Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{my_work}");
+    let has_ack_in_my_work = ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
+        .into_iter()
+        .any(|group| {
+            my_work["groups"][group]["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|item| {
+                    item["kind"] == "policy_acknowledgement"
+                        && item["id"] == op_assignment_id.as_str()
+                })
+        });
+    assert!(
+        has_ack_in_my_work,
+        "operator must see own policy assignment in /api/my-work: {my_work}"
+    );
+
+    // Admin (not the assignee) cannot read or acknowledge the operator's assignment.
+    let op_detail_path = format!("{MINE}/{op_assignment_id}");
+    assert_eq!(
+        call(&app, &op_detail_path, Some(&admin), None).await,
+        hidden
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("{op_detail_path}/acknowledge"),
+            Some(&admin),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "admin-op",
+                "requestId": "admin-steal-ack",
+                "revisionDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+            }))
+        )
+        .await,
+        hidden
+    );
+
+    // Operator reads and acknowledges their own assignment; reviewer and tester do the same.
+    for (member_id, cookie, aid) in
+        std::iter::once(("assigned-op", &operator, op_assignment_id.clone()))
+            .chain(direct_ids.into_iter())
+    {
+        let (status, mine) = call(&app, MINE, Some(cookie), None).await;
+        assert_eq!(status, StatusCode::OK, "{mine}");
+        assert!(
+            mine["assignments"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|a| a["id"] == aid.as_str()),
+            "{member_id} should see own assignment {aid}: {mine}"
+        );
+        let detail_path = format!("{MINE}/{aid}");
+        let (status, detail) = call(&app, &detail_path, Some(cookie), None).await;
+        assert_eq!(status, StatusCode::OK, "{detail}");
+        let digest = detail["policy"]["revisionDigest"].as_str().unwrap();
+        let (status, acked) = call(
+            &app,
+            &format!("{detail_path}/acknowledge"),
+            Some(cookie),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": member_id,
+                "requestId": format!("ack-{member_id}"),
+                "revisionDigest": digest
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{acked}");
+        assert_eq!(acked["assignment"]["state"], "acknowledged");
+    }
+
+    // Admin sees the operator's acknowledgement reflected in the distribution round.
+    let round_id = round["round"]["id"].as_str().unwrap();
+    let (status, updated_round) = call(
+        &app,
+        &format!("{POLICIES}/{policy_id}/distribution/rounds/{round_id}"),
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{updated_round}");
+    assert_eq!(updated_round["recipients"][0]["state"], "acknowledged");
+    assert_eq!(updated_round["counts"]["acknowledged"], 1);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn non_participant_acknowledgement_cross_workspace_deactivated_and_revoked_probes() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let ws_a = access::random_token().unwrap();
+    let ws_b = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let admin_a = sign_in(&pool, &app, &ws_a, "admin-a", Role::Operator).await;
+    let op_a = sign_in(&pool, &app, &ws_a, "op-a", Role::Operator).await;
+    let rev_a = sign_in(&pool, &app, &ws_a, "rev-a", Role::Reviewer).await;
+    let test_a = sign_in(&pool, &app, &ws_a, "test-a", Role::Tester).await;
+    let op_b = sign_in(&pool, &app, &ws_b, "op-b", Role::Operator).await;
+    let rev_b = sign_in(&pool, &app, &ws_b, "rev-b", Role::Reviewer).await;
+    let test_b = sign_in(&pool, &app, &ws_b, "test-b", Role::Tester).await;
+    let hidden = (StatusCode::NOT_FOUND, json!({"error": "not_found"}));
+    let today: String =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date::text")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+
+    // Publish policy rev 1 in ws_a.
+    let (status, created) = call(
+        &app,
+        POLICIES,
+        Some(&admin_a),
+        Some(json!({
+            "workspaceId": ws_a,
+            "memberId": "admin-a",
+            "requestId": "probe-create",
+            "title": "Workspace Isolation Policy",
+            "content": "Revision 1 text."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let policy_id = created["revision"]["policyId"].as_str().unwrap().to_owned();
+    let (status, _) = call(
+        &app,
+        &format!("{POLICIES}/{policy_id}/revisions/1/review"),
+        Some(&admin_a),
+        Some(json!({
+            "workspaceId": ws_a,
+            "memberId": "admin-a",
+            "requestId": "probe-approve-1",
+            "decision": "approved",
+            "reason": "Published.",
+            "singleOperator": true,
+            "effectiveFrom": today
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // Assign op-a via distribution round, and directly assign rev-a and test-a.
+    let (status, round) = call(
+        &app,
+        &format!("{POLICIES}/{policy_id}/distribution/rounds"),
+        Some(&admin_a),
+        Some(json!({
+            "workspaceId": ws_a,
+            "memberId": "admin-a",
+            "requestId": "probe-round",
+            "trigger": "initial",
+            "groupIds": [],
+            "personIds": [],
+            "memberIds": ["op-a"],
+            "dueDays": 14,
+            "saveAsPolicyDefaults": false
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{round}");
+    let op_aid = round["recipients"][0]["assignmentId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let (status, rev_assigned) = call(
+        &app,
+        &format!("{POLICIES}/{policy_id}/revisions/1/acknowledgements"),
+        Some(&admin_a),
+        Some(json!({
+            "workspaceId": ws_a,
+            "memberId": "admin-a",
+            "requestId": "probe-assign-rev",
+            "recipientMemberId": "rev-a"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let rev_aid = rev_assigned["assignment"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let (status, test_assigned) = call(
+        &app,
+        &format!("{POLICIES}/{policy_id}/revisions/1/acknowledgements"),
+        Some(&admin_a),
+        Some(json!({
+            "workspaceId": ws_a,
+            "memberId": "admin-a",
+            "requestId": "probe-assign-test",
+            "recipientMemberId": "test-a"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let test_aid = test_assigned["assignment"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let (status, op_detail_r1) = call(&app, &format!("{MINE}/{op_aid}"), Some(&op_a), None).await;
+    assert_eq!(status, StatusCode::OK, "{op_detail_r1}");
+    let rev1_digest = op_detail_r1["policy"]["revisionDigest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // 1. Cross-workspace probes by non-participant roles (operator, reviewer, tester) get 404.
+    for (member_id, cookie) in [("op-b", &op_b), ("rev-b", &rev_b), ("test-b", &test_b)] {
+        assert_eq!(
+            call(&app, &format!("{MINE}/{op_aid}"), Some(cookie), None).await,
+            hidden
+        );
+        for (idx, target_ws) in [&ws_b, &ws_a].into_iter().enumerate() {
+            assert_eq!(
+                call(
+                    &app,
+                    &format!("{MINE}/{op_aid}/acknowledge"),
+                    Some(cookie),
+                    Some(json!({
+                        "workspaceId": target_ws,
+                        "memberId": member_id,
+                        "requestId": format!("xws-{member_id}-{idx}"),
+                        "revisionDigest": rev1_digest
+                    }))
+                )
+                .await,
+                hidden
+            );
+        }
+    }
+
+    // 2. Deactivated non-participant member (rev-a removed from workspace_members) receives 401.
+    sqlx::query("DELETE FROM workspace_members WHERE workspace_id = $1 AND member_id = $2")
+        .bind(&ws_a)
+        .bind("rev-a")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let sign_in_required = (
+        StatusCode::UNAUTHORIZED,
+        json!({"error": "sign_in_required"}),
+    );
+    assert_eq!(call(&app, MINE, Some(&rev_a), None).await, sign_in_required);
+    assert_eq!(
+        call(&app, &format!("{MINE}/{rev_aid}"), Some(&rev_a), None).await,
+        sign_in_required
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("{MINE}/{rev_aid}/acknowledge"),
+            Some(&rev_a),
+            Some(json!({
+                "workspaceId": ws_a,
+                "memberId": "rev-a",
+                "requestId": "deactivated-ack",
+                "revisionDigest": rev1_digest
+            }))
+        )
+        .await,
+        sign_in_required
+    );
+
+    // 3. Revision digest change (minor rev 2 takes effect): stale digest on active round returns 409,
+    // and superseded direct assignment on rev 1 returns 404.
+    let (status, _) = call(
+        &app,
+        &format!("{POLICIES}/{policy_id}/revisions"),
+        Some(&admin_a),
+        Some(json!({
+            "workspaceId": ws_a,
+            "memberId": "admin-a",
+            "requestId": "probe-rev2",
+            "expectedRevision": 1,
+            "title": "Workspace Isolation Policy",
+            "content": "Revision 2 minor wording fix.",
+            "changeClass": "minor",
+            "changeReason": "Clarified phrasing."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, _) = call(
+        &app,
+        &format!("{POLICIES}/{policy_id}/revisions/2/review"),
+        Some(&admin_a),
+        Some(json!({
+            "workspaceId": ws_a,
+            "memberId": "admin-a",
+            "requestId": "probe-approve-2",
+            "decision": "approved",
+            "reason": "Publish minor update.",
+            "singleOperator": true,
+            "effectiveFrom": today
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (status, stale_ack) = call(
+        &app,
+        &format!("{MINE}/{op_aid}/acknowledge"),
+        Some(&op_a),
+        Some(json!({
+            "workspaceId": ws_a,
+            "memberId": "op-a",
+            "requestId": "stale-digest-ack",
+            "revisionDigest": rev1_digest
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, stale_ack),
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "policy_revision_digest_mismatch"})
+        )
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("{MINE}/{test_aid}/acknowledge"),
+            Some(&test_a),
+            Some(json!({
+                "workspaceId": ws_a,
+                "memberId": "test-a",
+                "requestId": "superseded-direct-ack",
+                "revisionDigest": rev1_digest
+            }))
+        )
+        .await,
+        hidden
+    );
+
+    // 4. Revoked/retired assignment (retiring policy closes open rounds): op-a gets 404.
+    let (status, op_detail_r2) = call(&app, &format!("{MINE}/{op_aid}"), Some(&op_a), None).await;
+    assert_eq!(status, StatusCode::OK, "{op_detail_r2}");
+    let rev2_digest = op_detail_r2["policy"]["revisionDigest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (status, _) = call(
+        &app,
+        &format!("{POLICIES}/{policy_id}/retire"),
+        Some(&admin_a),
+        Some(json!({
+            "workspaceId": ws_a,
+            "memberId": "admin-a",
+            "requestId": "probe-retire"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(
+        call(&app, &format!("{MINE}/{op_aid}"), Some(&op_a), None).await,
+        hidden
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("{MINE}/{op_aid}/acknowledge"),
+            Some(&op_a),
+            Some(json!({
+                "workspaceId": ws_a,
+                "memberId": "op-a",
+                "requestId": "retired-ack",
+                "revisionDigest": rev2_digest
+            }))
+        )
+        .await,
+        hidden
+    );
 }
