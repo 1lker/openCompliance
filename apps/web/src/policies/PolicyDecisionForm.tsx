@@ -105,7 +105,7 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
 
   return (
     <>
-      <FormDrawer title="Review revision"
+      <FormDrawer title="Review revision" subtitle={`Revision ${revision.revision}`}
         submitLabel="Record review" isSubmitting={busy} error={confirmOpen ? "" : error} disabledReason={disabledReason} onSubmit={submit} onClose={onCancel}
         isDirty={decision !== undefined || reason !== "" || effectiveFrom !== defaultEffectiveFrom || nextReviewOn !== undefined}>
         {refusal && (
@@ -136,7 +136,7 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
           status={errors.reason ? { type: "error", message: errors.reason } : undefined} />
         {decision === "approved" && (
           <>
-            <DateField label="Effective from" description="Today or later. The current revision stays in force until then."
+            <DateField label="Effective from" description="Today or later. Any earlier revision stays in force until then."
               value={effectiveFrom} isDisabled={busy}
               onChange={(value) => { setEffectiveFrom(value); setErrors((current) => ({ ...current, effectiveFrom: undefined, nextReviewOn: undefined })); }}
               onEntryErrorChange={(entry) => setEffectiveRejected(entry !== null)}

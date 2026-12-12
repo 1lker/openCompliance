@@ -12,7 +12,7 @@ import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { clearToasts, useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, InlineFacts, ItemLines, PageFailure, RegisterTable } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, InlineRow, ItemLines, PageFailure, RegisterTable } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
@@ -299,6 +299,7 @@ export default function PolicyRosterDrawer({
         <ContentStack>
           <DateField
             label="As of date (UTC)"
+            description="People in the audience and acknowledgements recorded by this date."
             presentation="popover"
             min={effectiveFrom as ISODateString}
             value={asOfOn}
@@ -320,18 +321,19 @@ export default function PolicyRosterDrawer({
 
           {roster && status === "ready" && (
             <>
-              <InlineFacts
-                tone="body"
-                aria-label="Point-in-time roster summary"
-                items={[
-                  <Text key="acknowledged" as="span" hasTabularNumbers>
-                    {roster.counts.acknowledged} of {roster.counts.requiredTotal} acknowledged
-                  </Text>,
-                  `${roster.counts.overdue} overdue`,
-                  `${roster.counts.excluded} excluded`,
-                  `${roster.counts.notRequired} not required`,
-                ]}
-              />
+              <InlineRow role="group" aria-label="Point-in-time roster summary">
+                <InlineFacts
+                  tone="body"
+                  items={[
+                    <Text key="acknowledged" as="span" hasTabularNumbers>
+                      {roster.counts.acknowledged} of {roster.counts.requiredTotal} acknowledged
+                    </Text>,
+                    `${roster.counts.overdue} overdue`,
+                    `${roster.counts.excluded} excluded`,
+                    `${roster.counts.notRequired} not required`,
+                  ]}
+                />
+              </InlineRow>
               <Facts
                 placement="stack"
                 aria-label="Roster fingerprints"
