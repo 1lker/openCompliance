@@ -178,6 +178,35 @@ impl EncryptionSecret {
         })
         .is_some()
     }
+
+    /// Seals `plain` under the key derived for `purpose` and `aad`.
+    pub fn seal_for(
+        &self,
+        purpose: Purpose,
+        aad: &[u8],
+        plain: &[u8],
+    ) -> Result<Vec<u8>, Unspecified> {
+        let key = self.key(purpose);
+        seal(&key, aad, plain)
+    }
+
+    /// Opens `sealed` under the key derived for `purpose` and `aad`, wiping the plaintext buffer
+    /// on return or panic unwind.
+    pub fn open_for<T>(
+        &self,
+        purpose: Purpose,
+        aad: &[u8],
+        sealed: &[u8],
+        read: impl FnOnce(&[u8]) -> Option<T>,
+    ) -> Option<T> {
+        let key = self.key(purpose);
+        open(&key, aad, sealed, read)
+    }
+}
+
+/// Fills `dest` with cryptographically strong random bytes from the OS CSPRNG.
+pub fn fill_random(dest: &mut [u8]) -> Result<(), Unspecified> {
+    SystemRandom::new().fill(dest)
 }
 
 /// Seals `plain` under `key` and `aad` with a fresh random nonce. The result is the nonce

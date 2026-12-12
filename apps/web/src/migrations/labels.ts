@@ -1,4 +1,3 @@
-import { formatBytes } from "../evidence-documents/transport";
 import { workspaceHref } from "../routes/paths";
 import { formatDate } from "../ui/format";
 import type {
@@ -18,8 +17,19 @@ export type MigrationLimitSettings = {
   allowedEvidenceTypes: string[];
 };
 
+const KB = 1024;
+const MB = KB * KB;
+
+/** Formats byte limits in plain KB/MB without binary MiB/KiB notation. */
+export function formatMegabytes(bytes: number): string {
+  if (bytes < KB) return `${bytes} B`;
+  if (bytes < MB) return `${Math.round(bytes / KB)} KB`;
+  const mb = bytes / MB;
+  return `${Number.isInteger(mb) ? mb : mb.toFixed(1)} MB`;
+}
+
 export const MIGRATIONS_DESCRIPTION =
-  "Rehearse and run imports from another compliance platform, and review past reports.";
+  "Preview and run imports from another compliance platform, and review past reports.";
 
 export const PROVENANCE_BOUNDARY_NOTE =
   "Source passed tests, compliant assessments, and ready flags are recorded as provenance only. They never create passing checks or linked check evidence.";
@@ -41,27 +51,23 @@ export const sourcePlatformFileLabel: Record<SourcePlatform, string> = {
 
 export function sourcePlatformMissingFileMessage(sourcePlatform: SourcePlatform): string {
   return sourcePlatform === "drata"
-    ? "Choose a Drata API v2 snapshot (.tar.gz or .json)."
-    : "Choose a CISO Assistant backup-full (.tar.gz) archive.";
+    ? "Choose a Drata (.tar.gz or .json) snapshot."
+    : "Choose a CISO Assistant (.tar.gz) archive.";
 }
 
-/** Builds file-input guidance from live server settings without hardcoding byte limits. */
+/** Builds plain-language file-input guidance from live server settings without hardcoding byte limits. */
 export function fileInputDescription(
   sourcePlatform: SourcePlatform,
   settings?: MigrationLimitSettings,
 ): string {
-  const formatIntro = sourcePlatform === "drata"
-    ? "Recorded Drata API v2 snapshot (.tar.gz bundle or .json file)."
-    : "CISO Assistant backup-full (.tar.gz) archive.";
+  const extensions = sourcePlatform === "drata" ? ".tar.gz or .json" : ".tar.gz";
   if (!settings) {
-    return `${formatIntro} Evidence files in PDF, PNG, JPEG, TXT, or CSV are preserved; all other files are listed as unsupported.`;
+    return `Accepted: ${extensions}. Evidence files in PDF, PNG, JPEG, TXT, or CSV carry over.`;
   }
-  const chunkLabel = formatBytes(settings.maxChunkBytes);
-  const uploadGuidance = settings.maxStagedArchiveBytes !== null
-    ? `Exports up to ${formatBytes(settings.maxStagedArchiveBytes)} are accepted; files larger than ${chunkLabel} upload automatically in ${chunkLabel} parts.`
-    : `Files larger than ${chunkLabel} upload automatically in ${chunkLabel} parts.`;
-  const evidenceGuidance = `Evidence files up to ${formatBytes(settings.maxEvidenceFileBytes)} in PDF, PNG, JPEG, TXT, or CSV are preserved; all other files are listed as unsupported.`;
-  return `${formatIntro} ${uploadGuidance} ${evidenceGuidance}`;
+  const archiveLimit = settings.maxStagedArchiveBytes !== null
+    ? ` up to ${formatMegabytes(settings.maxStagedArchiveBytes)}`
+    : "";
+  return `Accepted: ${extensions}${archiveLimit}. Evidence files up to ${formatMegabytes(settings.maxEvidenceFileBytes)} in PDF, PNG, JPEG, TXT, or CSV carry over.`;
 }
 
 const entityTypeLabels: Record<string, string> = {
@@ -363,20 +369,20 @@ export function migrationErrorMessage(
   switch (code) {
     case "archive_empty":
       return sourcePlatform === "drata"
-        ? "The uploaded snapshot is empty. Choose a recorded Drata API v2 snapshot (.tar.gz or .json)."
-        : "The uploaded archive is empty. Choose a CISO Assistant backup-full (.tar.gz) archive.";
+        ? "The uploaded snapshot is empty. Choose a Drata (.tar.gz or .json) snapshot."
+        : "The uploaded archive is empty. Choose a CISO Assistant (.tar.gz) archive.";
     case "archive_too_large":
       return "The file exceeds the server size limit.";
     case "archive_invalid":
       return sourcePlatform === "drata"
-        ? "The file could not be read as a valid Drata API v2 snapshot (.tar.gz or .json)."
-        : "The archive could not be read as a valid CISO Assistant backup-full (.tar.gz) export.";
+        ? "The file could not be read as a valid Drata (.tar.gz or .json) snapshot."
+        : "The archive could not be read as a valid CISO Assistant (.tar.gz) export.";
     case "archive_digest_mismatch":
       return "The file changed after the preview was generated. Preview again before confirming.";
     case "upload_offset_mismatch":
-      return "The chunked upload fell out of order. Try uploading the file again.";
+      return "The upload fell out of order. Try uploading the file again.";
     case "not_found":
-      return "The staged upload session expired or could not be found. Try uploading the file again.";
+      return "The upload session expired or could not be found. Try uploading the file again.";
     case "document_storage_unavailable":
       return "Private document storage is not set up on this server, so evidence files from this export cannot be stored yet.";
     case "request_id_reused":

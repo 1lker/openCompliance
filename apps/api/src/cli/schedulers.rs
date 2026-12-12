@@ -26,6 +26,7 @@ pub(super) struct StartupExtensions {
     pub(super) document_limits: evidence_documents::settings::DocumentLimits,
     pub(super) migration_uploads: platform_migration::uploads::MigrationUploadConfig,
     pub(super) handoff_signing: Option<Arc<handoff_package::signing::SigningSecret>>,
+    pub(super) notification_seal: Option<Arc<notifications::destinations::NotificationSeal>>,
     pub(super) api_token_settings: open_compliance_core::api_tokens::Settings,
     pub(super) sign_in_throttle: signin_throttle::SignInThrottle,
     pub(super) metrics_settings: ops_metrics::Settings,
@@ -247,17 +248,22 @@ pub(super) async fn start_and_layer(
         let active_scm = scm_scope.for_workspace(config.workspace());
         tokio::spawn(snyk::schedule(state.pool.clone(), config, active_scm))
     });
-    let notifier_config = notifications::config::configure(state.access.origin())?;
-    let notifier = notifier_config
-        .clone()
-        .map(|config| tokio::spawn(notifications::worker::run(state.clone(), config)));
+    let notifier_config = notifications::config::configure_runtime(state.access.origin())?;
+    let notifier = tokio::spawn(notifications::worker::run(
+        state.clone(),
+        notifier_config.clone(),
+        startup.notification_seal.clone(),
+    ));
 
-    router = router.layer(Extension(dns)).layer(Extension(scm_scope));
+    router = router
+        .layer(Extension(dns))
+        .layer(Extension(scm_scope))
+        .layer(Extension(notifier_config));
     if let Some(public_metrics) = startup.metrics_settings.public_metrics() {
         router = router.layer(Extension(public_metrics));
     }
-    if let Some(config) = notifier_config {
-        router = router.layer(Extension(config));
+    if let Some(seal) = startup.notification_seal {
+        router = router.layer(Extension(seal));
     }
     if let Some(config) = google {
         router = router.layer(Extension(config));
@@ -400,7 +406,7 @@ pub(super) async fn start_and_layer(
         google_scheduler,
         google_cloud_schedule,
         slack_schedule,
-        notifier,
+        Some(notifier),
         azure_schedule,
         aws_schedule,
         entra_schedule,

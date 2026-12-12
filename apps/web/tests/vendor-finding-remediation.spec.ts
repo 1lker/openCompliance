@@ -191,8 +191,8 @@ test("an operator gives an open item whose owner left a new owner, with severity
   await more.click();
   await page.getByRole("menuitem", { name: "Change owner" }).click();
   const drawer = page.getByRole("dialog", { name: "Change owner" });
-  await expect(drawer.getByText("High · fixed when the task was recorded")).toBeVisible();
-  await expect(drawer.getByText("20 Dec 2026 · fixed when the task was recorded")).toBeVisible();
+  await expect(drawer.getByText("High · fixed when the item was recorded")).toBeVisible();
+  await expect(drawer.getByText("20 Dec 2026 · fixed when the item was recorded")).toBeVisible();
   await expect(drawer.getByRole("button", { name: "Change owner" })).toBeDisabled();
   // Cancel leaves the item as it was and returns to the menu that opened the drawer.
   await drawer.getByRole("button", { name: "Cancel" }).click();

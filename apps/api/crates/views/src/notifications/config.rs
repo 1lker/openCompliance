@@ -21,6 +21,8 @@ const RETRY_SECONDS: &str = "OPEN_COMPLIANCE_NOTIFY_RETRY_SECONDS";
 
 /// UTC hour from which the day's digest is prepared, when unset.
 pub const DEFAULT_DIGEST_HOUR_UTC: u8 = 7;
+/// ISO weekday (1 = Monday .. 7 = Sunday) for weekly digests, when unset.
+pub const DEFAULT_WEEKLY_DIGEST_DAY: u8 = 1;
 /// Attempts per message before it is recorded as failed, when unset.
 pub const DEFAULT_MAX_ATTEMPTS: u16 = 3;
 /// Seconds before the first retry, when unset. Each later retry waits that long times the attempt.
@@ -66,8 +68,20 @@ pub struct Config {
 }
 
 impl Config {
-    pub(crate) fn has_channel(&self) -> bool {
+    pub fn has_channel(&self) -> bool {
         self.smtp.is_some() || self.webhook.is_some()
+    }
+
+    pub(crate) fn default_for_origin(public_origin: &str) -> Self {
+        Self {
+            smtp: None,
+            webhook: None,
+            public_origin: public_origin.trim_end_matches('/').to_owned(),
+            due_soon_days: None,
+            digest_hour_utc: DEFAULT_DIGEST_HOUR_UTC,
+            max_attempts: DEFAULT_MAX_ATTEMPTS,
+            retry_after: Duration::from_secs(u64::from(DEFAULT_RETRY_SECONDS)),
+        }
     }
 }
 
@@ -171,12 +185,20 @@ pub fn configure(public_origin: &str) -> io::Result<Option<Arc<Config>>> {
     configure_with(&setting, public_origin, due_soon_days)
 }
 
-pub fn configure_with(
+/// Reads the server notification settings, always returning a runtime `Config` (with `smtp` and
+/// `webhook` set to `None` when server environment channels are absent) so the delivery worker
+/// always spawns for workspace-configured destinations. Invalid settings still fail startup.
+pub fn configure_runtime(public_origin: &str) -> io::Result<Arc<Config>> {
+    let due_soon_days = my_work::configure()?.map(DueSoonWindow::days);
+    configure_runtime_with(&setting, public_origin, due_soon_days).map(Arc::new)
+}
+
+pub fn configure_runtime_with(
     lookup: Lookup<'_>,
     public_origin: &str,
     due_soon_days: Option<u16>,
-) -> io::Result<Option<Arc<Config>>> {
-    let config = Config {
+) -> io::Result<Config> {
+    Ok(Config {
         smtp: smtp(lookup)?,
         webhook: webhook(lookup)?,
         public_origin: public_origin.trim_end_matches('/').to_owned(),
@@ -193,7 +215,15 @@ pub fn configure_with(
             DEFAULT_RETRY_SECONDS,
             |seconds| seconds > 0,
         )?)),
-    };
+    })
+}
+
+pub fn configure_with(
+    lookup: Lookup<'_>,
+    public_origin: &str,
+    due_soon_days: Option<u16>,
+) -> io::Result<Option<Arc<Config>>> {
+    let config = configure_runtime_with(lookup, public_origin, due_soon_days)?;
     Ok(config.has_channel().then(|| Arc::new(config)))
 }
 

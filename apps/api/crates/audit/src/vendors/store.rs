@@ -22,14 +22,15 @@ pub(super) async fn insert_revision(
     revision: i32,
     change: VendorChange,
     draft: &Draft,
+    reopen_reason: Option<&str>,
     request_id: &str,
     digest: &[u8; 32],
 ) -> Result<(), AppError> {
     sqlx::query(&format!(
         "INSERT INTO vendor_revisions (workspace_id,vendor_id,revision,change,{DRAFT_COLUMNS},
-             revised_by_member_id,request_id,request_digest)
+             reopen_reason,revised_by_member_id,request_id,request_digest)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,
-                 $23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36)"
+                 $23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37)"
     ))
     .bind(&member.workspace_id)
     .bind(id)
@@ -64,6 +65,7 @@ pub(super) async fn insert_revision(
     .bind(&draft.security_page_url)
     .bind(&draft.dpa_url)
     .bind(&draft.subprocessors_url)
+    .bind(reopen_reason)
     .bind(&member.member_id)
     .bind(request_id)
     .bind(digest.as_slice())
@@ -146,6 +148,8 @@ pub(super) struct Change<'a> {
     pub(super) binding: &'a VendorRevisionBinding,
     pub(super) digest: [u8; 32],
     pub(super) kind: VendorChange,
+    pub(super) reopen_reason: Option<&'a str>,
+    pub(super) require_active_owner: bool,
 }
 
 /// Runs one vendor change for an authorized operator: replay, stale check, the change itself,
@@ -166,13 +170,19 @@ pub(super) async fn revise(
                 let today = today(&mut tx).await?;
                 let before = (*draft).clone();
                 let next = apply(*draft, today, &member)?.settle(Some(&before), today)?;
-                access::require_workspace_role(
-                    &mut tx,
-                    &member.workspace_id,
-                    &next.owner_member_id,
-                    Role::Operator,
-                )
-                .await?;
+                // Verify the owner is an active workspace operator whenever the change sets or
+                // changes the owner; transitions that preserve the existing owner (such as
+                // reopening an ended vendor whose prior owner left) keep the historical owner
+                // so operators can reopen and reassign ownership.
+                if change.require_active_owner || next.owner_member_id != before.owner_member_id {
+                    access::require_workspace_role(
+                        &mut tx,
+                        &member.workspace_id,
+                        &next.owner_member_id,
+                        Role::Operator,
+                    )
+                    .await?;
+                }
                 let revision = current
                     .checked_add(1)
                     .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
@@ -183,10 +193,26 @@ pub(super) async fn revise(
                     revision,
                     change.kind,
                     &next,
+                    change.reopen_reason,
                     &change.binding.binding.request_id,
                     &change.digest,
                 )
                 .await?;
+                if let Some(tier) = next.tier
+                    && (next.data_shared != before.data_shared
+                        || next.tier != before.tier
+                        || next.tier_answers != before.tier_answers)
+                {
+                    super::questionnaire_draft::prune_stored_drafts_for_vendor(
+                        &mut tx,
+                        &member.workspace_id,
+                        id,
+                        tier,
+                        next.data_shared,
+                        next.tier_answers.as_ref(),
+                    )
+                    .await?;
+                }
                 (StatusCode::CREATED, revision)
             }
         };

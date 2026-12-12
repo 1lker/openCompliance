@@ -70,6 +70,8 @@ define_openapi! {
         vendors::approve,
         vendors::start_use,
         vendors::offboard,
+        vendors::change_owner,
+        vendors::reopen,
         vendors::reviews::record,
         vendors::reviews::for_risk,
         vendors::questions::for_vendor,

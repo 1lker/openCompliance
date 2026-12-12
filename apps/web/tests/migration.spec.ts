@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Download, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
-import { formatBytes } from "../src/evidence-documents/transport";
+import { formatMegabytes } from "../src/migrations/labels";
 import { formatDetailText, formatFrameworkText } from "../src/migrations/labels";
 import type {
   MigrationCounts,
@@ -1193,7 +1193,8 @@ test("shows the unavailable state when a migration report returns 404", async ({
 
   await page.goto("/migrations?import=999");
   await expect(page.getByRole("heading", { name: "Import report unavailable" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Back to Import" })).toHaveAttribute("href", "/settings/import");
+  await expect(page.getByRole("link", { name: "Back to Import" })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Import navigation" }).getByRole("link", { name: "Import" })).toHaveAttribute("href", "/settings/import");
 });
 
 test("does not automatically retry a migration report on 500 and recovers on manual Retry", async ({ page }) => {
@@ -1348,7 +1349,7 @@ test("shows a single error banner with Retry when loading older migrations fails
   const historyTable = page.getByRole("table", { name: "Past imports" });
   await expect(historyTable).toContainText("recent-backup.tar.gz");
 
-  await page.getByRole("button", { name: "Load older imports", exact: true }).click();
+  await page.getByRole("navigation", { name: "Import pages" }).getByRole("button", { name: "Go to next page" }).click();
   const main = page.getByRole("main");
   const retryButtons = main.getByRole("button", { name: "Retry", exact: true });
   await expect(main.getByRole("alert")).toHaveCount(1);
@@ -2010,7 +2011,7 @@ test("refuses an archive exceeding server-configured maxStagedArchiveBytes witho
   await mockSession(page, operator);
   const maxStagedArchiveBytes = Math.floor(syntheticArchive.bytes.length / 2);
   const maxChunkBytes = Math.floor(maxStagedArchiveBytes / 2);
-  const limitLabel = formatBytes(maxStagedArchiveBytes);
+  const limitLabel = formatMegabytes(maxStagedArchiveBytes);
   const api = installStatefulMigrationApi(page, {
     maxChunkBytes,
     maxStagedArchiveBytes,

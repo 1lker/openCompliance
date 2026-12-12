@@ -352,7 +352,9 @@ test("keeps one page heading and waits for session verification before fetching 
   await expect(page).toHaveURL(/q=Ledger/);
   await page.getByRole("tab", { name: "Subprocessors", exact: true }).click();
   await expect(page).toHaveURL(/list=subprocessors/);
+  await expect(page.getByRole("combobox", { name: "Status" })).toHaveCount(0);
   await page.getByRole("tab", { name: "All vendors", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Status" })).toBeVisible();
   await searchbox.fill("");
   await expect(payrollLink).toBeVisible();
   expect(completedSessions).toBe(sessionsBeforeFilters);
@@ -362,7 +364,8 @@ test("keeps one page heading and waits for session verification before fetching 
   await payrollLink.click();
   const peek = page.getByRole("dialog", { name: "Ledger Payroll" });
   await expect(peek).toBeVisible();
-  await expect(peek.getByRole("link", { name: "Reviews · 0" })).toBeVisible();
+  await expect(peek.getByRole("link", { name: "Reviews", exact: true })).toBeVisible();
+  await expect(peek.getByRole("button", { name: "More actions for Ledger Payroll" })).toBeVisible();
   await expect.poll(() => completedSessions).toBeGreaterThan(sessionsBeforePeek);
 
   const detailBeforeOpen = detailRequests;
@@ -516,7 +519,7 @@ test("a peek whose detail read fails with 500 shows a retryable error banner and
   detailFails = false;
   await retry.click();
   await expect(alert).toHaveCount(0);
-  await expect(peek.getByRole("link", { name: "Reviews · 0" })).toBeVisible();
+  await expect(peek.getByRole("link", { name: "Reviews", exact: true })).toBeVisible();
   await expect(peek.getByRole("button", { name: "Record review", exact: true })).toBeVisible();
   expect(detailCalls).toBeGreaterThan(callsBeforeRetry);
 

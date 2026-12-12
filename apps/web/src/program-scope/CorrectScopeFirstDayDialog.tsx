@@ -105,7 +105,7 @@ export default function CorrectScopeFirstDayDialog({
       />
       <TextArea
         label="Reason"
-        description="Recorded on this entry and in Activity."
+        description="Recorded on this entry and in Activity log."
         value={reason}
         onChange={setReason}
         isRequired
