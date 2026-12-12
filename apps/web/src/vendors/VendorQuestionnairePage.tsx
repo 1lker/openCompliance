@@ -269,8 +269,8 @@ function QuestionField({
       {triggeredRule && (
         <StatusMark
           form="attention"
-          label={triggeredRule.suggestedTitle}
-          detail={triggeredRule.findingTrigger}
+          label="Finding rule triggered"
+          detail={[triggeredRule.suggestedTitle, triggeredRule.findingTrigger]}
         />
       )}
       <Collapsible
@@ -951,7 +951,11 @@ function LoadedQuestionnairePage({
                 {vm.triggeredRules.map((rule) => (
                   <DividerRow key={rule.questionId}>
                     <TightStack>
-                      <StatusMark form="attention" label={rule.suggestedTitle} detail={rule.answerDisplay} />
+                      <StatusMark
+                        form="attention"
+                        label="Finding rule triggered"
+                        detail={[rule.suggestedTitle, rule.answerDisplay]}
+                      />
                       <Text color="secondary">{rule.findingTrigger}</Text>
                       {!readOnly && (
                         <CheckboxInput

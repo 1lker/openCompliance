@@ -1,7 +1,6 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -29,8 +28,10 @@ import { meets } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { ActivateFrameworksDialog } from "./ActivateFrameworksDialog";
 import FrameworkApplicabilitySection, { frameworkApplicabilityHref } from "./FrameworkApplicabilitySection";
+import { FrameworkNotFound } from "./FrameworkNotFound";
+import { InactivePackPreviewBody } from "./FrameworkPreviewPeek";
 import GapView from "./GapView";
-import { packHref } from "./pack-display";
+import { formatPackEdition, packHref } from "./pack-display";
 import { packKeys, packsQuery } from "./queries";
 import { parseMissingPart } from "./Readiness";
 import { REQUIREMENT_FACETS } from "./requirementDetails";
@@ -41,8 +42,8 @@ export type IsoFrameworkSection = Iso27001Section | "requirements";
 
 const ISO_FRAMEWORK_SECTIONS: readonly { id: IsoFrameworkSection; label: string }[] = [
   { id: "overview", label: "Overview" },
-  { id: "soa", label: "SoA" },
-  { id: "risks", label: "Risks" },
+  { id: "soa", label: "Statement of Applicability" },
+  { id: "risks", label: "Risk assessment" },
   { id: "clauses", label: "Clauses 4–10" },
   { id: "traceability", label: "Traceability" },
   { id: "gaps", label: "Gaps" },
@@ -53,8 +54,8 @@ const ISO_SECTION_IDS: ReadonlySet<string> = new Set(ISO_FRAMEWORK_SECTIONS.map(
 
 const ISO_SECTION_LABELS: Record<IsoFrameworkSection, string> = {
   overview: "Overview",
-  soa: "SoA",
-  risks: "Risks",
+  soa: "Statement of Applicability",
+  risks: "Risk assessment",
   clauses: "Clauses 4–10",
   traceability: "Traceability",
   gaps: "Gaps",
@@ -322,37 +323,14 @@ export default function FrameworkPageShell({
   }
 
   if (!packSummary) {
-    return (
-      <PageHostProvider areaBreadcrumbs={frameworksBaseBreadcrumbs}>
-        <Page
-          type="record"
-          title="Framework unavailable"
-          breadcrumbs={(
-            <Breadcrumbs label="Framework navigation">
-              <BreadcrumbItem href={workspaceHref("frameworks")}>Frameworks</BreadcrumbItem>
-              <BreadcrumbItem isCurrent>Framework unavailable</BreadcrumbItem>
-            </Breadcrumbs>
-          )}
-        >
-          <EmptyState
-            title="Framework unavailable"
-            headingLevel={2}
-            description="This framework is not available in the current workspace."
-            actions={<Link href={workspaceHref("frameworks")} hasUnderline>All frameworks</Link>}
-          />
-        </Page>
-      </PageHostProvider>
-    );
+    return <FrameworkNotFound />;
   }
 
-  // Case A — Pack is INACTIVE: render activation page with ZERO inner sidebar.
+  // Case A — Pack is INACTIVE: preview its requirements inline with ZERO inner sidebar (critical for ISO/IEC 27001).
   if (!packSummary.active) {
     const canActivate =
       access.workspaceId !== "demo"
       && meets(access, "program_management:workspace");
-    const inactiveDescription = isIso
-      ? `Activate ${packSummary.name} to track its requirements, readiness, and Statement of Applicability.`
-      : `Activate ${packSummary.name} to track its requirements and readiness.`;
 
     return (
       <PageHostProvider
@@ -387,7 +365,7 @@ export default function FrameworkPageShell({
               placement="page"
               aria-label="Framework summary"
               items={[
-                { label: "Edition", value: <Text>{packSummary.edition}</Text> },
+                { label: "Edition", value: <Text>{formatPackEdition(packSummary)}</Text> },
                 { label: "Requirements", value: <Text hasTabularNumbers>{packSummary.requirementCount}</Text> },
                 { label: "Status", value: <LifecycleText kind="framework" state="not_active" /> },
               ]}
@@ -410,6 +388,8 @@ export default function FrameworkPageShell({
               {(activePack) => (
                 <ActivateFrameworksDialog
                   names={[activePack.name]}
+                  requirementCount={activePack.requirementCount}
+                  isIso={isIso}
                   isBusy={activateMutation.isPending}
                   error={activateMutation.isError && !isScopeFailure(activateMutation.error)
                     ? `Could not activate ${activePack.name}. Nothing was changed.`
@@ -424,11 +404,11 @@ export default function FrameworkPageShell({
             </OverlayPresence>
           )}
         >
-          <EmptyState
-            title={`${packSummary.name} is not active`}
-            headingLevel={2}
-            description={inactiveDescription}
-            actions={<Link href={workspaceHref("frameworks")} hasUnderline>All frameworks</Link>}
+          <InactivePackPreviewBody
+            access={access}
+            pack={packSummary}
+            includeSummary={false}
+            onAccessChange={onAccessChange}
           />
         </Page>
       </PageHostProvider>
@@ -471,14 +451,25 @@ export default function FrameworkPageShell({
           onSelect={selectIsoSection}
         >
           <PageHostProvider
-            mark={null}
+            mark={isCompact ? undefined : null}
             fallbackTitle={activeIsoSection === "requirements" ? activeIsoSectionLabel : undefined}
-            areaBreadcrumbs={[
-              { label: "Program" },
-              { label: "Frameworks", href: workspaceHref("frameworks") },
-              { label: packSummary.name, href: isoSectionHref("overview") },
-            ]}
-            breadcrumbSuffix={activeIsoSectionLabel}
+            areaBreadcrumbs={activeIsoSection === "overview"
+              ? [
+                { label: "Program" },
+                { label: "Frameworks", href: workspaceHref("frameworks") },
+              ]
+              : [
+                { label: "Program" },
+                { label: "Frameworks", href: workspaceHref("frameworks") },
+                { label: packSummary.name, href: isoSectionHref("overview") },
+              ]}
+            breadcrumbSuffix={
+              activeIsoSection === "overview"
+                ? packSummary.name
+                : activeIsoSection === "requirements"
+                  ? undefined
+                  : activeIsoSectionLabel
+            }
           >
             {activeIsoSection === "requirements" ? (
               <GapView
@@ -487,6 +478,7 @@ export default function FrameworkPageShell({
                 search={search}
                 section="requirements"
                 sectionTitle={activeIsoSectionLabel}
+                packOverviewHref={isoSectionHref("overview")}
                 requirement={params.get("requirement")}
                 missing={parseMissingPart(params.get("missing"))}
                 period={params.get("period")}

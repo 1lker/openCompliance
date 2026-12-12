@@ -13,7 +13,13 @@ export function CitationWarning({ draft }: { draft: CheckDraft }) {
   const message = draft.citationState === "uncited"
     ? "This draft cites no source of the check, so it cannot be approved as cited. Dismiss it and draft again."
     : `${draft.unverifiedCitations} ${draft.unverifiedCitations === 1 ? "citation does" : "citations do"} not match a source of this check, so the draft cannot be approved as cited. Dismiss it and draft again.`;
-  return <StatusMark form="attention" label={<Text role="note">{message}</Text>} />;
+  return (
+    <StatusMark
+      form="attention"
+      label={draft.citationState === "uncited" ? "Uncited" : "Unverified citations"}
+      detail={<Text role="note">{message}</Text>}
+    />
+  );
 }
 
 /** The source records the draft cites, beside the draft text. */

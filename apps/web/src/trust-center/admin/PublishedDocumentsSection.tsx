@@ -168,7 +168,7 @@ export default function PublishedDocumentsSection({
   const statusColumn: TableColumn<TrustCenterDocument> = {
     key: "status",
     header: "Status",
-    width: pixel(130),
+    width: pixel(140),
     renderCell: (item) => (
       <LifecycleText kind="trust_center_document" state={item.status} />
     ),

@@ -376,6 +376,7 @@ test("tells a failing connection from a degraded one by the tone of its mark", a
   const mark = (provider: string) =>
     table.getByRole("row").filter({ hasText: provider }).locator("[data-status-form]").first();
   await expect(mark("GitHub")).toHaveAttribute("data-status-tone", "error");
+  await expect(mark("GitHub").locator(".oc-status-badge")).toHaveText("Needs attention");
   await expect(mark("Google Workspace")).toHaveAttribute("data-status-tone", "warning");
   await expectAccessible(page);
 });
@@ -2001,7 +2002,7 @@ test("invalidates connector coverage after connector actions and framework chang
   await expect(page.getByRole("heading", { name: "Frameworks", level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "Actions for ISO/IEC 27001" }).click();
   await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
-  await page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" }).getByRole("button", { name: "Activate framework" }).click();
+  await page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" }).getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
 
   const readsBeforeReturn = coverageReads;

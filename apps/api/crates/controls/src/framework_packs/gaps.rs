@@ -163,6 +163,7 @@ pub struct GapView {
 pub struct GapQuery {
     state: Option<RequirementState>,
     section: Option<String>,
+    preview: Option<bool>,
 }
 
 #[utoipa::path(
@@ -173,7 +174,8 @@ pub struct GapQuery {
         ("framework" = String, Path, description = "Pack framework identifier"),
         ("edition" = String, Path, description = "Pack edition"),
         ("state" = Option<RequirementState>, Query, description = "Only requirements in this state"),
-        ("section" = Option<String>, Query, description = "Only this requirement and its descendants")
+        ("section" = Option<String>, Query, description = "Only this requirement and its descendants"),
+        ("preview" = Option<bool>, Query, description = "Preview an inactive framework's requirements without activating it")
     ),
     responses(
         (status = 200, description = "Requirement tree with mapped controls and a No control state", body = GapView),
@@ -194,7 +196,46 @@ pub async fn requirements(
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Path(path) = path.map_err(|_| not_found())?;
     let Query(query) = query.map_err(|_| invalid())?;
-    let pack = packs::active_summary_base(&mut tx, &member, &path).await?;
+    let target =
+        packs::requirements_target(&mut tx, &member, &path, query.preview == Some(true)).await?;
+    let pack = match target {
+        packs::PackTargetBase::Active(pack) => pack,
+        packs::PackTargetBase::InactiveRecorded { id, summary } => {
+            let rows = sqlx::query_as::<_, RequirementRow>(&format!(
+                "SELECT r.id, r.identifier, r.title, r.parent_identifier, r.description, r.details,
+                        {REQUIREMENT_IS_SECTION} AS section
+                 FROM framework_pack_requirements r WHERE r.workspace_id = $1 AND r.pack_id = $2
+                 ORDER BY r.position"
+            ))
+            .bind(&member.workspace_id)
+            .bind(id)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(database_unavailable)?;
+            tx.commit().await.map_err(database_unavailable)?;
+            return preview_response(member, summary, rows, &query);
+        }
+        packs::PackTargetBase::InactiveShipped(valid) => {
+            tx.commit().await.map_err(database_unavailable)?;
+            let mappable = valid.mappable();
+            let rows: Vec<RequirementRow> = valid
+                .file
+                .requirements
+                .iter()
+                .enumerate()
+                .map(|(index, entry)| RequirementRow {
+                    id: index as i64,
+                    identifier: entry.identifier.clone(),
+                    title: entry.title.clone(),
+                    parent_identifier: entry.parent.clone(),
+                    description: entry.description.clone(),
+                    section: !mappable.contains(entry.identifier.as_str()),
+                    details: (!entry.details.is_empty()).then(|| JsonColumn(entry.details.clone())),
+                })
+                .collect();
+            return preview_response(member, packs::unrecorded(valid), rows, &query);
+        }
+    };
     let rows = sqlx::query_as::<_, RequirementRow>(&format!(
         "SELECT r.id, r.identifier, r.title, r.parent_identifier, r.description, r.details,
                 {REQUIREMENT_IS_SECTION} AS section
@@ -392,6 +433,66 @@ pub async fn requirements(
         counts,
         requirements,
         unmapped_citations,
+    }))
+}
+
+fn preview_response(
+    access: Member,
+    summary: packs::PackSummary,
+    rows: Vec<RequirementRow>,
+    query: &GapQuery,
+) -> Result<Json<GapView>, AppError> {
+    let section = match query.section.as_deref() {
+        Some(section) => Some(subtree(&rows, section).ok_or_else(invalid)?),
+        None => None,
+    };
+    let mut counts = StateCounts::default();
+    let mut requirements = Vec::with_capacity(rows.len());
+    for row in &rows {
+        let state = if row.section {
+            RequirementState::Section
+        } else {
+            counts.no_control += 1;
+            RequirementState::NoControl
+        };
+        requirements.push(Requirement {
+            identifier: row.identifier.clone(),
+            title: row.title.clone(),
+            parent: row.parent_identifier.clone(),
+            description: row.description.clone(),
+            details: row
+                .details
+                .as_ref()
+                .map(|details| details.0.clone())
+                .unwrap_or_default(),
+            state,
+            readiness: None,
+            controls: Vec::new(),
+            not_adopted: Vec::new(),
+            policies: Vec::new(),
+        });
+    }
+    let summary = summary.with_counts(counts.no_control as i64, 0);
+    if let Some(section) = &section {
+        requirements.retain(|requirement| section.contains(requirement.identifier.as_str()));
+    }
+    if let Some(wanted) = query
+        .state
+        .filter(|state| *state != RequirementState::Section)
+    {
+        let keep: HashSet<String> = requirements
+            .iter()
+            .filter(|requirement| requirement.state == wanted)
+            .flat_map(|requirement| ancestors(&rows, &requirement.identifier))
+            .collect();
+        requirements.retain(|requirement| keep.contains(&requirement.identifier));
+    }
+    Ok(Json(GapView {
+        access,
+        pack: summary,
+        counts,
+        requirements,
+        unmapped_citations: Vec::new(),
     }))
 }
 

@@ -407,7 +407,7 @@ export function DataSubjectRequestsPage({
     {
       key: "request",
       header: "Request",
-      width: proportional(2.6, { minWidth: 0 }),
+      width: proportional(2.2, { minWidth: 0 }),
       renderCell: (row) => (
         <ItemLines>
           <Link
@@ -446,7 +446,7 @@ export function DataSubjectRequestsPage({
     {
       key: "queueState",
       header: "Status",
-      width: proportional(1.0, { minWidth: 0 }),
+      width: proportional(1.1, { minWidth: 0 }),
       renderCell: (row) => <DsrQueueStateText state={row.queueState} clockPaused={row.clockPaused} />,
     },
     {
@@ -459,7 +459,7 @@ export function DataSubjectRequestsPage({
       ? [{
         key: "verification",
         header: "Verification",
-        width: proportional(1.0, { minWidth: 0 }),
+        width: proportional(1.2, { minWidth: 0 }),
         renderCell: (row: DataSubjectRequestSummary) => (
           <DsrVerificationText status={row.identityVerificationStatus} />
         ),

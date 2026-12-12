@@ -326,7 +326,8 @@ test("Home, the frameworks list and the framework page show the same readiness f
 
   await page.goto("/frameworks");
   const listed = page.getByRole("row").filter({ hasText: "SOC 2 Security" });
-  await expect(listed).toContainText(`${percent} · ${count}`);
+  await expect(listed).toContainText(percent!);
+  await expect(listed).toContainText(count!);
 
   await page.goto("/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017");
   const figure = page.getByRole("region", { name: "Readiness", exact: true });

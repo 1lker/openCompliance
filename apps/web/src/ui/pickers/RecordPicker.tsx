@@ -14,6 +14,7 @@ import { Token } from "@astryxdesign/core/Token";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { SEARCH_DEBOUNCE_MS } from "../../shared/limits";
 import { WIDE_DRAWER_MIN_WIDTH_REM } from "../overlay/widths";
 import "../ui.css";
 
@@ -147,6 +148,7 @@ export function RecordPicker({
   onToggleAll,
   search,
   onSearch,
+  liveSearch = false,
   searchLabel,
   searchDescription,
   filters = [],
@@ -176,6 +178,8 @@ export function RecordPicker({
   onToggleAll: (records: PickerRecord[], checked: boolean) => void;
   search: string;
   onSearch: (search: string) => void;
+  /** Filter as the user types using the shared search debounce instead of waiting for Enter. */
+  liveSearch?: boolean;
   searchLabel: string;
   searchDescription?: string;
   filters?: readonly PickerFilter[];
@@ -190,8 +194,17 @@ export function RecordPicker({
   noMatchText: string;
 }) {
   const [draft, setDraft] = useState(search);
+  const onSearchRef = useRef(onSearch);
+  onSearchRef.current = onSearch;
   const isNarrow = useMediaQuery(NARROW_QUERY);
   useEffect(() => setDraft(search), [search]);
+  useEffect(() => {
+    if (!liveSearch) return;
+    const trimmed = draft.trim();
+    if (trimmed === search) return;
+    const timer = window.setTimeout(() => onSearchRef.current(trimmed), SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [draft, liveSearch, search]);
   const noun = label.toLowerCase();
   const atLimit = limit !== undefined && count >= limit;
   // A row the server is still confirming reads as ticked, so a tick never seems to be lost.

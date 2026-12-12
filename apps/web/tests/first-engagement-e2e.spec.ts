@@ -304,7 +304,13 @@ test(
       await clickStageAction(page, "Frameworks and scope", /\/frameworks$/);
       // Wait for FrameworksScreen to replace the route skeleton so the header ImportPackDrawer does not remount.
       await expect(page.getByRole("region", { name: "All frameworks", exact: true })).toBeVisible();
-      await page.getByRole("button", { name: "Import custom pack", exact: true }).click();
+      const importBtn = page.getByRole("button", { name: "Import custom pack", exact: true });
+      if (await importBtn.isVisible()) {
+        await importBtn.click();
+      } else {
+        await page.getByRole("button", { name: "More framework actions", exact: true }).click();
+        await page.getByRole("menuitem", { name: "Import custom pack", exact: true }).click();
+      }
       const importDrawer = page.getByRole("dialog", { name: "Import custom pack", exact: true });
       await expect(importDrawer).toBeVisible();
       await importDrawer.locator('input[type="file"]').setInputFiles({

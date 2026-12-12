@@ -2,19 +2,24 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { useEffect, useMemo, useRef } from "react";
-import { controlHref, controlRecordHref } from "../controls/links";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { Fragment, useCallback, useEffect, useMemo, useRef } from "react";
+import { controlRecordHref } from "../controls/links";
 import { packHref } from "../framework-packs/pack-display";
+import { policyRecordHref } from "../policies/policyRoute";
 import { formatRatingPair } from "../risk-register/riskStatus";
 import { riskRecordHref } from "../risk-register/route";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
+import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ContentStack,
   DividerRows,
   Facts,
+  FilterBar,
   InlineFact,
   InlineFacts,
   ItemLines,
@@ -106,23 +111,60 @@ export default function TraceabilitySection({
     };
   }
 
+  const commitQuery = useCallback((nextQ: string) => {
+    onNavigate({ section: "traceability", q: nextQ || null }, true);
+  }, [onNavigate]);
+  const searchField = useDebouncedSearch(route.q ?? "", commitQuery);
+  const breaksOnly = route.state === "breaks";
+  const filteredRows = useMemo(() => {
+    const needle = searchField.draft.trim().toLowerCase();
+    return rows.filter((row) => {
+      if (breaksOnly && row.traceGaps.length === 0) return false;
+      if (!needle) return true;
+      const controlsText = row.controls.map((c) => `${c.controlTitle} ${c.annexACodes.map((a) => a.code).join(" ")}`).join(" ");
+      const gapsText = row.traceGaps.map(traceGapLabel).join(" ");
+      return `${row.riskTitle} ${controlsText} ${gapsText}`.toLowerCase().includes(needle);
+    });
+  }, [breaksOnly, rows, searchField.draft]);
+  const hasFilters = Boolean(breaksOnly || searchField.draft.trim());
+
+  const openRiskPeek = (row: TraceabilityRow, target: HTMLElement) => {
+    target.focus();
+    traceFocusFallbackRef.current = target;
+    onNavigate({ section: "traceability", risk: row.riskId }, { replace: route.risk !== null });
+  };
+
   const columns: TableColumn<TraceabilityRow>[] = [
     {
       key: "risk",
       header: "Risk",
-      width: proportional(2.0, { minWidth: 140 }),
+      width: proportional(2.2, { minWidth: 0 }),
       renderCell: (row) => (
         <ItemLines
           lead={(
-            <Link href={riskRecordHref(row.riskId)} hasUnderline>
+            <Link
+              ref={registerRowTrigger(row.riskId)}
+              href={iso27001Href({ ...route, section: "traceability", risk: row.riskId })}
+              color="inherit"
+              aria-current={route.risk === row.riskId ? "true" : undefined}
+              onClick={(event) => {
+                if (!isPlainLinkClick(event)) return;
+                event.preventDefault();
+                openRiskPeek(row, event.currentTarget);
+              }}
+            >
               {row.riskTitle}
             </Link>
           )}
           supporting={(
-            <InlineFacts>
-              <InlineFact>Inherent: {formatRatingPair(row.inherentLikelihood, row.inherentImpact) ?? "Not assessed"}</InlineFact>
-              <InlineFact>Residual: {formatRatingPair(row.residualLikelihood, row.residualImpact) ?? "Not assessed"}</InlineFact>
-            </InlineFacts>
+            <TightStack>
+              <Text type="supporting" color="secondary">
+                Inherent: {formatRatingPair(row.inherentLikelihood, row.inherentImpact) ?? "Not assessed"}
+              </Text>
+              <Text type="supporting" color="secondary">
+                Residual: {formatRatingPair(row.residualLikelihood, row.residualImpact) ?? "Not assessed"}
+              </Text>
+            </TightStack>
           )}
         />
       ),
@@ -130,7 +172,7 @@ export default function TraceabilitySection({
     {
       key: "controls",
       header: "Controls & Annex A",
-      width: proportional(1.4, { minWidth: 112 }),
+      width: proportional(1.4, { minWidth: 0 }),
       renderCell: (row) => {
         const codes = uniqueAnnexACodes(row);
         return (
@@ -144,12 +186,12 @@ export default function TraceabilitySection({
     {
       key: "policies",
       header: "Policies",
-      width: pixel(84),
+      width: pixel(88),
       renderCell: (row) => {
         const count = totalInForcePolicies(row);
         return (
           <Text hasTabularNumbers color={count === 0 ? "secondary" : undefined}>
-            {count === 0 ? "None" : `${count} ${count === 1 ? "policy" : "policies"}`}
+            {count === 0 ? "—" : `${count} ${count === 1 ? "policy" : "policies"}`}
           </Text>
         );
       },
@@ -157,48 +199,43 @@ export default function TraceabilitySection({
     {
       key: "evidence",
       header: "Evidence",
-      width: proportional(1.1, { minWidth: 100 }),
+      width: proportional(1.2, { minWidth: 0 }),
       renderCell: (row) => {
         const evCount = totalEvidenceNodes(row);
         const overdueItems = row.treatmentItems.filter((item) => item.overdue).length;
         return (
-          <ItemLines
-            lead={`${evCount} evidence ${evCount === 1 ? "record" : "records"}`}
-            supporting={row.treatmentItems.length > 0
-              ? `${row.treatmentItems.length} plan ${row.treatmentItems.length === 1 ? "item" : "items"}${overdueItems > 0 ? ` · ${overdueItems} overdue` : ""}`
-              : "No treatment plan items"}
-          />
+          <TightStack>
+            <Text hasTabularNumbers>
+              {evCount} evidence {evCount === 1 ? "record" : "records"}
+            </Text>
+            {row.treatmentItems.length > 0 && (
+              <Text type="supporting" color="secondary" hasTabularNumbers>
+                {row.treatmentItems.length} plan {row.treatmentItems.length === 1 ? "item" : "items"}
+              </Text>
+            )}
+            {overdueItems > 0 && (
+              <Text type="supporting" color="secondary" hasTabularNumbers>
+                {overdueItems} overdue
+              </Text>
+            )}
+          </TightStack>
         );
       },
     },
     {
       key: "gaps",
       header: "Trace breaks",
-      width: proportional(1.1, { minWidth: 100 }),
+      width: proportional(1.8, { minWidth: 0 }),
       renderCell: (row) => (
         row.traceGaps.length === 0 ? (
           <Text color="secondary">No break detected</Text>
         ) : (
-          <Text>{row.traceGaps.map(traceGapLabel).join(" · ")}</Text>
+          <TightStack>
+            {row.traceGaps.map((code) => (
+              <Text key={code}>{traceGapLabel(code)}</Text>
+            ))}
+          </TightStack>
         )
-      ),
-    },
-    {
-      key: "actions",
-      header: "Actions",
-      width: pixel(136),
-      renderCell: (row) => (
-        <Button
-          ref={registerRowTrigger(row.riskId)}
-          label="Inspect"
-          aria-label={`Inspect traceability chain for ${row.riskTitle}`}
-          variant="ghost"
-          onClick={(event) => {
-            event.currentTarget.focus();
-            traceFocusFallbackRef.current = event.currentTarget;
-            onNavigate({ section: "traceability", risk: row.riskId }, { replace: route.risk !== null });
-          }}
-        />
       ),
     },
   ];
@@ -215,7 +252,7 @@ export default function TraceabilitySection({
               <Link
                 ref={registerRowTrigger(row.riskId)}
                 href={iso27001Href({ ...route, section: "traceability", risk: row.riskId })}
-                hasUnderline
+                color="inherit"
                 aria-current={route.risk === row.riskId ? "true" : undefined}
                 onClick={(event) => {
                   if (!isPlainLinkClick(event)) return;
@@ -236,9 +273,13 @@ export default function TraceabilitySection({
               </InlineFacts>
             )}
             body={row.traceGaps.length > 0 ? (
-              <Text type="supporting" color="secondary">
-                {row.traceGaps.map(traceGapLabel).join(" · ")}
-              </Text>
+              <TightStack>
+                {row.traceGaps.map((code) => (
+                  <Text key={code} type="supporting" color="secondary">
+                    {traceGapLabel(code)}
+                  </Text>
+                ))}
+              </TightStack>
             ) : undefined}
           />
         );
@@ -249,33 +290,84 @@ export default function TraceabilitySection({
   return (
     <>
       <Region
-        title="Treatment-to-evidence traceability"
+        title="Treatment-to-evidence chains"
         headingId="iso27001-traceability-heading"
         isFocusTarget
-        description="Live chain for every risk treated with Reduce (Mitigate): risk → linked controls → Annex A references with edition → in-force policies → evidence."
         actions={(
-          <Link href={workspaceHref("risk-register")} hasUnderline>
-            Open risk register
-          </Link>
+          <Button
+            label="Open risk register"
+            variant="secondary"
+            href={workspaceHref("risk-register")}
+          />
         )}
       >
+        {rows.length > 0 && (
+          <FilterBar
+            label="Filter traceability chains"
+            count={filteredRows.length === rows.length
+              ? `${rows.length} ${rows.length === 1 ? "risk" : "risks"}`
+              : `${filteredRows.length} of ${rows.length} ${rows.length === 1 ? "risk" : "risks"}`}
+          >
+            <TextInput
+              label="Search traceability"
+              isLabelHidden
+              placeholder="Search risks"
+              type="search"
+              startIcon="search"
+              hasClear
+              value={searchField.draft}
+              onChange={searchField.onChange}
+              onKeyDown={searchField.onKeyDown}
+            />
+            <SegmentedControl
+              label="Traceability filter"
+              value={breaksOnly ? "breaks" : "all"}
+              onChange={(value) => {
+                const q = searchField.takeCommittedDraft();
+                onNavigate({ section: "traceability", state: value === "breaks" ? "breaks" : null, q: q || null }, true);
+              }}
+            >
+              <SegmentedControlItem value="all" label="All" />
+              <SegmentedControlItem value="breaks" label="With breaks" />
+            </SegmentedControl>
+          </FilterBar>
+        )}
         <RegisterTable<TraceabilityRow>
           kind="records"
           aria-label="Treatment-to-evidence traceability"
-          data={rows}
+          data={filteredRows}
           idKey="riskId"
           columns={columns}
           narrowColumns={narrowColumns}
-          emptyState={(
+          emptyState={hasFilters ? (
+            <EmptyState
+              isCompact
+              headingLevel={3}
+              title="No risks match the current filter"
+              description="Change or clear the search and filters to see all traceability chains."
+              actions={(
+                <Button
+                  label="Clear filters"
+                  variant="secondary"
+                  onClick={() => {
+                    searchField.reset("");
+                    onNavigate({ section: "traceability", q: null, state: null }, true);
+                  }}
+                />
+              )}
+            />
+          ) : (
             <EmptyState
               isCompact
               headingLevel={3}
               title="No Reduce (Mitigate) risks recorded yet"
               description="Record a risk with treatment option Reduce (Mitigate) and link controls in the Risk register to inspect its end-to-end chain."
               actions={(
-                <Link href={workspaceHref("risk-register")} hasUnderline>
-                  Open risk register
-                </Link>
+                <Button
+                  label="Open risk register"
+                  variant="secondary"
+                  href={workspaceHref("risk-register")}
+                />
               )}
             />
           )}
@@ -291,7 +383,7 @@ export default function TraceabilitySection({
             returnFocusFallbackRef={traceFocusFallbackRef}
             wholeTimes
             title={activeRow.riskTitle}
-            subtitle={`Risk revision ${activeRow.riskRevision} · Reduce (Mitigate)`}
+            subtitle={`Risk revision ${activeRow.riskRevision}, Reduce (Mitigate)`}
             footer={(
               <Button
                 label="Open risk record"
@@ -302,11 +394,6 @@ export default function TraceabilitySection({
           >
             <PeekBlock title="Risk and treatment">
               <Facts placement="stack">
-                <MetadataListItem label="Risk record">
-                  <Link href={riskRecordHref(activeRow.riskId)} hasUnderline>
-                    {activeRow.riskTitle}
-                  </Link>
-                </MetadataListItem>
                 <MetadataListItem label="Inherent rating">
                   <Text>{formatRatingPair(activeRow.inherentLikelihood, activeRow.inherentImpact) ?? "Not assessed"}</Text>
                 </MetadataListItem>
@@ -319,11 +406,15 @@ export default function TraceabilitySection({
                   </MetadataListItem>
                 )}
                 <MetadataListItem label="Trace breaks">
-                  <Text color={activeRow.traceGaps.length === 0 ? "secondary" : undefined}>
-                    {activeRow.traceGaps.length === 0
-                      ? "None detected"
-                      : activeRow.traceGaps.map(traceGapLabel).join(" · ")}
-                  </Text>
+                  {activeRow.traceGaps.length === 0 ? (
+                    <Text color="secondary">No break detected</Text>
+                  ) : (
+                    <TightStack>
+                      {activeRow.traceGaps.map((code) => (
+                        <Text key={code}>{traceGapLabel(code)}</Text>
+                      ))}
+                    </TightStack>
+                  )}
                 </MetadataListItem>
               </Facts>
             </PeekBlock>
@@ -369,7 +460,7 @@ export default function TraceabilitySection({
                     <ContentStack key={ctrl.controlId}>
                       <ItemLines
                         lead={(
-                          <Link href={controlHref(ctrl.controlId, ctrl.controlRevision)} hasUnderline>
+                          <Link href={controlRecordHref(ctrl.controlId, { revision: ctrl.controlRevision })} color="inherit">
                             {ctrl.controlTitle}
                           </Link>
                         )}
@@ -389,20 +480,24 @@ export default function TraceabilitySection({
                           ) : (
                             <TightStack>
                               {ctrl.annexACodes.map((ref) => (
-                                <Text key={`${ref.edition}:${ref.code}`}>
-                                  {ref.edition === "2022" ? (
-                                    <Link href={packHref(ISO27001_PACK_KEY, ref.code)} hasUnderline>
-                                      <MachineText as="span">{ref.code}</MachineText> (ISO 27001:{ref.edition})
-                                    </Link>
-                                  ) : (
-                                    <>
-                                      <MachineText as="span">{ref.code}</MachineText> (ISO 27001:{ref.edition})
-                                    </>
-                                  )}{" "}
-                                  <Text type="supporting" color="secondary">
-                                    · {ref.source === "pack" ? "Pack mapping" : "Control citation"}
-                                  </Text>
-                                </Text>
+                                <InlineFacts
+                                  key={`${ref.edition}:${ref.code}`}
+                                  tone="body"
+                                  items={[
+                                    ref.edition === "2022" ? (
+                                      <Link key="code" href={packHref(ISO27001_PACK_KEY, ref.code)} color="inherit">
+                                        <MachineText as="span">{ref.code}</MachineText> (ISO 27001:{ref.edition})
+                                      </Link>
+                                    ) : (
+                                      <Text key="code" as="span">
+                                        <MachineText as="span">{ref.code}</MachineText> (ISO 27001:{ref.edition})
+                                      </Text>
+                                    ),
+                                    <Text key="source" as="span" type="supporting" color="secondary">
+                                      {ref.source === "pack" ? "Pack mapping" : "Control citation"}
+                                    </Text>,
+                                  ]}
+                                />
                               ))}
                             </TightStack>
                           )}
@@ -414,29 +509,37 @@ export default function TraceabilitySection({
                           ) : (
                             <TightStack>
                               {ctrl.inForcePolicies.map((policy) => (
-                                <Text key={`${policy.policyId}:${policy.revision}`}>
-                                  <Link href={workspaceHref("policies")} hasUnderline>
-                                    {policy.title}
-                                  </Link>{" "}
-                                  <Text type="supporting" color="secondary">
-                                    · Revision {policy.revision} · Effective <DateText value={policy.effectiveFrom} />
-                                  </Text>
-                                </Text>
+                                <ItemLines
+                                  key={`${policy.policyId}:${policy.revision}`}
+                                  lead={(
+                                    <Link href={policyRecordHref(policy.policyId)} color="inherit">
+                                      {policy.title}
+                                    </Link>
+                                  )}
+                                  supporting={(
+                                    <InlineFacts
+                                      items={[
+                                        `Revision ${policy.revision}`,
+                                        <Fragment key="effective">
+                                          Effective <DateText value={policy.effectiveFrom} />
+                                        </Fragment>,
+                                      ]}
+                                    />
+                                  )}
+                                />
                               ))}
                             </TightStack>
                           )}
                         </MetadataListItem>
 
-                        <MetadataListItem label="Required evidence items">
-                          {ctrl.evidence.requiredItems.length === 0 ? (
-                            <Text color="secondary">None</Text>
-                          ) : (
+                        {ctrl.evidence.requiredItems.length > 0 && (
+                          <MetadataListItem label="Required evidence items">
                             <TightStack>
                               {ctrl.evidence.requiredItems.map((item) => (
                                 <ItemLines
                                   key={item.id}
                                   lead={(
-                                    <Link href={controlRecordHref(ctrl.controlId, { tab: "evidence" })} hasUnderline>
+                                    <Link href={controlRecordHref(ctrl.controlId, { tab: "evidence" })} color="inherit">
                                       {item.name}
                                     </Link>
                                   )}
@@ -452,19 +555,17 @@ export default function TraceabilitySection({
                                 />
                               ))}
                             </TightStack>
-                          )}
-                        </MetadataListItem>
+                          </MetadataListItem>
+                        )}
 
-                        <MetadataListItem label="Pinned checks">
-                          {ctrl.evidence.checks.length === 0 ? (
-                            <Text color="secondary">None</Text>
-                          ) : (
+                        {ctrl.evidence.checks.length > 0 && (
+                          <MetadataListItem label="Pinned checks">
                             <TightStack>
                               {ctrl.evidence.checks.map((chk) => (
                                 <ItemLines
                                   key={chk.checkId}
                                   lead={(
-                                    <Link href={workspaceHref("evidence", { check: chk.checkId })} hasUnderline>
+                                    <Link href={workspaceHref("evidence", { check: chk.checkId })} color="inherit">
                                       {chk.title}
                                     </Link>
                                   )}
@@ -481,49 +582,69 @@ export default function TraceabilitySection({
                                 />
                               ))}
                             </TightStack>
-                          )}
-                        </MetadataListItem>
+                          </MetadataListItem>
+                        )}
 
-                        <MetadataListItem label="Pinned documents">
-                          {ctrl.evidence.documents.length === 0 ? (
-                            <Text color="secondary">None</Text>
-                          ) : (
+                        {ctrl.evidence.documents.length > 0 && (
+                          <MetadataListItem label="Pinned documents">
                             <TightStack>
                               {ctrl.evidence.documents.map((doc) => (
-                                <Text key={`${doc.documentId}:${doc.version}`}>
-                                  <Link
-                                    href={workspaceHref("evidence", { section: "documents", document: doc.documentId })}
-                                    hasUnderline
-                                  >
-                                    {doc.title}
-                                  </Link>{" "}
-                                  <Text type="supporting" color="secondary">
-                                    · Version {doc.version} · Dated <DateText value={doc.evidenceOn} />
-                                  </Text>
-                                </Text>
+                                <ItemLines
+                                  key={`${doc.documentId}:${doc.version}`}
+                                  lead={(
+                                    <Link
+                                      href={workspaceHref("evidence", { section: "documents", document: doc.documentId })}
+                                      color="inherit"
+                                    >
+                                      {doc.title}
+                                    </Link>
+                                  )}
+                                  supporting={(
+                                    <InlineFacts
+                                      items={[
+                                        `Version ${doc.version}`,
+                                        <Fragment key="dated">
+                                          Dated <DateText value={doc.evidenceOn} />
+                                        </Fragment>,
+                                      ]}
+                                    />
+                                  )}
+                                />
                               ))}
                             </TightStack>
-                          )}
-                        </MetadataListItem>
+                          </MetadataListItem>
+                        )}
 
-                        <MetadataListItem label="Manual evidence">
-                          {ctrl.evidence.manualEvidence.length === 0 ? (
-                            <Text color="secondary">None</Text>
-                          ) : (
+                        {ctrl.evidence.manualEvidence.length > 0 && (
+                          <MetadataListItem label="Manual evidence">
                             <TightStack>
                               {ctrl.evidence.manualEvidence.map((item) => (
-                                <Text key={item.id}>
-                                  <Link href={controlRecordHref(item.controlId, { tab: "evidence" })} hasUnderline>
-                                    {item.title}
-                                  </Link>{" "}
-                                  <Text type="supporting" color="secondary">
-                                    · Dated <DateText value={item.evidenceOn} />
-                                  </Text>
-                                </Text>
+                                <ItemLines
+                                  key={item.id}
+                                  lead={(
+                                    <Link href={controlRecordHref(item.controlId, { tab: "evidence" })} color="inherit">
+                                      {item.title}
+                                    </Link>
+                                  )}
+                                  supporting={(
+                                    <Text type="supporting" color="secondary">
+                                      Dated <DateText value={item.evidenceOn} />
+                                    </Text>
+                                  )}
+                                />
                               ))}
                             </TightStack>
-                          )}
-                        </MetadataListItem>
+                          </MetadataListItem>
+                        )}
+
+                        {ctrl.evidence.requiredItems.length === 0
+                          && ctrl.evidence.checks.length === 0
+                          && ctrl.evidence.documents.length === 0
+                          && ctrl.evidence.manualEvidence.length === 0 && (
+                            <MetadataListItem label="Evidence">
+                              <Text color="secondary">No evidence linked</Text>
+                            </MetadataListItem>
+                        )}
                       </Facts>
                     </ContentStack>
                   ))}

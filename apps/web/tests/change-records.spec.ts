@@ -1056,6 +1056,7 @@ test("linked document peek opened inside a change record preserves the change br
     ...unapprovedNormalChange,
     id: "311",
     title: "Renew edge CDN wildcard TLS certificate",
+    implementedBy: null,
     evidenceDocumentCount: 1,
   };
 
@@ -1116,6 +1117,9 @@ test("linked document peek opened inside a change record preserves the change br
   await page.goto("/changes/311?tab=implementation");
   const expectedTitle = `${changeWithEvidence.title} · Changes · Open Compliance`;
   await expect(page).toHaveTitle(expectedTitle);
+  const unknownImplementer = page.locator(".oc-person", { hasText: "Unknown member" });
+  await expect(unknownImplementer).toBeVisible();
+  await expect(unknownImplementer.locator(".oc-status-badge, svg")).toHaveCount(0);
 
   await page.getByRole("link", { name: linkedEvidence.title }).click();
   const docPeek = page.getByRole("dialog", { name: linkedEvidence.title });

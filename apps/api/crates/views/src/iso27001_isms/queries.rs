@@ -45,30 +45,24 @@ pub(super) struct TreatmentItemSummaryRow {
 
 #[derive(FromRow)]
 pub(super) struct ClauseRegisterCounts {
-    pub(super) scope_entries_total: i64,
     pub(super) scope_entries_active: i64,
     pub(super) active_scope_periods: i64,
     pub(super) policies_total: i64,
     pub(super) policies_in_force: i64,
-    pub(super) policies_draft_or_review: i64,
     pub(super) active_members_total: i64,
-    pub(super) compliance_managers: i64,
-    pub(super) administrators: i64,
-    pub(super) control_owners: i64,
-    pub(super) contributors: i64,
+    pub(super) role_operators: i64,
+    pub(super) role_reviewers: i64,
+    pub(super) role_testers: i64,
+    pub(super) role_participants: i64,
     pub(super) controls_total: i64,
     pub(super) controls_with_owner: i64,
     pub(super) evidence_documents_total: i64,
-    pub(super) policy_acks_assigned: i64,
     pub(super) policy_acks_completed: i64,
     pub(super) internal_audits_total: i64,
-    pub(super) internal_audits_completed: i64,
     pub(super) management_reviews_total: i64,
-    pub(super) management_reviews_completed: i64,
     pub(super) nonconformities_total: i64,
     pub(super) nonconformities_open: i64,
     pub(super) nonconformities_overdue: i64,
-    pub(super) nonconformities_closed: i64,
 }
 
 #[derive(FromRow)]
@@ -98,8 +92,6 @@ pub(super) async fn read_clause_register_counts(
 ) -> Result<ClauseRegisterCounts, AppError> {
     sqlx::query_as(&format!(
         "SELECT
-            (SELECT count(*)::bigint FROM program_scope_entries WHERE workspace_id = $1)
-                AS scope_entries_total,
             (SELECT count(*)::bigint FROM program_scope_entries e
              WHERE e.workspace_id = $1 AND program_scope_entry_active(e.workspace_id, e.id))
                 AS scope_entries_active,
@@ -116,25 +108,20 @@ pub(super) async fn read_clause_register_counts(
                ON (s.workspace_id, s.policy_id) = (p.workspace_id, p.id)
              WHERE p.workspace_id = $1 AND p.retired_at IS NULL AND s.in_force_revision IS NOT NULL)
                 AS policies_in_force,
-            (SELECT count(*)::bigint FROM program_policies p
-             LEFT JOIN program_policy_review_schedule s
-               ON (s.workspace_id, s.policy_id) = (p.workspace_id, p.id)
-             WHERE p.workspace_id = $1 AND p.retired_at IS NULL AND s.in_force_revision IS NULL)
-                AS policies_draft_or_review,
             (SELECT count(*)::bigint FROM workspace_members WHERE workspace_id = $1)
                 AS active_members_total,
             (SELECT count(*)::bigint FROM workspace_members
-             WHERE workspace_id = $1 AND role = 'operator' AND 'compliance_manager' = ANY(presets))
-                AS compliance_managers,
+             WHERE workspace_id = $1 AND role = 'operator')
+                AS role_operators,
             (SELECT count(*)::bigint FROM workspace_members
-             WHERE workspace_id = $1 AND role = 'operator' AND 'administrator' = ANY(presets))
-                AS administrators,
+             WHERE workspace_id = $1 AND role = 'reviewer')
+                AS role_reviewers,
             (SELECT count(*)::bigint FROM workspace_members
-             WHERE workspace_id = $1 AND role = 'operator' AND 'control_owner' = ANY(presets))
-                AS control_owners,
+             WHERE workspace_id = $1 AND role = 'tester')
+                AS role_testers,
             (SELECT count(*)::bigint FROM workspace_members
-             WHERE workspace_id = $1 AND role = 'operator' AND 'contributor' = ANY(presets))
-                AS contributors,
+             WHERE workspace_id = $1 AND role = 'participant')
+                AS role_participants,
             (SELECT count(*)::bigint FROM program_controls WHERE workspace_id = $1 AND retired_at IS NULL)
                 AS controls_total,
             (SELECT count(*)::bigint FROM program_controls c
@@ -152,35 +139,14 @@ pub(super) async fn read_clause_register_counts(
             (SELECT count(*)::bigint FROM policy_acknowledgement_assignments a
              JOIN policy_acknowledgement_grants g
                ON (g.workspace_id, g.assignment_id) = (a.workspace_id, a.id)
-             WHERE a.workspace_id = $1)
-                AS policy_acks_assigned,
-            (SELECT count(*)::bigint FROM policy_acknowledgement_assignments a
-             JOIN policy_acknowledgement_grants g
-               ON (g.workspace_id, g.assignment_id) = (a.workspace_id, a.id)
              JOIN policy_acknowledgements ack
                ON (ack.workspace_id, ack.assignment_id) = (a.workspace_id, a.id)
              WHERE a.workspace_id = $1)
                 AS policy_acks_completed,
             (SELECT count(*)::bigint FROM internal_audits WHERE workspace_id = $1)
                 AS internal_audits_total,
-            (SELECT count(*)::bigint FROM internal_audits ia
-             JOIN LATERAL (
-                 SELECT r.status FROM internal_audit_revisions r
-                 WHERE (r.workspace_id, r.audit_id) = (ia.workspace_id, ia.id)
-                 ORDER BY r.revision DESC LIMIT 1
-             ) latest ON TRUE
-             WHERE ia.workspace_id = $1 AND latest.status = 'completed')
-                AS internal_audits_completed,
             (SELECT count(*)::bigint FROM management_reviews WHERE workspace_id = $1)
                 AS management_reviews_total,
-            (SELECT count(*)::bigint FROM management_reviews mr
-             JOIN LATERAL (
-                 SELECT r.status FROM management_review_revisions r
-                 WHERE (r.workspace_id, r.review_id) = (mr.workspace_id, mr.id)
-                 ORDER BY r.revision DESC LIMIT 1
-             ) latest ON TRUE
-             WHERE mr.workspace_id = $1 AND latest.status = 'completed')
-                AS management_reviews_completed,
             (SELECT count(*)::bigint FROM nonconformities WHERE workspace_id = $1)
                 AS nonconformities_total,
             (SELECT count(*)::bigint FROM nonconformities nc
@@ -199,15 +165,7 @@ pub(super) async fn read_clause_register_counts(
              ) latest ON TRUE
              WHERE nc.workspace_id = $1 AND latest.status <> 'closed'
                AND latest.due_on < {TODAY_UTC})
-                AS nonconformities_overdue,
-            (SELECT count(*)::bigint FROM nonconformities nc
-             JOIN LATERAL (
-                 SELECT r.status FROM nonconformity_revisions r
-                 WHERE (r.workspace_id, r.nonconformity_id) = (nc.workspace_id, nc.id)
-                 ORDER BY r.revision DESC LIMIT 1
-             ) latest ON TRUE
-             WHERE nc.workspace_id = $1 AND latest.status = 'closed')
-                AS nonconformities_closed"
+                AS nonconformities_overdue"
     ))
     .bind(workspace_id)
     .fetch_one(connection)

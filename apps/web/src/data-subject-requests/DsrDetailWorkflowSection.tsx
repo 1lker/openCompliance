@@ -455,14 +455,14 @@ export function DsrDetailWorkflowSection({
             return (
               <ListItem
                 key={step.key}
-                label={
+                label={<Text>{step.title}</Text>}
+                description={<Text color="secondary">{step.guidance}</Text>}
+                endContent={
                   <StatusMark
                     form={done ? "done" : "plain"}
-                    label={step.title}
-                    detail={done ? "Done" : "Pending"}
+                    label={done ? "Done" : "Pending"}
                   />
                 }
-                description={<Text color="secondary">{step.guidance}</Text>}
               />
             );
           })}

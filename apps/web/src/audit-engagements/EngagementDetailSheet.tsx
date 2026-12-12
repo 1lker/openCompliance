@@ -1963,13 +1963,18 @@ export function EngagementDetailSheet({
               {lifecycleStatus}
               {overviewBlockers.length > 0 ? (
                 <Rows aria-label="Status and blockers">
-                  {overviewBlockers.map((blocker) => (
-                    <ListItem
-                      key={blocker.id}
-                      label={(
-                        <StatusMark
-                          form={blocker.form}
-                          label={blocker.section ? (
+                  {overviewBlockers.map((blocker) => {
+                    const statusBadgeLabel = blocker.form === "attention"
+                      ? "Needs attention"
+                      : blocker.form === "progress"
+                        ? "In progress"
+                        : null;
+                    return (
+                      <ListItem
+                        key={blocker.id}
+                        label={blocker.section ? (
+                          <InlineRow>
+                            <StatusMark form={blocker.form} label={statusBadgeLabel ?? blocker.label} />
                             <Link
                               href={engagementHref({ engagementId: engagement.id, section: blocker.section })}
                               onClick={(event) => {
@@ -1980,12 +1985,19 @@ export function EngagementDetailSheet({
                             >
                               {blocker.label}
                             </Link>
-                          ) : blocker.label}
-                        />
-                      )}
-                      description={blocker.detail}
-                    />
-                  ))}
+                          </InlineRow>
+                        ) : statusBadgeLabel ? (
+                          <InlineRow>
+                            <StatusMark form={blocker.form} label={statusBadgeLabel} />
+                            <Text>{blocker.label}</Text>
+                          </InlineRow>
+                        ) : (
+                          <StatusMark form={blocker.form} label={blocker.label} />
+                        )}
+                        description={blocker.detail}
+                      />
+                    );
+                  })}
                 </Rows>
               ) : !lifecycleStatus ? (
                 <StatusMark

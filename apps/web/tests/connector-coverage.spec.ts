@@ -236,7 +236,7 @@ test("a compliance manager reads each connector's tests and is offered no connec
   await expect(connectorRow(page, "GitHub")).toContainText("2 SOC 2");
   const notConnected = connectorRow(page, "Google Workspace").locator('[data-status-form="plain"]', { hasText: "Not connected" });
   await expect(notConnected).toBeVisible();
-  await expect(notConnected.locator("svg")).toHaveCount(0);
+  await expect(notConnected).toHaveAttribute("data-status-tone", "neutral");
   await expect(page.getByRole("link", { name: "Connectors", exact: true }).first()).toHaveAttribute("href", "/connectors/coverage");
 });
 
@@ -247,7 +247,7 @@ test("a connector that is not set up lists what it would test and says none of i
   const panel = page.getByRole("dialog", { name: "Google Workspace" });
   const health = panel.locator('[data-status-form="plain"]', { hasText: "Not connected" });
   await expect(health).toBeVisible();
-  await expect(health.locator("svg")).toHaveCount(0);
+  await expect(health).toHaveAttribute("data-status-tone", "neutral");
   await expect(panel.getByText("Not connected, so none of its tests has run yet.")).toBeVisible();
   await expect(panel).not.toContainText(COUNTED_TEST);
   await expect(panel.getByText("ART-32", { exact: true }).first()).toBeVisible();
@@ -411,7 +411,7 @@ test("a link that names no connector, or two, opens no panel", async ({ page }) 
   }
 });
 
-test("requirement automated tests show plain Not connected for an unconnected source and Needs attention for a failing one", async ({ page }) => {
+test("requirement automated tests collapse unconnected sources into a summary line and show Needs attention for a failing connected one", async ({ page }) => {
   await page.route("**/api/**", (route) => route.fulfill({ status: 503, json: { error: "not_mocked" } }));
   await mockSession(page);
   await mockPacks(page);
@@ -420,9 +420,11 @@ test("requirement automated tests show plain Not connected for an unconnected so
 
   await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.8.5");
   const unconnectedTests = page.getByRole("region", { name: "Automated tests" });
-  const plainStatus = unconnectedTests.locator('[data-status-form="plain"]', { hasText: "Not connected" });
-  await expect(plainStatus).toBeVisible();
-  await expect(plainStatus.locator("svg")).toHaveCount(0);
+  await expect(unconnectedTests).toContainText("1 test available from 1 unconnected connector");
+  await expect(unconnectedTests.getByRole("link", { name: "View in Connector coverage" })).toHaveAttribute(
+    "href",
+    "/connectors/coverage?connector=google_workspace",
+  );
   await expect(unconnectedTests.locator('[data-status-form="attention"]')).toHaveCount(0);
 
   await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.8.32");
