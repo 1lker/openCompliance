@@ -10,6 +10,7 @@ import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
+import { WrittenText } from "../ui/WrittenText";
 import { evidenceItemKeys } from "./queryKeys";
 import { ITEM_STATUS_LABELS, listEvidenceItemRevisions, type EvidenceItem, type EvidenceItemRevision } from "./transport";
 
@@ -74,7 +75,7 @@ function Revisions({ access, controlId, item, onAccessError }: {
   );
 }
 
-/** Every revision of one item, newest first: what changed it, who and when. */
+/** What the item asks for, then every revision of it, newest first: what changed it, who and when. */
 export function ItemHistoryDrawer({ access, controlId, item, onClose, onAccessError }: {
   access: WorkspaceAccess;
   controlId: string;
@@ -85,7 +86,15 @@ export function ItemHistoryDrawer({ access, controlId, item, onClose, onAccessEr
 }) {
   return (
     <InfoDrawer title="Item history" subtitle={item?.name} isOpen={item !== undefined} onClose={onClose}>
-      {item && <Revisions access={access} controlId={controlId} item={item} onAccessError={onAccessError} />}
+      {item && (
+        <ContentStack>
+          <TightStack>
+            <WrittenText>{item.description}</WrittenText>
+            {item.requiredWhen && <Text color="secondary" dir="auto">Required when {item.requiredWhen}</Text>}
+          </TightStack>
+          <Revisions access={access} controlId={controlId} item={item} onAccessError={onAccessError} />
+        </ContentStack>
+      )}
     </InfoDrawer>
   );
 }
