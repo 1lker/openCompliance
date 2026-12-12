@@ -9,6 +9,10 @@ type Required = Schemas["RequiredPolicy"];
 type Standing = Schemas["PolicyStanding"];
 type Requirement = Schemas["LinkedRequirement"];
 type Need = Schemas["RequiredPolicyNeed"];
+type Connector = Schemas["ConnectorInventoryItem"];
+type Iso27001SoaHeader = Schemas["Iso27001SoaHeader"];
+type Iso27001IsmsReadinessResponse = Schemas["Iso27001IsmsReadinessResponse"];
+type PackSummary = Schemas["PackSummary"];
 
 const actor = { workspaceId: "northwind", memberId: "marcus-lee", role: "operator" } satisfies WorkspaceAccess;
 const marcus = person(actor.memberId, "Marcus Lee");
@@ -53,7 +57,8 @@ const standing = (policy: Policy): Standing => ({
 const wrappingTitle =
   "Access to a key or a host or a file in a lab or a hub or a pod at any day or hour for a team in an org or a site";
 
-async function openPolicies(page: Page, options: { wrapping?: boolean } = {}) {
+async function openPolicies(page: Page, options: { wrapping?: boolean; policyTitle?: string } = {}) {
+  const listPolicy = options.policyTitle ? { ...basePolicy, title: options.policyTitle } : basePolicy;
   const linkedPolicy = options.wrapping ? { ...basePolicy, title: wrappingTitle } : basePolicy;
   const required: Required[] = [
     {
@@ -92,7 +97,7 @@ async function openPolicies(page: Page, options: { wrapping?: boolean } = {}) {
   await page.route("**/api/session", (route) => route.fulfill({ json: actor }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route(/\/api\/program\/policies(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: actor, policies: [basePolicy], nextBefore: null } }),
+    route.fulfill({ json: { access: actor, policies: [listPolicy], nextBefore: null } }),
   );
   await page.route(/\/api\/program\/policies\/required(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: actor, required, notAdopted: [], nextAfter: null } }),
@@ -275,4 +280,238 @@ test("while a register shows columns, a person's name, Revision 1 and a separato
       expect(policiesReport.linesByPhrase["Revision 1"], `Policies register Revision 1 split at ${width} px`).toBe(1);
     }
   }
+});
+
+test("outside wide stackable registers, long URLs and baseline titles wrap without horizontal overflow", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const gitlab: Connector = {
+    provider: "gitlab",
+    collection: "connected",
+    health: "healthy",
+    healthReason: null,
+    resources: ["https://gitlab.internal.northwind-holdings.example", "northwind/api", "northwind/web"],
+    secretReference: { source: "file", reference: "/run/secrets/gitlab_token" },
+    previousSecretReference: null,
+    rotatedAt: null,
+    disconnected: null,
+    lastAttemptAt: "2026-12-05T09:00:00Z",
+    lastCompleteRunAt: "2026-12-05T09:00:00Z",
+    lastRunCoverage: "complete",
+    nextRunAt: "2026-12-06T09:00:00Z",
+    collectedResource: null,
+    secretProblem: null,
+    actions: { validate: false, changeScope: false, rotateSecret: false },
+  };
+  await page.route("**/api/session", (route) => route.fulfill({ json: actor }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/connectors\/inventory$/, (route) =>
+    route.fulfill({ json: { access: actor, connectors: [gitlab] } }),
+  );
+  await page.route(/\/api\/connectors\/google-cloud$/, (route) =>
+    route.fulfill({
+      json: {
+        access: actor, configured: false, tests: [], scopeKind: null, scope: [], serviceAccount: null,
+        credentialSource: null, schedule: null, health: "not_configured", lastRun: null, projects: [],
+      },
+    }),
+  );
+  await page.route(/\/api\/connectors\/slack$/, (route) =>
+    route.fulfill({
+      json: {
+        configured: false, installMethod: null, requiredScopes: ["users:read"], connection: null,
+        latestRun: null, health: "not_configured", enterpriseInstallOffered: false,
+      },
+    }),
+  );
+  await page.route(/\/api\/email-domains$/, (route) =>
+    route.fulfill({
+      json: { access: actor, resolver: "1.1.1.1", running: false, schedule: null, lastRun: null, domains: [] },
+    }),
+  );
+  await page.route(/\/api\/people-joins$/, (route) =>
+    route.fulfill({
+      json: {
+        access: actor, activePeopleCount: 0, leaverGraceDays: 1, latestScreeningImport: null,
+        latestTrainingImport: null, latestRun: null,
+      },
+    }),
+  );
+
+  await page.goto("/connectors");
+  const connectorsTable = page.getByRole("table", { name: "Connectors" });
+  await expect(connectorsTable).toContainText("https://gitlab.internal.northwind-holdings.example");
+  await settleLayout(page);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+    "ConnectorTable with a long URL before · must not overflow 360 px",
+  ).toBeLessThanOrEqual(360);
+  await expect(connectorsTable.locator(".oc-whole-unit")).toHaveCount(0);
+
+  await openPolicies(page, {
+    policyTitle: "AWS-PRODUCTION-US-EAST-1-SECURITY-BASELINE 2026.1",
+  });
+  const policies = page.getByRole("table", { name: "Policies", exact: true });
+  await expect(policies).toContainText("AWS-PRODUCTION-US-EAST-1-SECURITY-BASELINE 2026.1");
+  await settleLayout(page);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+    "Stacked policy rows with long baseline titles must not overflow 360 px",
+  ).toBeLessThanOrEqual(360);
+  await expect(policies.locator(".oc-whole-unit")).toHaveCount(0);
+});
+
+test("JSX-interpolated numbered labels stay whole in wide registers and email reviewers wrap in DispositionText", async ({ page }) => {
+  const activeIsoPack: PackSummary = {
+    origin: "shipped",
+    framework: "iso-iec-27001",
+    edition: "2022",
+    name: "ISO/IEC 27001",
+    sourceNote: "ISO/IEC 27001:2022",
+    licenceNote: "Paraphrased",
+    requirementCount: 100,
+    mappedRequirementCount: 2,
+    active: true,
+    activation: { active: true, recordedByMemberId: actor.memberId, recordedAt: "2026-12-01T00:00:00Z" },
+    recorded: { recordedByMemberId: actor.memberId, recordedAt: "2026-12-01T00:00:00Z" },
+  };
+  const soaVersion: Iso27001SoaHeader = {
+    id: "2",
+    versionNumber: 2,
+    status: "approved",
+    title: "ISO/IEC 27001:2022 Statement of Applicability",
+    edition: "2022",
+    revision: 1,
+    createdAt: "2026-12-08T10:00:00Z",
+    createdByMemberId: actor.memberId,
+    createdBy: marcus,
+    updatedAt: "2026-12-08T10:00:00Z",
+    updatedByMemberId: actor.memberId,
+    updatedBy: marcus,
+    approvedAt: "2026-12-08T11:00:00Z",
+    approvedByMemberId: priya.id,
+    approvedBy: priya,
+    singleOperator: false,
+    approvalNote: null,
+    contentDigest: "a".repeat(64),
+    seededFromAdopted: true,
+    applicableCount: 93,
+    excludedCount: 0,
+    missingJustificationCount: 0,
+    implementedCount: 93,
+    inProgressCount: 0,
+    notImplementedCount: 0,
+    unlinkedApplicableCount: 0,
+  };
+  const readiness: Iso27001IsmsReadinessResponse = {
+    access: actor,
+    packActivated: true,
+    readiness: {
+      asOf: "2026-12-08T10:00:00Z",
+      judgedOn: "2026-12-08",
+      figure: { met: 10, applicable: 100, percent: 10, dueSoon: 0, notMet: 90, notApplicable: 0 },
+      evidenceNotDefinedCount: 0,
+      clausesSummary: { total: 7, met: 1, dueSoon: 0, notMet: 6, notApplicable: 0 },
+      annexASummary: { total: 93, met: 9, dueSoon: 0, notMet: 84, notApplicable: 0 },
+    },
+    soaSummary: {
+      latestApproved: soaVersion,
+      activeDraft: null,
+      approvedCount: 1,
+      canSeedFromAdopted: false,
+      adoptedIsoControlCount: 65,
+    },
+    riskSummary: {
+      methodDocumented: true,
+      methodUpdatedAt: "2026-12-08T10:00:00Z",
+      totalRisks: 1,
+      untreatedCount: 0,
+      acceptedWithoutApprovalCount: 0,
+      overdueTreatmentItemCount: 0,
+      latestSnapshot: null,
+      snapshotCount: 0,
+    },
+    clauses: [
+      {
+        clause: "5",
+        title: "Leadership, policies and roles",
+        readinessState: "met",
+        metrics: [{ key: "policies_in_force", label: "Policies in force", count: 2 }],
+        links: [{ label: "Policies", view: "policies", section: null, count: 2 }],
+      },
+    ],
+    traceability: [],
+    gaps: [],
+    reviewerDispositions: [
+      {
+        engagementId: "1",
+        engagementTitle: "ISO 27001 Stage 1 Audit",
+        assuranceType: "iso27001_stage1",
+        targetKind: "iso27001_soa",
+        targetId: "2",
+        targetTitle: "ISO/IEC 27001:2022 SoA v2",
+        disposition: "accepted",
+        rationale: "Reviewed against Annex A.",
+        recordedAt: "2026-12-08T12:00:00Z",
+        reviewer: { id: "ext-email", displayName: "external.lead.auditor@northwind-compliance-holdings.example" },
+      },
+      {
+        engagementId: "1",
+        engagementTitle: "ISO 27001 Stage 1 Audit",
+        assuranceType: "iso27001_stage1",
+        targetKind: "risk_snapshot",
+        targetId: "1",
+        targetTitle: "Q4 2026 ISO Risk Freeze",
+        disposition: "follow_up_requested",
+        rationale: "Confirm vendor tiering.",
+        recordedAt: "2026-12-08T12:10:00Z",
+        reviewer: { id: "ext-num", displayName: "Audit Reviewer 2" },
+      },
+    ],
+  };
+
+  await page.route("**/api/session", (route) => route.fulfill({ json: actor }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: actor, packs: [activeIsoPack], nextBefore: null } }),
+  );
+  await page.route(/\/api\/iso-27001\/readiness(?:\?|$)/, (route) => route.fulfill({ json: readiness }));
+  await page.route(/\/api\/iso-27001\/soa-versions(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: actor, versions: [soaVersion], nextBefore: null } }),
+  );
+  await page.route(/\/api\/iso-27001\/soa-versions\/2(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: actor, version: soaVersion, entries: [] } }),
+  );
+  await page.route(/\/api\/iso-27001\/objectives(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: actor, objectives: [], nextBefore: null } }),
+  );
+  await page.route("**/api/program/risks/method", (route) =>
+    route.fulfill({ json: { access: actor, method: null } }),
+  );
+  await page.route(/\/api\/program\/risks\/snapshots(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: actor, snapshots: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls*", (route) =>
+    route.fulfill({ json: { access: actor, controls: [], nextBefore: null } }),
+  );
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/iso-27001?section=overview");
+  const dispTable = page.getByRole("table", { name: "External reviewer dispositions" });
+  await expect(dispTable.locator("tbody tr")).toHaveCount(2);
+  await settleLayout(page);
+  const dispReport = await measurePhrases(dispTable, ["Accepted ·"]);
+  expect(dispReport.columns, "email reviewer in DispositionText must wrap and keep columns at 1440 px").toBeGreaterThan(1);
+  await expect(
+    dispTable.locator(".oc-break-at-separators", { hasText: "external.lead.auditor@northwind-compliance-holdings.example" }),
+  ).toHaveCount(1);
+  await expect(dispTable.locator(".oc-person-whole .oc-whole-unit")).toHaveCount(0);
+
+  await page.goto("/iso-27001?section=soa");
+  const versionHistory = page.getByRole("table", { name: "Statement of Applicability version history" });
+  await expect(versionHistory.locator("tbody tr")).toHaveCount(1);
+  await settleLayout(page);
+  const versionReport = await measurePhrases(versionHistory, ["Version 2"]);
+  expect(versionReport.columns).toBeGreaterThan(1);
+  expect(versionReport.linesByPhrase["Version 2"]).toBe(1);
+  await expect(versionHistory.locator(".oc-whole-unit", { hasText: "Version 2" })).toHaveCount(1);
 });
