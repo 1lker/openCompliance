@@ -238,7 +238,7 @@ export function DecisionRemediation({
   ) : null;
 
   const openAction = !item && manages ? (
-    <Button label="Open item" variant="secondary" onClick={() => { savingRef.current = false; setDrawer("assign"); }} />
+    <Button label="Open item" variant="ghost" onClick={() => { savingRef.current = false; setDrawer("assign"); }} />
   ) : null;
 
   return (
