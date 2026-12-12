@@ -1,15 +1,21 @@
 import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
-import { ContentStack, Facts, PageFailure, Rows } from "../ui/layout";
+import { useIsNarrow } from "../ui/breakpoints";
+import { DateText } from "../ui/DateText";
+import { ContentStack, Facts, InlineRow, PageFailure, Rows } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { FRESHNESS_LABELS } from "../ui/status/FreshnessText";
 import { WrittenText } from "../ui/WrittenText";
 import { changesControl } from "../workspace-session/capabilities";
 import { applicabilityLabel, ControlEvidenceState, NextReview } from "./ControlFields";
@@ -18,13 +24,61 @@ import { CONTROL_TAB_LABELS, CONTROL_TABS, controlRecordHref, type ControlTab } 
 import type { Control } from "./transport";
 import type { PeekedControlState } from "./useControlRegister";
 
-const TAB_SUMMARIES: Record<ControlTab, string> = {
-  evidence: "Evidence items, periods, linked checks, requests and manual records",
-  details: "Definition, automated test and periodic reviews",
-  mappings: "Framework requirements, policies and program scope",
-  history: "Saved revisions and what changed in each",
-  activity: "Recorded workspace activity for this control",
-};
+function countLabel(count: number, one: string, many: string): string {
+  return count === 1 ? `1 ${one}` : `${count} ${many}`;
+}
+
+function liveSectionSummary(control: Control, tab: ControlTab): string {
+  const counts = control.sectionCounts;
+  switch (tab) {
+    case "evidence": {
+      const parts: string[] = [];
+      if (counts) {
+        if (counts.openEvidenceRequests > 0) {
+          parts.push(countLabel(counts.openEvidenceRequests, "open request", "open requests"));
+        }
+        if (counts.evidenceItems > 0) {
+          parts.push(countLabel(counts.evidenceItems, "item", "items"));
+        }
+      }
+      if (parts.length > 0) return parts.join(" · ");
+      return control.freshness ? FRESHNESS_LABELS[control.freshness.state] : "No evidence yet";
+    }
+    case "details": {
+      const parts: string[] = [];
+      if (counts) {
+        parts.push(counts.reviews > 0 ? countLabel(counts.reviews, "review", "reviews") : "No reviews yet");
+      }
+      if (control.reviewIntervalMonths) {
+        parts.push(
+          control.reviewIntervalMonths === 1
+            ? "Every month"
+            : `Every ${control.reviewIntervalMonths} months`,
+        );
+      }
+      return parts.length > 0 ? parts.join(" · ") : "Definition and schedule";
+    }
+    case "mappings": {
+      if (!counts) {
+        const frameworks = control.frameworks ?? [];
+        return frameworks.length > 0 ? countLabel(frameworks.length, "framework", "frameworks") : "No mappings yet";
+      }
+      const parts: string[] = [];
+      if (counts.frameworkRequirements > 0) {
+        parts.push(countLabel(counts.frameworkRequirements, "requirement", "requirements"));
+      }
+      if (counts.policies > 0) parts.push(countLabel(counts.policies, "policy", "policies"));
+      if (counts.scopeEntries > 0) parts.push(countLabel(counts.scopeEntries, "scope entry", "scope entries"));
+      return parts.length > 0 ? parts.join(" · ") : "No mappings yet";
+    }
+    case "history":
+      return countLabel(control.revision, "revision", "revisions");
+    case "activity":
+      return counts
+        ? (counts.activityEvents > 0 ? countLabel(counts.activityEvents, "event", "events") : "No events yet")
+        : "Control activity";
+  }
+}
 
 export default function ControlPeek({
   access,
@@ -55,6 +109,7 @@ export default function ControlPeek({
   onEdit?: (control: Control) => void;
   onRequestEvidence?: (control: Control) => void;
 }) {
+  const narrow = useIsNarrow();
   const control = peek.kind === "ready" ? peek.control : undefined;
 
   const title = control
@@ -65,11 +120,20 @@ export default function ControlPeek({
         ? "Could not load control"
         : "Control unavailable";
   const externalCode = control?.externalCode?.trim();
+  const mappedFrameworks = control?.frameworks ?? [];
   const subtitle = control
-    ? (externalCode ? `${externalCode} · Revision ${control.revision}` : `Revision ${control.revision}`)
+    ? (externalCode || (mappedFrameworks.length > 0 ? mappedFrameworks.map((item) => item.name).join(" · ") : undefined))
     : undefined;
   const canEdit = control ? changesControl(access, control) : false;
   const canRequest = canEdit;
+  const moveRequestToHeaderMenu = Boolean(narrow && control && canRequest && onRequestEvidence && canEdit && onEdit);
+
+  const headerEndContent = moveRequestToHeaderMenu && control && onRequestEvidence ? (
+    <MoreMenu
+      label="More control actions"
+      items={[{ label: "Request evidence", onClick: () => onRequestEvidence(control) }]}
+    />
+  ) : undefined;
 
   const footer = control ? (
     <>
@@ -80,7 +144,7 @@ export default function ControlPeek({
           href={controlRecordHref(control.id, { tab, from, revision })}
         />
       </OriginScope>
-      {canRequest && onRequestEvidence && (
+      {!moveRequestToHeaderMenu && canRequest && onRequestEvidence && (
         <Button label="Request evidence" variant="secondary" onClick={() => onRequestEvidence(control)} />
       )}
       {canEdit && onEdit && (
@@ -99,6 +163,7 @@ export default function ControlPeek({
       onPrevious={onPrevious}
       onNext={onNext}
       hasNavigation={hasNavigation}
+      headerEndContent={headerEndContent}
       focusKey={focusKey}
       footer={footer}
     >
@@ -111,9 +176,10 @@ export default function ControlPeek({
           onRetry={peek.onRetry}
         />
       ) : peek.kind === "invalid" || peek.kind === "unavailable" || !control ? (
-        <PageFailure
-          kind="denied"
-          title="Control unavailable."
+        <EmptyState
+          isCompact
+          headingLevel={3}
+          title="Not available in this workspace"
           description="It may not exist in this workspace, or you may not have access to it."
         />
       ) : (
@@ -134,10 +200,24 @@ export default function ControlPeek({
               <MetadataListItem label="Owner">
                 <MemberPerson person={control.owner} operator={control.ownerActive} />
               </MetadataListItem>
-              <MetadataListItem label="Applicability">{applicabilityLabel(control)}</MetadataListItem>
-              <MetadataListItem label="Next review"><NextReview control={control} /></MetadataListItem>
               <MetadataListItem label="Evidence"><ControlEvidenceState control={control} /></MetadataListItem>
+              <MetadataListItem label="Next review"><NextReview control={control} /></MetadataListItem>
+              <MetadataListItem label="Latest check">
+                {control.latestCheck ? (
+                  <InlineRow>
+                    <CheckResultBadge result={control.latestCheck.result} />
+                    <Text type="supporting" color="secondary">
+                      <DateText value={control.latestCheck.checkedAt} />
+                    </Text>
+                  </InlineRow>
+                ) : (
+                  <Text color="secondary">No check</Text>
+                )}
+              </MetadataListItem>
               <MetadataListItem label="Evidence type">{evidenceLabel(control)}</MetadataListItem>
+              {control.applicability === "excluded" && (
+                <MetadataListItem label="Applicability">{applicabilityLabel(control)}</MetadataListItem>
+              )}
             </Facts>
           </ContentStack>
 
@@ -160,15 +240,19 @@ export default function ControlPeek({
           <PeekBlock title="Record sections">
             <OriginScope origin={originLabel}>
               <Rows aria-label="Control sections">
-                {CONTROL_TABS.map((tab) => (
+                {CONTROL_TABS.map((sectionTab) => (
                   <ListItem
-                    key={tab}
+                    key={sectionTab}
                     label={
-                      <Link href={controlRecordHref(control.id, { tab, from, revision })} hasUnderline>
-                        {CONTROL_TAB_LABELS[tab]}
+                      <Link href={controlRecordHref(control.id, { tab: sectionTab, from, revision })} hasUnderline>
+                        {CONTROL_TAB_LABELS[sectionTab]}
                       </Link>
                     }
-                    description={<Text type="supporting" color="secondary">{TAB_SUMMARIES[tab]}</Text>}
+                    description={
+                      <Text type="supporting" color="secondary">
+                        {liveSectionSummary(control, sectionTab)}
+                      </Text>
+                    }
                   />
                 ))}
               </Rows>

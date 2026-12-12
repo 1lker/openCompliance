@@ -9,12 +9,17 @@ import { ContentStack, DividerRows, ItemLines } from "../ui/layout";
 import type { ControlListFormat, ControlListProblem } from "./transport";
 
 /** Matches `ControlListFile` / `ControlRow` in `control_register/starter_controls/import.rs`. */
+const CSV_IMPORT_EXAMPLE = [
+  "title,objective,scope,review_interval,requirements",
+  "Database backups,Back up production data daily.,Production,quarterly,CC7.5",
+].join("\n");
+
 const JSON_IMPORT_EXAMPLE = [
   "{",
   '  "formatVersion": 1,',
   '  "controls": [{',
   '    "title": "Database backups",',
-  '    "objective": "Back up data.",',
+  '    "objective": "Back up production data daily.",',
   '    "scope": "Production",',
   '    "reviewInterval": "quarterly",',
   '    "requirements": ["CC7.5"]',
@@ -34,8 +39,8 @@ function problemPlace(format: ControlListFormat, problem: ControlListProblem) {
 }
 
 /**
- * The "Import a list" mode of the starter controls drawer: CSV or JSON upload, owner picker supplied by the drawer,
- * and row-level validation problems returned by the server.
+ * The standalone Import controls drawer body: server validation problems at top, CSV/JSON upload
+ * with format example, and owner picker supplied by the drawer.
  */
 export function ControlListImport({ format, file, problems, isBusy, ownerPicker, onFormatChange, onFileChange }: {
   format: ControlListFormat;
@@ -48,29 +53,6 @@ export function ControlListImport({ format, file, problems, isBusy, ownerPicker,
 }) {
   return (
     <ContentStack>
-      <RadioList label="File format" value={format} orientation="horizontal" isDisabled={isBusy}
-        onChange={(value) => {
-          const next: ControlListFormat = value === "json" ? "json" : "csv";
-          if (next !== format) onFormatChange(next);
-        }}>
-        <RadioListItem value="csv" label="CSV" />
-        <RadioListItem value="json" label="JSON" />
-      </RadioList>
-      <FileInput key={format} label="File" value={file} isDisabled={isBusy}
-        accept={format === "csv" ? ".csv,text/csv" : ".json,application/json"}
-        description={format === "csv"
-          ? "Columns: title, objective, scope, review interval (monthly, quarterly, half-yearly or yearly), requirement codes separated by semicolons. A header row is optional."
-          : "Fields: formatVersion (1) and controls, each with title, objective, scope, reviewInterval (monthly, quarterly, half_yearly or yearly) and optional requirements codes."}
-        onChange={(value) => onFileChange(Array.isArray(value) ? value[0] ?? null : value)} />
-      {format === "json" && (
-        <CodeBlock
-          title="Example"
-          language="json"
-          isWrapped
-          code={JSON_IMPORT_EXAMPLE}
-        />
-      )}
-      {ownerPicker}
       {problems.length > 0 && (
         <Banner status="error" role="alert"
           title={`${problems.length} ${problems.length === 1 ? "problem" : "problems"} found. Nothing was imported.`}
@@ -89,6 +71,27 @@ export function ControlListImport({ format, file, problems, isBusy, ownerPicker,
           </DividerRows>
         </Banner>
       )}
+      <RadioList label="File format" value={format} orientation="horizontal" isDisabled={isBusy}
+        onChange={(value) => {
+          const next: ControlListFormat = value === "json" ? "json" : "csv";
+          if (next !== format) onFormatChange(next);
+        }}>
+        <RadioListItem value="csv" label="CSV" />
+        <RadioListItem value="json" label="JSON" />
+      </RadioList>
+      <FileInput key={format} label="File" value={file} isDisabled={isBusy}
+        accept={format === "csv" ? ".csv,text/csv" : ".json,application/json"}
+        description={format === "csv"
+          ? "Optional header row. Separate multiple requirement codes with semicolons."
+          : "Upload a JSON file matching the example below."}
+        onChange={(value) => onFileChange(Array.isArray(value) ? value[0] ?? null : value)} />
+      <CodeBlock
+        title="Example"
+        language={format === "json" ? "json" : "text"}
+        isWrapped
+        code={format === "json" ? JSON_IMPORT_EXAMPLE : CSV_IMPORT_EXAMPLE}
+      />
+      {ownerPicker}
     </ContentStack>
   );
 }

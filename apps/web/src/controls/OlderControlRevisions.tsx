@@ -1,36 +1,82 @@
 import { Selector } from "@astryxdesign/core/Selector";
-import { Text } from "@astryxdesign/core/Text";
-import { useCallback } from "react";
+import { useEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { ScopePageActions } from "../program-scope/ScopeRecords";
-import { useScopeRecords } from "../program-scope/useScopeRecords";
-import { ContentStack } from "../ui/layout";
-import { listOlderControlChoices } from "./controlChoices";
+import { PageFailure } from "../ui/layout";
+import { drainOlderControlChoices } from "./controlChoices";
 import type { Control } from "./transport";
 
-export default function OlderControlRevisions({ id, access, control, selected, onSelect, onAccessError, disabled }: {
-  id: string; access: WorkspaceAccess; control: Control; selected: Control;
-  onSelect: (control: Control) => void; onAccessError: (failure: unknown) => void; disabled: boolean;
+/**
+ * Compact optional revision picker for controls with more than one revision. Automatically loads
+ * earlier revisions so operators can pin a historical revision without multi-step load buttons.
+ */
+export default function OlderControlRevisions({
+  id,
+  access,
+  control,
+  selected,
+  onSelect,
+  onAccessError,
+  disabled,
+}: {
+  id: string;
+  access: WorkspaceAccess;
+  control: Control;
+  selected: Control;
+  onSelect: (control: Control) => void;
+  onAccessError: (failure: unknown) => void;
+  disabled: boolean;
 }) {
-  const read = useCallback((before: string | null, signal: AbortSignal) =>
-    listOlderControlChoices(access, control, before, signal), [access, control]);
-  const history = useScopeRecords(read, onAccessError);
-  const cursor = history.page?.nextBefore ?? null;
-  const choices = [control, ...(history.page?.items.map(({ snapshot }) => snapshot) ?? [])];
+  const [older, setOlder] = useState<Control[]>([]);
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setStatus("loading");
+    setOlder([]);
+    void drainOlderControlChoices(access, control, controller.signal).then(
+      (revisions) => {
+        if (controller.signal.aborted) return;
+        setOlder(revisions);
+        setStatus("ready");
+      },
+      (failure: unknown) => {
+        if (controller.signal.aborted) return;
+        onAccessError(failure);
+        setStatus("error");
+      },
+    );
+    return () => controller.abort();
+  }, [access, control, attempt, onAccessError]);
+
+  const choices = [control, ...older];
+
+  if (status === "error") {
+    return (
+      <PageFailure
+        kind="load"
+        title="Could not load earlier revisions."
+        onRetry={() => setAttempt((count) => count + 1)}
+      />
+    );
+  }
 
   return (
-    <ContentStack id={id}>
-      {history.page && (
-        <Selector label="Control revision" options={choices.map(({ revision }) => ({
-          value: String(revision), label: `Revision ${revision}`,
-        }))} value={String(selected.revision)} onChange={(value) => {
-          const match = choices.find(({ revision }) => String(revision) === value);
-          if (match) onSelect(match);
-        }} isDisabled={disabled || history.status === "loading"} />
-      )}
-      {history.page?.items.length === 0 && <Text as="p" color="secondary">No older control revisions found.</Text>}
-      <ScopePageActions label="control revisions" status={history.status} hasOlder={cursor !== null}
-        disabled={disabled} load={() => void history.load(cursor)} />
-    </ContentStack>
+    <Selector
+      id={id}
+      label="Revision"
+      isOptional
+      options={choices.map(({ revision }) => ({
+        value: String(revision),
+        label: revision === control.revision ? `Revision ${revision} (current)` : `Revision ${revision}`,
+      }))}
+      value={String(selected.revision)}
+      placeholder={status === "loading" ? "Loading revisions" : undefined}
+      onChange={(value) => {
+        const match = choices.find(({ revision }) => String(revision) === value);
+        if (match) onSelect(match);
+      }}
+      isDisabled={disabled || status === "loading"}
+    />
   );
 }

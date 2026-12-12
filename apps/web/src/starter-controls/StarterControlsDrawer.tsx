@@ -1,15 +1,15 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Step, Stepper } from "@astryxdesign/core/Stepper";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { connectorCoverageKeys } from "../connector-coverage/queries";
-import { evidenceLabel } from "../controls/evidenceType";
+import { evidenceTypeLabel } from "../controls/evidenceType";
 import { invalidateControlData } from "../controls/useControlRegister";
 import { ActivateFrameworksDialog } from "../framework-packs/ActivateFrameworksDialog";
 import { packKeys, packsQuery } from "../framework-packs/queries";
@@ -21,11 +21,12 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
-import { Actions, ContentStack, InlineRow, PageFailure, TightStack } from "../ui/layout";
+import { ContentStack, InlineRow, PageFailure, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence, useOverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
+import { setElementScrollTop } from "../ui/scrollRestore";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { ControlListImport } from "./ControlListImport";
@@ -41,10 +42,10 @@ import {
 type Mode = "starter" | "import";
 
 const intervalText: Record<OfferedEntry["reviewInterval"], string> = {
-  monthly: "Suggested review: monthly",
-  quarterly: "Suggested review: quarterly",
-  half_yearly: "Suggested review: every six months",
-  yearly: "Suggested review: yearly",
+  monthly: "Monthly review",
+  quarterly: "Quarterly review",
+  half_yearly: "Half-yearly review",
+  yearly: "Yearly review",
 };
 
 const stepLabels: Record<StarterStep, string> = { frameworks: "Frameworks", controls: "Controls", owner: "Owner", review: "Review" };
@@ -110,7 +111,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   const isOpen = openOn !== undefined;
   const { isOpen: effectiveOpen } = useOverlayPresence(isOpen);
   const initialMode: Mode = openOn === "import" ? "import" : "starter";
-  const initialStep: StarterStep = openOn && openOn !== "import" ? openOn : FIRST_STEP;
+  const initialStep: StarterStep = openOn && openOn !== "import" && openOn !== "mappings" ? openOn : FIRST_STEP;
   const [current, setCurrent] = useState<StarterStep>(initialStep);
   const narrow = useIsNarrow();
   const toast = useActionToast();
@@ -123,7 +124,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   const [file, setFile] = useState<File | null>(null);
   const [problems, setProblems] = useState<ControlListProblem[]>([]);
   const [error, setError] = useState("");
-  const [reviewingMappings, setReviewingMappings] = useState(false);
+  const [reviewingMappings, setReviewingMappings] = useState(openOn === "mappings");
   const [updateIds, setUpdateIds] = useState<string[]>([]);
   /** The frameworks the open confirmation is about, kept as they were when it opened: they are active once it succeeds. */
   const [confirming, setConfirming] = useState<string[]>();
@@ -163,10 +164,17 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   useEffect(() => {
     if (openOn === "import") {
       setMode("import");
+      setReviewingMappings(false);
+      setCurrent(FIRST_STEP);
+      announcedStep.current = FIRST_STEP;
+    } else if (openOn === "mappings") {
+      setMode("starter");
+      setReviewingMappings(true);
       setCurrent(FIRST_STEP);
       announcedStep.current = FIRST_STEP;
     } else if (openOn) {
       setMode("starter");
+      setReviewingMappings(false);
       setCurrent(openOn);
       announcedStep.current = openOn;
     }
@@ -199,13 +207,16 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
       setEntryIds([entryId]);
       setInitialEntryIds([entryId]);
     }
-    const target: StarterStep = openOn && openOn !== "import" ? openOn : FIRST_STEP;
+    const target: StarterStep = openOn && openOn !== "import" && openOn !== "mappings" ? openOn : FIRST_STEP;
     if (target !== FIRST_STEP && chosen.length === 0) {
       setCurrent(FIRST_STEP);
     } else if (target === "owner" && initialSelected.length === 0) {
       setCurrent("controls");
     }
     setUpdateIds(library.mappingUpdates.map((update) => update.controlId));
+    if (openOn === "mappings" && library.mappingUpdates.length === 0) {
+      setReviewingMappings(false);
+    }
   }, [isOpen, library, search, entryId, openOn]);
 
   const offered = useMemo(() => {
@@ -249,6 +260,19 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
     const frame = window.requestAnimationFrame(() => stepHeading.current?.focus());
     return () => window.cancelAnimationFrame(frame);
   }, [isOpen, step]);
+
+  // Reset the drawer's scroll container to the top whenever switching steps or opening Review mappings.
+  useEffect(() => {
+    if (!isOpen) return;
+    const frame = window.requestAnimationFrame(() => {
+      const openDialog = document.querySelector<HTMLDialogElement>('dialog[aria-modal="true"][open]');
+      if (!openDialog) return;
+      for (const candidate of openDialog.querySelectorAll<HTMLElement>("*")) {
+        if (candidate.scrollTop > 0) setElementScrollTop(candidate, 0);
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [isOpen, mode, step, reviewingMappings]);
 
   function changed() {
     requestId.current = createRequestId();
@@ -388,8 +412,12 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
     },
     onSuccess: (added) => {
       toast.done(added === 1 ? "Mappings added to 1 control." : `Mappings added to ${added} controls.`);
-      setReviewingMappings(false);
       refreshAfterCreating();
+      if (openOn === "mappings") {
+        close({ viewedControls: true, added: true });
+      } else {
+        setReviewingMappings(false);
+      }
     },
     onError: (failure) => {
       if (!(failure instanceof MappingsPartlyAdded)) return;
@@ -480,9 +508,21 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
       <Heading level={3} ref={stepHeading} tabIndex={-1}>
         {`Step ${stepIndex + 1} of ${STARTER_STEPS.length}: ${stepLabels[step]}`}
       </Heading>
+      {step === "frameworks" && mappingUpdates.length > 0 && (
+        <Banner
+          status="info"
+          collapsible={false}
+          title={`${mappingUpdates.length === 1 ? "1 existing control" : `${mappingUpdates.length} existing controls`} can be mapped to ${updateFrameworks.join(" and ")}`}
+          description="Each control gets a new revision with the added mappings. Its text stays as it is."
+          endContent={(
+            <Button label="Review mappings" variant="secondary" isDisabled={busy}
+              onClick={() => { setReviewingMappings(true); setError(""); }} />
+          )}
+        />
+      )}
       {step === "frameworks" && (
-        <CheckboxList label="Frameworks" value={packs} isDisabled={busy}
-          description="Controls are mapped to the requirements of the frameworks you choose. One that is not active yet is activated when you continue."
+        <CheckboxList label="Frameworks" isLabelHidden value={packs} isDisabled={busy}
+          description="Controls are mapped to the requirements of the frameworks you choose. Any inactive framework is activated when you continue."
           onChange={(value) => { setPacks(value); setEntryIds(undefined); changed(); }}>
           {library.packs.map((pack) => (
             <CheckboxListItem key={libraryPackKey(pack)} value={libraryPackKey(pack)} label={<Mark kind="framework" id={pack.framework} inline>{pack.name}</Mark>}
@@ -490,27 +530,14 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
           ))}
         </CheckboxList>
       )}
-      {step === "frameworks" && mappingUpdates.length > 0 && (
-        <TightStack>
-          <Text as="p">
-            {mappingUpdates.length === 1 ? "1 control already in this workspace" : `${mappingUpdates.length} controls already in this workspace`}
-            {" "}can also be mapped to {updateFrameworks.join(" and ")}.
-          </Text>
-          <Text color="secondary">Each one gets a new revision with the added mappings. Its text stays as it is.</Text>
-          <Actions>
-            <Button label="Review mappings" variant="secondary" isDisabled={busy}
-              onClick={() => { setReviewingMappings(true); setError(""); }} />
-          </Actions>
-        </TightStack>
-      )}
       {step === "controls" && (
         <ContentStack>
           {offered.length === 0 ? (
             entryId === undefined ? (
               <EmptyState headingLevel={3} title="Nothing left to add"
                 description={hasUnchosenFrameworks
-                  ? "Choose another framework or import a list to add more controls."
-                  : "Import a list to add more controls, or close."} />
+                  ? "Choose another framework to add more controls, or close."
+                  : "All starter controls for these frameworks are already in this workspace."} />
             ) : (
               <EmptyState headingLevel={3} title="No longer offered"
                 description="This starter control was added since the page loaded, or its framework is no longer chosen. Close this to see the current list." />
@@ -529,7 +556,6 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
                   tooltip={!busy && selectedIds.length === 0 ? "No controls are selected." : undefined}
                   onClick={() => { setEntryIds([]); changed(); }} />
               </InlineRow>
-              <Text color="secondary">{library.note}</Text>
               {entryId === undefined && adoptedCount > 0 && (
                 <Text color="secondary">
                   {adoptedCount === 1 ? "1 starter control is already in this workspace and is not offered again."
@@ -544,7 +570,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
                       <TightStack>
                         <Text color="secondary">{entry.objective}</Text>
                         <Text type="supporting">
-                          {[intervalText[entry.reviewInterval], evidenceLabel(entry.evidence),
+                          {[intervalText[entry.reviewInterval], evidenceTypeLabel(entry.evidence.evidenceCadence),
                             entry.status === "not_adopted" ? "Not adopted before" : ""].filter(Boolean).join(" · ")}
                         </Text>
                         <CodeGroups groups={codesFor(entry)} />
@@ -607,15 +633,22 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
           : step === "owner" ? { label: selectedIds.length === 0 ? "Create controls" : `Create ${controlCount(selectedIds.length)}`, run: () => create.mutate() }
             : { label: "Open controls", run: openControls };
   const backTo: StarterStep | undefined = step === "controls" ? "frameworks" : step === "owner" ? "controls" : undefined;
+  const drawerTitle = mode === "import"
+    ? "Import controls"
+    : reviewingMappings
+      ? "Review mappings"
+      : "Add starter controls";
   const subtitle = mode === "import"
     ? "Upload a CSV or JSON list of controls and assign an owner."
     : reviewingMappings
       ? "Add new framework mappings to adopted controls."
       : "Choose frameworks, controls and an owner.";
+  const stepKey = mode === "import" ? "import" : reviewingMappings ? "mappings" : step;
   return (
     <>
-      <FormDrawer isOpen={isOpen} title="Add starter controls" size="wide"
+      <FormDrawer isOpen={isOpen} title={drawerTitle} size="wide"
         subtitle={subtitle}
+        stepKey={stepKey}
         cancelLabel={reviewing || emptyControls ? "Close" : "Cancel"}
         isDirty={isDirty} onClose={() => close()} onSubmit={action?.run} submitLabel={action?.label} isSubmitting={busy}
         isSubmitDisabled={missing !== "" || !ready}
@@ -624,13 +657,6 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
           <Button label="Back" variant="ghost" isDisabled={busy}
             onClick={() => { if (reviewingMappings) setReviewingMappings(false); else if (backTo) goTo(backTo); }} />
         ) : undefined}>
-        {!reviewing && (
-          <SegmentedControl label="Start from" value={mode} isDisabled={busy}
-            onChange={(value) => { setMode(value === "import" ? "import" : "starter"); changed(); }}>
-            <SegmentedControlItem value="starter" label="Starter set" />
-            <SegmentedControlItem value="import" label="Import a list" />
-          </SegmentedControl>
-        )}
         {mode === "starter" ? starterContent : (
           <ControlListImport
             format={format}

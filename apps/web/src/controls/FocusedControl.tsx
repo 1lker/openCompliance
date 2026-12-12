@@ -23,7 +23,6 @@ import { ControlRecordSkeleton } from "./ControlRecordSkeleton";
 import {
   CONTROL_TAB_LABELS,
   CONTROL_TABS,
-  controlLegacyRecordSearch,
   controlRecordSearch,
   controlsBackHref,
   isControlTab,
@@ -174,6 +173,19 @@ export default function FocusedControl({
     return () => controller.abort();
   }, []);
 
+  // Redirect legacy `/controls?control=<id>` addresses to canonical `/controls/<id>` in place.
+  useEffect(() => {
+    if (!focus || focus.canonicalPath) return;
+    onNavigateSearch(
+      controlRecordSearch(focus.controlId, {
+        tab: focus.hasExplicitTab ? focus.tab : undefined,
+        revision: focus.expectedRevision,
+        from: focus.from,
+      }),
+      { replace: true, settled: true },
+    );
+  }, [focus, onNavigateSearch]);
+
   const readCurrent = useCallback(async (id: string, signal: AbortSignal) => {
     if (access.role !== "operator" || access.workspaceId === "demo") {
       throw new ControlScopeError();
@@ -321,9 +333,7 @@ export default function FocusedControl({
 
   function navigateRecord(next: { tab?: ControlTab; revision?: number }) {
     if (!controlId || !focus) return;
-    const nextSearch = focus.canonicalPath
-      ? controlRecordSearch(controlId, { tab: next.tab, revision: next.revision, from: focus.from })
-      : controlLegacyRecordSearch(controlId, { tab: next.tab, revision: next.revision, from: focus.from });
+    const nextSearch = controlRecordSearch(controlId, { tab: next.tab, revision: next.revision, from: focus.from });
     onNavigateSearch(nextSearch, { replace: true, settled: true });
   }
 

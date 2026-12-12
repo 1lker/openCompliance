@@ -1,9 +1,8 @@
-import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useId, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
-import { Actions, ContentStack, Facts, TightStack } from "../ui/layout";
+import { ContentStack, Facts } from "../ui/layout";
 import { ControlPicker } from "../ui/pickers/ControlPicker";
 import { WrittenText } from "../ui/WrittenText";
 import OlderControlRevisions from "./OlderControlRevisions";
@@ -17,43 +16,51 @@ export default function ExactControlPicker({ access, disabled, onAccessError, ac
 }) {
   const [current, setCurrent] = useState<Control>();
   const [historical, setHistorical] = useState<Control>();
-  const [showOlder, setShowOlder] = useState(false);
-  const titleId = useId();
-  const revisionId = useId();
+  const previewId = useId();
   const olderId = useId();
   const selected = current && (historical ?? current);
+  const viewingOlder = Boolean(current && selected && selected.revision < current.revision);
 
   return (
     <ContentStack>
-      <ControlPicker access={access} label="Control" value={current ?? null} onChange={(control) => {
-        setCurrent(control ?? undefined);
-        setHistorical(undefined);
-        setShowOlder(false);
-      }} isRequired isDisabled={disabled} onAccessError={onAccessError} />
-      {current && current.revision > 1 && (
-        <Actions>
-          <Button type="button" label={showOlder ? "Hide older control revisions" : "View older control revisions"}
-            variant="ghost" aria-expanded={showOlder} aria-controls={showOlder ? olderId : undefined}
-            isDisabled={disabled} onClick={() => setShowOlder((open) => !open)} />
-        </Actions>
-      )}
-      {current && selected && showOlder && (
-        <OlderControlRevisions key={current.id} id={olderId} access={access} control={current} selected={selected}
-          onSelect={setHistorical} onAccessError={onAccessError} disabled={disabled} />
+      <ControlPicker
+        access={access}
+        label="Control"
+        value={current ?? null}
+        onChange={(control) => {
+          setCurrent(control ?? undefined);
+          setHistorical(undefined);
+        }}
+        isRequired
+        isDisabled={disabled}
+        onAccessError={onAccessError}
+      />
+      {current && selected && current.revision > 1 && (
+        <OlderControlRevisions
+          key={`${current.id}:${current.revision}`}
+          id={olderId}
+          access={access}
+          control={current}
+          selected={selected}
+          onSelect={(choice) => setHistorical(choice.revision === current.revision ? undefined : choice)}
+          onAccessError={onAccessError}
+          disabled={disabled}
+        />
       )}
       {selected && (
-        <ContentStack as="section" aria-label="Control preview">
-          <TightStack>
-            <Text type="label" id={titleId}>{selected.title}</Text>
-            <Text as="p" id={revisionId} type="supporting">Control revision {selected.revision}</Text>
-          </TightStack>
+        <ContentStack as="section" id={previewId} aria-label="Control preview">
+          {viewingOlder && (
+            <Text type="supporting" color="secondary">
+              Earlier revision (Revision {selected.revision} of {current?.revision})
+            </Text>
+          )}
           <Facts placement="stack">
             <MetadataListItem label="Objective"><WrittenText>{selected.objective}</WrittenText></MetadataListItem>
             <MetadataListItem label="Scope"><WrittenText>{selected.scope}</WrittenText></MetadataListItem>
           </Facts>
         </ContentStack>
       )}
-      {actions(selected, disabled, selected ? `${titleId} ${revisionId}` : undefined)}
+      {actions(selected, disabled, selected ? previewId : undefined)}
     </ContentStack>
   );
 }

@@ -26,8 +26,18 @@ import { isControlDate, type Control, type ControlDefinition, type ControlWriteR
 
 /** The API refuses a grace window as long as the shortest period of the chosen interval. */
 const GRACE_TOO_LONG = "evidence_grace_too_long";
+const REVIEW_INTERVAL_TOO_LONG = "review_interval_too_long";
 
-type ControlField = "title" | "objective" | "scope" | "owner" | "rationale" | "reviewDate" | "interval" | "graceDays";
+type ControlField =
+  | "title"
+  | "objective"
+  | "scope"
+  | "owner"
+  | "rationale"
+  | "reviewDate"
+  | "reviewInterval"
+  | "interval"
+  | "graceDays";
 
 const EVIDENCE_TYPE_OPTIONS = [NOT_SET_OPTION, ...EVIDENCE_TYPES];
 
@@ -64,7 +74,8 @@ function createFailure(failure: unknown, rule: string | null) {
     if (failure.code === "automated_rule_unknown") return `This release does not run ${rule ?? "that test"}. Choose one of the listed tests.`;
     if (failure.code === "exclusion_rationale_required") return "Enter a rationale for excluding this control.";
     if (failure.code === "request_id_reused") return "This request conflicts with an existing control. Edit the definition or cancel.";
-    if (failure.code === "control_unchanged") return "The definition is the same as the current revision. Record the review as confirmed unchanged instead.";
+    if (failure.code === "control_unchanged") return "No changes were detected compared with the current revision.";
+    if (failure.code === REVIEW_INTERVAL_TOO_LONG) return "Choose a shorter review interval.";
     if (failure.status === 400) return "Review the control definition and try again.";
   }
   return "Could not save this control. Try again.";
@@ -121,7 +132,12 @@ export default function ControlDefinitionForm({
   access: WorkspaceAccess;
   initial?: Control;
   onAccessChange: (error?: ApiError) => void;
-  save: (definition: ControlDefinition, requestId: string, signal: AbortSignal) => Promise<ControlWriteResult | undefined>;
+  save: (
+    definition: ControlDefinition,
+    requestId: string,
+    signal: AbortSignal,
+    reviewIntervalMonths?: number | null,
+  ) => Promise<ControlWriteResult | undefined>;
   onLoadLatest?: (signal: AbortSignal) => Promise<void>;
   onSaved: (result: ControlWriteResult) => void;
   onCancel: () => void;
@@ -136,6 +152,7 @@ export default function ControlDefinitionForm({
   const [rationale, setRationale] = useState(initial?.applicabilityRationale ?? "");
   const [reviewDate, setReviewDate] = useState(initial?.nextReviewOn as ISODateString | undefined);
   const [reviewDateRejected, setReviewDateRejected] = useState(false);
+  const [reviewIntervalMonths, setReviewIntervalMonths] = useState<number | null>(null);
   const [cadence, setCadence] = useState<EvidenceType | null>(initial?.evidenceCadence ?? null);
   const [rule, setRule] = useState<string | null>(initial?.automatedRule ?? null);
   const [interval, setEvidenceInterval] = useState<EvidenceInterval | null>(initial?.evidenceInterval ?? null);
@@ -161,6 +178,38 @@ export default function ControlDefinitionForm({
     setProblems((current) => clearFieldProblem(current, field));
   }
 
+  function setFieldProblem(field: ControlField, message: string | undefined) {
+    setProblems((current) => (message ? { ...current, [field]: message } : clearFieldProblem(current, field)));
+  }
+
+  function validateTextField(raw: string, max: number, emptyMessage: string, tooLongMessage: string): string | undefined {
+    const trimmed = raw.trim();
+    if (!trimmed) return emptyMessage;
+    if (!isValidText(trimmed, max)) return tooLongMessage;
+    return undefined;
+  }
+
+  function validateReviewDateValue(value: ISODateString | undefined, rejected: boolean): string | undefined {
+    if (rejected) return "Enter a valid next review date.";
+    if (!value) return "Choose a next review date.";
+    if (!isControlDate(value)) return "Enter a valid next review date.";
+    return undefined;
+  }
+
+  function validateReviewIntervalValue(value: number | null): string | undefined {
+    if (value != null && (!Number.isInteger(value) || value < 1)) {
+      return "Enter the review interval as a whole number of months.";
+    }
+    return undefined;
+  }
+
+  function validateGraceDaysValue(value: number | null): string | undefined {
+    if (value != null && (!Number.isInteger(value) || value < 0)) {
+      return "Enter the grace window as a whole number of days.";
+    }
+    return undefined;
+  }
+
   async function submit() {
     const signal = lifetime.current?.signal;
     if (!signal || signal.aborted || pending.current || conflict) return;
@@ -175,39 +224,43 @@ export default function ControlDefinitionForm({
       ...evidenceFields(cadence, rule, interval, graceDays, assigneeMemberId),
     } satisfies ControlDefinition;
     const next: FieldProblems<ControlField> = {};
-    if (!isValidText(definition.title, TITLE_MAX)) {
-      next.title = "Enter a title of up to 160 characters.";
-    }
-    if (!isValidText(definition.objective, TEXT_MAX)) {
-      next.objective = "Enter an objective of up to 2,000 characters.";
-    }
-    if (!isValidText(definition.scope, TEXT_MAX)) {
-      next.scope = "Enter a scope of up to 2,000 characters.";
-    }
+    const titleError = validateTextField(title, TITLE_MAX, "Enter a title.", "Use up to 160 characters for the title.");
+    if (titleError) next.title = titleError;
+    const objectiveError = validateTextField(objective, TEXT_MAX, "Enter an objective.", "Use up to 2,000 characters for the objective.");
+    if (objectiveError) next.objective = objectiveError;
+    const scopeError = validateTextField(scope, TEXT_MAX, "Enter a scope.", "Use up to 2,000 characters for the scope.");
+    if (scopeError) next.scope = scopeError;
     if (!isValidMemberId(ownerMemberId)) {
       next.owner = "Select an active operator as the control owner.";
     }
-    if (applicability === "excluded" && !definition.applicabilityRationale) {
-      next.rationale = "Enter a rationale for excluding this control.";
-    } else if (definition.applicabilityRationale !== null && !isValidText(definition.applicabilityRationale, TEXT_MAX)) {
-      next.rationale = "Use up to 2,000 characters for the rationale.";
+    if (applicability === "excluded") {
+      const rationaleError = validateTextField(
+        rationale,
+        TEXT_MAX,
+        "Enter a rationale for excluding this control.",
+        "Use up to 2,000 characters for the rationale.",
+      );
+      if (rationaleError) next.rationale = rationaleError;
     }
-    if (reviewDateRejected || !isControlDate(definition.nextReviewOn)) {
-      next.reviewDate = "Enter a valid next review date.";
+    const reviewDateError = validateReviewDateValue(reviewDate, reviewDateRejected);
+    if (reviewDateError) next.reviewDate = reviewDateError;
+    if (!initial) {
+      const reviewIntervalError = validateReviewIntervalValue(reviewIntervalMonths);
+      if (reviewIntervalError) next.reviewInterval = reviewIntervalError;
     }
     if (cadence === "periodic_manual" && !interval) {
       next.interval = "Choose how often evidence is collected.";
     }
-    if (definition.evidenceGraceDays != null && (!Number.isInteger(definition.evidenceGraceDays) || definition.evidenceGraceDays < 0)) {
-      next.graceDays = "Enter the grace window as a whole number of days.";
-    }
+    const graceError = validateGraceDaysValue(definition.evidenceGraceDays ?? null);
+    if (graceError) next.graceDays = graceError;
     if (hasFieldProblems(next)) {
       setProblems(next);
       return;
     }
 
     setProblems({});
-    const key = JSON.stringify(definition);
+    const intervalForCreate = initial ? undefined : reviewIntervalMonths;
+    const key = JSON.stringify({ definition, reviewIntervalMonths: intervalForCreate ?? null });
     if (prior.current?.key !== key) {
       prior.current = { key, id: createRequestId() };
     }
@@ -215,7 +268,7 @@ export default function ControlDefinitionForm({
     setBusy(true);
     setError("");
     try {
-      const result = await save(definition, prior.current.id, signal);
+      const result = await save(definition, prior.current.id, signal, intervalForCreate);
       if (!signal.aborted && result) onSaved(result);
     } catch (failure) {
       if (signal.aborted) return;
@@ -223,6 +276,8 @@ export default function ControlDefinitionForm({
         setConflict(true);
       } else if (failure instanceof ApiError && failure.code === GRACE_TOO_LONG) {
         setGraceTooLong(true);
+      } else if (failure instanceof ApiError && failure.code === REVIEW_INTERVAL_TOO_LONG) {
+        setFieldProblem("reviewInterval", "Choose a shorter review interval.");
       } else {
         setError(createFailure(failure, rule));
       }
@@ -263,26 +318,61 @@ export default function ControlDefinitionForm({
 
   const initialRationale = initial?.applicability === "excluded" ? (initial.applicabilityRationale ?? "") : "";
   const currentRationale = applicability === "excluded" ? rationale : "";
-  const isDirty = title !== (initial?.title ?? "") || objective !== (initial?.objective ?? "") || scope !== (initial?.scope ?? "")
+  const isDirty = title.trim() !== (initial?.title ?? "")
+    || objective.trim() !== (initial?.objective ?? "")
+    || scope.trim() !== (initial?.scope ?? "")
     || ownerMemberId !== defaultOwnerId
-    || applicability !== (initial?.applicability ?? "applicable") || currentRationale !== initialRationale
-    || reviewDateRejected || reviewDate !== initial?.nextReviewOn || cadence !== (initial?.evidenceCadence ?? null)
-    || rule !== (initial?.automatedRule ?? null) || interval !== (initial?.evidenceInterval ?? null)
-    || graceDays !== (initial?.evidenceGraceDays ?? null) || assigneeMemberId !== (initial?.evidenceAssigneeMemberId ?? "");
-  const heading = initial ? "Edit control definition" : "New control definition";
-  const subtitle = initial ? `Saves revision ${initial.revision + 1} of ${initial.title}` : undefined;
+    || applicability !== (initial?.applicability ?? "applicable")
+    || currentRationale.trim() !== initialRationale
+    || reviewDateRejected
+    || reviewDate !== initial?.nextReviewOn
+    || (!initial && reviewIntervalMonths !== null)
+    || cadence !== (initial?.evidenceCadence ?? null)
+    || rule !== (initial?.automatedRule ?? null)
+    || interval !== (initial?.evidenceInterval ?? null)
+    || graceDays !== (initial?.evidenceGraceDays ?? null)
+    || assigneeMemberId !== (initial?.evidenceAssigneeMemberId ?? "");
+  const heading = initial ? "Edit control" : "New control";
+  const subtitle = initial ? initial.title : undefined;
+  const unchangedEdit = Boolean(initial) && !conflict && !isDirty;
   return (
     <FormDrawer title={heading} subtitle={subtitle} size="wide"
       returnFocusFallbackRef={returnFocusFallbackRef} onClose={onCancel}
       onSubmit={() => void (conflict ? loadLatest() : submit())}
-      submitLabel={conflict ? "Load latest revision" : initial ? "Save revision" : "Save control"} isSubmitting={busy} isDirty={isDirty}
+      submitLabel={conflict ? "Load latest revision" : initial ? "Save changes" : "Save control"} isSubmitting={busy} isDirty={isDirty}
+      isSubmitDisabled={unchangedEdit}
+      disabledReason={unchangedEdit ? "No changes to save." : undefined}
       error={error && !hasFieldProblems(problems) ? error : undefined} onFormChange={() => setError("")}>
-      <TextInput label="Title" value={title} onChange={(value) => { setTitle(value); clearProblem("title"); }} hasAutoFocus isRequired isDisabled={locked}
-        status={fieldStatus(problems, "title")} />
-      <TextArea label="Objective" value={objective} onChange={(value) => { setObjective(value); clearProblem("objective"); }} rows={3} isRequired isDisabled={locked}
-        status={fieldStatus(problems, "objective")} />
-      <TextArea label="Scope" value={scope} onChange={(value) => { setScope(value); clearProblem("scope"); }} rows={3} isRequired isDisabled={locked}
-        status={fieldStatus(problems, "scope")} />
+      <TextInput
+        label="Title"
+        value={title}
+        onChange={(value) => { setTitle(value); clearProblem("title"); }}
+        onBlur={() => setFieldProblem("title", validateTextField(title, TITLE_MAX, "Enter a title.", "Use up to 160 characters for the title."))}
+        hasAutoFocus
+        isRequired
+        isDisabled={locked}
+        status={fieldStatus(problems, "title")}
+      />
+      <TextArea
+        label="Objective"
+        value={objective}
+        onChange={(value) => { setObjective(value); clearProblem("objective"); }}
+        onBlur={() => setFieldProblem("objective", validateTextField(objective, TEXT_MAX, "Enter an objective.", "Use up to 2,000 characters for the objective."))}
+        rows={3}
+        isRequired
+        isDisabled={locked}
+        status={fieldStatus(problems, "objective")}
+      />
+      <TextArea
+        label="Scope"
+        value={scope}
+        onChange={(value) => { setScope(value); clearProblem("scope"); }}
+        onBlur={() => setFieldProblem("scope", validateTextField(scope, TEXT_MAX, "Enter a scope.", "Use up to 2,000 characters for the scope."))}
+        rows={3}
+        isRequired
+        isDisabled={locked}
+        status={fieldStatus(problems, "scope")}
+      />
       <PersonPicker
         access={access}
         role="operator"
@@ -312,9 +402,12 @@ export default function ControlDefinitionForm({
       {applicability === "excluded" && (
         <TextArea
           label="Applicability rationale"
-          description="State why this control is excluded."
           value={rationale}
           onChange={(value) => { setRationale(value); clearProblem("rationale"); }}
+          onBlur={() => setFieldProblem(
+            "rationale",
+            validateTextField(rationale, TEXT_MAX, "Enter a rationale for excluding this control.", "Use up to 2,000 characters for the rationale."),
+          )}
           rows={3}
           isRequired
           status={fieldStatus(problems, "rationale")}
@@ -325,6 +418,7 @@ export default function ControlDefinitionForm({
         label="Next review date"
         value={reviewDate}
         onChange={(value) => { setReviewDate(value ?? undefined); clearProblem("reviewDate"); }}
+        onBlur={() => setFieldProblem("reviewDate", validateReviewDateValue(reviewDate, reviewDateRejected))}
         onEntryErrorChange={(entry) => {
           setReviewDateRejected(entry !== null);
           if (entry === null) clearProblem("reviewDate");
@@ -333,12 +427,31 @@ export default function ControlDefinitionForm({
         isDisabled={locked}
         status={fieldStatus(problems, "reviewDate")}
       />
+      {!initial && (
+        <NumberInput
+          label="Review interval"
+          description="Months between recurring reviews. Leave empty to review on the date above only."
+          units="months"
+          value={reviewIntervalMonths ?? undefined}
+          onChange={(months) => {
+            setReviewIntervalMonths(months);
+            clearProblem("reviewInterval");
+          }}
+          onBlur={() => setFieldProblem("reviewInterval", validateReviewIntervalValue(reviewIntervalMonths))}
+          status={fieldStatus(problems, "reviewInterval")}
+          hasClear
+          min={1}
+          isIntegerOnly
+          isOptional
+          isDisabled={locked}
+        />
+      )}
       <Selector
         label="Evidence type"
-        description={initial ? "Changing it records a new revision." : undefined}
         value={cadence ?? NOT_SET}
         onChange={(value) => chooseType(isEvidenceType(value) ? value : null)}
         options={EVIDENCE_TYPE_OPTIONS}
+        isOptional
         isDisabled={locked}
       />
       {cadence === "continuous_automated" && (
@@ -348,7 +461,6 @@ export default function ControlDefinitionForm({
         <>
           <Selector
             label="Collection interval"
-            description="Calendar months, quarters, half years or years."
             value={interval ?? undefined}
             onChange={(value) => { setEvidenceInterval(value && isInterval(value) ? value : null); clearProblem("interval"); }}
             options={INTERVAL_OPTIONS}
@@ -366,6 +478,7 @@ export default function ControlDefinitionForm({
               setGraceTooLong(false);
               clearProblem("graceDays");
             }}
+            onBlur={() => setFieldProblem("graceDays", validateGraceDaysValue(graceDays))}
             status={graceTooLong ? { type: "error", message: "Use fewer days than one collection period." } : fieldStatus(problems, "graceDays")}
             hasClear
             min={0}

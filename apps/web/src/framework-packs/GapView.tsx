@@ -1,3 +1,4 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -66,6 +67,10 @@ import { findWorkspaceScrollContainers } from "../routes/scrollRestoration";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { useRecordTitle } from "../ui/documentTitle";
 import { controlHref } from "../controls/links";
+import { libraryQuery } from "../starter-controls/queries";
+import type { StarterOpenTarget } from "../starter-controls/starterRoute";
+import { libraryPackKey } from "../starter-controls/transport";
+import { ADOPT_STARTER_CONTROLS_REQUIRES, meets } from "../workspace-session/capabilities";
 
 function withSectionSearch(rawSearch: string, section?: string): string {
   if (!section) return rawSearch;
@@ -286,13 +291,21 @@ export default function GapView({ access, pack, requirement, missing, period, se
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean; settled?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
   /** Opens the starter controls flow with this framework chosen. */
-  onAddStarter: () => void;
+  onAddStarter: (target?: StarterOpenTarget) => void;
   /** Changes when the starter flow added controls, so the requirements are read again behind the open view. */
   additions: number;
 }) {
   const read = useCallback((signal: AbortSignal) => readGaps(access, pack, signal), [access, pack.origin, pack.framework, pack.edition, additions]);
   const gaps = useFrameworkResource<Gaps>(read, onAccessChange);
   const queryClient = useQueryClient();
+  const canAdoptStarter = meets(access, ADOPT_STARTER_CONTROLS_REQUIRES);
+  const starterLibrary = useQuery({ ...libraryQuery(access), enabled: canAdoptStarter && pack.origin === "shipped" });
+  const packUpdates = useMemo(() => {
+    const targetKey = libraryPackKey(pack);
+    return (starterLibrary.data?.mappingUpdates ?? []).filter((update) =>
+      update.requirements.some((req) => libraryPackKey(req) === targetKey),
+    );
+  }, [pack, starterLibrary.data]);
   const readiness = useQuery(readinessQuery(access, pack, period));
   // A mapping and the controls the starter flow added change this framework's figure and the list's figures.
   const readAgain = useCallback(() => {
@@ -760,6 +773,24 @@ export default function GapView({ access, pack, requirement, missing, period, se
     </InlineRow>
   );
 
+  const mappingsBanner = packUpdates.length > 0 ? (
+    <Banner
+      status="info"
+      collapsible={false}
+      title={`${packUpdates.length === 1 ? "1 control already in this workspace" : `${packUpdates.length} controls already in this workspace`} can be mapped to ${view.pack.name}`}
+      description="Review and apply the suggested mappings without changing control text, owners, or review dates."
+      endContent={(
+        <Button label="Review mappings" variant="secondary" onClick={() => onAddStarter("mappings")} />
+      )}
+    />
+  ) : undefined;
+  const notice = staleBanner && mappingsBanner ? (
+    <ContentStack>
+      {staleBanner}
+      {mappingsBanner}
+    </ContentStack>
+  ) : (staleBanner ?? mappingsBanner);
+
   return (
     <Page
       type="overview"
@@ -768,7 +799,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
       mark={{ kind: "framework", id: view.pack.framework }}
       primaryAction={headerPrimary}
       secondaryActions={headerSecondary}
-      notice={staleBanner}
+      notice={notice}
       facts={isCollapsedDetail ? undefined : (
         <TightStack>
           <Facts placement="page" aria-label="Framework summary" items={summaryFacts} />
