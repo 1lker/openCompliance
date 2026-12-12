@@ -54,7 +54,7 @@ import {
   type WorkScope,
   type WorkState,
 } from "./transport";
-import { useMyWork, type GroupPageView } from "./useMyWork";
+import { useMyWork, type GroupPages, type GroupPageView } from "./useMyWork";
 import WorkItemPeek, { workItemPeekKey, workPeekSearch } from "./WorkItemPeek";
 import {
   hasReason,
@@ -104,8 +104,54 @@ type ParsedMyWorkSearch = {
   scope: WorkScope;
   kinds: WorkKind[];
   urgencies: WorkGroupKey[];
+  /** The later pages of long groups, so Back, reload and a shared link return to the page that was open. */
+  pages: GroupPages;
   needsScopeNormalization: boolean;
 };
+
+const PAGES_PARAM = "pages";
+
+/** Reads the `pages` parameter; anything that is not a list of cursors starts that group on its first page. */
+function parseGroupPages(raw: string | null): GroupPages {
+  if (!raw) return {};
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return {};
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
+  const pages: GroupPages = {};
+  for (const [token, entries] of Object.entries(value)) {
+    const key = URGENCY_KEY_BY_TOKEN.get(token);
+    if (!key || !Array.isArray(entries)) continue;
+    const chain: { startIndex: number; cursor: string }[] = [];
+    for (const entry of entries) {
+      if (!Array.isArray(entry) || entry.length !== 2) {
+        chain.length = 0;
+        break;
+      }
+      const [startIndex, cursor] = entry as unknown[];
+      if (typeof startIndex !== "number" || !Number.isSafeInteger(startIndex) || startIndex < 2
+        || typeof cursor !== "string" || cursor.length === 0) {
+        chain.length = 0;
+        break;
+      }
+      chain.push({ startIndex, cursor });
+    }
+    if (chain.length > 0) pages[key] = chain;
+  }
+  return pages;
+}
+
+function encodeGroupPages(pages: GroupPages): string | null {
+  const encoded: Record<string, [number, string][]> = {};
+  for (const key of workGroupKeys) {
+    const chain = pages[key];
+    if (chain && chain.length > 0) encoded[URGENCY_PARAM_BY_KEY[key]] = chain.map((entry) => [entry.startIndex, entry.cursor]);
+  }
+  return Object.keys(encoded).length > 0 ? JSON.stringify(encoded) : null;
+}
 
 function readSearchTokens(params: URLSearchParams, key: string): string[] {
   const tokens: string[] = [];
@@ -145,18 +191,22 @@ function parseMyWorkSearch(search: string, canManageTeam: boolean): ParsedMyWork
     URGENCY_PARAM_BY_KEY[a].localeCompare(URGENCY_PARAM_BY_KEY[b]),
   );
 
-  return { scope, kinds, urgencies, needsScopeNormalization };
+  const pages = parseGroupPages(params.get(PAGES_PARAM));
+
+  return { scope, kinds, urgencies, pages, needsScopeNormalization };
 }
 
 function buildMyWorkViewSearch({
   scope,
   kinds,
   urgencies,
+  pages,
   peek,
 }: {
   scope: WorkScope;
   kinds: readonly WorkKind[];
   urgencies: readonly WorkGroupKey[];
+  pages?: GroupPages;
   peek?: string | null;
 }): string {
   const params = new URLSearchParams({ view: "my-work" });
@@ -172,6 +222,10 @@ function buildMyWorkViewSearch({
     .sort();
   if (sortedUrgencies.length > 0) {
     params.set("urgency", sortedUrgencies.join(","));
+  }
+  const encodedPages = pages ? encodeGroupPages(pages) : null;
+  if (encodedPages) {
+    params.set(PAGES_PARAM, encodedPages);
   }
   if (peek) {
     params.set("peek", peek);
@@ -285,7 +339,7 @@ function WorkGroupSection({
   const headingId = `my-work-${groupKey}`;
   const title = groupTitle(groupKey, scope);
   const rows = useMemo(() => queueRows(view.group.items, groupKey), [view.group.items, groupKey]);
-  const showPagination = view.page > 1 || view.group.nextCursor !== null;
+  const showPagination = !view.isRestoring && (view.page > 1 || view.group.nextCursor !== null);
   const pagination = showPagination ? (
     <Pagination
       variant="none"
@@ -301,12 +355,14 @@ function WorkGroupSection({
     <Region
       title={title}
       headingId={headingId}
-      meta={groupCountLabel(view)}
+      meta={view.isRestoring ? undefined : groupCountLabel(view)}
       description={groupKey === "dueSoon" && dueSoonDays !== null
         ? `Due within ${dueSoonDays} ${dueSoonDays === 1 ? "day" : "days"}`
         : undefined}
     >
-      {rows.length === 0 && view.page > 1 ? (
+      {view.isRestoring ? (
+        <RegionSkeleton label={`Loading ${title}`} rows={5} />
+      ) : rows.length === 0 && view.page > 1 ? (
         <EmptyState
           isCompact
           headingLevel={3}
@@ -364,6 +420,7 @@ export default function MyWork({
     scope: activeScope,
     kinds: selectedKinds,
     urgencies: selectedUrgencies,
+    pages: groupPages,
     needsScopeNormalization,
   } = parsed;
   const queryFilterKey = `${activeScope}|${selectedKinds.join(",")}`;
@@ -418,10 +475,11 @@ export default function MyWork({
       scope: "mine",
       kinds: selectedKinds,
       urgencies: selectedUrgencies,
+      pages: groupPages,
       peek: peekKey,
     });
     navigateSearch(normalized, { replace: true, settled: true });
-  }, [needsScopeNormalization, selectedKinds, selectedUrgencies, peekKey, navigateSearch]);
+  }, [needsScopeNormalization, selectedKinds, selectedUrgencies, groupPages, peekKey, navigateSearch]);
 
   const prevFilterKeysRef = useRef<{ query: string; urgency: string } | null>(null);
   useEffect(() => {
@@ -434,6 +492,14 @@ export default function MyWork({
       setSelectedKeys(new Set());
     }
   }, [queryFilterKey, urgencyFilterKey, clearInteractionState]);
+
+  /** The pages of long groups live in the address, so Back, reload and a refresh keep the one that was open. */
+  const changePages = useCallback((next: GroupPages) => {
+    navigateSearch(
+      buildMyWorkViewSearch({ scope: activeScope, kinds: selectedKinds, urgencies: selectedUrgencies, pages: next }),
+      { replace: true, settled: true },
+    );
+  }, [activeScope, navigateSearch, selectedKinds, selectedUrgencies]);
 
   const {
     data,
@@ -449,6 +515,8 @@ export default function MyWork({
     onAccessChange,
     scope: activeScope,
     kinds: selectedKinds,
+    pages: groupPages,
+    onPagesChange: changePages,
   });
 
   if (data) {
@@ -852,7 +920,7 @@ export default function MyWork({
       <WorkItemPeek
         access={access}
         rows={allVisibleRows}
-        ready={Boolean(data)}
+        ready={Boolean(data) && !visibleViews.some(({ view }) => view.isRestoring)}
         peekKey={dialog !== null ? null : peekKey}
         actionItem={actionItem}
         originLabel="My work"
