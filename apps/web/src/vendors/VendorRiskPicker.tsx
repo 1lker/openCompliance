@@ -118,7 +118,6 @@ export function VendorRiskPicker({
     return {
       bootstrap: () => read(""),
       search: (text: string) => read(text),
-      cancel,
     };
   }, [scopeKey]);
 

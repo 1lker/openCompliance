@@ -452,7 +452,7 @@ test("finding risk picker queries /api/program/risks?q= to link risks beyond pag
 test("finding risk picker renders all returned page items without a 10-item cap, hints when more match, surfaces load failures with Retry, and rechecks access on scope mismatch", async ({ page }) => {
   type RiskRow = paths["/api/program/risks"]["get"]["responses"][200]["content"]["application/json"]["risks"][number];
   const makeRisk = (index: number): RiskRow => ({
-    id: String(100 + index),
+    id: String(200 - index),
     title: `Vendor exposure risk ${index}`,
     riskStatement: `Risk statement ${index}.`,
     ownerMemberId: "priya",
@@ -503,7 +503,11 @@ test("finding risk picker renders all returned page items without a 10-item cap,
       });
     }
     return route.fulfill({
-      json: { access: operator, risks: fifteenRisks, nextBefore: "100" },
+      json: {
+        access: operator,
+        risks: fifteenRisks,
+        nextBefore: fifteenRisks[fifteenRisks.length - 1]!.id,
+      },
     });
   });
 

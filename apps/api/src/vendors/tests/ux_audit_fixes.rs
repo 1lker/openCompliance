@@ -627,7 +627,9 @@ async fn put_draft(
 async fn questionnaire_draft_and_review_validate_answers_against_vendor_scope() {
     let fx = fixture(Some(30)).await;
 
-    // 1. Medium-tier / internal-data vendor: personal-data question VRQ-PRI-01 does not apply.
+    // 1. Medium-tier / internal-data vendor (system_access=yes, service_dependency=no):
+    // personal-data question VRQ-PRI-03, tier-gated VRQ-BCR-04, answer-gated VRQ-AI-02,
+    // High-only VRQ-IAM-08, and invalid option values must all be rejected on draft save.
     let med = fx
         .create("scope-med", "Internal Tool", "internal", "none")
         .await;
@@ -645,7 +647,24 @@ async fn questionnaire_draft_and_review_validate_answers_against_vendor_scope() 
         json!({
             "workspaceId": fx.workspace,
             "memberId": "priya",
-            "answers": { "VRQ-PRI-01": "yes" },
+            "answers": { "VRQ-PRI-03": "yes" },
+            "excludedRuleIds": [],
+            "questionnaire": null,
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["error"], "invalid_input");
+
+    // Tier-answer-gated question (VRQ-BCR-04 requires service_dependency=yes) is rejected.
+    let (status, body) = put_draft(
+        &fx.app,
+        &med_draft_path,
+        &fx.operator,
+        json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "answers": { "VRQ-BCR-04": "yes" },
             "excludedRuleIds": [],
             "questionnaire": null,
         }),
@@ -671,7 +690,7 @@ async fn questionnaire_draft_and_review_validate_answers_against_vendor_scope() 
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     assert_eq!(body["error"], "invalid_input");
 
-    // High-only question is rejected on a Medium-tier vendor.
+    // High-only question (even with system_access=yes) is rejected on a Medium-tier vendor.
     let (status, body) = put_draft(
         &fx.app,
         &med_draft_path,
@@ -679,15 +698,33 @@ async fn questionnaire_draft_and_review_validate_answers_against_vendor_scope() 
         json!({
             "workspaceId": fx.workspace,
             "memberId": "priya",
-            "answers": { "VRQ-AI-08": "yes" },
+            "answers": { "VRQ-IAM-08": "yes" },
             "excludedRuleIds": [],
             "questionnaire": null,
         }),
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["error"], "invalid_input");
 
-    // 2. Vendor edited from personal/High down to internal/Medium after saving VRQ-PRI-01:
+    // Invalid answer value on an in-scope question is rejected.
+    let (status, body) = put_draft(
+        &fx.app,
+        &med_draft_path,
+        &fx.operator,
+        json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "answers": { "VRQ-AI-01": "maybe" },
+            "excludedRuleIds": [],
+            "questionnaire": null,
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["error"], "invalid_input");
+
+    // 2. Vendor edited from personal/High down to internal/Medium after saving VRQ-PRI-03:
     // POST /reviews with useQuestionnaireDraft must refuse the stale out-of-scope draft answer.
     let downgraded = fx
         .create("scope-down", "Downscoped SaaS", "personal", "processor")
@@ -702,7 +739,7 @@ async fn questionnaire_draft_and_review_validate_answers_against_vendor_scope() 
         json!({
             "workspaceId": fx.workspace,
             "memberId": "priya",
-            "answers": { "VRQ-PRI-01": "yes" },
+            "answers": { "VRQ-PRI-03": "yes" },
             "excludedRuleIds": [],
             "questionnaire": null,
         }),
@@ -710,7 +747,7 @@ async fn questionnaire_draft_and_review_validate_answers_against_vendor_scope() 
     .await;
     assert_eq!(status, StatusCode::OK, "{saved_pri}");
 
-    // Edit vendor down to internal/none (clears tier because answers no longer match? Wait: answers still match Medium).
+    // Edit vendor down to internal/none (complete tier answers recalculate tier to Medium).
     let mut edit = fx.vendor_body("scope-down-edit", "Downscoped SaaS", "internal", "none");
     edit["expectedRevision"] = downgraded["revision"].clone();
     let (status, edited) = call(
@@ -723,7 +760,7 @@ async fn questionnaire_draft_and_review_validate_answers_against_vendor_scope() 
     assert_eq!(status, StatusCode::CREATED, "{edited}");
     assert_eq!(edited["vendor"]["tier"], "medium");
 
-    // Submitting useQuestionnaireDraft: true with only stale VRQ-PRI-01 must be refused (400).
+    // Submitting useQuestionnaireDraft: true with only stale VRQ-PRI-03 must be refused (400).
     let (status, refused_review) = fx
         .review(
             &edited["vendor"],
