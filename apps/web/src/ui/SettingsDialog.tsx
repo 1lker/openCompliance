@@ -165,8 +165,7 @@ export function SettingsDialog({
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog || dialog.contains(document.activeElement)) return;
-    const selected = dialog.querySelector<HTMLElement>('nav a[aria-current="page"]');
-    (selected ?? dialog).focus({ preventScroll: true });
+    dialog.focus({ preventScroll: true });
   }, []);
 
   const filtered = useMemo(() => {
@@ -258,7 +257,7 @@ export function SettingsDialog({
                 <Divider />
               </div>
             )}
-            <List density="compact" edge="flush">
+            <List density="compact">
               {items.map((section) => {
                 const isSelected = section.id === activeId && !(isSheet && sheetLevel === "list");
                 return (
