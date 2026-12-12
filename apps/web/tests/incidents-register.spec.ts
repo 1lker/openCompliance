@@ -468,14 +468,14 @@ test("pages server-side by cursor and keeps loaded rows under the error banner o
   // Navigate to page 2 -> fails with 500 -> warning banner with Retry appears while page 1 row remains visible.
   await page.getByRole("navigation", { name: "Incident pages" }).getByRole("link", { name: /Next/i }).click();
   await expect(page).toHaveURL(/before=cursor-page-2/);
-  const alert = page.getByRole("region", { name: "Recorded incidents" }).getByRole("alert");
+  const alert = page.getByRole("alert");
   await expect(alert).toBeVisible();
   await expect(page.getByRole("link", { name: breachIncident.title })).toBeVisible();
   expect(secondPageAttempts).toBe(1);
 
   // Retry succeeds and shows page 2 row.
   failSecondPage = false;
-  await page.getByRole("region", { name: "Recorded incidents" }).getByRole("button", { name: "Retry", exact: true }).click();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByRole("link", { name: securityIncident.title })).toBeVisible();
   await expect(alert).toHaveCount(0);
 
