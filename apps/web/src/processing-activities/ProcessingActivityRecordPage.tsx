@@ -12,19 +12,19 @@ import { Pagination } from "@astryxdesign/core/Pagination";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { useRouter } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
-import { controlHref } from "../controls/links";
+import { controlRecordHref } from "../controls/links";
+import { scopeHref } from "../program-scope/route";
 import { scopeKinds } from "../program-scope/transport";
-import { workspaceHref } from "../routes/paths";
+import { riskRecordHref } from "../risk-register/route";
 import { createRequestId } from "../shared/requestId";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
-  DividerRows,
   Facts,
   InlineRow,
   ItemLines,
@@ -33,6 +33,7 @@ import {
   Region,
   Rows,
   TabPanel,
+  TightStack,
 } from "../ui/layout";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
@@ -50,12 +51,15 @@ import {
 import DpiaRecordDrawer from "./DpiaRecordDrawer";
 import DpiaScreeningDrawer from "./DpiaScreeningDrawer";
 import ProcessingActivityFormDrawer from "./ProcessingActivityFormDrawer";
+import ProcessingActivityLinkedPeek, { type LinkedRecordPeekTarget } from "./ProcessingActivityLinkedPeek";
 import ProcessingActivityRevisions from "./ProcessingActivityRevisions";
 import {
   ActivityLifecycleText,
   ActivityReviewText,
   DpiaDecisionText,
+  DpiaScreeningOutcomeText,
   DpiaStatusText,
+  MissingLegalBasisText,
 } from "./ProcessingActivityStatus";
 import {
   useChangeActivityStatusMutation,
@@ -98,236 +102,268 @@ type RecordOverlay =
   | "reactivate"
   | null;
 
-function DetailsTab({ activity }: { activity: ProcessingActivity }) {
+type LinkedPeekOpener = (event: MouseEvent, target: LinkedRecordPeekTarget) => void;
+
+function DetailsTab({
+  activity,
+  onOpenLinked,
+}: {
+  activity: ProcessingActivity;
+  onOpenLinked: LinkedPeekOpener;
+}) {
+  const hasProseDetails = Boolean(
+    activity.controllerDetails
+    || activity.legalBasisNotes
+    || activity.categoriesOfDataSubjects.length > 0
+    || activity.categoriesOfPersonalData.length > 0
+    || activity.recipients.length > 0
+    || activity.thirdCountryTransfers
+    || activity.transferSafeguard
+    || activity.reviewNote,
+  );
+  const hasLinkedRecords =
+    activity.processors.length > 0
+    || activity.securityMeasures.length > 0
+    || activity.systems.length > 0;
+
   return (
     <>
       <Region title="Processing details">
-        <Facts placement="stack">
-          <MetadataListItem label="Legal basis">
-            {activity.legalBasis ? (
+        <ContentStack>
+          <Facts placement="pane">
+            {(activity.legalBasis || activity.role === "controller") && (
+              <MetadataListItem label="Legal basis">
+                {activity.legalBasis
+                  ? <Text>{legalBasisLabels[activity.legalBasis]}</Text>
+                  : <MissingLegalBasisText />}
+              </MetadataListItem>
+            )}
+            <MetadataListItem label="Sensitive personal data">
+              <Text>{activity.specialCategories ? "Yes" : "No"}</Text>
+            </MetadataListItem>
+            <MetadataListItem label="Large-scale processing">
+              <Text>{activity.largeScale ? "Yes" : "No"}</Text>
+            </MetadataListItem>
+            {activity.retentionPeriod && (
+              <MetadataListItem label="Retention period">
+                <WrittenText>{activity.retentionPeriod}</WrittenText>
+              </MetadataListItem>
+            )}
+            <MetadataListItem label="Review cadence">
               <ItemLines>
-                <Text>{legalBasisLabels[activity.legalBasis]}</Text>
-                {activity.legalBasisNotes && (
-                  <WrittenText color="secondary">
-                    {activity.legalBasisNotes}
-                  </WrittenText>
+                <Text>{formatReviewInterval(activity.reviewIntervalDays)}</Text>
+                {activity.lastReviewedOn && (
+                  <Text type="supporting" color="secondary">
+                    Last reviewed <DateText value={activity.lastReviewedOn} />
+                  </Text>
                 )}
               </ItemLines>
-            ) : (
-              <Text color="secondary">Not set</Text>
-            )}
-          </MetadataListItem>
-          {(activity.role === "processor" || activity.controllerDetails) && (
-            <MetadataListItem label="Controller details">
-              {activity.controllerDetails ? (
-                <WrittenText>{activity.controllerDetails}</WrittenText>
-              ) : (
-                <Text color="secondary">Not set</Text>
-              )}
             </MetadataListItem>
-          )}
-          <MetadataListItem label="Categories of data subjects">
-            {activity.categoriesOfDataSubjects.length > 0 ? (
-              <Text>{activity.categoriesOfDataSubjects.join(", ")}</Text>
-            ) : (
-              <Text color="secondary">Not set</Text>
-            )}
-          </MetadataListItem>
-          <MetadataListItem label="Categories of personal data">
-            {activity.categoriesOfPersonalData.length > 0 ? (
-              <Text>{activity.categoriesOfPersonalData.join(", ")}</Text>
-            ) : (
-              <Text color="secondary">Not set</Text>
-            )}
-          </MetadataListItem>
-          <MetadataListItem label="Sensitive personal data">
-            <Text>{activity.specialCategories ? "Yes" : "No"}</Text>
-          </MetadataListItem>
-          <MetadataListItem label="Large-scale processing">
-            <Text>{activity.largeScale ? "Yes" : "No"}</Text>
-          </MetadataListItem>
-          <MetadataListItem label="Recipients">
-            {activity.recipients.length > 0 ? (
-              <Text>{activity.recipients.join(", ")}</Text>
-            ) : (
-              <Text color="secondary">Not set</Text>
-            )}
-          </MetadataListItem>
-          <MetadataListItem label="Transfers outside the EU/EEA">
-            {activity.thirdCountryTransfers ? (
-              <WrittenText>{activity.thirdCountryTransfers}</WrittenText>
-            ) : (
-              <Text color="secondary">Not set</Text>
-            )}
-          </MetadataListItem>
-          <MetadataListItem label="Transfer safeguard">
-            {activity.transferSafeguard ? (
-              <WrittenText>{activity.transferSafeguard}</WrittenText>
-            ) : (
-              <Text color="secondary">Not set</Text>
-            )}
-          </MetadataListItem>
-          <MetadataListItem label="Retention period">
-            {activity.retentionPeriod ? (
-              <WrittenText>{activity.retentionPeriod}</WrittenText>
-            ) : (
-              <Text color="secondary">Not set</Text>
-            )}
-          </MetadataListItem>
-          <MetadataListItem label="Review cadence">
-            <ItemLines>
-              <Text>{formatReviewInterval(activity.reviewIntervalDays)}</Text>
-              <Text type="supporting" color="secondary">
-                {activity.lastReviewedOn ? (
-                  <>Last reviewed <DateText value={activity.lastReviewedOn} /></>
-                ) : (
-                  "Never reviewed"
-                )}
-              </Text>
-              {activity.reviewNote && (
-                <WrittenText color="secondary">{activity.reviewNote}</WrittenText>
+            <MetadataListItem label="Current revision">
+              <InlineRow>
+                <Text>Revision {activity.revision}</Text>
+                <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
+                <Person person={activity.revisedBy} inline />
+                <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
+                <Text type="supporting" color="secondary">
+                  <DateText value={activity.revisedAt} withTime />
+                </Text>
+              </InlineRow>
+            </MetadataListItem>
+          </Facts>
+
+          {hasProseDetails && (
+            <Facts placement="stack">
+              {activity.controllerDetails && (
+                <MetadataListItem label="Controller details">
+                  <WrittenText>{activity.controllerDetails}</WrittenText>
+                </MetadataListItem>
               )}
-            </ItemLines>
-          </MetadataListItem>
-          <MetadataListItem label="Current revision">
-            <InlineRow>
-              <Text>Revision {activity.revision}</Text>
-              <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
-              <Person person={activity.revisedBy} inline />
-              <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
-              <Text type="supporting" color="secondary">
-                <DateText value={activity.revisedAt} withTime />
-              </Text>
-            </InlineRow>
-          </MetadataListItem>
-        </Facts>
+              {activity.legalBasisNotes && (
+                <MetadataListItem label="Legal basis notes">
+                  <WrittenText color="secondary">{activity.legalBasisNotes}</WrittenText>
+                </MetadataListItem>
+              )}
+              {activity.categoriesOfDataSubjects.length > 0 && (
+                <MetadataListItem label="Categories of data subjects">
+                  <Text>{activity.categoriesOfDataSubjects.join(", ")}</Text>
+                </MetadataListItem>
+              )}
+              {activity.categoriesOfPersonalData.length > 0 && (
+                <MetadataListItem label="Categories of personal data">
+                  <Text>{activity.categoriesOfPersonalData.join(", ")}</Text>
+                </MetadataListItem>
+              )}
+              {activity.recipients.length > 0 && (
+                <MetadataListItem label="Recipients">
+                  <Text>{activity.recipients.join(", ")}</Text>
+                </MetadataListItem>
+              )}
+              {activity.thirdCountryTransfers && (
+                <MetadataListItem label="Transfers outside the EU/EEA">
+                  <WrittenText>{activity.thirdCountryTransfers}</WrittenText>
+                </MetadataListItem>
+              )}
+              {activity.transferSafeguard && (
+                <MetadataListItem label="Transfer safeguard">
+                  <WrittenText>{activity.transferSafeguard}</WrittenText>
+                </MetadataListItem>
+              )}
+              {activity.reviewNote && (
+                <MetadataListItem label="Latest review note">
+                  <WrittenText color="secondary">{activity.reviewNote}</WrittenText>
+                </MetadataListItem>
+              )}
+            </Facts>
+          )}
+        </ContentStack>
       </Region>
 
-      <Region title="Linked records">
-        <Facts placement="stack">
-          <MetadataListItem label="Processors (vendors)">
-            {activity.processors.length > 0 ? (
-              <DividerRows as="ul" kind="log">
-                {activity.processors.map((vendor) => (
-                  <InlineRow key={vendor.id}>
-                    <Link href={vendorHref(vendor.id)} hasUnderline>
-                      {vendor.name}
-                    </Link>
-                    {vendor.country && (
-                      <>
-                        <Text as="span" type="supporting" color="secondary" aria-hidden="true">·</Text>
-                        <Text as="span" type="supporting" color="secondary">
-                          {vendor.country}
-                        </Text>
-                      </>
-                    )}
-                  </InlineRow>
-                ))}
-              </DividerRows>
-            ) : (
-              <Text color="secondary">None linked</Text>
-            )}
-          </MetadataListItem>
-          <MetadataListItem label="Security measures (controls)">
-            {activity.securityMeasures.length > 0 ? (
-              <DividerRows as="ul" kind="log">
-                {activity.securityMeasures.map((control) => (
-                  <Link key={control.id} href={controlHref(control.id)} hasUnderline>
-                    {control.title}
-                  </Link>
-                ))}
-              </DividerRows>
-            ) : (
-              <Text color="secondary">None linked</Text>
-            )}
-          </MetadataListItem>
-          <MetadataListItem label="Systems (program scope)">
-            {activity.systems.length > 0 ? (
-              <DividerRows as="ul" kind="log">
-                {activity.systems.map((system) => {
-                  const kindLabel = Object.hasOwn(scopeKinds, system.kind)
-                    ? scopeKinds[system.kind as keyof typeof scopeKinds]
-                    : system.kind;
-                  return (
-                    <InlineRow key={system.id}>
-                      <Link href={workspaceHref("program-scope", { entry: system.id })} hasUnderline>
-                        {system.name}
+      {hasLinkedRecords && (
+        <Region title="Linked records">
+          <Facts placement="pane">
+            {activity.processors.length > 0 && (
+              <MetadataListItem label="Processors (vendors)">
+                <TightStack>
+                  {activity.processors.map((vendor) => (
+                    <InlineRow key={vendor.id}>
+                      <Link
+                        href={vendorHref(vendor.id)}
+                        hasUnderline
+                        onClick={(event) => onOpenLinked(event, { kind: "vendor", id: vendor.id, title: vendor.name })}
+                      >
+                        {vendor.name}
                       </Link>
-                      {kindLabel && (
+                      {vendor.country && (
                         <>
                           <Text as="span" type="supporting" color="secondary" aria-hidden="true">·</Text>
                           <Text as="span" type="supporting" color="secondary">
-                            {kindLabel}
+                            {vendor.country}
                           </Text>
                         </>
                       )}
                     </InlineRow>
-                  );
-                })}
-              </DividerRows>
-            ) : (
-              <Text color="secondary">None linked</Text>
+                  ))}
+                </TightStack>
+              </MetadataListItem>
             )}
-          </MetadataListItem>
-        </Facts>
-      </Region>
+            {activity.securityMeasures.length > 0 && (
+              <MetadataListItem label="Security measures (controls)">
+                <TightStack>
+                  {activity.securityMeasures.map((control) => (
+                    <Link
+                      key={control.id}
+                      href={controlRecordHref(control.id)}
+                      hasUnderline
+                      onClick={(event) => onOpenLinked(event, { kind: "control", id: control.id, title: control.title })}
+                    >
+                      {control.title}
+                    </Link>
+                  ))}
+                </TightStack>
+              </MetadataListItem>
+            )}
+            {activity.systems.length > 0 && (
+              <MetadataListItem label="Systems (program scope)">
+                <TightStack>
+                  {activity.systems.map((system) => {
+                    const kindLabel = Object.hasOwn(scopeKinds, system.kind)
+                      ? scopeKinds[system.kind as keyof typeof scopeKinds]
+                      : system.kind;
+                    return (
+                      <InlineRow key={system.id}>
+                        <Link
+                          href={scopeHref({ filter: "active", entryId: system.id })}
+                          hasUnderline
+                          onClick={(event) => onOpenLinked(event, { kind: "scope", id: system.id, title: system.name })}
+                        >
+                          {system.name}
+                        </Link>
+                        {kindLabel && (
+                          <>
+                            <Text as="span" type="supporting" color="secondary" aria-hidden="true">·</Text>
+                            <Text as="span" type="supporting" color="secondary">
+                              {kindLabel}
+                            </Text>
+                          </>
+                        )}
+                      </InlineRow>
+                    );
+                  })}
+                </TightStack>
+              </MetadataListItem>
+            )}
+          </Facts>
+        </Region>
+      )}
     </>
   );
 }
 
-function DpiaRecordMetadata({ record }: { record: DpiaRecord }) {
+function DpiaRecordMetadata({
+  record,
+  onOpenLinked,
+}: {
+  record: DpiaRecord;
+  onOpenLinked: LinkedPeekOpener;
+}) {
   return (
-    <Facts placement="stack">
-      <MetadataListItem label="Decision">
-        <DpiaDecisionText decision={record.decision} />
-      </MetadataListItem>
-      <MetadataListItem label="Approver">
-        <Person
-          person={record.approver}
-          inline
-          secondary={[
-            record.singleOperator ? NO_INDEPENDENT_APPROVER : null,
-            <>Decided <DateText value={record.decidedAt} withTime /></>,
-          ]}
-        />
-      </MetadataListItem>
-      <MetadataListItem label="Description">
-        <WrittenText>{record.description}</WrittenText>
-      </MetadataListItem>
-      <MetadataListItem label="Necessity and proportionality">
-        <WrittenText>{record.necessityAndProportionality}</WrittenText>
-      </MetadataListItem>
-      <MetadataListItem label="Linked risks">
-        {record.risks.length > 0 ? (
-          <DividerRows as="ul" kind="log">
-            {record.risks.map((risk) => (
-              <Link key={risk.id} href={workspaceHref("risk-register")} hasUnderline>
-                {risk.title}
-              </Link>
-            ))}
-          </DividerRows>
-        ) : (
-          <Text color="secondary">None linked</Text>
+    <ContentStack>
+      <Facts placement="page">
+        <MetadataListItem label="Decision">
+          <DpiaDecisionText decision={record.decision} />
+        </MetadataListItem>
+        <MetadataListItem label="Approver">
+          <Person
+            person={record.approver}
+            inline
+            secondary={[
+              record.singleOperator ? NO_INDEPENDENT_APPROVER : null,
+              <>Decided <DateText value={record.decidedAt} withTime /></>,
+            ]}
+          />
+        </MetadataListItem>
+        <MetadataListItem label="Recorded by">
+          <Person
+            person={record.recordedBy}
+            inline
+            secondary={<DateText value={record.recordedAt} withTime />}
+          />
+        </MetadataListItem>
+      </Facts>
+      <Facts placement="stack">
+        <MetadataListItem label="Description">
+          <WrittenText>{record.description}</WrittenText>
+        </MetadataListItem>
+        <MetadataListItem label="Necessity and proportionality">
+          <WrittenText>{record.necessityAndProportionality}</WrittenText>
+        </MetadataListItem>
+        {record.risks.length > 0 && (
+          <MetadataListItem label="Linked risks">
+            <TightStack>
+              {record.risks.map((risk) => (
+                <Link
+                  key={risk.id}
+                  href={riskRecordHref(risk.id)}
+                  hasUnderline
+                  onClick={(event) => onOpenLinked(event, { kind: "risk", id: risk.id, title: risk.title })}
+                >
+                  {risk.title}
+                </Link>
+              ))}
+            </TightStack>
+          </MetadataListItem>
         )}
-      </MetadataListItem>
-      <MetadataListItem label="Measures">
-        <WrittenText>{record.measures}</WrittenText>
-      </MetadataListItem>
-      <MetadataListItem label="DPO advice">
-        {record.dpoAdvice ? (
-          <WrittenText>{record.dpoAdvice}</WrittenText>
-        ) : (
-          <Text color="secondary">Not set</Text>
+        <MetadataListItem label="Measures">
+          <WrittenText>{record.measures}</WrittenText>
+        </MetadataListItem>
+        {record.dpoAdvice && (
+          <MetadataListItem label="DPO advice">
+            <WrittenText>{record.dpoAdvice}</WrittenText>
+          </MetadataListItem>
         )}
-      </MetadataListItem>
-      <MetadataListItem label="Recorded by">
-        <Person
-          person={record.recordedBy}
-          inline
-          secondary={<DateText value={record.recordedAt} withTime />}
-        />
-      </MetadataListItem>
-    </Facts>
+      </Facts>
+    </ContentStack>
   );
 }
 
@@ -338,6 +374,7 @@ function DpiaTab({
   latestDpia,
   onOpenScreening,
   onOpenDpia,
+  onOpenLinked,
 }: {
   access: WorkspaceAccess;
   activity: ProcessingActivity;
@@ -345,6 +382,7 @@ function DpiaTab({
   latestDpia: DpiaRecord | null;
   onOpenScreening: () => void;
   onOpenDpia: () => void;
+  onOpenLinked: LinkedPeekOpener;
 }) {
   const screeningsQuery = useDpiaScreeningsQuery(access, activity.id);
   const dpiaQuery = useDpiaRecordsQuery(access, activity.id);
@@ -371,6 +409,12 @@ function DpiaTab({
   const canRecordDpia =
     activity.status === "active"
     && (activity.dpiaStatus === "required" || activity.dpiaStatus === "completed" || currentScreening?.outcome === "required");
+  const showDpiaRegion =
+    currentDpia !== null
+    || supersededDpias.length > 0
+    || activity.dpiaStatus === "required"
+    || activity.dpiaStatus === "completed"
+    || currentScreening?.outcome === "required";
 
   return (
     <>
@@ -397,10 +441,11 @@ function DpiaTab({
 
           {currentScreening ? (
             <>
-              <Facts placement="stack">
+              <Facts placement="page">
                 <MetadataListItem label="Outcome">
-                  <DpiaStatusText
-                    status={currentScreening.outcome}
+                  <DpiaScreeningOutcomeText
+                    outcome={currentScreening.outcome}
+                    completed={currentDpia !== null}
                     stale={activity.dpiaScreeningStale}
                   />
                 </MetadataListItem>
@@ -411,22 +456,6 @@ function DpiaTab({
                     secondary={<DateText value={currentScreening.screenedAt} withTime />}
                   />
                 </MetadataListItem>
-                <MetadataListItem label="Triggered criteria">
-                  {triggeredCriteria.length > 0 ? (
-                    <DividerRows as="ul" kind="log">
-                      {triggeredCriteria.map((key) => (
-                        <Text key={key}>{dpiaScreeningQuestionLabels[key]}</Text>
-                      ))}
-                    </DividerRows>
-                  ) : (
-                    <Text color="secondary">None of the nine Article 35 criteria selected</Text>
-                  )}
-                </MetadataListItem>
-                {currentScreening.reason && (
-                  <MetadataListItem label="Reason">
-                    <WrittenText>{currentScreening.reason}</WrittenText>
-                  </MetadataListItem>
-                )}
                 {currentScreening.approver && (
                   <MetadataListItem label="Approver">
                     <Person
@@ -438,14 +467,38 @@ function DpiaTab({
                 )}
               </Facts>
 
+              <Facts placement="stack">
+                <MetadataListItem label="Triggered criteria">
+                  {triggeredCriteria.length > 0 ? (
+                    <TightStack>
+                      {triggeredCriteria.map((key) => (
+                        <Text key={key}>{dpiaScreeningQuestionLabels[key]}</Text>
+                      ))}
+                    </TightStack>
+                  ) : (
+                    <Text color="secondary">None of the nine Article 35 criteria selected</Text>
+                  )}
+                </MetadataListItem>
+                {currentScreening.reason && (
+                  <MetadataListItem label="Reason">
+                    <WrittenText>{currentScreening.reason}</WrittenText>
+                  </MetadataListItem>
+                )}
+              </Facts>
+
               <Collapsible defaultIsOpen={false} trigger={<Text as="span">Show all 9 screening answers</Text>}>
-                <Facts placement="stack">
-                  {DPIA_SCREENING_QUESTION_KEYS.map((key) => (
-                    <MetadataListItem key={key} label={dpiaScreeningQuestionLabels[key]}>
-                      <Text>{currentScreening.answers[key] ? "Yes" : "No"}</Text>
-                    </MetadataListItem>
-                  ))}
-                </Facts>
+                <ContentStack>
+                  <Divider />
+                  <Facts placement="pane" aria-label="DPIA screening answers">
+                    {DPIA_SCREENING_QUESTION_KEYS.map((key) => (
+                      <MetadataListItem key={key} label={dpiaScreeningQuestionLabels[key]}>
+                        <Text color={currentScreening.answers[key] ? "primary" : "secondary"}>
+                          {currentScreening.answers[key] ? "Yes" : "No"}
+                        </Text>
+                      </MetadataListItem>
+                    ))}
+                  </Facts>
+                </ContentStack>
               </Collapsible>
             </>
           ) : (
@@ -459,56 +512,55 @@ function DpiaTab({
         </ContentStack>
       </Region>
 
-      <Region
-        title="Data protection impact assessment"
-        meta={currentDpia ? `Version ${currentDpia.version}` : undefined}
-        actions={canRecordDpia ? (
-          <Button
-            label={currentDpia ? "Update DPIA" : "Record DPIA"}
-            variant="secondary"
-            onClick={onOpenDpia}
-          />
-        ) : undefined}
-      >
-        <ContentStack>
-          {currentDpia ? (
-            <DpiaRecordMetadata record={currentDpia} />
-          ) : (
-            <EmptyState
-              isCompact
-              headingLevel={3}
-              title={activity.dpiaStatus === "required" ? "DPIA required" : "No DPIA recorded"}
-              description={
-                activity.dpiaStatus === "required"
-                  ? "Record the impact assessment, linked risks, mitigating measures, DPO advice, and approval decision."
-                  : activity.dpiaStatus === "not_required"
-                    ? "Screening determined that no impact assessment is needed for this activity."
-                    : "Complete DPIA screening first to determine whether a DPIA is needed."
-              }
+      {showDpiaRegion && (
+        <Region
+          title="Data protection impact assessment"
+          meta={currentDpia ? `Version ${currentDpia.version}` : undefined}
+          actions={canRecordDpia ? (
+            <Button
+              label={currentDpia ? "Update DPIA" : "Record DPIA"}
+              variant="secondary"
+              onClick={onOpenDpia}
             />
-          )}
+          ) : undefined}
+        >
+          <ContentStack>
+            {currentDpia ? (
+              <DpiaRecordMetadata record={currentDpia} onOpenLinked={onOpenLinked} />
+            ) : (activity.dpiaStatus === "required" || currentScreening?.outcome === "required") ? (
+              <EmptyState
+                isCompact
+                headingLevel={3}
+                title="DPIA required"
+                description="Record the impact assessment, linked risks, mitigating measures, DPO advice, and approval decision."
+              />
+            ) : null}
 
-          {supersededDpias.length > 0 && (
-            <ContentStack>
-              <Divider />
-              <Text color="secondary">
-                {supersededDpias.length === 1
-                  ? "An earlier DPIA from a prior screening was superseded when this activity was re-screened."
-                  : `${supersededDpias.length} earlier DPIAs from prior screenings were superseded when this activity was re-screened.`}
-              </Text>
-              {supersededDpias.map((record) => (
-                <Collapsible
-                  key={record.id}
-                  defaultIsOpen={false}
-                  trigger={<Text as="span">Show superseded DPIA (Version {record.version})</Text>}
-                >
-                  <DpiaRecordMetadata record={record} />
-                </Collapsible>
-              ))}
-            </ContentStack>
-          )}
-        </ContentStack>
-      </Region>
+            {supersededDpias.length > 0 && (
+              <ContentStack>
+                {currentDpia && <Divider />}
+                <Text color="secondary">
+                  {supersededDpias.length === 1
+                    ? "An earlier DPIA from a prior screening was superseded when this activity was re-screened."
+                    : `${supersededDpias.length} earlier DPIAs from prior screenings were superseded when this activity was re-screened.`}
+                </Text>
+                {supersededDpias.map((record) => (
+                  <Collapsible
+                    key={record.id}
+                    defaultIsOpen={false}
+                    trigger={<Text as="span">Show superseded DPIA (Version {record.version})</Text>}
+                  >
+                    <ContentStack>
+                      <Divider />
+                      <DpiaRecordMetadata record={record} onOpenLinked={onOpenLinked} />
+                    </ContentStack>
+                  </Collapsible>
+                ))}
+              </ContentStack>
+            )}
+          </ContentStack>
+        </Region>
+      )}
     </>
   );
 }
@@ -571,7 +623,7 @@ function ActivityTab({
         atMs: Date.parse(rev.revisedAt),
         title: `Revision ${rev.revision} · ${processingActivityChangeLabel(rev.change)}`,
         actor: rev.revisedBy,
-        detail: rev.reviewNote ?? undefined,
+        detail: rev.change === "reviewed" ? (rev.reviewNote ?? undefined) : undefined,
       })),
     [revisionsQuery.revisions],
   );
@@ -807,7 +859,20 @@ export default function ProcessingActivityRecordPage({
   const backHref = registerBreadcrumbHref(search);
 
   const [overlay, setOverlay] = useState<RecordOverlay>(null);
+  const [linkedPeek, setLinkedPeek] = useState<LinkedRecordPeekTarget | null>(null);
   const [statusError, setStatusError] = useState("");
+
+  function openOverlay(next: RecordOverlay) {
+    if (next !== null) setLinkedPeek(null);
+    setOverlay(next);
+  }
+
+  function handleOpenLinked(event: MouseEvent, target: LinkedRecordPeekTarget) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    setOverlay(null);
+    setLinkedPeek(target);
+  }
 
   const { detail, notFound, isLoading, isError, refetch } = useProcessingActivityDetailQuery(
     access,
@@ -817,6 +882,10 @@ export default function ProcessingActivityRecordPage({
 
   const activity = detail?.activity;
   useRecordTitle(activity?.name);
+
+  useEffect(() => {
+    setLinkedPeek(null);
+  }, [activeTab, activityId]);
 
   useEffect(() => {
     if (activity?.id) headingRef.current?.focus();
@@ -899,32 +968,43 @@ export default function ProcessingActivityRecordPage({
   const menuItems: MoreMenuProps["items"] =
     activity.status === "active"
       ? [
-          { label: "Mark reviewed", onClick: () => setOverlay("review") },
-          { label: "Change owner", onClick: () => setOverlay("owner") },
-          { label: "Change review interval", onClick: () => setOverlay("interval") },
-          { label: "Screen for DPIA", onClick: () => setOverlay("screen") },
+          { label: "Mark reviewed", onClick: () => openOverlay("review") },
+          { label: "Change owner", onClick: () => openOverlay("owner") },
+          { label: "Change review interval", onClick: () => openOverlay("interval") },
+          { label: "Screen for DPIA", onClick: () => openOverlay("screen") },
           ...(activity.dpiaStatus === "required" || activity.dpiaStatus === "completed"
             ? [{
                 label: activity.dpiaStatus === "completed" ? "Update DPIA" : "Record DPIA",
-                onClick: () => setOverlay("dpia"),
+                onClick: () => openOverlay("dpia"),
               }]
             : []),
           { type: "divider" as const },
           {
             label: "Retire activity",
             variant: "destructive" as const,
-            onClick: () => { setStatusError(""); setOverlay("retire"); },
+            onClick: () => { setStatusError(""); openOverlay("retire"); },
           },
         ]
       : [
           {
             label: "Reactivate activity",
-            onClick: () => { setStatusError(""); setOverlay("reactivate"); },
+            onClick: () => { setStatusError(""); openOverlay("reactivate"); },
           },
         ];
 
   const overlays = (
     <>
+      <OverlayPresence value={overlay === null ? linkedPeek : null}>
+        {(target) => (
+          <ProcessingActivityLinkedPeek
+            access={access}
+            target={target}
+            originLabel={activity.name}
+            onClose={() => setLinkedPeek(null)}
+          />
+        )}
+      </OverlayPresence>
+
       <OverlayPresence value={overlay === "edit"}>
         <ProcessingActivityFormDrawer
           access={access}
@@ -1020,11 +1100,12 @@ export default function ProcessingActivityRecordPage({
       type="record"
       breadcrumbs={breadcrumbs(activity.name)}
       title={activity.name}
+      status={<ActivityLifecycleText status={activity.status} />}
       description={activity.purpose}
       headingRef={headingRef}
       primaryAction={
         activity.status === "active" ? (
-          <Button label="Edit activity" variant="primary" onClick={() => setOverlay("edit")} />
+          <Button label="Edit activity" variant="primary" onClick={() => openOverlay("edit")} />
         ) : undefined
       }
       secondaryActions={
@@ -1075,9 +1156,6 @@ export default function ProcessingActivityRecordPage({
       )}
       facts={(
         <Facts placement="page">
-          <MetadataListItem label="Status">
-            <ActivityLifecycleText status={activity.status} />
-          </MetadataListItem>
           <MetadataListItem label="Role">
             <Text>{processingRoleLabels[activity.role]}</Text>
           </MetadataListItem>
@@ -1098,15 +1176,18 @@ export default function ProcessingActivityRecordPage({
         id={`processing-activity-panel-${activeTab}`}
         aria-labelledby={`processing-activity-tab-${activeTab}`}
       >
-        {activeTab === "details" && <DetailsTab activity={activity} />}
+        {activeTab === "details" && (
+          <DetailsTab activity={activity} onOpenLinked={handleOpenLinked} />
+        )}
         {activeTab === "dpia" && (
           <DpiaTab
             access={access}
             activity={activity}
             latestScreening={detail.latestScreening}
             latestDpia={detail.latestDpia}
-            onOpenScreening={() => setOverlay("screen")}
-            onOpenDpia={() => setOverlay("dpia")}
+            onOpenScreening={() => openOverlay("screen")}
+            onOpenDpia={() => openOverlay("dpia")}
+            onOpenLinked={handleOpenLinked}
           />
         )}
         {activeTab === "revisions" && (

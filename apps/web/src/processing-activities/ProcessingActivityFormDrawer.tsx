@@ -596,6 +596,49 @@ export function ProcessingActivityFormDrawer({
         ))}
       </RadioList>
 
+      <ActivityPersonPicker
+        access={access}
+        label="Owner"
+        description="Active operator responsible for reviewing this activity."
+        value={draft.ownerMemberId}
+        onChange={(memberId) => {
+          setDraft((prev) => ({ ...prev, ownerMemberId: memberId }));
+          clearError("ownerMemberId");
+        }}
+        onAuthFailure={onAccessChange}
+        knownPeople={activity ? [activity.owner] : undefined}
+        isRequired
+        isDisabled={busy}
+        status={errorStatus(errors.ownerMemberId)}
+      />
+
+      <NumberInput
+        label="Review interval"
+        units="days"
+        value={draft.reviewIntervalDays}
+        isIntegerOnly
+        isDisabled={busy}
+        description="Required. Days between periodic reviews."
+        onChange={(value) => {
+          committedInterval.current.days = value ?? undefined;
+          setDraft((prev) => ({ ...prev, reviewIntervalDays: value ?? undefined }));
+          clearError("reviewIntervalDays");
+        }}
+        onEntryErrorChange={(entry) => {
+          committedInterval.current.rejected = entry !== null;
+          setIntervalRejected(entry !== null);
+          if (entry === null) clearError("reviewIntervalDays");
+        }}
+        onBlur={() => {
+          const { days, rejected } = committedInterval.current;
+          if (days !== undefined || rejected) {
+            const message = validateInterval(days, rejected);
+            if (message) setErrors((current) => ({ ...current, reviewIntervalDays: message }));
+          }
+        }}
+        status={errorStatus(errors.reviewIntervalDays)}
+      />
+
       <TextArea
         label="Controller details"
         isOptional
@@ -792,49 +835,6 @@ export function ProcessingActivityFormDrawer({
         isOptional
         isDisabled={busy}
         status={errorStatus(errors.systemScopeEntryIds)}
-      />
-
-      <ActivityPersonPicker
-        access={access}
-        label="Owner"
-        description="Active operator responsible for reviewing this activity."
-        value={draft.ownerMemberId}
-        onChange={(memberId) => {
-          setDraft((prev) => ({ ...prev, ownerMemberId: memberId }));
-          clearError("ownerMemberId");
-        }}
-        onAuthFailure={onAccessChange}
-        knownPeople={activity ? [activity.owner] : undefined}
-        isRequired
-        isDisabled={busy}
-        status={errorStatus(errors.ownerMemberId)}
-      />
-
-      <NumberInput
-        label="Review interval"
-        units="days"
-        value={draft.reviewIntervalDays}
-        isIntegerOnly
-        isDisabled={busy}
-        description="Number of days between reviews."
-        onChange={(value) => {
-          committedInterval.current.days = value ?? undefined;
-          setDraft((prev) => ({ ...prev, reviewIntervalDays: value ?? undefined }));
-          clearError("reviewIntervalDays");
-        }}
-        onEntryErrorChange={(entry) => {
-          committedInterval.current.rejected = entry !== null;
-          setIntervalRejected(entry !== null);
-          if (entry === null) clearError("reviewIntervalDays");
-        }}
-        onBlur={() => {
-          const { days, rejected } = committedInterval.current;
-          if (days !== undefined || rejected) {
-            const message = validateInterval(days, rejected);
-            if (message) setErrors((current) => ({ ...current, reviewIntervalDays: message }));
-          }
-        }}
-        status={errorStatus(errors.reviewIntervalDays)}
       />
 
       {!activity && (

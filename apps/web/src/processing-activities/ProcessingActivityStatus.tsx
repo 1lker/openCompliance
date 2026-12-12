@@ -1,10 +1,13 @@
+import { DateText } from "../ui/DateText";
 import { DueText, type TimeState } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { StatusMark } from "../ui/status/StatusMark";
+import { StatusMark, type StatusTextSize } from "../ui/status/StatusMark";
 import {
   dpiaDecisionLabels,
+  dpiaScreeningOutcomeLabels,
   dpiaStatusLabels,
   type DpiaDecision,
+  type DpiaScreeningOutcome,
   type DpiaStatus,
   type ProcessingActivity,
   type ProcessingActivityStatus,
@@ -38,6 +41,34 @@ export function DpiaStatusText({ status, stale = false }: { status: DpiaStatus; 
   }
 }
 
+/**
+ * Historical DPIA screening outcome shown in the DPIA screening section.
+ * Keeps the attention warning while a DPIA is still required or screening is stale,
+ * and clears it to plain neutral text once a matching current DPIA record is completed.
+ */
+export function DpiaScreeningOutcomeText({
+  outcome,
+  completed = false,
+  stale = false,
+}: {
+  outcome: DpiaScreeningOutcome;
+  completed?: boolean;
+  stale?: boolean;
+}) {
+  if (stale) {
+    return <StatusMark form="attention" label="Re-screening needed" detail={dpiaScreeningOutcomeLabels[outcome]} />;
+  }
+  if (outcome === "required" && !completed) {
+    return <StatusMark form="attention" label={dpiaScreeningOutcomeLabels.required} />;
+  }
+  return <StatusMark form="plain" label={dpiaScreeningOutcomeLabels[outcome]} />;
+}
+
+/** Controller processing activity missing a legal basis (shown as an attention gap). */
+export function MissingLegalBasisText({ size = "body" }: { size?: StatusTextSize }) {
+  return <StatusMark form="attention" size={size} label="No legal basis" />;
+}
+
 /** DPIA decision outcome using DESIGN.md 2.1 forms (no Badge). */
 export function DpiaDecisionText({ decision }: { decision: DpiaDecision }) {
   switch (decision) {
@@ -63,14 +94,33 @@ function reviewTimeState(reviewState: ReviewState): TimeState {
   }
 }
 
-/** Review due date and overdue state via the shared `DueText` family. */
+/** Review due date and overdue state via the shared `DueText` family, surfacing unreviewed activities. */
 export function ActivityReviewText({
   activity,
   prefix,
 }: {
-  activity: Pick<ProcessingActivity, "nextReviewDueOn" | "reviewState">;
+  activity: Pick<ProcessingActivity, "nextReviewDueOn" | "reviewState" | "lastReviewedOn">;
   prefix?: string;
 }) {
+  if (activity.lastReviewedOn === null && activity.nextReviewDueOn) {
+    if (activity.reviewState === "overdue") {
+      return (
+        <StatusMark
+          form="attention"
+          label="Overdue"
+          detail={<>never reviewed · due <DateText value={activity.nextReviewDueOn} /></>}
+        />
+      );
+    }
+    return (
+      <StatusMark
+        form="plain"
+        icon="clock"
+        label="Never reviewed"
+        detail={<>{prefix ? `${prefix} ` : "due "}<DateText value={activity.nextReviewDueOn} /></>}
+      />
+    );
+  }
   return (
     <DueText
       date={activity.nextReviewDueOn}

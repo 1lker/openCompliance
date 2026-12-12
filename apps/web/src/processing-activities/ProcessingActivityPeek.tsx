@@ -13,7 +13,12 @@ import { OwnerField } from "../ui/people/OwnerField";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { useActivityOwnerSave } from "./ownerSave";
-import { ActivityLifecycleText, ActivityReviewText, DpiaStatusText } from "./ProcessingActivityStatus";
+import {
+  ActivityLifecycleText,
+  ActivityReviewText,
+  DpiaStatusText,
+  MissingLegalBasisText,
+} from "./ProcessingActivityStatus";
 import { useProcessingActivityDetailQuery } from "./queries";
 import { buildRecordHref } from "./route";
 import {
@@ -175,16 +180,18 @@ export default function ProcessingActivityPeek({
               <MetadataListItem label="Review interval">
                 <Text>{formatReviewInterval(activity.reviewIntervalDays)}</Text>
               </MetadataListItem>
-              <MetadataListItem label="Legal basis">
-                {activity.legalBasis
-                  ? <Text>{legalBasisLabels[activity.legalBasis]}</Text>
-                  : <Text color="secondary">Not set</Text>}
-              </MetadataListItem>
-              <MetadataListItem label="Retention">
-                {activity.retentionPeriod
-                  ? <Text>{activity.retentionPeriod}</Text>
-                  : <Text color="secondary">Not set</Text>}
-              </MetadataListItem>
+              {(activity.legalBasis || activity.role === "controller") && (
+                <MetadataListItem label="Legal basis">
+                  {activity.legalBasis
+                    ? <Text>{legalBasisLabels[activity.legalBasis]}</Text>
+                    : <MissingLegalBasisText />}
+                </MetadataListItem>
+              )}
+              {activity.retentionPeriod && (
+                <MetadataListItem label="Retention">
+                  <Text>{activity.retentionPeriod}</Text>
+                </MetadataListItem>
+              )}
             </Facts>
           </ContentStack>
 

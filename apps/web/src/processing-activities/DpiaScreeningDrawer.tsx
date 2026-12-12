@@ -270,6 +270,7 @@ export function DpiaScreeningDrawer({
   const requiresOverride = resolvedActivity.specialCategories && resolvedActivity.largeScale;
   const overrideNeededNow = requiresOverride && draft.outcome === "not_required";
   const soloOverride = overrideNeededNow && singleOperatorWorkspace;
+  const selectedCriteriaCount = DPIA_SCREENING_QUESTION_KEYS.filter((key) => draft.answers[key]).length;
   const canOpenMembers = !lacksViewCapability(access, "members");
   const busy = screeningMutation.isPending;
   const dirty = detailReady && isDraftDirty(draft, opened);
@@ -400,23 +401,6 @@ export function DpiaScreeningDrawer({
             />
           )}
 
-          {singleOperatorWorkspace && requiresOverride && (
-            <Banner
-              status="warning"
-              collapsible={false}
-              title="No other active operator in this workspace"
-              description={canOpenMembers ? (
-                <Text as="span" type="supporting" color="inherit">
-                  Marking No DPIA needed on sensitive, large-scale processing requires approval. Add another operator in{" "}
-                  <Link href={workspaceHref("members")} type="supporting" color="inherit" hasUnderline>Members</Link>{" "}
-                  for independent approval, or confirm approval without an independent approver below.
-                </Text>
-              ) : (
-                "Marking No DPIA needed on sensitive, large-scale processing requires approval. Ask an administrator to add another operator, or confirm approval without an independent approver below."
-              )}
-            />
-          )}
-
           <Text as="p" color="secondary">
             Check whether this activity is likely to create high risk to people (GDPR Art. 35).
             {requiresOverride && !singleOperatorWorkspace
@@ -428,6 +412,9 @@ export function DpiaScreeningDrawer({
             <Heading id="dpia-screening-criteria-heading" level={3} accessibilityLevel={2}>
               Screening criteria
             </Heading>
+            <Text type="supporting" color="secondary" role="status">
+              {selectedCriteriaCount} of {DPIA_SCREENING_QUESTION_KEYS.length} selected — meeting two or more generally requires a DPIA.
+            </Text>
             {DPIA_SCREENING_QUESTION_KEYS.map((key) => (
               <CheckboxInput
                 key={key}
@@ -499,17 +486,33 @@ export function DpiaScreeningDrawer({
           />
 
           {soloOverride ? (
-            <CheckboxInput
-              label="Approve without an independent approver"
-              description="Marked as no independent approver on the screening record."
-              value={draft.singleOperator}
-              isDisabled={busy}
-              status={errorStatus(errors.approverMemberId)}
-              onChange={(checked) => {
-                setDraft((prev) => ({ ...prev, singleOperator: checked }));
-                clearError("approverMemberId");
-              }}
-            />
+            <ContentStack>
+              <Banner
+                status="warning"
+                collapsible={false}
+                title="No other active operator in this workspace"
+                description={canOpenMembers ? (
+                  <Text as="span" type="supporting" color="inherit">
+                    Marking No DPIA needed on sensitive, large-scale processing requires approval. Add another operator in{" "}
+                    <Link href={workspaceHref("members")} type="supporting" color="inherit" hasUnderline>Members</Link>{" "}
+                    for independent approval, or confirm below.
+                  </Text>
+                ) : (
+                  "Marking No DPIA needed on sensitive, large-scale processing requires approval. Ask an administrator to add another operator for independent approval, or confirm below."
+                )}
+              />
+              <CheckboxInput
+                label="Approve without an independent approver"
+                description="Marked as no independent approver on the screening record."
+                value={draft.singleOperator}
+                isDisabled={busy}
+                status={errorStatus(errors.approverMemberId)}
+                onChange={(checked) => {
+                  setDraft((prev) => ({ ...prev, singleOperator: checked }));
+                  clearError("approverMemberId");
+                }}
+              />
+            </ContentStack>
           ) : !singleOperatorWorkspace ? (
             <DpiaApproverPicker
               approvers={approvers}
