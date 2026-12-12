@@ -1205,11 +1205,11 @@ pub async fn export(
             " FROM workspace_member_profiles
                  WHERE workspace_id = $1 AND member_id = $2)"
         ))
-    .bind(&member.workspace_id)
-    .bind(&member.member_id)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?;
+        .bind(&member.workspace_id)
+        .bind(&member.member_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
     let key = signing::active(&mut tx, &secret, &member.workspace_id)
         .await
         .map_err(active_failure)?;

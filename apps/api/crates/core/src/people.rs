@@ -71,12 +71,26 @@ pub use crate::profile_display_name_sql;
 macro_rules! person_sql {
     ($workspace:literal, $member:literal) => {
         concat!(
-            "CASE WHEN ", $member, " IS NULL THEN NULL ELSE jsonb_build_object(
-                'id', ", $member, ",
-                'displayName', COALESCE((SELECT ", $crate::profile_display_name_sql!("profile"), " FROM workspace_member_profiles profile
-                                         WHERE (profile.workspace_id, profile.member_id) = (", $workspace, ", ", $member, ")), ''),
+            "CASE WHEN ",
+            $member,
+            " IS NULL THEN NULL ELSE jsonb_build_object(
+                'id', ",
+            $member,
+            ",
+                'displayName', COALESCE((SELECT ",
+            $crate::profile_display_name_sql!("profile"),
+            " FROM workspace_member_profiles profile
+                                         WHERE (profile.workspace_id, profile.member_id) = (",
+            $workspace,
+            ", ",
+            $member,
+            ")), ''),
                 'active', EXISTS (SELECT 1 FROM workspace_members belongs
-                                  WHERE (belongs.workspace_id, belongs.member_id) = (", $workspace, ", ", $member, "))
+                                  WHERE (belongs.workspace_id, belongs.member_id) = (",
+            $workspace,
+            ", ",
+            $member,
+            "))
              ) END"
         )
     };

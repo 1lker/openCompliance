@@ -690,8 +690,13 @@ async fn email_only_profile_falls_back_across_members_assignments_activity_and_a
     );
 
     // 2. GET /api/members (unfiltered + search).
-    let (status, directory) =
-        call(&app, "/api/members?search=fallback-only", Some(&admin), None).await;
+    let (status, directory) = call(
+        &app,
+        "/api/members?search=fallback-only",
+        Some(&admin),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{directory}");
     let members = directory["members"].as_array().unwrap();
     assert_eq!(members.len(), 1, "{directory}");
@@ -731,8 +736,7 @@ async fn email_only_profile_falls_back_across_members_assignments_activity_and_a
             } else {
                 &event["member"]
             };
-            person["id"] == "m-fallback"
-                && person["displayName"] == "fallback-only@example.invalid"
+            person["id"] == "m-fallback" && person["displayName"] == "fallback-only@example.invalid"
         }),
         "Workspace Activity search must find email-only profile by fallback email: {activity}"
     );

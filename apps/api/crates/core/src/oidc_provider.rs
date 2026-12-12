@@ -1228,7 +1228,7 @@ mod tests {
 
     #[tokio::test]
     async fn email_claims_require_email_verified_true_and_invalid_id_token_email_falls_back_to_userinfo()
-    {
+     {
         let fixture = Fixture::start(Discovery::ValidWithUserInfo).await;
         let provider = Provider::discover(fixture.config(None)).await.unwrap();
 
