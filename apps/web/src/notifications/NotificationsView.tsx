@@ -340,6 +340,7 @@ function DeliveryLog({
     <Region
       title="Delivery log"
       headingId="notifications-log"
+      description={loaded.settings ? `Send test queues a test message to ${testRecipientText(loaded.settings)}.` : undefined}
     >
       {(count > 0 || status !== null || after !== null) && (
         <FilterBar count={countText}>

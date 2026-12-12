@@ -65,6 +65,21 @@ function activityTable(page: Page) {
   return page.getByRole("table", { name: "Activity events", exact: true });
 }
 
+/** The peek's "Filter the log" menu holds the quick filters; its items render in a portal outside the dialog. */
+async function filterMenuItem(page: Page, peek: Locator, name: string | RegExp) {
+  await peek.getByRole("button", { name: "Filter the log", exact: true }).click();
+  const item = page.getByRole("menuitem", { name });
+  await expect(item).toBeVisible();
+  return item;
+}
+
+async function expectFilterMenuItem(page: Page, peek: Locator, name: string | RegExp) {
+  await filterMenuItem(page, peek, name);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(peek).toBeVisible();
+}
+
 function activityRows(page: Page) {
   return activityTable(page).getByRole("row").filter({ has: page.getByRole("cell") });
 }
@@ -1131,7 +1146,7 @@ test("every Azure DevOps, Bitbucket Cloud and GitLab activity event reads as its
   await expect(rows).toHaveCount(kinds.length);
   await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
   const actionTexts = await rows.evaluateAll((items) =>
-    items.map((item) => item.querySelectorAll("td")[2]?.textContent?.trim() ?? ""),
+    items.map((item) => item.querySelector("td a")?.textContent?.trim() ?? ""),
   );
   expect(actionTexts.every((text) => text.length > 0)).toBe(true);
   expect(new Set(actionTexts).size).toBe(kinds.length);
@@ -1221,28 +1236,28 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, 1Password, P
   await activityTable(page).getByRole("link", { name: "BambooHR schedule updated" }).click();
   const bambooPeek = page.getByRole("dialog", { name: "BambooHR schedule updated" });
   await expect(bambooPeek).toBeVisible();
-  await expect(bambooPeek.getByRole("button", { name: /Filter by connectors/i })).toBeVisible();
+  await expectFilterMenuItem(page, bambooPeek, /Filter by connectors/i);
   await expect(bambooPeek.getByRole("link", { name: "Open connectors" })).toHaveAttribute("href", "/connectors");
   await page.keyboard.press("Escape");
 
   await activityTable(page).getByRole("link", { name: "Deel schedule updated" }).click();
   const deelPeek = page.getByRole("dialog", { name: "Deel schedule updated" });
   await expect(deelPeek).toBeVisible();
-  await expect(deelPeek.getByRole("button", { name: /Filter by connectors/i })).toBeVisible();
+  await expectFilterMenuItem(page, deelPeek, /Filter by connectors/i);
   await expect(deelPeek.getByRole("link", { name: "Open connectors" })).toHaveAttribute("href", "/connectors");
   await page.keyboard.press("Escape");
 
   await activityTable(page).getByRole("link", { name: "Snyk schedule updated" }).click();
   const snykPeek = page.getByRole("dialog", { name: "Snyk schedule updated" });
   await expect(snykPeek).toBeVisible();
-  await expect(snykPeek.getByRole("button", { name: /Filter by connectors/i })).toBeVisible();
+  await expectFilterMenuItem(page, snykPeek, /Filter by connectors/i);
   await expect(snykPeek.getByRole("link", { name: "Open connectors" })).toHaveAttribute("href", "/connectors");
   await page.keyboard.press("Escape");
 
   await activityTable(page).getByRole("link", { name: "Pre-employment screening import recorded" }).click();
   const peopleJoinsPeek = page.getByRole("dialog", { name: "Pre-employment screening import recorded" });
   await expect(peopleJoinsPeek).toBeVisible();
-  await expect(peopleJoinsPeek.getByRole("button", { name: "Filter by connectors", exact: true })).toBeVisible();
+  await expectFilterMenuItem(page, peopleJoinsPeek, "Filter by connectors");
   await expect(peopleJoinsPeek.getByRole("link", { name: "Open connectors", exact: true })).toHaveAttribute("href", "/connectors");
   await page.keyboard.press("Escape");
 
@@ -1252,18 +1267,18 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, 1Password, P
   await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
   await expect(rows.filter({ hasText: /onepassword_/ })).toHaveCount(0);
   const actionTexts = await rows.evaluateAll((items) =>
-    items.map((item) => item.querySelectorAll("td")[2]?.textContent?.trim() ?? ""),
+    items.map((item) => item.querySelector("td a")?.textContent?.trim() ?? ""),
   );
   expect(actionTexts).toHaveLength(2);
   expect(actionTexts.every((text) => text.includes("1Password"))).toBe(true);
   expect(new Set(actionTexts).size).toBe(2);
 
-  await rows.nth(1).locator("td").nth(2).getByRole("link").click();
+  await rows.nth(1).locator("td").first().getByRole("link").click();
   await expect(page).toHaveURL(/peek=9007199254741011/);
   const peek = page.getByRole("dialog", { name: /1Password/ });
   await expect(peek).toBeVisible();
   await expect(peek.getByRole("link", { name: "Open connectors", exact: true })).toHaveAttribute("href", "/connectors");
-  await expect(peek.getByRole("button", { name: "Filter by connectors", exact: true })).toBeVisible();
+  await expectFilterMenuItem(page, peek, "Filter by connectors");
 });
 
 test("KnowBe4 runs and schedule changes read as their own events and link to the check or connectors", async ({ page }) => {
@@ -1678,7 +1693,7 @@ test("a scope first-day correction names the entry, both dates, the reason, and 
     "href",
     "/settings/program-scope?entry=22",
   );
-  await peek.getByRole("button", { name: "Filter by this scope entry", exact: true }).click();
+  await (await filterMenuItem(page, peek, "Filter by this scope entry")).click();
   await expect(page).toHaveURL(/recordType=scope_entry/);
   await expect(page).toHaveURL(/recordId=22/);
 });
