@@ -313,7 +313,7 @@ test("persists period and facet filters in the URL across reload and clears them
   await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
 
   await page.getByLabel("Search changes").fill("firewall");
-  await page.getByRole("button", { name: /Filter by period/i }).click();
+  await page.getByRole("button", { name: "Any period", exact: true }).click();
   const fromInput = page.getByLabel("Period from (UTC)", { exact: true });
   const toInput = page.getByLabel("Period to (UTC)", { exact: true });
   await fromInput.click();
@@ -956,9 +956,9 @@ test("register hides unconfigured emergency window for read-only roles and omits
   });
   await page.goto("/changes");
   await expect(page.getByRole("link", { name: emergencyRow.title })).toBeVisible();
-  await expect(page.getByText("Emergency approval window: 24 hours.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Emergency approval window: 24 hours", { exact: true })).toBeVisible();
 
-  // 4. Operator sees the unconfigured window notice with no floating Configure window button.
+  // 4. Operator reads the unconfigured window on its menu item, with no floating Configure window button.
   await page.unrouteAll();
   await mockSession(page, operator);
   await mockChangeRoutes(page, operator, {
@@ -967,7 +967,9 @@ test("register hides unconfigured emergency window for read-only roles and omits
   });
   await page.goto("/changes");
   await expect(page.getByRole("link", { name: emergencyRow.title })).toBeVisible();
-  await expect(page.getByText("Emergency approval window: Not configured.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "More change register actions" }).click();
+  await expect(page.getByRole("menuitem", { name: /Emergency approval window.*Not configured/ })).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Configure window", exact: true })).toHaveCount(0);
 });
 
@@ -1003,13 +1005,13 @@ test("register emergency rows keep their state label beside the due date with a 
   await expect(table).toBeVisible();
 
   const pendingRow = table.getByRole("row", { name: new RegExp(pendingWithDue.title) });
-  const pendingStateCell = pendingRow.getByRole("cell").nth(2);
+  const pendingStateCell = pendingRow.getByRole("cell").nth(1);
   await expect(pendingStateCell.locator("[data-status-form]")).toHaveCount(1);
   await expect(pendingStateCell).toContainText("Waiting for review");
   await expect(pendingStateCell).toContainText(/due 13 Dec 2026/i);
 
   const overdueRow = table.getByRole("row", { name: new RegExp(overdueWithDue.title) });
-  const overdueStateCell = overdueRow.getByRole("cell").nth(2);
+  const overdueStateCell = overdueRow.getByRole("cell").nth(1);
   await expect(overdueStateCell.locator("[data-status-form]")).toHaveCount(1);
   await expect(overdueStateCell).toContainText("Follow-up approval overdue");
   await expect(overdueStateCell).toContainText(/due 10 Dec 2026/i);

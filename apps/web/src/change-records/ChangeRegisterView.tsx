@@ -2,15 +2,17 @@ import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
+import { Popover } from "@astryxdesign/core/Popover";
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { useIsCompact, useIsNarrow } from "../ui/breakpoints";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -26,10 +28,9 @@ import {
   PageFailure,
   PageHeaderMenu,
   RegisterTable,
-  TightStack,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
-import { Person, personName, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
+import { personName, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { canCreateChange, canManageChanges, type ChangeActionKind } from "./changeActions";
@@ -55,7 +56,6 @@ import {
   CHANGE_STATE_LABELS,
   CHANGE_TYPES,
   CHANGE_TYPE_LABELS,
-  CHANGES_VIEW_DESCRIPTION,
 } from "./constants";
 import { useChangeMutationsSync, useChangeRegisterQuery, useHasOtherChangeApprover } from "./queries";
 import {
@@ -123,7 +123,7 @@ function renderNarrowTimeSummary(record: ChangeRecord) {
       </Text>
     );
   }
-  return <Text type="supporting" color="secondary">No time recorded</Text>;
+  return null;
 }
 
 /**
@@ -143,7 +143,6 @@ export default function ChangeRegisterView({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const narrow = useIsNarrow();
-  const tablet = useIsCompact();
   const toast = useActionToast();
   const route = useMemo(() => parseChangeRegisterRoute(search), [search]);
   const registerFilters = useMemo(() => {
@@ -345,6 +344,7 @@ export default function ChangeRegisterView({
           ? changeRecordHref(record.id, "overview", registerFilters)
           : changePeekHref(route, record.id);
         const requester = record.requester ? personName(record.requester) : UNKNOWN_MEMBER_LABEL;
+        const narrowTime = renderNarrowTimeSummary(record);
         return (
           <ItemLines>
             <Link
@@ -367,7 +367,7 @@ export default function ChangeRegisterView({
             </InlineFacts>
             <InlineFacts>
               <InlineFact>{renderStateCell(record)}</InlineFact>
-              <InlineFact>{renderNarrowTimeSummary(record)}</InlineFact>
+              {narrowTime && <InlineFact>{narrowTime}</InlineFact>}
             </InlineFacts>
           </ItemLines>
         );
@@ -394,65 +394,35 @@ export default function ChangeRegisterView({
         />
       );
     }
-    return <Text color="secondary">Not set</Text>;
+    return null;
   };
 
-  const desktopColumns: TableColumn<ChangeRecord>[] = tablet
-    ? [
-      {
-        key: "change",
-        header: "Change",
-        width: proportional(2.4, { minWidth: 0 }),
-        renderCell: (record) => {
-          const requester = record.requester ? personName(record.requester) : UNKNOWN_MEMBER_LABEL;
-          return renderChangeLinkCell(
-            record,
-            `Change #${record.id}\u00a0· ${CHANGE_TYPE_LABELS[record.changeType]}\u00a0· ${requester}\u00a0· ${CHANGE_SOURCE_LABELS[record.source]}`,
-          );
-        },
-      },
-      {
-        key: "state",
-        header: "State",
-        width: proportional(1.6, { minWidth: 0 }),
-        renderCell: (record) => renderStateCell(record),
-      },
-      {
-        key: "schedule",
-        header: "Schedule",
-        width: proportional(1.5, { minWidth: 0 }),
-        renderCell: (record) => renderScheduleCell(record),
-      },
-    ]
-    : [
-      {
-        key: "change",
-        header: "Change",
-        width: proportional(2.3, { minWidth: 0 }),
-        renderCell: (record) => renderChangeLinkCell(
+  const desktopColumns: TableColumn<ChangeRecord>[] = [
+    {
+      key: "change",
+      header: "Change",
+      width: proportional(3, { minWidth: 0 }),
+      renderCell: (record) => {
+        const requester = record.requester ? personName(record.requester) : UNKNOWN_MEMBER_LABEL;
+        return renderChangeLinkCell(
           record,
-          `Change #${record.id}\u00a0· ${CHANGE_TYPE_LABELS[record.changeType]}\u00a0· ${record.systemName ?? CHANGE_CATEGORY_SHORT_LABELS[record.category]}\u00a0· ${CHANGE_SOURCE_LABELS[record.source]}`,
-        ),
+          `Change #${record.id}\u00a0· ${CHANGE_TYPE_LABELS[record.changeType]}\u00a0· ${requester}\u00a0· ${CHANGE_SOURCE_LABELS[record.source]}`,
+        );
       },
-      {
-        key: "requester",
-        header: "Requester",
-        width: proportional(1.2, { minWidth: 0 }),
-        renderCell: (record) => <Person person={record.requester} emptyLabel="Unknown member" />,
-      },
-      {
-        key: "state",
-        header: "State",
-        width: proportional(1.7, { minWidth: 0 }),
-        renderCell: (record) => renderStateCell(record),
-      },
-      {
-        key: "schedule",
-        header: "Schedule",
-        width: proportional(1.6, { minWidth: 0 }),
-        renderCell: (record) => renderScheduleCell(record),
-      },
-    ];
+    },
+    {
+      key: "state",
+      header: "State",
+      width: proportional(1.6, { minWidth: 0 }),
+      renderCell: (record) => renderStateCell(record),
+    },
+    {
+      key: "schedule",
+      header: "Schedule",
+      width: proportional(1.6, { minWidth: 0 }),
+      renderCell: (record) => renderScheduleCell(record),
+    },
+  ];
 
   const isEmptyRegister = Boolean(
     list.items && !filtered && route.page === 1 && list.total === 0 && rows.length === 0,
@@ -462,20 +432,13 @@ export default function ChangeRegisterView({
     ? `${rows.length} of ${list.total} ${list.total === 1 ? "change" : "changes"} · newest first`
     : undefined;
 
-  const hasEmergencyRows = rows.some((item) => item.changeType === "emergency");
-  const hasConfiguredWindow = list.settings?.emergencyApprovalWindowHours != null;
-  const showWindowNotice = Boolean(
-    !isEmptyRegister
-    && list.settings
-    && (hasConfiguredWindow || (canManage && hasEmergencyRows)),
-  );
-  const windowDescription = showWindowNotice && list.settings
-    ? list.settings.emergencyApprovalWindowHours !== null
-      ? `Emergency approval window: ${list.settings.emergencyApprovalWindowHours.toLocaleString("en")} ${
-        list.settings.emergencyApprovalWindowHours === 1 ? "hour" : "hours"
-      }.`
-      : "Emergency approval window: Not configured."
-    : undefined;
+  const emergencyWindowHours = list.settings?.emergencyApprovalWindowHours ?? null;
+  const emergencyWindowSummary = emergencyWindowHours !== null
+    ? `${emergencyWindowHours.toLocaleString("en")} ${emergencyWindowHours === 1 ? "hour" : "hours"}`
+    : "Not configured";
+  const readOnlyWindowNote = !isEmptyRegister && !canManage && emergencyWindowHours !== null ? (
+    <Text type="supporting" color="secondary">Emergency approval window: {emergencyWindowSummary}</Text>
+  ) : undefined;
 
   const stateOptions = CHANGE_STATES.map((state) => ({ value: state, label: CHANGE_STATE_LABELS[state] }));
   const typeOptions = CHANGE_TYPES.map((type) => ({ value: type, label: CHANGE_TYPE_LABELS[type] }));
@@ -486,14 +449,7 @@ export default function ChangeRegisterView({
   const sourceOptions = CHANGE_SOURCES.map((source) => ({ value: source, label: CHANGE_SOURCE_LABELS[source] }));
 
   const hasPeriodFilter = Boolean(route.from || route.to);
-  const [periodOpen, setPeriodOpen] = useState(hasPeriodFilter);
-  const [prevHasPeriodFilter, setPrevHasPeriodFilter] = useState(hasPeriodFilter);
-  if (hasPeriodFilter !== prevHasPeriodFilter) {
-    setPrevHasPeriodFilter(hasPeriodFilter);
-    if (hasPeriodFilter) {
-      setPeriodOpen(true);
-    }
-  }
+  const [periodOpen, setPeriodOpen] = useState(false);
   const activeSecondaryFilterCount = [
     route.from,
     route.to,
@@ -588,6 +544,7 @@ export default function ChangeRegisterView({
         items={[
           {
             label: "Emergency approval window",
+            description: emergencyWindowSummary,
             onClick: () => setSettingsOpen(true),
           },
         ]}
@@ -701,7 +658,6 @@ export default function ChangeRegisterView({
     return (
       <Page
         type="register"
-        description={CHANGES_VIEW_DESCRIPTION}
         overlays={formDrawerOpen || activeAction !== null ? overlays : undefined}
       >
         <PageFailure
@@ -717,10 +673,38 @@ export default function ChangeRegisterView({
   const clearFiltersAction = filtered && rows.length > 0 ? (
     <Button label="Clear filters" variant="secondary" onClick={clearFilters} />
   ) : undefined;
+  const toolbarEndContent = readOnlyWindowNote || clearFiltersAction ? (
+    <>
+      {readOnlyWindowNote}
+      {clearFiltersAction}
+    </>
+  ) : undefined;
+
+  const periodTrigger = (
+    <Popover
+      label="Filter by period"
+      placement="below"
+      alignment="start"
+      isOpen={periodOpen}
+      onOpenChange={setPeriodOpen}
+      isModal={false}
+      content={(
+        <InlineRow vAlign="end">
+          {periodFilters}
+        </InlineRow>
+      )}
+    >
+      <Button
+        label={hasPeriodFilter ? "Period (active)" : "Any period"}
+        variant="ghost"
+        endContent={<Icon icon="chevronDown" size="sm" />}
+      />
+    </Popover>
+  );
 
   const registerToolbar = showFilters ? (
     narrow ? (
-      <FilterBar label="Filter changes" count={countText} endContent={clearFiltersAction}>
+      <FilterBar label="Filter changes" count={countText} endContent={toolbarEndContent}>
         {searchInput}
         <Collapsible
           defaultIsOpen={false}
@@ -737,40 +721,23 @@ export default function ChangeRegisterView({
         </Collapsible>
       </FilterBar>
     ) : (
-      <TightStack>
-        <FilterBar label="Filter changes" count={countText} endContent={clearFiltersAction}>
-          {searchInput}
-          {facetSelectors}
-          <Button
-            label={hasPeriodFilter ? "Filter by period (active)" : "Filter by period"}
-            variant="secondary"
-            aria-expanded={periodOpen}
-            onClick={() => setPeriodOpen((open) => !open)}
-          />
-        </FilterBar>
-        {periodOpen && (
-          <InlineRow vAlign="end">
-            {periodFilters}
-          </InlineRow>
-        )}
-      </TightStack>
+      <FilterBar label="Filter changes" count={countText} endContent={toolbarEndContent}>
+        {searchInput}
+        {facetSelectors}
+        {periodTrigger}
+      </FilterBar>
     )
   ) : undefined;
 
   return (
     <Page
       type="register"
-      description={CHANGES_VIEW_DESCRIPTION}
       primaryAction={primaryHeaderAction}
       secondaryActions={secondaryHeaderActions}
       toolbar={registerToolbar}
       overlays={overlays}
     >
       <ContentStack>
-        {windowDescription && (
-          <Text type="supporting" color="secondary">{windowDescription}</Text>
-        )}
-
         {list.status === "error" && list.items && (
           <PageFailure
             kind="refresh"
@@ -829,9 +796,6 @@ export default function ChangeRegisterView({
             description={canCreate
               ? "Record an infrastructure, firewall, database or SaaS configuration change."
               : "Changes sampled for your audit engagements appear here."}
-            actions={canCreate ? (
-              <Button label="New change" variant="secondary" onClick={() => setCreating(true)} />
-            ) : undefined}
           />
         )}
       </ContentStack>
