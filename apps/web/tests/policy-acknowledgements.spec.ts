@@ -423,7 +423,8 @@ test("operators assign the exact published revision and retain active and revoke
     route.fulfill({ json: { access: operator, people: [directoryPerson], nextBefore: null } }));
 
   await page.goto("/?view=policies");
-  await page.getByRole("table", { name: "Policies" }).getByRole("button", { name: first.title, exact: true }).click();
+  await page.getByRole("table", { name: "Policies" }).getByRole("link", { name: first.title, exact: true }).click();
+  await page.getByRole("dialog", { name: first.title }).getByRole("link", { name: "Open full record", exact: true }).click();
   const current = page.getByRole("region", { name: "Current revision", exact: true });
   await expect(current).toContainText("Revision 3");
   await expect(current.getByRole("button", { name: "View acknowledgements" })).toHaveCount(0);
@@ -441,7 +442,7 @@ test("operators assign the exact published revision and retain active and revoke
   await page.getByRole("region", { name: "Revision history", exact: true }).getByRole("button", { name: /^Revision 1\b/ }).press("Enter");
   const historic = page.getByRole("region", { name: "Policy revision 1", exact: true });
   await expect(historic.getByRole("link", { name: "View acknowledgements" })).toBeVisible();
-  await expect(historic.getByRole("link", { name: "View timeline & point-in-time roster" })).toBeVisible();
+  await expect(historic.getByRole("button", { name: "View point-in-time roster", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Assign", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Assign policy" });
@@ -476,19 +477,29 @@ test("operators assign the exact published revision and retain active and revoke
   });
 });
 
-test("rejects the participant route for other authenticated roles without reading assignments", async ({ page }) => {
+test("allows any authenticated workspace role on assigned policies and rejects demo or signed-out access", async ({ page }) => {
   let access: WorkspaceAccess | undefined;
   await mockSession(page, () => access);
   let reads = 0;
-  await page.route(listPath, (route) => { reads += 1; return route.abort(); });
+  await page.route(listPath, (route) => {
+    reads += 1;
+    return route.fulfill({ json: { access, assignments: [], nextBefore: null } });
+  });
   await page.goto(assignedView);
   await expect(page.getByRole("heading", { name: "Sign in to view assigned policies", exact: true })).toBeVisible();
+  expect(reads).toBe(0);
+
+  access = { workspaceId: "demo", memberId: "demo-member", role: "operator" };
+  await page.goto(assignedView);
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+  expect(reads).toBe(0);
+
   for (const role of ["operator", "reviewer", "tester"] as const) {
     access = { ...operator, role };
     await page.goto(assignedView);
-    await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "No assigned policies", exact: true })).toBeVisible();
   }
-  expect(reads).toBe(0);
+  expect(reads).toBe(3);
 });
 
 test("an authoritative participant session retires a later in-flight legacy view", async ({ page }) => {

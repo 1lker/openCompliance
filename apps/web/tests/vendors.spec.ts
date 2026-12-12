@@ -170,10 +170,10 @@ test("operator approves a personal-data vendor only with a recorded reason, then
   await expect(confirm).toContainText("Its reviews and history stay.");
   expect(writes).toHaveLength(2);
   await confirm.getByRole("button", { name: "Offboard vendor" }).click();
-  await expect(toast(page, "Courier Mail offboarded.")).toBeVisible();
+  await expect(toast(page, "Courier Mail ended.")).toBeVisible();
   expect(writes[2]!.body).toMatchObject({ expectedRevision: 3, endedOn: today, dataDisposition: "deleted", confirmation: "Deletion certificate received." });
   await expect(page.getByRole("button", { name: "Record review", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "More actions for Courier Mail" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "More actions for Courier Mail" })).toBeVisible();
 });
 
 test("subprocessor list is its own tab and a reviewer reads only vendors shared through an engagement", async ({ page }) => {

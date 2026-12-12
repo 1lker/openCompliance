@@ -425,14 +425,13 @@ test("feedback ledger opens threads from MoreMenu, expands collection identifier
   await ghWindow.getByRole("button", { name: "Collection identifiers" }).click();
   await expect(ghWindow.getByText(windowData.collectionRunId, { exact: true })).toBeVisible();
 
-  // Feedback ledger opens follow-up thread from row MoreMenu.
+  // Feedback ledger opens follow-up thread from the visible View thread action.
   const engagementNav = page.getByRole("navigation", { name: "Audit engagement sections", exact: true });
   await engagementNav.getByRole("link", { name: /^Reviewer feedback/ }).click();
   const ledger = page.getByRole("region", { name: "Reviewer feedback", exact: true });
   await expect(ledger).toContainText("Daniel Okafor");
   await expect(ledger).toContainText(sampleCheck.title);
-  await ledger.getByRole("button", { name: `Actions for Follow-up question on ${sampleCheck.title}` }).click();
-  await page.getByRole("menuitem", { name: "Open thread 10", exact: true }).click();
+  await ledger.getByRole("button", { name: `View thread for ${sampleCheck.title}`, exact: true }).click();
   await expect(page.getByRole("heading", { name: "Follow-up thread" })).toBeVisible();
 
   // Reviewer submits disposition and follow-up question drawers.

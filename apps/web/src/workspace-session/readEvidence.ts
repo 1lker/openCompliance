@@ -1,5 +1,5 @@
 import { ApiError, loadCheckDetail, loadCheckPage, type Check, type CheckPage } from "../api";
-import { pageKey, type EvidenceRoute } from "../evidence/route";
+import { hasActiveEvidenceFilters, pageKey, type EvidenceRoute } from "../evidence/route";
 import { sameAccess } from "../shared/access";
 import type { Evidence } from "./types";
 
@@ -36,7 +36,16 @@ export async function readEvidence(
       throw failure;
     }
   }
-  const openedId = route.checkId ?? page.checks[0]?.id ?? null;
+  const engagementScopedReviewer = page.access?.role === "reviewer"
+    && page.checks.length === 0
+    && route.cursor === null
+    && !hasActiveEvidenceFilters({
+      q: route.q,
+      result: route.result,
+      provider: route.provider,
+      repository: route.repository,
+    });
+  const openedId = engagementScopedReviewer ? null : (route.checkId ?? page.checks[0]?.id ?? null);
   let selected: Check | undefined;
   let selectedRetentionDueAt: string | null | undefined;
   let detailFailed = false;

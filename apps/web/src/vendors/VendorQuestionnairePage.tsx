@@ -1,3 +1,4 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
@@ -33,6 +34,8 @@ import {
   TightStack,
   type FactItem,
 } from "../ui/layout";
+import { usePageHostContext } from "../ui/layout/PageHostContext";
+import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -82,6 +85,7 @@ const QUESTIONNAIRE_DOCUMENT_FIELD_ID = "vendor-questionnaire-document";
 export interface QuestionnaireReviewHandoff {
   questionnaire: DocumentVersionChoice | null;
   findings: ReviewFindingDraft[];
+  draftAnswerCount: number;
 }
 
 type QuestionnairePageOverlay =
@@ -115,6 +119,7 @@ function QuestionField({
   value,
   triggeredRule,
   narrow,
+  isReadOnly = false,
   onChange,
   onClear,
 }: {
@@ -122,9 +127,11 @@ function QuestionField({
   value: QuestionnaireAnswerValue | undefined;
   triggeredRule: TriggeredFindingRule | undefined;
   narrow: boolean;
+  isReadOnly?: boolean;
   onChange: (value: QuestionnaireAnswerValue) => void;
   onClear: () => void;
 }) {
+  const [guidanceOpen, setGuidanceOpen] = useState(false);
   const label = question.text;
   const conditionNote = question.conditionalOn?.note.trim() || undefined;
   const scalarValue = typeof value === "string" ? value : "";
@@ -143,13 +150,14 @@ function QuestionField({
             <RadioList
               label={label}
               value={scalarValue}
+              isDisabled={isReadOnly}
               orientation={narrow ? "vertical" : "horizontal"}
               onChange={(next) => onChange(next)}
             >
               <RadioListItem value="yes" label="Yes" />
               <RadioListItem value="no" label="No" />
             </RadioList>
-            {scalarValue && (
+            {scalarValue && !isReadOnly && (
               <Actions align="end">
                 <Button label="Clear" aria-label={`Clear answer for ${question.text}`} variant="ghost" onClick={onClear} />
               </Actions>
@@ -162,6 +170,7 @@ function QuestionField({
             <RadioList
               label={label}
               value={scalarValue}
+              isDisabled={isReadOnly}
               orientation={narrow ? "vertical" : "horizontal"}
               onChange={(next) => onChange(next)}
             >
@@ -169,32 +178,46 @@ function QuestionField({
               <RadioListItem value="no" label="No" />
               <RadioListItem value="na" label="Not applicable" />
             </RadioList>
-            {scalarValue && (
+            {scalarValue && !isReadOnly && (
               <Actions align="end">
                 <Button label="Clear" aria-label={`Clear answer for ${question.text}`} variant="ghost" onClick={onClear} />
               </Actions>
             )}
           </TightStack>
         );
-      case "single_choice":
+      case "single_choice": {
+        const choiceOptions = (question.options ?? []).map((option) => ({ value: option.id, label: option.label }));
+        if (isReadOnly) {
+          return (
+            <Selector
+              label={label}
+              placeholder="Choose an answer"
+              value={scalarValue}
+              isDisabled
+              options={choiceOptions}
+            />
+          );
+        }
         return (
           <Selector
             label={label}
             placeholder="Choose an answer"
             value={scalarValue || null}
             hasClear
-            options={(question.options ?? []).map((option) => ({ value: option.id, label: option.label }))}
+            options={choiceOptions}
             onChange={(next) => {
               if (next) onChange(next);
               else onClear();
             }}
           />
         );
+      }
       case "multi_choice":
         return (
           <CheckboxList
             label={label}
             value={listValue}
+            isDisabled={isReadOnly}
             onChange={(next) => onChange(next)}
           >
             {(question.options ?? []).map((option) => (
@@ -207,6 +230,7 @@ function QuestionField({
           <DateField
             label={label}
             value={scalarValue ? toDateValue(scalarValue) : undefined}
+            isDisabled={isReadOnly}
             onChange={(next) => {
               if (next) onChange(next);
               else onClear();
@@ -219,6 +243,7 @@ function QuestionField({
             label={label}
             placeholder="Document title or https://..."
             value={scalarValue}
+            isDisabled={isReadOnly}
             status={lengthStatus}
             onChange={(next) => onChange(next)}
             onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
@@ -229,6 +254,7 @@ function QuestionField({
           <TextInput
             label={label}
             value={scalarValue}
+            isDisabled={isReadOnly}
             status={lengthStatus}
             onChange={(next) => onChange(next)}
             onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
@@ -244,25 +270,28 @@ function QuestionField({
         <StatusMark
           form="attention"
           label="Finding rule triggered"
-          detail={triggeredRule.findingTrigger}
+          detail={[triggeredRule.suggestedTitle, triggeredRule.findingTrigger]}
         />
       )}
       <Collapsible
-        defaultIsOpen={false}
+        isOpen={guidanceOpen}
+        onOpenChange={setGuidanceOpen}
         trigger={(
           <Text as="span" type="supporting" color="secondary">
-            Evidence and rule<VisuallyHidden> for {question.text}</VisuallyHidden>
+            {guidanceOpen ? "Hide guidance" : "Guidance"}<VisuallyHidden> for {question.text}</VisuallyHidden>
           </Text>
         )}
       >
-        <Facts
-          placement="stack"
-          items={[
-            ...(conditionNote ? [{ label: "Applies when", value: <Text>{conditionNote}</Text> }] : []),
-            { label: "Evidence expected", value: <Text>{question.evidenceExpected}</Text> },
-            { label: "Finding rule", value: <Text>{question.findingTrigger}</Text> },
-          ]}
-        />
+        <ContentStack>
+          <Facts
+            placement="stack"
+            items={[
+              ...(conditionNote ? [{ label: "Applies when", value: <Text>{conditionNote}</Text> }] : []),
+              { label: "Evidence expected", value: <Text>{question.evidenceExpected}</Text> },
+              { label: "Finding rule", value: <Text>{question.findingTrigger}</Text> },
+            ]}
+          />
+        </ContentStack>
       </Collapsible>
     </TightStack>
   );
@@ -296,6 +325,7 @@ export function VendorQuestionnairePage({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const host = usePageHostContext();
   const detail = state.data;
   const vendorId = detail?.vendor.id;
   useRecordTitle(detail ? `Review questionnaire · ${detail.vendor.name}` : "Review questionnaire");
@@ -318,12 +348,19 @@ export function VendorQuestionnairePage({
       <BreadcrumbItem isCurrent>Review questionnaire</BreadcrumbItem>
     </Breadcrumbs>
   );
+  const resolvedCrumbs = (
+    <WayfindingBreadcrumbs
+      areaBreadcrumbs={host?.areaBreadcrumbs}
+      screenBreadcrumbs={crumbs}
+      breadcrumbSuffix={host?.breadcrumbSuffix}
+    />
+  );
 
   if (state.status === "missing") {
     return (
       <Page type="record" hideHeader>
         <ContentStack>
-          {crumbs}
+          {resolvedCrumbs}
           <EmptyState
             headingLevel={1}
             title="Vendor not found"
@@ -340,7 +377,7 @@ export function VendorQuestionnairePage({
       return (
         <Page type="record" hideHeader>
           <ContentStack>
-            {crumbs}
+            {resolvedCrumbs}
             <PageSkeleton kind="record" label="Loading review questionnaire" />
           </ContentStack>
         </Page>
@@ -441,9 +478,10 @@ function LoadedQuestionnairePage({
   }, [overlay]);
 
   const scopeKey = `${vendor.id}:${vendor.revision}`;
+  const readOnly = vm.effectivelyEnded;
   const actionsBlocked = vm.isUpdating || vm.refreshFailed || vm.isPlaceholderData;
   const staleReason = vm.refreshFailed
-    ? isVendorEnded
+    ? readOnly
       ? "Retry updating conditional questions before exporting."
       : "Retry updating conditional questions before exporting or continuing."
     : (vm.isUpdating || vm.isPlaceholderData)
@@ -499,7 +537,7 @@ function LoadedQuestionnairePage({
       const addedRule = vm.triggeredById.get(addedRules[0]!);
       messages.push(
         addedRule
-          ? `Finding rule triggered: ${addedRule.questionText} ${currentTriggered.size} triggered finding ${currentTriggered.size === 1 ? "rule" : "rules"} in total.`
+          ? `Finding rule triggered: ${addedRule.suggestedTitle}. ${currentTriggered.size} triggered finding ${currentTriggered.size === 1 ? "rule" : "rules"} in total.`
           : `1 finding rule triggered. ${currentTriggered.size} in total.`,
       );
     } else if (addedRules.length > 0) {
@@ -559,7 +597,7 @@ function LoadedQuestionnairePage({
   }
 
   async function handleContinueToReview() {
-    if (isVendorEnded || actionsBlocked || continuing || vm.draftSaveFailed || vm.clearFailed || vm.isClearingDraft || vm.hasInvalidAnswer) {
+    if (readOnly || actionsBlocked || continuing || vm.draftSaveFailed || vm.clearFailed || vm.isClearingDraft || vm.hasInvalidAnswer) {
       return;
     }
     setContinuing(true);
@@ -571,6 +609,7 @@ function LoadedQuestionnairePage({
         handoff: {
           questionnaire: vm.attachedDocument,
           findings: vm.selectedFindings,
+          draftAnswerCount: vm.answeredCount,
         },
       });
     } finally {
@@ -608,11 +647,15 @@ function LoadedQuestionnairePage({
 
   const domainOptions = vm.data
     ? [
+      ...vm.data.domains.map((domain) => {
+        const total = (vm.questionsByDomain.get(domain.id) ?? []).length;
+        const done = vm.answeredByDomain.get(domain.id) ?? 0;
+        return {
+          value: domain.id,
+          label: `${domain.title} (${done}/${total} answered)`,
+        };
+      }),
       { value: "all", label: `All domains (${vm.data.questions.length} questions)` },
-      ...vm.data.domains.map((domain) => ({
-        value: domain.id,
-        label: `${domain.title} (${(vm.questionsByDomain.get(domain.id) ?? []).length})`,
-      })),
     ]
     : [];
 
@@ -624,7 +667,11 @@ function LoadedQuestionnairePage({
         label: "Answered",
         value: <Text hasTabularNumbers>{vm.answeredCount} of {vm.data.questions.length}</Text>,
       },
-      ...(!isVendorEnded ? [{
+      {
+        label: "Triggered findings",
+        value: <Text hasTabularNumbers>{vm.triggeredRules.length}</Text>,
+      },
+      ...(!readOnly ? [{
         label: "Draft",
         value: vm.hasInvalidAnswer
           ? <StatusMark form="attention" label="Not saved" />
@@ -648,12 +695,22 @@ function LoadedQuestionnairePage({
   if (effectivePhase === "ready" && vm.refreshFailed) {
     readyFailureClauses.push("conditional questions could not be updated");
   }
-  if (effectivePhase === "ready" && vm.clearFailed) {
+  if (effectivePhase === "ready" && !readOnly && vm.clearFailed) {
     readyFailureClauses.push("the questionnaire draft could not be cleared");
-  } else if (effectivePhase === "ready" && vm.draftSaveFailed) {
+  } else if (effectivePhase === "ready" && !readOnly && vm.draftSaveFailed) {
     readyFailureClauses.push("draft answers could not be saved");
   }
   const notices: ReactNode[] = [];
+  if (effectivePhase === "ready" && readOnly) {
+    notices.push(
+      <Banner
+        key="ended"
+        status="info"
+        title="This vendor has ended"
+        description="This review questionnaire is read-only. Reopen the vendor from its record to edit answers."
+      />,
+    );
+  }
   if (readyFailureClauses.length > 0) {
     const isRetryingReadyFailure = (vm.refreshFailed && vm.isFetching)
       || (vm.draftSaveFailed && vm.isSavingDraft)
@@ -683,18 +740,19 @@ function LoadedQuestionnairePage({
   }
   const notice = notices.length > 0 ? <ContentStack>{notices}</ContentStack> : undefined;
 
-  const primaryAction = effectivePhase === "ready" && !isVendorEnded ? (
+  const readyToContinue = vm.answeredCount > 0 || vm.attachedDocument !== null;
+  const primaryAction = effectivePhase === "ready" && !readOnly ? (
     <Button
       ref={continueButtonRef}
       label="Continue to review"
-      variant="primary"
+      variant={readyToContinue ? "primary" : "secondary"}
       isDisabled={actionsBlocked || vm.draftSaveFailed || vm.clearFailed || vm.isClearingDraft || vm.hasInvalidAnswer}
       isLoading={continuing}
       onClick={() => void handleContinueToReview()}
     />
   ) : undefined;
 
-  const secondaryActions = effectivePhase === "ready" && !isVendorEnded && vm.hasDraftContent ? (
+  const secondaryActions = effectivePhase === "ready" && !readOnly && vm.hasDraftContent ? (
     <PageHeaderMenu
       label={`More actions for ${vendor.name} review questionnaire`}
       items={[
@@ -745,6 +803,7 @@ function LoadedQuestionnairePage({
             today={today}
             initialQuestionnaire={handoff.questionnaire}
             initialFindings={handoff.findings}
+            draftAnswerCount={handoff.draftAnswerCount}
             returnFocusFallbackRef={continueButtonRef}
             onClose={() => setOverlay(null)}
             onSaved={(message) => {
@@ -833,7 +892,7 @@ function LoadedQuestionnairePage({
         />
       ) : (
         <>
-          {!isVendorEnded && (
+          {!readOnly && (
             <Region
               title="Completed questionnaire"
               headingId={documentHeadingId}
@@ -872,14 +931,21 @@ function LoadedQuestionnairePage({
                 </>
               )}
             >
-              <DocumentVersionText value={vm.attachedDocument} />
+              <TightStack>
+                <DocumentVersionText value={vm.attachedDocument} />
+                {vm.answeredCount > 0 && vm.data.reviewMustExamineOneOf.includes("questionnaire") && (
+                  <Text type="supporting" color="secondary">
+                    Your in-app answers satisfy the questionnaire requirement for this tier. Attach a vendor-completed file only if you also received one.
+                  </Text>
+                )}
+              </TightStack>
             </Region>
           )}
           {vm.triggeredRules.length > 0 && (
             <Region
               title="Triggered finding rules"
               headingId={rulesHeadingId}
-              meta={!isVendorEnded ? `${vm.selectedFindings.length} of ${vm.triggeredRules.length} selected` : undefined}
+              meta={!readOnly ? `${vm.selectedFindings.length} of ${vm.triggeredRules.length} selected` : undefined}
             >
               <DividerRows aria-label="Triggered finding rules">
                 {vm.triggeredRules.map((rule) => (
@@ -888,10 +954,10 @@ function LoadedQuestionnairePage({
                       <StatusMark
                         form="attention"
                         label="Finding rule triggered"
-                        detail={[rule.questionText, rule.answerDisplay]}
+                        detail={[rule.suggestedTitle, rule.answerDisplay]}
                       />
                       <Text color="secondary">{rule.findingTrigger}</Text>
-                      {!isVendorEnded && (
+                      {!readOnly && (
                         <CheckboxInput
                           label="Include as review finding"
                           value={vm.isRuleIncluded(rule.questionId)}
@@ -921,19 +987,20 @@ function LoadedQuestionnairePage({
                   label="Domain"
                   value={vm.activeDomain}
                   options={domainOptions}
-                  onChange={(next) => vm.setSelectedDomain(next || "all")}
+                  onChange={(next) => vm.setSelectedDomain(next || null)}
                 />
               )}
               {vm.visibleDomains.map((domain) => {
                 const questions = vm.questionsByDomain.get(domain.id) ?? [];
                 if (questions.length === 0) return null;
+                const doneInDomain = vm.answeredByDomain.get(domain.id) ?? 0;
                 return (
                   <ContentStack key={domain.id} as="section" aria-label={domain.title}>
                     <Divider />
                     <InlineRow justify="between">
                       <Heading level={3}>{domain.title}</Heading>
                       <Text type="supporting" color="secondary" hasTabularNumbers>
-                        {questions.length} {questions.length === 1 ? "question" : "questions"}
+                        {doneInDomain} of {questions.length} answered
                       </Text>
                     </InlineRow>
                     {questions.map((question) => (
@@ -943,6 +1010,7 @@ function LoadedQuestionnairePage({
                         value={vm.answers[question.id]}
                         triggeredRule={vm.triggeredById.get(question.id)}
                         narrow={narrow}
+                        isReadOnly={readOnly}
                         onChange={(next) => vm.setAnswer(question.id, next)}
                         onClear={() => vm.clearAnswer(question.id)}
                       />
@@ -950,15 +1018,40 @@ function LoadedQuestionnairePage({
                   </ContentStack>
                 );
               })}
+              {vm.activeDomain !== "all" && vm.data.domains.length > 1 && (
+                <InlineRow justify="between">
+                  <Text type="supporting" color="secondary" hasTabularNumbers>
+                    Domain {vm.activeDomainIndex + 1} of {vm.data.domains.length}
+                  </Text>
+                  <Actions>
+                    {vm.previousDomainId && (
+                      <Button
+                        label="Previous domain"
+                        variant="secondary"
+                        onClick={() => vm.setSelectedDomain(vm.previousDomainId)}
+                      />
+                    )}
+                    {vm.nextDomainId && (
+                      <Button
+                        label="Next domain"
+                        variant="secondary"
+                        onClick={() => vm.setSelectedDomain(vm.nextDomainId)}
+                      />
+                    )}
+                  </Actions>
+                </InlineRow>
+              )}
               <Divider />
               <Collapsible
                 defaultIsOpen={false}
-                trigger={<Text as="span" type="supporting" color="secondary">Sources and licence</Text>}
+                trigger={<Text as="span" type="supporting" color="secondary">Sources and license</Text>}
               >
-                <TightStack>
-                  <Text type="supporting" color="secondary">{vm.data.sourceNote}</Text>
-                  <Text type="supporting" color="secondary">{vm.data.licenceNote}</Text>
-                </TightStack>
+                <ContentStack>
+                  <TightStack>
+                    <Text type="supporting" color="secondary">{vm.data.sourceNote}</Text>
+                    <Text type="supporting" color="secondary">{vm.data.licenceNote}</Text>
+                  </TightStack>
+                </ContentStack>
               </Collapsible>
             </ContentStack>
           </Region>

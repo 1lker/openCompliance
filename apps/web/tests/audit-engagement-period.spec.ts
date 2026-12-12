@@ -400,6 +400,6 @@ test("an engagement shows the server's period state next to its audit team state
   await page.getByRole("dialog", { name: "Quarterly review" }).getByRole("link", { name: "Open full record" }).click();
   const detail = page.getByLabel("Quarterly review", { exact: true });
   await expect(detail.getByText("Released", { exact: true }).first()).toBeVisible();
-  await expect(detail.locator('[data-status-form="plain"] time[datetime="2026-04-01"]')).toBeVisible();
+  await expect(detail.locator('[data-status-form="plain"] time[datetime="2026-03-31"]')).toBeVisible();
   await expect(detail.getByText("Period in progress")).toHaveCount(0);
 });

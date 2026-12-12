@@ -18,6 +18,7 @@ const OWNER_FILTERS = [
   'src/controls/ControlRegister.tsx: <Selector label="Owner">',
   'src/risk-register/RiskRegister.tsx: <Selector label="Owner">',
   'src/vendors/VendorList.tsx: <MultiSelector label="Owner">',
+  'src/policies/PolicyRegister.tsx: <MultiSelector label="Owner">',
 ];
 
 function sources(dir: string): string[] {

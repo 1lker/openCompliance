@@ -10,6 +10,7 @@ import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
+import { TextArea } from "@astryxdesign/core/TextArea";
 import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -39,7 +40,7 @@ import { useReportInnerSidebar } from "../ui/layout/RailInnerSidebarContext";
 import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { Mark } from "../ui/marks/Mark";
-import { ReasonDialog } from "../ui/overlay/Dialogs";
+import { FormDialog } from "../ui/overlay/Dialogs";
 import {
   ACTIVE_MODAL_SELECTOR,
   focusAfterClosingModals,
@@ -51,6 +52,7 @@ import { PageHeaderMenu } from "../ui/PageHeader";
 import { Person, personName, personStatus, type PersonRecord } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { Region } from "../ui/Region";
+import { DispositionText } from "../ui/status/DispositionText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { meets } from "../workspace-session/capabilities";
 import OneTimeCodeDialog from "../members/OneTimeCodeDialog";
@@ -63,7 +65,7 @@ import AddEvidenceDrawer from "./AddEvidenceDrawer";
 import AssuranceChanges from "./AssuranceChanges";
 import { assuranceLabel, isAuditTypeStated, isPointInTime, type EngagementScopeEntry } from "./assurance";
 import ControlInspectDrawer from "./ControlInspectDrawer";
-import { EngagementCommandDialogs, type EngagementDialog } from "./EngagementCommandDialogs";
+import { EngagementCommandDialogs, REASON_DESCRIPTION, type EngagementDialog } from "./EngagementCommandDialogs";
 import EngagementContinuity from "./EngagementContinuity";
 import { EngagementFeedbackSection } from "./EngagementFeedbackSection";
 import EngagementGitHubWindow from "./EngagementGitHubWindow";
@@ -85,6 +87,7 @@ import {
   formatSelectionLabel,
   isReviewerInspectableSelection,
   isTombstonedUnredactedCheck,
+  dayBefore,
   latestDispositionsByTarget,
   parseEngagementSection,
   pinnedSelectionLabel,
@@ -333,7 +336,11 @@ export function EngagementDetailSheet({
   const [pendingDetailFocus, setPendingDetailFocus] = useState<{ itemKey: string; nonce: number } | null>(null);
   const [exporting, setExporting] = useState(false);
   const [signingConfigured, setSigningConfigured] = useState(false);
+  const [continuityStatus, setContinuityStatus] = useState<{ githubConnected: boolean; hasContent: boolean } | null>(null);
   const lastClickedButtonRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    setContinuityStatus(null);
+  }, [engagementId]);
   const policyInspectOpenerRef = useRef<HTMLElement | null>(null);
   const pendingInspectFocusRestoreRef = useRef(false);
   const inspectFocusCleanupRef = useRef<(() => void) | null>(null);
@@ -545,6 +552,7 @@ export function EngagementDetailSheet({
   );
   const {
     entries: feedbackEntries,
+    followUpStates: feedbackFollowUpStates,
     nextBefore: feedbackNextBefore,
     loading: feedbackLoading,
     loadingMore: feedbackLoadingMore,
@@ -1153,8 +1161,7 @@ export function EngagementDetailSheet({
       ) : (
         <MetadataListItem label="Period (UTC)">
           <Text hasTabularNumbers>
-            <DateText value={engagement.periodFrom} /> (inclusive) to{" "}
-            <DateText value={engagement.periodUntil} /> (exclusive)
+            <DateText value={engagement.periodFrom} /> – <DateText value={dayBefore(engagement.periodUntil)} />
           </Text>
         </MetadataListItem>
       )}
@@ -1192,6 +1199,8 @@ export function EngagementDetailSheet({
         open={revokeOpen ? "revoke" : dialog}
         engagement={engagement}
         reviewers={detail.reviewers}
+        reviewSummary={detail.reviewSummary}
+        isReviewer={access.role === "reviewer"}
         menuTriggerRef={actionsMenuRef}
         busy={team.busy || revokeBusy}
         error={revokeOpen ? revokeError : team.error}
@@ -1249,26 +1258,36 @@ export function EngagementDetailSheet({
         />
       )}
 
-      <ReasonDialog
+      <FormDialog
         isOpen={withdrawingSelection !== undefined}
         onClose={closeWithdrawSelection}
         title={withdrawingSelection
           ? `Withdraw "${pinnedSelectionLabel(withdrawingSelection)}"?`
           : "Withdraw access?"}
-        consequence={withdrawingSelection
-          ? `The reviewer will no longer be able to read ${pinnedSelectionLabel(withdrawingSelection)}. Earlier exported handoff history remains immutable and this engagement records the withdrawal.`
-          : undefined}
-        reasonLabel="Reason"
-        reasonPlaceholder="Explain why reviewer access is being withdrawn"
-        reasonValue={withdrawReason}
-        onReasonChange={setWithdrawReason}
-        reasonError={withdrawSubmitted ? withdrawReasonError : undefined}
-        actionLabel="Withdraw access"
-        actionVariant="destructive"
+        submitLabel="Withdraw access"
+        submitVariant="destructive"
+        autoFocusCancel
         isSubmitting={withdrawBusy}
+        disabledReason={withdrawReasonError}
         error={withdrawError || undefined}
         onSubmit={() => void confirmWithdrawSelection()}
-      />
+      >
+        {withdrawingSelection && (
+          <Text as="p">
+            The reviewer will no longer be able to read {pinnedSelectionLabel(withdrawingSelection)}. Earlier exported handoff history remains immutable and this engagement records the withdrawal.
+          </Text>
+        )}
+        <TextArea
+          label="Reason"
+          placeholder="Explain why reviewer access is being withdrawn"
+          description={REASON_DESCRIPTION}
+          value={withdrawReason}
+          onChange={setWithdrawReason}
+          maxLength={TEXT_MAX}
+          isDisabled={withdrawBusy}
+          status={withdrawSubmitted && withdrawReasonError ? { type: "error", message: withdrawReasonError } : undefined}
+        />
+      </FormDialog>
 
       <OverlayPresence value={operator && !locked && settingType}>
         <SetAuditTypeDialog
@@ -1486,6 +1505,7 @@ export function EngagementDetailSheet({
             onCommitted={(kind, recordedDisposition) => {
               refreshLedger();
               refreshDetail();
+              void queryClient.invalidateQueries({ queryKey: myWorkKeys.queue(access) });
               if (
                 kind === "disposition"
                 && recordedDisposition === "accepted"
@@ -1543,20 +1563,29 @@ export function EngagementDetailSheet({
   const hasIsoSoaSection = Boolean(selectedIsoSoa || (canAddEvidence && isIso27001Engagement));
   const hasRiskSnapshotsSection = selectedRiskSnapshots.length > 0 || (canAddEvidence && isIso27001Engagement);
   const hasGitHubWindowSection = canReadPinned && (access.role === "operator" || Boolean(detail.githubWindowSample));
-  const hasGovernanceSection = Boolean(
+  const hasPinnedPoliciesOrScope = Boolean(
     pinnedPolicies.length > 0
     || pinnedPolicyRosters.length > 0
     || (detail.risks && detail.risks.length > 0)
-    || hasGovernanceRecords
     || (engagement.scopeEntries && engagement.scopeEntries.length > 0)
     || (engagement.assuranceChanges && engagement.assuranceChanges.length > 0)
-    || hasContinuitySection
     || hasIsoSoaSection
     || hasRiskSnapshotsSection
     || pinnedStatement
+    || Boolean(detail.githubWindowSample),
+  );
+  const hasGovernanceSection = Boolean(
+    hasPinnedPoliciesOrScope
+    || hasContinuitySection
     || hasGitHubWindowSection,
   );
   const hasFeedbackSection = hasFeedbackTargets;
+
+  const govRecordCount = canReadPinned
+    ? (detail.internalAudits?.length ?? 0)
+      + (detail.managementReviews?.length ?? 0)
+      + (detail.nonconformities?.length ?? 0)
+    : 0;
 
   const availableSections: { id: EngagementSectionId; label: string; endContent?: ReactNode }[] = [
     { id: "overview", label: "Overview" },
@@ -1573,6 +1602,17 @@ export function EngagementDetailSheet({
       }]
       : []),
     ...(hasGovernanceSection ? [{ id: "governance" as const, label: "Policies & scope" }] : []),
+    ...(hasGovernanceRecords
+      ? [{
+        id: "records" as const,
+        label: "Governance records",
+        endContent: (
+          <Text type="supporting" color="secondary" hasTabularNumbers>
+            {govRecordCount}
+          </Text>
+        ),
+      }]
+      : []),
     ...(hasFeedbackSection ? [{ id: "feedback" as const, label: "Reviewer feedback" }] : []),
     { id: "details", label: "Details" },
   ];
@@ -1591,6 +1631,7 @@ export function EngagementDetailSheet({
   const showTeam = activeSection === "team" && hasTeamSection;
   const showEvidence = activeSection === "evidence" && hasEvidenceSection;
   const showGovernance = activeSection === "governance" && hasGovernanceSection;
+  const showRecords = activeSection === "records" && hasGovernanceRecords;
   const showFeedback = activeSection === "feedback" && hasFeedbackSection;
   const showDetails = activeSection === "details";
 
@@ -1622,11 +1663,6 @@ export function EngagementDetailSheet({
     pinnedControls.length > 0 ? pluralCount(pinnedControls.length, "control") : false,
   ].filter((item): item is string => Boolean(item));
 
-  const govRecordCount = canReadPinned
-    ? (detail.internalAudits?.length ?? 0)
-      + (detail.managementReviews?.length ?? 0)
-      + (detail.nonconformities?.length ?? 0)
-    : 0;
   const scopeCount = engagement.scopeEntries?.length ?? 0;
   const assuranceChangeCount = engagement.assuranceChanges?.length ?? 0;
   const governanceParts = [
@@ -1647,6 +1683,8 @@ export function EngagementDetailSheet({
   const accessScheduled = !locked && engagement.state === "access_scheduled";
   const reviewOpen = !draft && !locked && !accessEnded && !accessScheduled;
   const openFollowUpCount = engagement.openFollowUps ?? 0;
+  const answeredFollowUpCount = Math.min(openFollowUpCount, engagement.answeredFollowUps ?? 0);
+  const unansweredFollowUpCount = Math.max(0, openFollowUpCount - answeredFollowUpCount);
   const flaggedCount = canReadPinned ? (detail.reviewSummary?.flagged ?? 0) : 0;
   const waitingForReviewCount = canReadPinned ? (detail.reviewSummary?.waitingForReview ?? 0) : 0;
   const missingCheckRedactionsCount = selections.filter(
@@ -1697,14 +1735,29 @@ export function EngagementDetailSheet({
         section: hasEvidenceSection ? ("evidence" as const) : undefined,
       }]
       : []),
-    ...(!locked && !accessScheduled && openFollowUpCount > 0
+    ...(!locked && !accessScheduled && unansweredFollowUpCount > 0
       ? [{
         id: "open-follow-ups",
         form: "attention" as const,
-        label: pluralCount(openFollowUpCount, "open follow-up"),
+        label: pluralCount(
+          unansweredFollowUpCount,
+          "open follow-up waiting on operator",
+          "open follow-ups waiting on operator",
+        ),
         detail: operator
-          ? "Reviewer questions waiting for a response."
-          : "Follow-up threads still open on this engagement.",
+          ? "Reviewer questions waiting for your response."
+          : "Questions waiting for an operator response.",
+        section: hasFeedbackSection ? ("feedback" as const) : undefined,
+      }]
+      : []),
+    ...(!locked && !accessScheduled && answeredFollowUpCount > 0
+      ? [{
+        id: "answered-follow-ups",
+        form: operator ? ("progress" as const) : ("attention" as const),
+        label: pluralCount(answeredFollowUpCount, "answered follow-up"),
+        detail: operator
+          ? "Responded — waiting on reviewer verification."
+          : "Operator responded — review and resolve.",
         section: hasFeedbackSection ? ("feedback" as const) : undefined,
       }]
       : []),
@@ -2033,7 +2086,48 @@ export function EngagementDetailSheet({
                       const isTombstoned = selection.kind === "check" && Boolean(selection.tombstonedAt) && !redaction;
                       const hideReviewerOpen = access.role === "reviewer" && (isWithdrawn || isRedactionMissing);
                       const showWithdrawMenu = canManageProgram && !locked && !isWithdrawn;
+                      const itemDisposition = !isWithdrawn ? dispositionsByTarget.get(key) : undefined;
+                      const itemOpenFollowUps = !isWithdrawn
+                        ? followUpsForTarget(feedbackEntries, selection)
+                          .map((entry) => ({
+                            ...entry,
+                            turnState: feedbackFollowUpStates[entry.id]
+                              ?? (entry.resolved
+                                ? "resolved"
+                                : entry.replyCount > 0
+                                  ? "waiting_on_reviewer"
+                                  : "waiting_on_operator"),
+                          }))
+                          .filter((entry) => entry.turnState !== "resolved")
+                        : [];
+                      const firstOpenFollowUp = itemOpenFollowUps[0];
                       const supportingItems = [
+                        itemDisposition ? (
+                          <DispositionText
+                            key="disposition"
+                            disposition={itemDisposition.disposition}
+                          />
+                        ) : false,
+                        firstOpenFollowUp ? (
+                          <Link
+                            key="follow-up"
+                            href={engagementHref({
+                              engagementId: engagement.id,
+                              section: "feedback",
+                              followUpId: firstOpenFollowUp.id,
+                            })}
+                            hasUnderline
+                            onClick={(event) => {
+                              if (!isPlainLinkClick(event)) return;
+                              event.preventDefault();
+                              onOpenFollowUp(firstOpenFollowUp.id);
+                            }}
+                          >
+                            {firstOpenFollowUp.turnState === "waiting_on_reviewer"
+                              ? "Answered follow-up"
+                              : "Open follow-up"}
+                          </Link>
+                        ) : false,
                         selfReported ? SELF_REPORTED : false,
                         redaction ? (
                           <Fragment key="redacted-digest">
@@ -2196,7 +2290,6 @@ export function EngagementDetailSheet({
               {pinnedPolicies.length > 0 && (
                 <PinnedPolicies
                   items={pinnedPolicies}
-                  pointInTime={isPointInTime(engagement.assuranceType)}
                   dispositions={dispositionsByTarget}
                   activePolicy={inspectedPolicy}
                   onInspect={(policy) => openPolicyInspect({ policyId: policy.policyId, revision: policy.revision })}
@@ -2217,15 +2310,6 @@ export function EngagementDetailSheet({
                   items={detail.risks}
                   dispositions={dispositionsByTarget}
                   onOpenFeedback={canReviewSelections ? openFeedbackDrawer : undefined}
-                />
-              )}
-
-              {hasGovernanceRecords && (
-                <PinnedGovernanceRecords
-                  engagementId={engagement.id}
-                  internalAudits={detail.internalAudits ?? []}
-                  managementReviews={detail.managementReviews ?? []}
-                  nonconformities={detail.nonconformities ?? []}
                 />
               )}
 
@@ -2258,6 +2342,7 @@ export function EngagementDetailSheet({
                   engagementId={engagement.id}
                   periodState={engagement.periodState}
                   loadedAt={detailLoadedAt}
+                  onContinuityStatus={setContinuityStatus}
                   onAuthFailure={onAuthFailure}
                 />
               )}
@@ -2314,12 +2399,42 @@ export function EngagementDetailSheet({
                   key={engagement.id}
                   access={access}
                   detail={detail}
+                  githubConnected={continuityStatus?.githubConnected}
                   onSelectSample={onSelectSample}
                   onAuthFailure={onAuthFailure}
                   onRefresh={refreshDetail}
                 />
               )}
+
+              {!hasPinnedPoliciesOrScope
+                && (!hasContinuitySection || (continuityStatus !== null && !continuityStatus.hasContent))
+                && (!hasGitHubWindowSection || continuityStatus?.githubConnected === false) && (
+                <EmptyState
+                  headingLevel={2}
+                  title="No policies or scope pinned"
+                  description="Policies, acknowledgement rosters, program scope, and continuity records included in this engagement appear here."
+                  actions={canAddEvidence ? (
+                    <Button
+                      label="Add evidence"
+                      variant="secondary"
+                      onClick={() => {
+                        clearActiveDrawers();
+                        setAddingEvidence(true);
+                      }}
+                    />
+                  ) : undefined}
+                />
+              )}
             </>
+          )}
+
+          {showRecords && hasGovernanceRecords && (
+            <PinnedGovernanceRecords
+              engagementId={engagement.id}
+              internalAudits={detail.internalAudits ?? []}
+              managementReviews={detail.managementReviews ?? []}
+              nonconformities={detail.nonconformities ?? []}
+            />
           )}
 
           {showFeedback && requestedFollowUpId && hasFeedbackTargets && (
@@ -2331,7 +2446,11 @@ export function EngagementDetailSheet({
               refreshNonce={feedbackRefresh}
               onClose={onCloseFollowUp}
               onInspectSelection={inspectFeedbackTarget}
-              onFeedbackCommitted={refreshLedger}
+              onFeedbackCommitted={() => {
+                refreshLedger();
+                refreshDetail();
+                void queryClient.invalidateQueries({ queryKey: myWorkKeys.queue(access) });
+              }}
               onEngagementMissing={refreshDetail}
               onAuthFailure={onAuthFailure}
             />
@@ -2339,8 +2458,10 @@ export function EngagementDetailSheet({
 
           {showFeedback && hasFeedbackTargets && (
             <EngagementFeedbackSection
+              engagementId={engagement.id}
               titles={titles}
               entries={feedbackEntries}
+              followUpStates={feedbackFollowUpStates}
               nextBefore={feedbackNextBefore}
               loading={feedbackLoading}
               loadingMore={feedbackLoadingMore}

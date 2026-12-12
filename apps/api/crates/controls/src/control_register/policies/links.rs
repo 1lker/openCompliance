@@ -1022,7 +1022,20 @@ pub(crate) async fn for_controls_on(
         "SELECT linked.control_id, policy.id::text AS policy_id, head.title, head_state.state,
                 head.revision AS current_revision, in_force.revision AS in_force_revision,
                 CASE WHEN in_force.revision IS NOT NULL
-                     THEN COALESCE(periodic.next_review_on, publication.next_review_on) END AS next_review_on
+                     THEN program_policy_next_review_on(
+                         publication.effective_from,
+                         publication.next_review_on,
+                         COALESCE(publication.explicit_next_review, false),
+                         periodic.reviewed_at,
+                         periodic.next_review_on,
+                         COALESCE(periodic.explicit_next_review, false),
+                         CASE
+                             WHEN gov_before.found THEN gov_before.review_interval_months
+                             WHEN gov_after.found THEN gov_after.review_interval_months
+                             ELSE policy.review_interval_months
+                         END
+                     )
+                END AS next_review_on
          FROM (
              SELECT DISTINCT link.control_id, link.policy_id FROM program_policy_control_links link
              WHERE link.workspace_id = $1 AND link.control_id = ANY($2) AND link.linked_at < $4
@@ -1045,12 +1058,27 @@ pub(crate) async fn for_controls_on(
            ON (publication.workspace_id, publication.policy_id, publication.revision)
             = (policy.workspace_id, policy.id, in_force.revision)
          LEFT JOIN LATERAL (
-             SELECT review.next_review_on FROM program_policy_periodic_reviews review
+             SELECT review.reviewed_at, review.next_review_on, review.explicit_next_review
+             FROM program_policy_periodic_reviews review
              WHERE (review.workspace_id, review.policy_id, review.revision)
                  = (policy.workspace_id, policy.id, in_force.revision)
                AND review.reviewed_at < $4
              ORDER BY review.id DESC LIMIT 1
          ) periodic ON TRUE
+         LEFT JOIN LATERAL (
+             SELECT rev.review_interval_months, true AS found
+             FROM program_policy_governance_revisions rev
+             WHERE (rev.workspace_id, rev.policy_id) = (policy.workspace_id, policy.id)
+               AND rev.changed_at < $4
+             ORDER BY rev.revision DESC LIMIT 1
+         ) gov_before ON TRUE
+         LEFT JOIN LATERAL (
+             SELECT rev.previous_review_interval_months AS review_interval_months, true AS found
+             FROM program_policy_governance_revisions rev
+             WHERE (rev.workspace_id, rev.policy_id) = (policy.workspace_id, policy.id)
+               AND rev.changed_at >= $4
+             ORDER BY rev.revision ASC LIMIT 1
+         ) gov_after ON TRUE
          ORDER BY linked.control_id, policy.id",
     )
     .bind(&member.workspace_id)
@@ -1076,6 +1104,42 @@ pub(crate) async fn for_controls_on(
             });
     }
     Ok(by_control)
+}
+
+#[cfg(any(test, feature = "test-support"))]
+pub async fn for_controls_on_for_test(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    member_id: &str,
+    controls: &[i64],
+    day: NaiveDate,
+    before: DateTime<Utc>,
+) -> Result<HashMap<i64, Vec<(String, Option<NaiveDate>, bool)>>, AppError> {
+    let member = Member {
+        workspace_id: workspace_id.to_owned(),
+        member_id: member_id.to_owned(),
+        role: crate::access::Role::Operator,
+        presets: Vec::new(),
+    };
+    let by_control = for_controls_on(connection, &member, controls, day, before).await?;
+    Ok(by_control
+        .into_iter()
+        .map(|(control, standings)| {
+            (
+                control,
+                standings
+                    .into_iter()
+                    .map(|standing| {
+                        (
+                            standing.policy_id,
+                            standing.next_review_on,
+                            standing.review_due,
+                        )
+                    })
+                    .collect(),
+            )
+        })
+        .collect())
 }
 
 struct LinkPage {

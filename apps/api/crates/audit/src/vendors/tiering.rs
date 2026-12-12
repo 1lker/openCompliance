@@ -68,24 +68,34 @@ pub struct Tiering {
 }
 
 impl Tiering {
-    /// The tier for the data shared and a complete set of answers, or None when an answer is
-    /// missing, unknown or extra.
+    /// The tier for the data shared and answers, or None when a question that can raise the tier
+    /// above the data-shared baseline is missing, or when any supplied question or option is
+    /// unknown.
     pub(crate) fn tier(
         &self,
         data_shared: DataShared,
         answers: &BTreeMap<String, String>,
     ) -> Option<Tier> {
-        if answers.len() != self.questions.len() {
-            return None;
+        let baseline = *self.data_shared.tiers.get(&data_shared)?;
+        for key in answers.keys() {
+            if !self.questions.iter().any(|question| question.id == *key) {
+                return None;
+            }
         }
-        let mut tier = *self.data_shared.tiers.get(&data_shared)?;
+        let mut tier = baseline;
         for question in &self.questions {
-            let answer = answers.get(&question.id)?;
-            let option = question
-                .options
-                .iter()
-                .find(|option| &option.id == answer)?;
-            tier = tier.max(option.tier);
+            let can_raise = question.options.iter().any(|option| option.tier > baseline);
+            match answers.get(&question.id) {
+                Some(answer) => {
+                    let option = question
+                        .options
+                        .iter()
+                        .find(|option| &option.id == answer)?;
+                    tier = tier.max(option.tier);
+                }
+                None if can_raise => return None,
+                None => {}
+            }
         }
         Some(tier)
     }
@@ -503,5 +513,66 @@ mod tests {
             vec![ExaminedKind::Report, ExaminedKind::Certificate]
         );
         assert!(tiering.review_must_examine_one_of(Tier::Low).is_empty());
+    }
+
+    #[test]
+    fn tier_allows_omitting_questions_that_cannot_raise_the_baseline() {
+        let tiering = parse(&fixture_json().to_string()).unwrap();
+
+        // For Internal (baseline Medium), service_dependency maxes at Medium so it may be omitted,
+        // while system_access has an Admin (High) option and stays required.
+        assert_eq!(
+            tiering.tier(DataShared::Internal, &answers(&[("system_access", "no")])),
+            Some(Tier::Medium)
+        );
+        assert_eq!(
+            tiering.tier(
+                DataShared::Internal,
+                &answers(&[("system_access", "admin")])
+            ),
+            Some(Tier::High)
+        );
+        assert_eq!(
+            tiering.tier(
+                DataShared::Internal,
+                &answers(&[("service_dependency", "yes")])
+            ),
+            None
+        );
+
+        // For Personal / SpecialCategory (baseline High), no question can raise the tier further.
+        assert_eq!(
+            tiering.tier(DataShared::Personal, &answers(&[])),
+            Some(Tier::High)
+        );
+        assert_eq!(
+            tiering.tier(DataShared::SpecialCategory, &answers(&[])),
+            Some(Tier::High)
+        );
+        // Unknown question IDs or option IDs are still rejected even when baseline is High.
+        assert_eq!(
+            tiering.tier(DataShared::Personal, &answers(&[("unknown", "yes")])),
+            None
+        );
+        assert_eq!(
+            tiering.tier(
+                DataShared::Personal,
+                &answers(&[("system_access", "bogus")])
+            ),
+            None
+        );
+
+        // In the shipped rule, both questions cap at Medium so Internal/Personal/SpecialCategory
+        // accept empty answers while None still requires both questions.
+        let shipped = rule().unwrap();
+        assert_eq!(shipped.tier(DataShared::None, &answers(&[])), None);
+        assert_eq!(
+            shipped.tier(DataShared::Internal, &answers(&[])),
+            Some(Tier::Medium)
+        );
+        assert_eq!(
+            shipped.tier(DataShared::Personal, &answers(&[])),
+            Some(Tier::High)
+        );
     }
 }

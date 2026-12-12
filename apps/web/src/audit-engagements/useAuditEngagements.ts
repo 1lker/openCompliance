@@ -4,14 +4,15 @@ import { sameMemberScope } from "../shared/access";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { listAuditEngagements } from "./transport";
-import type { AuditEngagement } from "./types";
+import type { AuditEngagement, AuditEngagementListFilters } from "./types";
 
-/** Owns the engagements list lifecycle, URL-backed cursor pagination, and access-scope clearing. */
+/** Owns the engagements list lifecycle, URL-backed cursor pagination, filters, and access-scope clearing. */
 export function useAuditEngagements({
   access,
   verifyingNavigation,
   enabled = true,
   urlAfter,
+  filters,
   onAfterChange,
   onAccessChange,
 }: {
@@ -19,6 +20,7 @@ export function useAuditEngagements({
   verifyingNavigation: boolean;
   enabled?: boolean;
   urlAfter?: string;
+  filters?: AuditEngagementListFilters;
   onAfterChange: (after?: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
@@ -28,6 +30,7 @@ export function useAuditEngagements({
   const [loadedAt, setLoadedAt] = useState<string>();
   const [loading, setLoading] = useState(true);
   const [loadingPage, setLoadingPage] = useState(false);
+  const [fetchedFiltersKey, setFetchedFiltersKey] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
   const [unavailableForRole, setUnavailableForRole] = useState(access.role === "tester");
   const [errorMessage, setErrorMessage] = useState("");
@@ -44,11 +47,16 @@ export function useAuditEngagements({
   urlAfterRef.current = urlAfter;
   const onAfterChangeRef = useRef(onAfterChange);
   onAfterChangeRef.current = onAfterChange;
+  const filterQ = filters?.q?.trim() || undefined;
+  const filterState = filters?.state || undefined;
+  const currentFiltersKey = JSON.stringify({ q: filterQ ?? "", state: filterState ?? "" });
   const prevEffectDepsRef = useRef<{
     access: WorkspaceAccess;
     attempt: number;
     enabled: boolean;
     verifyingNavigation: boolean;
+    filterQ?: string;
+    filterState?: AuditEngagementListFilters["state"];
   } | null>(null);
 
   const clearListState = useCallback(() => {
@@ -60,6 +68,7 @@ export function useAuditEngagements({
     setCursors([]);
     setNextAfter(null);
     setLoadedAt(undefined);
+    setFetchedFiltersKey(null);
     setLoadingPage(false);
     setStale(false);
     setErrorMessage("");
@@ -108,6 +117,7 @@ export function useAuditEngagements({
     void listAuditEngagements(
       targetAfter,
       withRequestTimeout(controller.signal),
+      filterQ || filterState ? { q: filterQ, state: filterState } : undefined,
     ).then(
       (pageData) => {
         if (controller.signal.aborted || fetchIdRef.current !== fetchId) return;
@@ -123,6 +133,7 @@ export function useAuditEngagements({
         setEngagements(pageData.engagements);
         setNextAfter(pageData.nextAfter ?? null);
         setLoadedAt(new Date().toISOString());
+        setFetchedFiltersKey(currentFiltersKey);
         setLoading(false);
         setLoadingPage(false);
         setErrorMessage("");
@@ -155,16 +166,19 @@ export function useAuditEngagements({
         }
       },
     );
-  }, [access, clearListState, handleAuthFailure]);
+  }, [access, clearListState, currentFiltersKey, filterQ, filterState, handleAuthFailure]);
 
   useEffect(() => {
     const prev = prevEffectDepsRef.current;
+    const filtersChanged = prev !== null
+      && (prev.filterQ !== filterQ || prev.filterState !== filterState);
     const onlyUrlAfterChanged = prev !== null
       && prev.access === access
       && prev.attempt === attempt
       && prev.enabled === enabled
-      && prev.verifyingNavigation === verifyingNavigation;
-    prevEffectDepsRef.current = { access, attempt, enabled, verifyingNavigation };
+      && prev.verifyingNavigation === verifyingNavigation
+      && !filtersChanged;
+    prevEffectDepsRef.current = { access, attempt, enabled, verifyingNavigation, filterQ, filterState };
 
     if (!enabled || verifyingNavigation) {
       controllerRef.current?.abort();
@@ -183,21 +197,24 @@ export function useAuditEngagements({
       return;
     }
 
-    const nextCursors = !urlAfter
+    const nextCursors = filtersChanged || !urlAfter
       ? []
       : cursorsRef.current.at(-1) === urlAfter
         ? cursorsRef.current
         : cursorsRef.current.includes(urlAfter)
           ? cursorsRef.current.slice(0, cursorsRef.current.indexOf(urlAfter) + 1)
           : [urlAfter];
+    if (filtersChanged && urlAfter) {
+      onAfterChangeRef.current(undefined);
+    }
     if (nextCursors !== cursorsRef.current) {
       cursorsRef.current = nextCursors;
-      committedAfterRef.current = urlAfter;
+      committedAfterRef.current = nextCursors.at(-1);
       setCursors(nextCursors);
     }
 
     runFetch(nextCursors, false);
-  }, [access, attempt, enabled, runFetch, urlAfter, verifyingNavigation]);
+  }, [access, attempt, enabled, filterQ, filterState, runFetch, urlAfter, verifyingNavigation]);
 
   useEffect(() => () => {
     controllerRef.current?.abort();
@@ -236,6 +253,7 @@ export function useAuditEngagements({
 
   const page = cursors.length + 1;
   const hasMore = nextAfter !== null;
+  const filtersPending = Boolean(loadedAt && (loadingPage || fetchedFiltersKey !== currentFiltersKey));
 
   const goToPage = useCallback((target: number) => {
     if (loadingPage) return;
@@ -255,6 +273,7 @@ export function useAuditEngagements({
     loadedAt,
     loading,
     loadingPage,
+    filtersPending,
     stale,
     unavailableForRole,
     errorMessage,
