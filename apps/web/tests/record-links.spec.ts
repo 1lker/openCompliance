@@ -564,12 +564,12 @@ async function routeDocuments(page: Page, documents: EvidenceDocument[], limits:
   return detailReads;
 }
 
-test("a document link with a malformed ID replaces the list with Document unavailable and links back to documents", async ({ page }) => {
+test("a document link with a malformed ID replaces the list with Document not found and links back to documents", async ({ page }) => {
   await signedIn(page);
   const detailReads = await routeDocuments(page, [evidenceDocument], null);
 
   await page.goto("/evidence?section=documents&document=not-a-document");
-  await expect(page.getByRole("heading", { name: "Document unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Document not found" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
   expect(detailReads).toEqual([]);
   const back = page.getByRole("link", { name: "Back to documents", exact: true });
@@ -582,7 +582,7 @@ test("a document link with a malformed ID replaces the list with Document unavai
 test("a document ID past the largest record ID is never sent, and an ID the server refuses reads as not found, not as a failure to retry", async ({ page }) => {
   await signedIn(page);
   const detailReads = await routeDocuments(page, [evidenceDocument], storageLimits, 400);
-  const unavailable = page.getByRole("heading", { name: "Document unavailable" });
+  const unavailable = page.getByRole("heading", { name: "Document not found" });
 
   await page.goto("/evidence?section=documents&document=9999999999999999999");
   await expect(unavailable).toBeVisible();
@@ -600,13 +600,13 @@ test("a document link in a workspace with no documents still says the document i
     await signedIn(page);
     await routeDocuments(page, [], limits);
     await page.goto("/evidence?section=documents&document=not-a-document");
-    await expect(page.getByRole("heading", { name: "Document unavailable" }), String(limits)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Document not found" }), String(limits)).toBeVisible();
     await expect(page.getByRole("button", { name: "Upload document" }), String(limits)).toHaveCount(0);
     const back = page.getByRole("link", { name: "Back to documents", exact: true });
     await expect(back, String(limits)).toHaveAttribute("href", "/evidence?section=documents");
     await back.click();
     await expect(page).toHaveURL((url) => url.searchParams.get("section") === "documents" && !url.searchParams.has("document"));
-    await expect(page.getByRole("heading", { name: "Document unavailable" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Document not found" })).toHaveCount(0);
   }
 });
 
@@ -616,7 +616,7 @@ test("an empty document link shows the same selected state as any other link tha
 
   for (const link of ["/evidence?section=documents&document=not-a-document", "/evidence?section=documents&document="]) {
     await page.goto(link);
-    await expect(page.getByRole("heading", { name: "Document unavailable" }), link).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Document not found" }), link).toBeVisible();
     await expect(page.getByRole("button", { name: "Upload document" }), link).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Back to documents", exact: true }), link)
       .toHaveAttribute("href", "/evidence?section=documents");

@@ -564,7 +564,7 @@ test("keeps the filter and selected entry in the URL, opens them on load and ret
 
   await page.goto("/?view=program-scope&entry=99");
   const missingPeek = page.getByRole("dialog", { name: "Scope entry" });
-  await expect(missingPeek.getByRole("heading", { name: "Scope entry not found", level: 2 })).toBeVisible();
+  await expect(missingPeek.getByRole("heading", { name: "Scope entry not found", level: 3 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Program scope unavailable" })).toHaveCount(0);
 });
 

@@ -935,7 +935,7 @@ test("opening Upload new version from the peek hides the peek until the upload d
   await expect(peek).toBeVisible();
 });
 
-test("a missing document shows Document unavailable with a link back and hides Upload document", async ({ page }) => {
+test("a missing document shows Document not found with a link back and hides Upload document", async ({ page }) => {
   await sessions(page, operator);
   await page.route(documentsPath, (route) =>
     route.fulfill({ json: { access: operator, limits, documents: [reviewedDocument], total: 1, nextBefore: null } }));
@@ -943,7 +943,7 @@ test("a missing document shows Document unavailable with a link back and hides U
     route.fulfill({ status: 404, json: { error: "not_found" } }));
 
   await page.goto("/evidence?section=documents&document=999");
-  await expect(page.getByRole("heading", { name: "Document unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Document not found" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Back to documents" })).toHaveCount(0);
 
@@ -952,7 +952,7 @@ test("a missing document shows Document unavailable with a link back and hides U
   await back.click();
 
   await expect(page).toHaveURL((url) => url.searchParams.get("section") === "documents" && !url.searchParams.has("document"));
-  await expect(page.getByRole("heading", { name: "Document unavailable" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Document not found" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Upload document" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Access review" })).toBeVisible();
 });
