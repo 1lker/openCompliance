@@ -20,7 +20,6 @@ import {
   InlineFacts,
   InlineRow,
   MachineText,
-  Region,
   TightStack,
 } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -189,22 +188,15 @@ function RevisionEntry({ risk, previous }: { risk: Risk; previous?: Risk }) {
         </InlineFacts>
       </TightStack>
 
-      {risk.revision === 1 && <WrittenText as="p">{risk.riskStatement}</WrittenText>}
-
       {risk.revision > 1 && previous && changes.length > 0 && (
         <Facts placement="stack" aria-label="Changed fields">
           {changes.map((change) => (
             <MetadataListItem key={change.key} label={change.label}>
-              <TightStack>
-                <InlineRow wrap="nowrap" fill="end" vAlign="start">
-                  <Text type="supporting" color="secondary">Was</Text>
-                  {change.before}
-                </InlineRow>
-                <InlineRow wrap="nowrap" fill="end" vAlign="start">
-                  <Text type="supporting" color="secondary">Now</Text>
-                  {change.after}
-                </InlineRow>
-              </TightStack>
+              <InlineRow vAlign="start">
+                {change.before}
+                <Text color="secondary">→</Text>
+                {change.after}
+              </InlineRow>
             </MetadataListItem>
           ))}
         </Facts>
@@ -378,7 +370,7 @@ export default function RiskHistory({ current, access, onAccessError }: {
   }, [cursor, data]);
 
   return (
-    <Region title="Risk history" headingId="risk-history-heading">
+    <>
       {timeline.length > 0 ? (
         <DividerRows aria-label="Risk revisions">
           {timeline.map((entry) => (
@@ -394,7 +386,7 @@ export default function RiskHistory({ current, access, onAccessError }: {
           ))}
         </DividerRows>
       ) : data && revisions.length === 0 && (
-        <EmptyState isCompact headingLevel={3} title="No risk revisions recorded"
+        <EmptyState isCompact headingLevel={2} title="No risk revisions recorded"
           description="Reassessing this risk records each revision here." />
       )}
       <ScopePageActions
@@ -406,6 +398,6 @@ export default function RiskHistory({ current, access, onAccessError }: {
           readByHand(() => (cursor === null ? query.refetch() : query.fetchNextPage()));
         }}
       />
-    </Region>
+    </>
   );
 }

@@ -596,7 +596,7 @@ test("remediation task drawer omits Open request on that request's detail page a
 
   // 1. Opened from that same request's detail page: omit the redundant Open request link.
   await page.goto("/privacy/requests?request=212");
-  await page.getByRole("button", { name: "Open task", exact: true }).click();
+  await page.getByRole("button", { name: /Open task$/ }).click();
   const taskDrawer = page.getByRole("dialog", { name: "DSR-2026-012 · Customer billing service" });
   await expect(taskDrawer).toBeVisible();
   await expect(taskDrawer.getByText("Erasure", { exact: true })).toBeVisible();

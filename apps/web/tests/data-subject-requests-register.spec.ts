@@ -238,10 +238,12 @@ test("renders queue states, keeps filters in the URL across reload, and clears f
     const url = new URL(route.request().url());
     queries.push(url.search);
     const queueState = url.searchParams.get("queueState");
+    const verificationStatus = url.searchParams.get("verificationStatus");
     const search = (url.searchParams.get("search") ?? "").toLowerCase();
     const all = [overdueRow, dueSoonRow, closedLateRow];
     const filtered = all.filter((row) => {
       if (queueState && row.queueState !== queueState) return false;
+      if (verificationStatus && row.identityVerificationStatus !== verificationStatus) return false;
       if (search && !row.requesterRef.toLowerCase().includes(search) && !row.summary.toLowerCase().includes(search)) {
         return false;
       }
@@ -264,8 +266,9 @@ test("renders queue states, keeps filters in the URL across reload, and clears f
   await expect(table).toContainText("1 Dec 2026");
   await expect(table).not.toContainText("2026-12-01");
 
-  // Filter via facts strip link to Overdue and verify URL persistence across reload.
-  await page.getByRole("link", { name: /^Overdue:/ }).click();
+  // Filter by the State dropdown to Overdue and verify URL persistence across reload.
+  await page.getByRole("combobox", { name: "Queue state" }).click();
+  await page.getByRole("option", { name: /^Overdue/ }).click();
   await expect(page).toHaveURL(/queueState=overdue/);
   await expect(table).toContainText("DSR-2026-001");
   await expect(table).not.toContainText("DSR-2026-002");
@@ -285,6 +288,89 @@ test("renders queue states, keeps filters in the URL across reload, and clears f
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
   await expect(page).toHaveURL(/\/privacy\/requests$/);
   await expect(table).toContainText("DSR-2026-002");
+});
+
+const unableToVerifyRow = makeSummary({
+  id: "104",
+  requesterRef: "DSR-2026-004",
+  requestTypes: ["portability"],
+  identityVerificationStatus: "unable_to_verify",
+  queueState: "on_track",
+  receivedOn: "2026-11-20",
+  initialDueOn: "2026-12-20",
+  effectiveDueOn: "2026-12-20",
+});
+
+test("a request row shows identity verification as a labelled status mark only while it needs work", { tag: "@narrow" }, async ({ page }) => {
+  const states = [
+    { status: "requested", form: "plain", word: "Requested" },
+    { status: "pending", form: "plain", word: "Pending" },
+    { status: "unable_to_verify", form: "attention", word: "Unable to verify" },
+    { status: "verified", form: null, word: "Verified" },
+    { status: "not_needed", form: null, word: "Not needed" },
+  ] as const;
+  const rows = states.map((state, index) =>
+    makeSummary({
+      id: String(200 + index),
+      requesterRef: `DSR-2026-02${index}`,
+      identityVerificationStatus: state.status,
+      queueState: "on_track",
+    }),
+  );
+  await mockSession(page, privacyOperator);
+  await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) =>
+    route.fulfill({ json: makePage(privacyOperator, rows, { total: rows.length }) }),
+  );
+
+  await page.goto("/data-subject-requests");
+  const table = page.getByRole("table", { name: "Data subject requests" });
+
+  for (const [index, state] of states.entries()) {
+    const row = table
+      .getByRole("row")
+      .filter({ has: page.getByRole("link", { name: new RegExp(`DSR-2026-02${index}`) }) });
+    await expect(row).toBeVisible();
+    if (state.form) {
+      await expect(row.locator(`[data-status-form="${state.form}"]`, { hasText: state.word })).toHaveCount(1);
+      await expect(row).toContainText(new RegExp(`Verification\\s*${state.word}`));
+    } else {
+      await expect(row).not.toContainText("Verification");
+      await expect(row).not.toContainText(state.word);
+    }
+  }
+});
+
+test("the Verification filter narrows the register and the API query, and Clear filters restores it", async ({ page }) => {
+  await mockSession(page, privacyOperator);
+  const queries: string[] = [];
+  await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) => {
+    const url = new URL(route.request().url());
+    queries.push(url.search);
+    const verificationStatus = url.searchParams.get("verificationStatus");
+    const rows = [overdueRow, dueSoonRow, unableToVerifyRow].filter(
+      (row) => !verificationStatus || row.identityVerificationStatus === verificationStatus,
+    );
+    return route.fulfill({ json: makePage(privacyOperator, rows, { total: rows.length }) });
+  });
+
+  await page.goto("/data-subject-requests");
+  const table = page.getByRole("table", { name: "Data subject requests" });
+  await expect(table).toContainText("DSR-2026-001");
+  await expect(table).toContainText("DSR-2026-002");
+  await expect(table).toContainText("DSR-2026-004");
+
+  await page.getByRole("combobox", { name: "Identity verification" }).click();
+  await page.getByRole("option", { name: "Requested", exact: true }).click();
+  await expect(page).toHaveURL(/verificationStatus=requested/);
+  await expect(table).toContainText("DSR-2026-002");
+  await expect(table).not.toContainText("DSR-2026-001");
+  await expect(table).not.toContainText("DSR-2026-004");
+  expect(queries.some((query) => query.includes("verificationStatus=requested"))).toBe(true);
+
+  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  await expect(page).not.toHaveURL(/verificationStatus/);
+  await expect(table).toContainText("DSR-2026-001");
+  await expect(table).toContainText("DSR-2026-004");
 });
 
 test("pages forward and back using URL cursors", async ({ page }) => {
@@ -332,7 +418,8 @@ test("keeps already-loaded rows under an error banner and recovers on Retry", as
   await expect(table).toContainText("DSR-2026-001");
 
   // Trigger a refresh that fails: previous rows remain visible under a warning status banner.
-  await page.getByRole("link", { name: /^Due soon:/ }).click();
+  await page.getByRole("combobox", { name: "Queue state" }).click();
+  await page.getByRole("option", { name: /^Due soon/ }).click();
   const statusBanner = page.getByRole("status").filter({ hasText: /Could not refresh data subject requests/i });
   await expect(statusBanner).toBeVisible();
   await expect(table).toContainText("DSR-2026-001");
@@ -548,9 +635,11 @@ test("hides due-soon queue controls and retention run when unset, and saves or c
   });
 
   await page.goto("/data-subject-requests");
-  // Without a notification due-soon window, the Due soon fact is absent.
-  await expect(page.getByRole("link", { name: /^Due soon:/ })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /^Overdue:/ })).toBeVisible();
+  // Without a notification due-soon window, the Due soon option is absent.
+  await page.getByRole("combobox", { name: "Queue state" }).click();
+  await expect(page.getByRole("option", { name: /^Due soon/ })).toHaveCount(0);
+  await expect(page.getByRole("option", { name: /^Overdue/ })).toBeVisible();
+  await page.keyboard.press("Escape");
 
   // Without a retention period configured, Run retention anonymization is hidden from the header menu.
   await page.getByRole("button", { name: "More data subject request actions", exact: true }).click();
@@ -638,8 +727,10 @@ test("at 1024 px with scrollbars that take up width, the register settles on one
       if (message.type() === "error" && /Maximum update depth|errors\/185\b/.test(message.text())) errors.push(message.text());
     });
     await mockSession(page, privacyOperator);
+    // One long unbroken word in a request reference does not fit the wide Request column, so the register stacks.
+    const longRefRow = { ...closedLateRow, requesterRef: "DSR-2026-customer_workspace_billing_history_export_archive" };
     await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) =>
-      route.fulfill({ json: makePage(privacyOperator, [overdueRow, dueSoonRow, closedLateRow], { total: 3 }) }));
+      route.fulfill({ json: makePage(privacyOperator, [overdueRow, dueSoonRow, longRefRow], { total: 3 }) }));
 
     await page.goto("/data-subject-requests");
     const table = page.getByRole("table", { name: "Data subject requests" });
@@ -668,7 +759,7 @@ test("at 1024 px with scrollbars that take up width, the register settles on one
     });
     await page.setViewportSize({ width: 1024, height: fitHeight });
     await page.reload();
-    await expect(table).toContainText("DSR-2026-003");
+    await expect(table).toContainText("DSR-2026-customer_workspace_billing_history_export_archive");
     await expect.poll(settled).toEqual({ errors: [], columns: 1 });
   } finally {
     await browser.close();
