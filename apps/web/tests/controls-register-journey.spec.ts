@@ -1,7 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
-import type { Control, ControlFramework } from "../src/controls/transport";
 import { person } from "./support/people";
+
+type FrameworkRef = { id: string; name: string };
+type ControlFixture = Record<string, unknown> & { id: string; title: string };
 
 const operator: WorkspaceAccess = {
   workspaceId: "northwind",
@@ -15,10 +17,10 @@ const operator: WorkspaceAccess = {
 };
 
 const priya = person("priya-shah", "Priya Shah");
-const soc2: ControlFramework = { id: "101", name: "SOC 2" };
-const iso27001: ControlFramework = { id: "202", name: "ISO/IEC 27001:2022" };
+const soc2: FrameworkRef = { id: "101", name: "SOC 2" };
+const iso27001: FrameworkRef = { id: "202", name: "ISO/IEC 27001:2022" };
 
-const overdueControl: Control = {
+const overdueControl: ControlFixture = {
   id: "16",
   title: "Access review for privileged accounts",
   objective: "Review privileged workspace and cloud access every quarter.",
@@ -58,7 +60,7 @@ const overdueControl: Control = {
   revisedAt: "2026-11-01T09:00:00Z",
 };
 
-function makeFillerControl(index: number, frameworks: ControlFramework[]): Control {
+function makeFillerControl(index: number, frameworks: FrameworkRef[]): ControlFixture {
   return {
     id: String(100 + index),
     title: `Scheduled control ${index}`,
@@ -103,7 +105,7 @@ const pageOneIso = [
   ...Array.from({ length: 29 }, (_, idx) => makeFillerControl(idx + 1, [iso27001])),
 ];
 
-async function mockControlRecordEndpoints(page: Page, control: Control) {
+async function mockControlRecordEndpoints(page: Page, control: ControlFixture) {
   await page.route(`**/api/controls/${control.id}/revisions*`, (route) =>
     route.fulfill({ json: { access: operator, revisions: [control], nextBefore: null } }));
   await page.route(`**/api/controls/${control.id}/evidence-items*`, (route) =>
@@ -171,8 +173,8 @@ test("filters the controls register by framework, shows the total, and opens an 
   await expect(table).toBeVisible();
 
   // Default order sends next_review_asc and reports the full range and server total.
-  await expect(page.getByText("1–30 of 82 controls", { exact: true })).toBeVisible();
   expect(requests.at(-1)?.get("sort")).toBe("next_review_asc");
+  await expect(page.getByText("1–30 of 82 controls", { exact: true })).toBeVisible();
 
   // Filter by ISO/IEC 27001:2022 and see the filtered total with the overdue control first on page 1.
   const frameworkFilter = page.getByRole("combobox", { name: "Framework" });
