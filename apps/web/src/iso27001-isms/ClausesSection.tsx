@@ -132,12 +132,7 @@ export default function ClausesSection({
       renderCell: (obj) => (
         <ItemLines
           lead={canManageObjectives ? (
-            <TableRowButton
-              onClick={(event) => {
-                event.currentTarget.focus();
-                setDrawerMode({ kind: "edit", objective: obj });
-              }}
-            >
+            <TableRowButton onClick={() => setDrawerMode({ kind: "edit", objective: obj })}>
               {obj.title}
             </TableRowButton>
           ) : obj.title}
@@ -185,7 +180,7 @@ export default function ClausesSection({
     ...(canManageObjectives ? [{
       key: "actions",
       header: "Actions",
-      width: pixel(48),
+      width: pixel(88),
       align: "end" as const,
       renderCell: (obj: IsmsObjective) => (
         <RowHoverActions>
@@ -210,12 +205,7 @@ export default function ClausesSection({
       renderCell: (obj) => (
         <ItemLines
           lead={canManageObjectives ? (
-            <TableRowButton
-              onClick={(event) => {
-                event.currentTarget.focus();
-                setDrawerMode({ kind: "edit", objective: obj });
-              }}
-            >
+            <TableRowButton onClick={() => setDrawerMode({ kind: "edit", objective: obj })}>
               {obj.title}
             </TableRowButton>
           ) : obj.title}
@@ -244,7 +234,7 @@ export default function ClausesSection({
     ...(canManageObjectives ? [{
       key: "actions",
       header: "Actions",
-      width: pixel(48),
+      width: pixel(88),
       align: "end" as const,
       renderCell: (obj: IsmsObjective) => (
         <RowHoverActions>

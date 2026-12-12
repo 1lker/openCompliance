@@ -76,11 +76,11 @@ function catalogueSearch(q: string, state: StateFilter, peekPack?: string): stri
 }
 
 const COLUMN_WIDTHS = {
-  title: proportional(3.6, { minWidth: 0 }),
-  status: proportional(1.8, { minWidth: 0 }),
-  readiness: proportional(1.2, { minWidth: 0 }),
-  coverage: proportional(1.6, { minWidth: 0 }),
-  actions: pixel(48),
+  title: proportional(3.5, { minWidth: 0 }),
+  status: proportional(1.9, { minWidth: 0 }),
+  readiness: proportional(1.1, { minWidth: 0 }),
+  coverage: proportional(1.5, { minWidth: 0 }),
+  actions: pixel(88),
 } as const;
 
 export default function FrameworkPacks({ access, search, onNavigateSearch, onAccessChange, onAddStarter, additions }: Props) {
@@ -434,7 +434,6 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange }: Pic
         label="Search frameworks"
         isLabelHidden
         placeholder="Search frameworks"
-        type="search"
         startIcon="search"
         hasClear
         value={searchField.draft}

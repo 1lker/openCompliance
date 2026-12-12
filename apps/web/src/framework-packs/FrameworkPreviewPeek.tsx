@@ -154,7 +154,6 @@ export function InactivePackPreviewBody({
               label="Search requirements preview"
               isLabelHidden
               placeholder="Search requirements"
-              type="search"
               startIcon="search"
               hasClear
               value={query}

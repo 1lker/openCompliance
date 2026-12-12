@@ -656,7 +656,6 @@ export default function GapView({ access, pack, requirement, missing, period, se
           label="Search requirements"
           isLabelHidden
           placeholder="Search requirements"
-          type="search"
           startIcon="search"
           hasClear
           value={searchField.draft}
@@ -721,7 +720,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
             ),
           },
           {
-            key: "requirementIdentifier", header: "Actions", width: pixel(48), align: "end",
+            key: "requirementIdentifier", header: "Actions", width: pixel(88), align: "end",
             renderCell: (citation) => citation.requirementIdentifier ? (
               <RowHoverActions>
                 <MoreMenu
@@ -752,7 +751,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
             ),
           },
           {
-            key: "requirementIdentifier", header: "Actions", width: pixel(48), align: "end",
+            key: "requirementIdentifier", header: "Actions", width: pixel(88), align: "end",
             renderCell: (citation) => citation.requirementIdentifier ? (
               <RowHoverActions>
                 <MoreMenu

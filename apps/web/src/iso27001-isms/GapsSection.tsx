@@ -146,7 +146,7 @@ export default function GapsSection({
     ...(hasInlinePolicyAction ? [{
       key: "actions",
       header: "Actions",
-      width: pixel(48),
+      width: pixel(88),
       align: "end" as const,
       renderCell: (gap: IsmsGap) => (
         gap.kind === "required_policy_not_in_force" && gap.targetKind === "control" && gap.targetId ? (
@@ -189,7 +189,7 @@ export default function GapsSection({
     ...(hasInlinePolicyAction ? [{
       key: "actions",
       header: "Actions",
-      width: pixel(48),
+      width: pixel(88),
       align: "end" as const,
       renderCell: (gap: IsmsGap) => (
         gap.kind === "required_policy_not_in_force" && gap.targetKind === "control" && gap.targetId ? (

@@ -438,7 +438,7 @@ function narrowColumns<T extends Record<string, unknown>>(columns: Column<T>[]):
     result.push({
       key: actionCol.key,
       header: actionCol.header,
-      width: actionCol.width ?? pixel(48),
+      width: actionCol.width ?? pixel(88),
       align: "end",
       renderCell: (row: T) => actionCol.renderCell(row, true),
     });
@@ -525,7 +525,7 @@ export function MissingList({
           },
           { key: "state", header: "Readiness", renderCell: (row, isNarrowCell) => <ReadinessText state={row.state} size={isNarrowCell ? "supporting" : undefined} /> },
           ...(onMapRequirement ? [{
-            key: "action", header: "Actions", width: pixel(48), align: "end" as const, narrow: "action" as const,
+            key: "action", header: "Actions", width: pixel(88), align: "end" as const, narrow: "action" as const,
             renderCell: (row: RequirementRow) => (
               <RowHoverActions>
                 <MoreMenu
@@ -572,7 +572,7 @@ export function MissingList({
           },
           { key: "requirements", header: "Requirements", renderCell: (row, isNarrowCell) => <RequirementCodes pack={pack} identifiers={row.requirements} supporting={isNarrowCell} /> },
           ...(onOpenControl ? [{
-            key: "action", header: "Actions", width: pixel(48), align: "end" as const, narrow: "action" as const,
+            key: "action", header: "Actions", width: pixel(88), align: "end" as const, narrow: "action" as const,
             renderCell: (row: ControlRow) => (
               <RowHoverActions>
                 <MoreMenu
@@ -701,7 +701,7 @@ export function MissingList({
           },
           { key: "requirements", header: "Requirements", renderCell: (row, isNarrowCell) => <RequirementCodes pack={pack} identifiers={row.requirements} supporting={isNarrowCell} /> },
           ...((onLinkPolicy || onAddStarter) ? [{
-            key: "action", header: "Actions", width: pixel(48), align: "end" as const, narrow: "action" as const,
+            key: "action", header: "Actions", width: pixel(88), align: "end" as const, narrow: "action" as const,
             renderCell: (row: PolicyRow) => {
               const items: { label: string; onClick: () => void }[] = [];
               if (row.state === "no_policy_linked" && onLinkPolicy && row.controls[0]) {
@@ -757,7 +757,7 @@ export function MissingList({
           { key: "state", header: "State", renderCell: (row, isNarrowCell) => <EvidenceItemStateText state={row.state} required evidenceOn={row.evidenceOn} dueOn={row.dueOn} size={isNarrowCell ? "supporting" : undefined} /> },
           { key: "requirements", header: "Requirements", renderCell: (row, isNarrowCell) => <RequirementCodes pack={pack} identifiers={row.requirements} supporting={isNarrowCell} /> },
           ...(onOpenControl ? [{
-            key: "action", header: "Actions", width: pixel(48), align: "end" as const, narrow: "action" as const,
+            key: "action", header: "Actions", width: pixel(88), align: "end" as const, narrow: "action" as const,
             renderCell: (row: DocumentRow) => (
               <RowHoverActions>
                 <MoreMenu

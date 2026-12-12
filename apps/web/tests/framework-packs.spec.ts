@@ -1393,7 +1393,7 @@ test("Deactivate sits behind a confirmation, a failed deactivation stays in it a
   await expect(confirm).toBeHidden();
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
-  await expect(region.getByRole("button", { name: `Activate ${custom.name}` })).toBeVisible();
+  await expect(region.getByRole("row").filter({ hasText: custom.name })).toContainText("Not active");
 
   // Undo activates it again in place and the person stays on the list.
   await notifications(page).getByRole("button", { name: "Undo" }).click();
@@ -1858,7 +1858,8 @@ test("Map control keeps page-1 rows on page-2 failure, blocks an unloaded pre-se
 
   // Part 1: Pre-selected control on page 2 fails to load; page 1 stays visible/selectable, submission is blocked with a reason, Retry resumes from the failed cursor.
   await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
-  await page.getByRole("button", { name: `Map ${inventory.title} to A.5.15` }).click();
+  await page.getByRole("region", { name: "Unmapped citations" }).getByRole("button", { name: `Actions for ${inventory.title}` }).click();
+  await page.getByRole("menuitem", { name: "Map to A.5.15", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Map control", exact: true });
   const alert = drawer.getByRole("alert");
   await expect(alert).toBeVisible();
