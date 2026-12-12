@@ -234,7 +234,7 @@ test("My work opens a control review's remediation item on its control", async (
 
   await page.goto("/my-work");
   const upcoming = page.getByRole("region", { name: "Upcoming" });
-  await expect(upcoming.getByRole("link", { name: remediation.title, exact: true })).toHaveAttribute("href", "/controls?control=12&revision=2");
+  await expect(upcoming.getByRole("link", { name: remediation.title, exact: true })).toHaveAttribute("href", "/controls/12?revision=2");
   await expect(upcoming.getByRole("link", { name: "Open check", exact: true })).toHaveCount(0);
 });
 
@@ -265,9 +265,9 @@ test("a changed review saves the edited control through the control form", async
   await drawer.getByRole("radio", { name: /Changed/ }).check();
   await drawer.getByLabel("Note").fill("Releases now need two approvers from different teams.");
   await drawer.getByRole("button", { name: "Continue" }).click();
-  const form = page.getByRole("dialog", { name: "Edit control definition" });
+  const form = page.getByRole("dialog", { name: "Edit control" });
   await form.getByLabel("Title").fill("Approve production releases twice");
-  await form.getByRole("button", { name: "Save revision" }).click();
+  await form.getByRole("button", { name: "Save changes" }).click();
 
   await expect(notifications(page).getByText("Review recorded with the changed control.")).toBeVisible();
   expect(posted).toHaveLength(1);
@@ -301,14 +301,16 @@ test("a changed review recovers from a newer revision and refuses an unchanged d
   await drawer.getByRole("radio", { name: /Changed/ }).check();
   await drawer.getByLabel("Note").fill("Releases now need two approvers.");
   await drawer.getByRole("button", { name: "Continue" }).click();
-  const form = page.getByRole("dialog", { name: "Edit control definition" });
+  const form = page.getByRole("dialog", { name: "Edit control" });
   await form.getByLabel("Title").fill("Approve production releases twice");
-  await form.getByRole("button", { name: "Save revision" }).click();
+  await form.getByRole("button", { name: "Save changes" }).click();
 
-  // Another operator saved revision 3 first: the form loads it and the review continues on it.
+  // Another operator saved revision 3 first: the form loads it and disables saving until changed.
   await form.getByRole("button", { name: "Load latest revision" }).click();
   await expect(form.getByLabel("Title")).toHaveValue(newer.title);
-  await form.getByRole("button", { name: "Save revision" }).click();
+  await expect(form.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  await form.getByLabel("Title").fill("Approve production releases with two reviewers");
+  await form.getByRole("button", { name: "Save changes" }).click();
   await expect(form.getByRole("alert").filter({ hasText: /same as the current revision/ })).toBeVisible();
   await expect(form).toBeVisible();
   expect(posted.map((body) => body.expectedRevision)).toEqual([2, 3]);
@@ -673,9 +675,9 @@ test("a changed review whose latest revision cannot be loaded (401, 403, 404, or
     await drawer.getByRole("radio", { name: /Changed/ }).check();
     await drawer.getByLabel("Note").fill("Releases now need two approvers.");
     await drawer.getByRole("button", { name: "Continue" }).click();
-    const form = page.getByRole("dialog", { name: "Edit control definition" });
+    const form = page.getByRole("dialog", { name: "Edit control" });
     await form.getByLabel("Title").fill(newer.title);
-    await form.getByRole("button", { name: "Save revision" }).click();
+    await form.getByRole("button", { name: "Save changes" }).click();
     await form.getByRole("button", { name: "Load latest revision" }).click();
 
     // The session, the access or the control is gone: the page says so, and the form does not claim a retry will help.

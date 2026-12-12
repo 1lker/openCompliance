@@ -290,7 +290,7 @@ test("supports paging, bulk select, earlier revision pinning, and per-control ra
   await drawer.getByRole("button", { name: /^Selected control/ }).click();
   await page.getByRole("option", { name: new RegExp(revisedControl.title) }).click();
   await drawer.getByRole("button", { name: "Choose an earlier revision", exact: true }).click();
-  await drawer.getByRole("combobox", { name: "Control revision", exact: true }).click();
+  await drawer.getByRole("combobox", { name: /^Revision\b/ }).click();
   await page.getByRole("option", { name: "Revision 1", exact: true }).click();
   await expect(drawer).toContainText(earlierRevision.scope);
 

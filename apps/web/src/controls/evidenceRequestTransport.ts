@@ -13,6 +13,7 @@ import { isManualEvidence, isStoredFile, isValidDocumentReference, type Evidence
 import { ControlScopeError, isControlDate, requestWorkspaceRoleResponse, type Control } from "./transport";
 
 type CreateRequest = paths["/api/controls/{id}/evidence-requests"]["post"]["requestBody"]["content"]["application/json"];
+type BulkCreateRequest = paths["/api/controls/evidence-requests"]["post"]["requestBody"]["content"]["application/json"];
 type SubmitRequest = paths["/api/controls/{id}/evidence-requests/{evidence_request_id}/submit"]["post"]["requestBody"]["content"]["application/json"];
 type ReviewRequest = paths["/api/controls/{id}/evidence-requests/{evidence_request_id}/review"]["post"]["requestBody"]["content"]["application/json"];
 type ReassignRequest = paths["/api/controls/{id}/evidence-requests/{evidence_request_id}/reassign"]["post"]["requestBody"]["content"]["application/json"];
@@ -248,6 +249,41 @@ export async function createEvidenceRequest(access: WorkspaceAccess, control: Co
     throw new ControlScopeError();
   }
   return result;
+}
+
+export async function bulkCreateEvidenceRequests(
+  access: WorkspaceAccess,
+  controlIds: readonly string[],
+  draft: RequestDraft,
+  requestId: string,
+  signal: AbortSignal,
+): Promise<EvidenceRequest[]> {
+  const body: BulkCreateRequest = {
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+    requestId,
+    controlIds: [...controlIds],
+    ...draft,
+  };
+  const { payload, status } = await requestAs("/api/controls/evidence-requests", access, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if ((status !== 200 && status !== 201) || !Array.isArray(payload.requests) || payload.requests.length !== controlIds.length) {
+    throw new ControlScopeError();
+  }
+  return payload.requests.map((item, index) => {
+    const decoded = decodeEvidenceRequest(item, controlIds[index]!);
+    if (decoded.requestedByMemberId !== access.memberId
+      || decoded.assigneeMemberId !== draft.assigneeMemberId
+      || decoded.prompt !== draft.prompt
+      || decoded.dueOn !== draft.dueOn) {
+      throw new ControlScopeError();
+    }
+    return decoded;
+  });
 }
 
 function sameMetadata(left: EvidenceMetadata, right: EvidenceMetadata) {
