@@ -705,6 +705,12 @@ function DetailsTab({
 
   return (
     <>
+      {incident.description.trim() && (
+        <Region title="Description">
+          <WrittenText>{incident.description}</WrittenText>
+        </Region>
+      )}
+
       {hasAnyLinks && (
         <Region
           title="Affected systems and links"
