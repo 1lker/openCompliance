@@ -14,6 +14,7 @@ import {
   type Ref,
 } from "react";
 import { NARROW_BREAKPOINT_PX, useIsNarrow } from "../breakpoints";
+import { LABEL_NUMBER_SOURCE, PERSON_WHOLE_CLASS, WHOLE_UNIT_CLASS } from "../wholeUnits";
 import { usePageHostContext } from "./PageHostContext";
 import "../ui.css";
 
@@ -140,11 +141,42 @@ function boxWidth(container: HTMLElement): number {
     - (Number.parseFloat(style.borderInlineEndWidth) || 0);
 }
 
+const LABEL_NUMBER_UNIT = new RegExp(LABEL_NUMBER_SOURCE, "g");
+const WHOLE_UNIT_SELECTOR = `.${WHOLE_UNIT_CLASS}, .${PERSON_WHOLE_CLASS}`;
+
+function textLines(range: Range): number {
+  const tops = new Set<number>();
+  for (const rect of range.getClientRects()) {
+    if (rect.width > 0 && rect.height > 0) tops.add(Math.round(rect.top));
+  }
+  return tops.size;
+}
+
+function blockAncestor(node: Node, stopAt: Element): Element {
+  for (let el = node.parentElement; el && el !== stopAt; el = el.parentElement) {
+    const display = window.getComputedStyle(el).display;
+    if (display !== "inline" && display !== "contents") return el;
+  }
+  return stopAt;
+}
+
+function clippingAncestor(element: Element | null, cell: Element): Element | null {
+  let clip: Element | null = null;
+  for (let cur = element; cur && cur !== cell; cur = cur.parentElement) {
+    // `.oc-facts-line` uses `overflow: hidden` only to hide a wrapped line's leading decorative "·" slot, never to truncate text.
+    if (window.getComputedStyle(cur).overflowX !== "visible" && !cur.classList.contains("oc-facts-line")) {
+      clip = cur;
+    }
+  }
+  return clip;
+}
+
 /**
- * True when a word in the cell reaches past its content box. A word can overflow into the cell's
- * padding without growing `scrollWidth`, so this reads each word's own edge. The space a line
- * wraps at may hang past the edge, so only words count. A word in a box that clips it (a
- * truncated line) counts by that box's edge, not by the hidden text.
+ * True when a word or non-splitting unit in the cell reaches past its content box, or when a
+ * non-splitting unit (a label with its number, or a "·" with the text before it) splits across
+ * lines. A word can overflow into the cell's padding without growing `scrollWidth`, so this reads
+ * each word's own edge. The space a line wraps at may hang past the edge, so only words count.
+ * A word in a box that clips it (a truncated line) counts by that box's edge, not by the hidden text.
  */
 function cellOverflows(cell: HTMLTableCellElement, range: Range): boolean {
   if (cell.getClientRects().length === 0) return false;
@@ -153,24 +185,94 @@ function cellOverflows(cell: HTMLTableCellElement, range: Range): boolean {
     - (Number.parseFloat(style.paddingRight) || 0)
     - (Number.parseFloat(style.borderRightWidth) || 0);
   range.selectNodeContents(cell);
-  if (range.getBoundingClientRect().right <= contentRight) return false;
+  const overflowsRight = range.getBoundingClientRect().right > contentRight;
+
+  if (overflowsRight) {
+    for (const unit of cell.querySelectorAll<HTMLElement>(WHOLE_UNIT_SELECTOR)) {
+      if (unit.getClientRects().length === 0) continue;
+      if (clippingAncestor(unit, cell)) continue;
+      if (unit.getBoundingClientRect().right > contentRight) return true;
+    }
+  }
+
   const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+  let prevVisible: { node: Text; index: number; block: Element } | null = null;
+  for (let current = walker.nextNode(); current; current = walker.nextNode()) {
+    const node = current as Text;
     const text = node.textContent ?? "";
     if (!text.trim()) continue;
-    let clip: Element | null = null;
-    for (let element = node.parentElement; element && element !== cell; element = element.parentElement) {
-      if (window.getComputedStyle(element).overflowX !== "visible") clip = element;
-    }
+    const clip = clippingAncestor(node.parentElement, cell);
     if (clip) {
-      if (clip.getBoundingClientRect().right > contentRight) return true;
+      if (overflowsRight && clip.getBoundingClientRect().right > contentRight) return true;
+      prevVisible = null;
       continue;
     }
-    for (const word of text.matchAll(/\S+/g)) {
-      const start = word.index ?? 0;
-      range.setStart(node, start);
-      range.setEnd(node, start + word[0].length);
-      if (range.getBoundingClientRect().right > contentRight) return true;
+    if (overflowsRight) {
+      for (const word of text.matchAll(/\S+/g)) {
+        const start = word.index ?? 0;
+        range.setStart(node, start);
+        range.setEnd(node, start + word[0].length);
+        if (range.getBoundingClientRect().right > contentRight) return true;
+      }
+    }
+
+    let hiddenSeparator = false;
+    for (let el = node.parentElement; el && el !== cell; el = el.parentElement) {
+      if (el.classList.contains("oc-fact-mark") || el.getAttribute("aria-hidden") === "true") {
+        hiddenSeparator = true;
+        break;
+      }
+    }
+
+    const block = blockAncestor(node, cell);
+    if (prevVisible && prevVisible.block !== block) prevVisible = null;
+
+    if (!hiddenSeparator && text.includes("·")) {
+      for (let i = 0; i < text.length; i += 1) {
+        if (text[i] !== "·") continue;
+        range.setStart(node, i);
+        range.setEnd(node, i + 1);
+        const dotRect = range.getBoundingClientRect();
+        if (dotRect.width === 0 || dotRect.height === 0) continue;
+        let beforeIndex = -1;
+        for (let j = i - 1; j >= 0; j -= 1) {
+          if (!/\s/.test(text[j]!)) {
+            beforeIndex = j;
+            break;
+          }
+        }
+        let prevRect: DOMRect | null = null;
+        if (beforeIndex >= 0) {
+          range.setStart(node, beforeIndex);
+          range.setEnd(node, beforeIndex + 1);
+          prevRect = range.getBoundingClientRect();
+        } else if (prevVisible) {
+          range.setStart(prevVisible.node, prevVisible.index);
+          range.setEnd(prevVisible.node, prevVisible.index + 1);
+          prevRect = range.getBoundingClientRect();
+        }
+        if (prevRect && prevRect.width > 0 && prevRect.height > 0 && dotRect.top >= prevRect.bottom - 1) {
+          return true;
+        }
+      }
+    }
+
+    if (/\d/.test(text)) {
+      for (const match of text.matchAll(LABEL_NUMBER_UNIT)) {
+        const start = match.index ?? 0;
+        range.setStart(node, start);
+        range.setEnd(node, start + match[0].length);
+        if (textLines(range) > 1) return true;
+      }
+    }
+
+    if (!hiddenSeparator) {
+      for (let i = text.length - 1; i >= 0; i -= 1) {
+        if (!/\s/.test(text[i]!)) {
+          prevVisible = { node, index: i, block };
+          break;
+        }
+      }
     }
   }
   return false;
@@ -465,7 +567,11 @@ export function RegisterTable<T extends Record<string, unknown>>({
 
   const table = (
     <SizeProvider value={controlSize}>
-      <div ref={observeContainer} className="oc-whole-times oc-register-table">
+      <div
+        ref={observeContainer}
+        className="oc-whole-times oc-register-table"
+        data-oc-whole-words={keepsWholeWords ? "true" : undefined}
+      >
         <Table<T>
           ref={tableRef}
           tabIndex={tableRef ? -1 : undefined}

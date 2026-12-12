@@ -9,6 +9,7 @@ import { BreakAtSeparators } from "./BreakAtSeparators";
 import { InlineFacts } from "./layout/InlineFacts";
 import { StatusMark } from "./status/StatusMark";
 import { UNNAMED_PERSON_LABEL, personName } from "./personName";
+import { PERSON_WHOLE_CLASS } from "./wholeUnits";
 
 export { UNNAMED_PERSON_LABEL, personName };
 
@@ -56,9 +57,9 @@ function personSupporting(
 /** A sign-in name or email address used as a name: no spaces and one "@". */
 const ADDRESS_NAME = /^[^\s@]+@[^\s@]+$/;
 
-/** A name that is an address breaks only at its separators, so a table cell never splits it inside a word. */
+/** A name that is an address breaks only at its separators; a person's name stays whole while a register shows columns. */
 function NameText({ name }: { name: string }) {
-  return ADDRESS_NAME.test(name) ? <BreakAtSeparators value={name} /> : name;
+  return ADDRESS_NAME.test(name) ? <BreakAtSeparators value={name} /> : <span className={PERSON_WHOLE_CLASS}>{name}</span>;
 }
 
 function InlinePersonText({
@@ -227,7 +228,7 @@ export function UnknownPerson({
   const supporting = [...markerFacts, ...wrappingFacts];
   return (
     <VStack gap={0} className="oc-person-text">
-      <Text type={size}>{UNKNOWN_MEMBER_LABEL}</Text>
+      <Text type={size}><NameText name={UNKNOWN_MEMBER_LABEL} /></Text>
       {supporting.length > 0 && <InlineFacts items={supporting} />}
     </VStack>
   );

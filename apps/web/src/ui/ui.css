@@ -832,6 +832,13 @@ time:not(:has(.oc-date-part)) {
   overflow-wrap: normal;
 }
 
+/* Short units that must never split across lines: a label with its number ("Revision 1"), a "·" with the text before it, and a person's name while a register shows columns. */
+.oc-whole-unit,
+.oc-register-table[data-oc-whole-words="true"] .oc-person-whole {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
 .oc-identifier code {
   white-space: nowrap;
 }

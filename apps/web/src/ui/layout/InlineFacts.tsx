@@ -3,6 +3,7 @@ import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { Text } from "@astryxdesign/core/Text";
 import { Children, isValidElement, type ReactNode, type Ref } from "react";
 import "../ui.css";
+import { keepWholeUnitsInNode } from "../wholeUnits";
 
 /**
  * One fact inside `InlineFacts`. Kept alongside `InlineFacts` so callers can pass explicit items
@@ -11,7 +12,7 @@ import "../ui.css";
  * Find in page, or accessible text.
  */
 export function InlineFact({ children }: { children: ReactNode }) {
-  return <span className="oc-fact">{children}</span>;
+  return <span className="oc-fact">{keepWholeUnitsInNode(children)}</span>;
 }
 
 export type InlineFactsProps = {

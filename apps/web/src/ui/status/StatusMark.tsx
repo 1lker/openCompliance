@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import type { OcIconName } from "../icons";
 import "../icons";
 import "../ui.css";
+import { keepWholeUnits, keepWholeUnitsInNode, splitTrailingUnit, WHOLE_UNIT_CLASS } from "../wholeUnits";
 
 /**
  * The seven forms a status can take. The form follows what the reader must notice:
@@ -116,12 +117,14 @@ export function StatusMark(props: StatusMarkProps) {
           <Badge variant={props.tone} icon={<Icon icon={BADGE_ICONS[props.tone]} size="sm" />} label={props.label} />
         </span>
         {props.detail !== undefined && props.detail !== null && props.detail !== false && (
-          <Text type={size} color="secondary" className="oc-fact">{props.detail}</Text>
+          <Text type={size} color="secondary" className="oc-fact">{keepWholeUnitsInNode(props.detail)}</Text>
         )}
       </HStack>
     );
   }
   const muted = props.form !== "attention" && props.form !== "failure";
+  const hasDetail = props.detail !== undefined && props.detail !== null && props.detail !== false;
+  const splitLabel = hasDetail && typeof props.label === "string" ? splitTrailingUnit(props.label) : null;
   return (
     <HStack
       as="span"
@@ -133,9 +136,25 @@ export function StatusMark(props: StatusMarkProps) {
     >
       <Mark {...props} />
       <Text type={size} color={muted ? "secondary" : "primary"}>
-        {props.label}
-        {props.detail !== undefined && props.detail !== null && props.detail !== false && (
-          <Text type={size} color="secondary"> · {props.detail}</Text>
+        {hasDetail ? (
+          splitLabel ? (
+            <>
+              {splitLabel.head && keepWholeUnits(splitLabel.head)}
+              <span className={WHOLE_UNIT_CLASS}>
+                {splitLabel.tail}
+                <Text type={size} color="secondary"> ·</Text>
+              </span>
+              {" "}
+              <Text type={size} color="secondary">{keepWholeUnitsInNode(props.detail)}</Text>
+            </>
+          ) : (
+            <>
+              {props.label}
+              <Text type={size} color="secondary">{"\u00a0· "}{keepWholeUnitsInNode(props.detail)}</Text>
+            </>
+          )
+        ) : (
+          typeof props.label === "string" ? keepWholeUnits(props.label) : props.label
         )}
       </Text>
     </HStack>

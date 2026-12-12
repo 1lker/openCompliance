@@ -1,3 +1,4 @@
+import { PERSON_WHOLE_CLASS } from "../wholeUnits";
 import { formOf, StatusMark } from "./StatusMark";
 
 export type Disposition =
@@ -26,5 +27,5 @@ export const DISPOSITION_FORMS: Record<Disposition, DispositionForm> = {
 export function DispositionText({ disposition, reviewer }: { disposition: Disposition; reviewer?: string | null }) {
   const { label, form }: DispositionForm = formOf(DISPOSITION_FORMS, disposition);
   const name = reviewer?.trim();
-  return <StatusMark form={form} label={label} detail={name || undefined} />;
+  return <StatusMark form={form} label={label} detail={name ? <span className={PERSON_WHOLE_CLASS}>{name}</span> : undefined} />;
 }
