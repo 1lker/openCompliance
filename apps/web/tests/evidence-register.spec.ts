@@ -58,11 +58,19 @@ async function mockRegister(page: Page, list: () => Row[] = () => rows, options:
     queries.push(query);
     const states = query.get("state")?.split(",");
     const owners = query.get("owner")?.split(",");
-    const byOwner = list().filter((entry) => !owners
-      || owners.includes(entry.assigneeMemberId) || (owners.includes("none") && !entry.assigneeActive));
-    const matching = byOwner.filter((entry) => !states || states.includes(entry.state));
+    const search = query.get("q")?.trim().toLowerCase() ?? "";
+    const byFacet = list().filter((entry) => {
+      const ownerOk = !owners || owners.includes(entry.assigneeMemberId) || (owners.includes("none") && !entry.assigneeActive);
+      const searchOk = !search
+        || entry.prompt.toLowerCase().includes(search)
+        || entry.controlTitle.toLowerCase().includes(search)
+        || entry.requirements.some((req) =>
+          req.identifier.toLowerCase().includes(search) || req.framework.toLowerCase().includes(search));
+      return ownerOk && searchOk;
+    });
+    const matching = byFacet.filter((entry) => !states || states.includes(entry.state));
     return route.fulfill({ json: {
-      access: operator, asOf: "2026-12-06", counts: counts(byOwner), matching: options.matching ?? matching.length,
+      access: operator, asOf: "2026-12-06", counts: counts(byFacet), matching: options.matching ?? matching.length,
       requests: matching, nextAfter: options.nextAfter ?? null,
       owners: options.owners ?? [person(operator.memberId, "Dana Lee"), priya],
       controls: [{ id: "41", title: "Access reviews" }, { id: "42", title: "Backups" }],
@@ -80,16 +88,21 @@ test("lists every request with counts that add up and filters overdue requests t
   const queries = await mockRegister(page);
   await page.goto("/evidence?section=requests");
   await expect(table(page).getByRole("row")).toHaveCount(rows.length + 1);
-  const byState = page.getByRole("link", { name: /^(Overdue|Stale|Due soon|Never provided|Collected): / });
-  await expect(byState).toHaveCount(5);
-  const shown = await byState.allTextContents();
-  expect(shown.map(Number).reduce((sum, value) => sum + value, 0)).toBe(rows.length);
-  await expect(page.getByRole("link", { name: "Overdue: 2 requests", exact: true })).toHaveAttribute("href", /state=overdue/);
+  // No duplicate state-counts strip above the filter bar; counts live inside the State filter options.
+  await expect(page.getByRole("group", { name: "Requests by state" })).toHaveCount(0);
+  await expect(table(page).getByRole("columnheader", { name: "Owner", exact: true })).toHaveCount(0);
+  await expect(table(page).getByRole("row", { name: new RegExp(rows[1]!.prompt) })).toContainText("Dana Lee");
   await expect(page.getByRole("link", { name: "Requests", exact: true })).toHaveAttribute("aria-current", "page");
 
   await page.getByRole("combobox", { name: "State" }).click();
-  await page.getByRole("option", { name: "Overdue", exact: true }).click();
+  const stateOptions = page.getByRole("option");
+  await expect(stateOptions).toHaveCount(5);
+  const shown = await stateOptions.allTextContents();
+  expect(shown.map((entry) => Number(entry.match(/\((\d+)\)$/)?.[1] ?? 0)).reduce((sum, value) => sum + value, 0)).toBe(rows.length);
+  await expect(page.getByRole("option", { name: "Due soon (0)", exact: true })).toBeVisible();
+  await page.getByRole("option", { name: "Overdue (2)", exact: true }).click();
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("combobox", { name: "State" })).toContainText("Overdue");
   await expect(page).toHaveURL(/state=overdue/);
   await page.getByRole("combobox", { name: "Owner" }).click();
   await page.getByRole("option", { name: "No owner", exact: true }).click();
@@ -97,7 +110,7 @@ test("lists every request with counts that add up and filters overdue requests t
   await expect(page).toHaveURL(/owner=none/);
   await expect(table(page).getByRole("row")).toHaveCount(2);
   await expect(table(page).getByRole("link", { name: rows[0]!.prompt, exact: true })).toHaveAttribute(
-    "href", `/controls?control=${rows[0]!.controlId}&request=${rows[0]!.id}`);
+    "href", new RegExp(`section=requests.*peek=request%3A${rows[0]!.controlId}%3A${rows[0]!.id}`));
   const last = queries.at(-1)!;
   expect(last.get("state")).toBe("overdue");
   expect(last.get("owner")).toBe("none");
@@ -327,9 +340,9 @@ test("choosing a second state keeps the filter open and the list on screen", asy
   await page.goto("/evidence?section=requests");
   await expect(table(page).getByRole("row")).toHaveCount(rows.length + 1);
   await page.getByRole("combobox", { name: "State" }).click();
-  await page.getByRole("option", { name: "Overdue", exact: true }).click();
+  await page.getByRole("option", { name: "Overdue (2)", exact: true }).click();
   await expect(page).toHaveURL(/state=overdue(&|$)/);
-  await page.getByRole("option", { name: "Stale", exact: true }).click();
+  await page.getByRole("option", { name: "Stale (1)", exact: true }).click();
   await expect(page).toHaveURL(/state=overdue%2Cstale|state=overdue,stale/);
   await page.keyboard.press("Escape");
   await expect(table(page).getByRole("row")).toHaveCount(4);
@@ -418,4 +431,370 @@ test("the owner filter names people as people, and a malformed link reads the re
   await page.getByRole("combobox", { name: "Owner" }).click();
   await expect(page.getByRole("option", { name: UNNAMED_PERSON_LABEL, exact: true })).toBeVisible();
   await expect(page.getByRole("option", { name: blank.id })).toHaveCount(0);
+});
+
+test("searches for a request, opens it in place over the list, and reassigns it from its row", async ({ page }) => {
+  const jonas = person("jonas-weber", "Jonas Weber");
+  const accessRow = row("11", {
+    controlId: "41",
+    controlTitle: "Access reviews",
+    prompt: "Export Okta production admin roster",
+    dueOn: "2026-12-10",
+    requirements: [
+      { packId: "7", framework: "SOC 2 Security (Common Criteria)", identifier: "CC5.2" },
+      { packId: "7", framework: "SOC 2 Security (Common Criteria)", identifier: "CC8.1" },
+    ],
+  });
+  let backupRow = row("12", {
+    controlId: "42",
+    controlTitle: "Database backups",
+    prompt: "Attach backup restore timing worksheet",
+    dueOn: "2026-12-12",
+    state: "stale",
+  });
+  const queries = await mockRegister(page, () => [accessRow, backupRow]);
+  await page.route("**/api/controls/42/evidence-requests/12", (route) => route.fulfill({
+    json: {
+      access: operator,
+      request: {
+        id: backupRow.id,
+        controlId: backupRow.controlId,
+        controlRevision: backupRow.controlRevision,
+        controlTitle: backupRow.controlTitle,
+        prompt: backupRow.prompt,
+        assigneeMemberId: backupRow.assigneeMemberId,
+        assigneeActive: backupRow.assigneeActive,
+        assignee: backupRow.assignee,
+        dueOn: backupRow.dueOn,
+        requestedAt: "2026-12-01T08:30:00Z",
+        requestedByMemberId: operator.memberId,
+        requestedBy: person(operator.memberId, "Dana Lee"),
+        status: "open",
+        overdue: false,
+        submission: null,
+      },
+    },
+  }));
+  await page.route("**/api/workspace/members?*", (route) => {
+    const role = new URL(route.request().url()).searchParams.get("role");
+    return route.fulfill({
+      json: memberPage(
+        operator,
+        role === "participant" ? [[jonas.id, jonas.displayName]] : [[priya.id, priya.displayName]],
+      ),
+    });
+  });
+  const writes: Schemas["BulkReassign"][] = [];
+  await page.route("**/api/workspace/evidence-requests/reassign", (route) => {
+    const body = route.request().postDataJSON() as Schemas["BulkReassign"];
+    writes.push(body);
+    backupRow = { ...backupRow, assigneeMemberId: jonas.id, assignee: jonas };
+    return route.fulfill({ status: 201, json: { access: operator, updated: body.requests, skipped: [] } });
+  });
+
+  await page.goto("/evidence?section=requests");
+  const list = table(page);
+  await expect(list.getByRole("row")).toHaveCount(3);
+  await expect(list.getByRole("row", { name: new RegExp(accessRow.prompt) }))
+    .toContainText("SOC 2 Security (Common Criteria) CC5.2, CC8.1");
+
+  await page.getByRole("searchbox", { name: "Search requests" }).fill("backup restore");
+  await expect.poll(() => queries.at(-1)?.get("q")).toBe("backup restore");
+  await expect(list.getByRole("row")).toHaveCount(2);
+  await expect(list.getByRole("link", { name: backupRow.prompt, exact: true })).toBeVisible();
+
+  await list.getByRole("link", { name: backupRow.prompt, exact: true }).click();
+  const peek = page.getByRole("dialog", { name: backupRow.prompt, exact: true });
+  await expect(peek).toBeVisible();
+  await expect(page).toHaveURL(/\/evidence\?.*section=requests.*peek=request%3A42%3A12/);
+  await expect(page.getByRole("link", { name: "Requests", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(list).toBeVisible();
+  await peek.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(peek).toHaveCount(0);
+
+  // Reassign directly from the row menu without selecting any checkbox, picking a participant without a role radio.
+  await list.getByRole("button", { name: `More actions for ${backupRow.prompt}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Reassign", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Reassign evidence request", exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("radiogroup", { name: "Ask" })).toHaveCount(0);
+  await dialog.getByRole("combobox", { name: /^New assignee\b/ }).click();
+  await page.getByRole("option", { name: /^Jonas Weber/ }).click();
+  await dialog.getByLabel("Reason").fill("Jonas owns backup verification.");
+  await dialog.getByRole("button", { name: "Reassign request", exact: true }).click();
+
+  await expect(dialog).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({
+    assigneeMemberId: jonas.id,
+    reason: "Jonas owns backup verification.",
+    requests: [{ controlId: "42", id: "12" }],
+  });
+  await expect(list.getByRole("row", { name: new RegExp(backupRow.prompt) })).toContainText(jonas.displayName);
+});
+
+test("creates a request directly from Evidence › Requests and filters operator assignees by contribution:assigned_work", async ({ page }) => {
+  const jonas = person("jonas-weber", "Jonas Weber");
+  const adminOnly = person("admin-only", "Alex AdminOnly");
+  const existing = row("11", {
+    controlId: "41",
+    controlTitle: "Access reviews",
+    prompt: "Export Okta production admin roster",
+    dueOn: "2026-12-10",
+  });
+  let currentRows = [existing];
+  let createdDetail: Record<string, unknown> | undefined;
+  await mockRegister(page, () => currentRows);
+  await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({
+    json: {
+      access: operator,
+      controls: [{
+        id: "41",
+        title: "Access reviews",
+        objective: "Review admin access quarterly.",
+        scope: "Production",
+        ownerMemberId: operator.memberId,
+        ownerActive: true,
+        applicability: "applicable",
+        applicabilityRationale: null,
+        nextReviewOn: "2027-06-01",
+        createdByMemberId: operator.memberId,
+        createdAt: "2026-12-01T00:00:00Z",
+        revision: 2,
+        revisedByMemberId: operator.memberId,
+        revisedAt: "2026-12-01T00:00:00Z",
+      }],
+      nextBefore: null,
+      hasMore: false,
+      owners: [],
+    },
+  }));
+  const memberQueries: Array<{ role: string | null; capability: string | null; reach: string | null }> = [];
+  await page.route("**/api/workspace/members?*", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const role = params.get("role");
+    const capability = params.get("capability");
+    const reach = params.get("reach");
+    memberQueries.push({ role, capability, reach });
+    if (role === "participant") {
+      return route.fulfill({ json: memberPage(operator, [[jonas.id, jonas.displayName]]) });
+    }
+    // Simulate server filtering: only return contribution:assigned_work operators when filtered.
+    const people: Array<[string, string]> = capability === "contribution" && reach === "assigned_work"
+      ? [[priya.id, priya.displayName]]
+      : [[priya.id, priya.displayName], [adminOnly.id, adminOnly.displayName]];
+    return route.fulfill({ json: memberPage(operator, people) });
+  });
+  const createdPayloads: Array<Record<string, unknown>> = [];
+  await page.route("**/api/controls/41/evidence-requests", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    createdPayloads.push(body);
+    const createdRow = row("55", {
+      controlId: "41",
+      controlRevision: 2,
+      controlTitle: "Access reviews",
+      prompt: String(body.prompt),
+      assigneeMemberId: String(body.assigneeMemberId),
+      assignee: jonas,
+      dueOn: String(body.dueOn),
+    });
+    currentRows = [existing, createdRow];
+    createdDetail = {
+      id: "55",
+      controlId: "41",
+      controlRevision: 2,
+      controlTitle: "Access reviews",
+      prompt: String(body.prompt),
+      assigneeMemberId: jonas.id,
+      assigneeActive: true,
+      assignee: jonas,
+      dueOn: String(body.dueOn),
+      requestedAt: "2026-12-12T10:00:00Z",
+      requestedByMemberId: operator.memberId,
+      requestedBy: person(operator.memberId, "Dana Lee"),
+      status: "open",
+      overdue: false,
+      submission: null,
+    };
+    return route.fulfill({ status: 201, json: { access: operator, request: createdDetail } });
+  });
+  await page.route("**/api/controls/41/evidence-requests/55", (route) =>
+    route.fulfill({ json: { access: operator, request: createdDetail } }));
+
+  await page.goto("/evidence?section=requests");
+  await page.locator("header").getByRole("button", { name: "Request evidence", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Request evidence", exact: true });
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("combobox", { name: /^Control\b/ }).click();
+  await page.getByRole("option", { name: /^Access reviews/ }).click();
+  await drawer.getByRole("combobox", { name: /^Assignee\b/ }).click();
+  await expect(page.getByRole("option", { name: /^Priya Shah/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^Jonas Weber/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^Alex AdminOnly/ })).toHaveCount(0);
+  await page.getByRole("option", { name: /^Jonas Weber/ }).click();
+  await drawer.getByLabel("Evidence requested").fill("Provide Q4 production access attestation.");
+  await drawer.getByLabel("Due date (UTC)").fill("2027-01-31");
+  await drawer.getByRole("button", { name: "Send request", exact: true }).click();
+
+  await expect(drawer).toHaveCount(0);
+  expect(createdPayloads).toHaveLength(1);
+  expect(createdPayloads[0]).toMatchObject({
+    expectedRevision: 2,
+    assigneeMemberId: jonas.id,
+    prompt: "Provide Q4 production access attestation.",
+    dueOn: "2027-01-31",
+  });
+  expect(memberQueries).toContainEqual({ role: "operator", capability: "contribution", reach: "assigned_work" });
+  expect(memberQueries).toContainEqual({ role: "participant", capability: null, reach: null });
+  await expect(page.getByRole("dialog", { name: "Provide Q4 production access attestation.", exact: true })).toBeVisible();
+  await expect(table(page).getByRole("row")).toHaveCount(3);
+});
+
+test("bulk toolbar mutations refresh an open request peek, and peek and row MoreMenus change due date", async ({ page }) => {
+  const jonas = person("jonas-weber", "Jonas Weber");
+  const dana = person(operator.memberId, "Dana Lee");
+  let backupRow = row("12", {
+    controlId: "42",
+    controlTitle: "Database backups",
+    prompt: "Attach backup restore timing worksheet",
+    assigneeMemberId: priya.id,
+    assignee: priya,
+    dueOn: "2026-12-12",
+    state: "stale",
+  });
+  let reassignments: Array<Record<string, unknown>> = [];
+  let dueDateChanges: Array<Record<string, unknown>> = [];
+  await mockRegister(page, () => [backupRow]);
+  await page.route("**/api/controls/42/evidence-requests/12", (route) => route.fulfill({
+    json: {
+      access: operator,
+      request: {
+        id: backupRow.id,
+        controlId: backupRow.controlId,
+        controlRevision: backupRow.controlRevision,
+        controlTitle: backupRow.controlTitle,
+        prompt: backupRow.prompt,
+        assigneeMemberId: backupRow.assigneeMemberId,
+        assigneeActive: backupRow.assigneeActive,
+        assignee: backupRow.assignee,
+        dueOn: backupRow.dueOn,
+        requestedAt: "2026-12-01T08:30:00Z",
+        requestedByMemberId: operator.memberId,
+        requestedBy: dana,
+        status: "open",
+        overdue: false,
+        submission: null,
+        reassignments,
+        dueDateChanges,
+      },
+    },
+  }));
+  await page.route("**/api/workspace/members?*", (route) => {
+    const role = new URL(route.request().url()).searchParams.get("role");
+    return route.fulfill({
+      json: memberPage(
+        operator,
+        role === "participant" ? [[jonas.id, jonas.displayName]] : [[priya.id, priya.displayName]],
+      ),
+    });
+  });
+  const dueWrites: Schemas["BulkDueDate"][] = [];
+  await page.route("**/api/workspace/evidence-requests/due-date", (route) => {
+    const body = route.request().postDataJSON() as Schemas["BulkDueDate"];
+    dueWrites.push(body);
+    const previousDue = backupRow.dueOn;
+    backupRow = { ...backupRow, dueOn: body.dueOn };
+    dueDateChanges = [
+      ...dueDateChanges,
+      {
+        fromDueOn: previousDue,
+        toDueOn: body.dueOn,
+        reason: body.reason,
+        changedAt: "2026-12-12T11:00:00Z",
+        changedBy: dana,
+      },
+    ];
+    return route.fulfill({ status: 201, json: { access: operator, updated: body.requests, skipped: [] } });
+  });
+  await page.route("**/api/workspace/evidence-requests/reassign", (route) => {
+    const body = route.request().postDataJSON() as Schemas["BulkReassign"];
+    const previousAssignee = backupRow.assignee;
+    backupRow = { ...backupRow, assigneeMemberId: jonas.id, assignee: jonas };
+    reassignments = [
+      ...reassignments,
+      {
+        from: previousAssignee,
+        to: jonas,
+        reason: body.reason,
+        reassignedAt: "2026-12-12T10:30:00Z",
+        reassignedBy: dana,
+      },
+    ];
+    return route.fulfill({ status: 201, json: { access: operator, updated: body.requests, skipped: [] } });
+  });
+
+  await page.goto("/evidence?section=requests&peek=request%3A42%3A12");
+  const list = table(page);
+  const peek = page.getByRole("dialog", { name: backupRow.prompt, exact: true });
+  await expect(peek).toBeVisible();
+  await expect(peek).toContainText(priya.displayName);
+
+  // 1. Reassign from the bulk toolbar while the peek stays open -> open peek refreshes immediately.
+  await list.getByRole("checkbox", { name: backupRow.prompt }).check();
+  await page.getByRole("toolbar", { name: "Selected requests" }).getByRole("button", { name: "Reassign", exact: true }).click();
+  const reassignDialog = page.getByRole("dialog", { name: "Reassign evidence request", exact: true });
+  await reassignDialog.getByRole("combobox", { name: /^New assignee\b/ }).click();
+  await page.getByRole("option", { name: /^Jonas Weber/ }).click();
+  await reassignDialog.getByLabel("Reason").fill("Bulk toolbar reassignment.");
+  await reassignDialog.getByRole("button", { name: "Reassign request", exact: true }).click();
+  await expect(reassignDialog).toHaveCount(0);
+  await expect(peek).toContainText(jonas.displayName);
+  await expect(peek).toContainText("Bulk toolbar reassignment.");
+
+  // 2. Change due date from the bulk toolbar while the peek stays open -> open peek refreshes immediately.
+  await list.getByRole("checkbox", { name: backupRow.prompt }).check();
+  await page.getByRole("toolbar", { name: "Selected requests" }).getByRole("button", { name: "Change due date", exact: true }).click();
+  const bulkDueDialog = page.getByRole("dialog", { name: "Change due date", exact: true });
+  await bulkDueDialog.getByLabel("New due date (UTC)").fill("2027-01-10");
+  await bulkDueDialog.getByLabel("Reason").fill("Bulk toolbar extension.");
+  await bulkDueDialog.getByRole("button", { name: "Change due date", exact: true }).click();
+  await expect(bulkDueDialog).toHaveCount(0);
+  await expect(peek).toContainText("10 Jan 2027");
+  await expect(peek).toContainText("Bulk toolbar extension.");
+
+  // 3. Change due date from the peek's own MoreMenu.
+  await peek.getByRole("button", { name: "More evidence request actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Change due date", exact: true }).click();
+  const peekDueDialog = page.getByRole("dialog", { name: "Change due date", exact: true });
+  await peekDueDialog.getByLabel("New due date (UTC)").fill("2027-02-14");
+  await peekDueDialog.getByLabel("Reason").fill("Peek menu extension.");
+  await peekDueDialog.getByRole("button", { name: "Change due date", exact: true }).click();
+  await expect(peekDueDialog).toHaveCount(0);
+  await expect(peek).toContainText("14 Feb 2027");
+  await expect(peek).toContainText("Peek menu extension.");
+
+  // 4. Close peek and change due date from the row's MoreMenu; reopening the peek shows the updated due date.
+  await peek.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(peek).toHaveCount(0);
+  await list.getByRole("button", { name: `More actions for ${backupRow.prompt}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Change due date", exact: true }).click();
+  const rowDueDialog = page.getByRole("dialog", { name: "Change due date", exact: true });
+  await rowDueDialog.getByLabel("New due date (UTC)").fill("2027-02-28");
+  await rowDueDialog.getByLabel("Reason").fill("Row menu extension.");
+  await rowDueDialog.getByRole("button", { name: "Change due date", exact: true }).click();
+  await expect(rowDueDialog).toHaveCount(0);
+  await list.getByRole("link", { name: backupRow.prompt, exact: true }).click();
+  await expect(peek).toBeVisible();
+  await expect(peek).toContainText("28 Feb 2027");
+  await expect(peek).toContainText("Row menu extension.");
+  expect(dueWrites.map((write) => write.dueOn)).toEqual(["2027-01-10", "2027-02-14", "2027-02-28"]);
+});
+
+test("an empty register keeps Request evidence once in the header and opens the create drawer from it", async ({ page }) => {
+  await mockRegister(page, () => []);
+  await page.goto("/evidence?section=requests");
+  await expect(page.getByRole("status").filter({ hasText: /No evidence requests/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Request evidence", exact: true })).toHaveCount(1);
+  await page.getByRole("button", { name: "Request evidence", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Request evidence", exact: true })).toBeVisible();
 });

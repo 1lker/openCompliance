@@ -61935,6 +61935,15 @@
         "operationId": "listEvidenceRegister",
         "parameters": [
           {
+            "name": "q",
+            "in": "query",
+            "description": "Text the request prompt, control title, or mapped requirement contains, ignoring case; at most 160 characters",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "state",
             "in": "query",
             "description": "Comma-separated states: collected, due_soon, overdue, stale, never_provided",
@@ -107257,7 +107266,10 @@
                 ]
               },
               "documentDigest": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "documentReference": {
                 "type": "string"
@@ -107359,7 +107371,6 @@
               "controlId",
               "manualEvidenceId",
               "controlRevision",
-              "documentDigest",
               "kind"
             ],
             "properties": {
@@ -107371,7 +107382,10 @@
                 "format": "int32"
               },
               "documentDigest": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "kind": {
                 "type": "string",
@@ -124993,13 +125007,15 @@
               "expectedRevision",
               "title",
               "documentReference",
-              "documentDigest",
               "evidenceOn"
             ],
             "properties": {
               "documentDigest": {
-                "type": "string",
-                "description": "Submitter-provided SHA-256 of the exact document bytes, prefixed with sha256:."
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Optional submitter-provided SHA-256 of the exact document bytes, prefixed with sha256:."
               },
               "documentReference": {
                 "type": "string",
@@ -137488,12 +137504,14 @@
                 "required": [
                   "title",
                   "documentReference",
-                  "documentDigest",
                   "evidenceOn"
                 ],
                 "properties": {
                   "documentDigest": {
-                    "type": "string"
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "documentReference": {
                     "type": "string"
@@ -137657,7 +137675,10 @@
                 "format": "int32"
               },
               "documentDigest": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "documentReference": {
                 "type": "string"

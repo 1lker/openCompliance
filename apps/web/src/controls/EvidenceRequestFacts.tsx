@@ -100,7 +100,7 @@ export function RequestHistory({ request, canDownload, level }: {
           description={(
             <TightStack>
               <SubmittedBy submission={submission} />
-              <ManualEvidenceDetails evidence={submission.evidence} file={submission.document} canDownload={canDownload} />
+              <ManualEvidenceDetails evidence={submission.evidence} file={submission.document} canDownload={canDownload} hideControlRevision />
               <ReviewFacts review={review} />
             </TightStack>
           )} />
@@ -147,13 +147,20 @@ export default function EvidenceRequestFacts({ request, hideSubmission, canDownl
   return (
     <ContentStack>
       <TightStack>
-        <Text type="supporting">{request.controlTitle} · Revision {request.controlRevision}</Text>
+        <Text type="supporting">{request.controlTitle}</Text>
+        <Text type="supporting" color="secondary">Revision {request.controlRevision}</Text>
         <EvidenceRequestStatus request={request} />
         {request.period && (
-          <Text type="supporting">
-            Covers <DateText value={request.period.start} /> – <DateText value={request.period.end} />
-            {request.period.reassignedFromMemberId && " · Asked of the control owner because the named assignee is no longer an active operator"}
-          </Text>
+          <TightStack>
+            <Text type="supporting">
+              Covers <DateText value={request.period.start} /> – <DateText value={request.period.end} />
+            </Text>
+            {request.period.reassignedFromMemberId && (
+              <Text type="supporting" color="secondary">
+                Asked of the control owner because the named assignee is no longer an active operator.
+              </Text>
+            )}
+          </TightStack>
         )}
         <MemberPerson person={request.assignee} secondary="Assignee" operator={request.assigneeActive} inline />
         <RecordedBy label="Requested" person={request.requestedBy} member={request.requestedByMemberId} timestamp={request.requestedAt} />
@@ -163,7 +170,7 @@ export default function EvidenceRequestFacts({ request, hideSubmission, canDownl
           <SubmittedBy submission={request.submission} />
           <Text type="supporting" weight="semibold">{request.submission.evidence.title}</Text>
           <ManualEvidenceDetails evidence={request.submission.evidence} file={request.submission.document}
-            canDownload={canDownload} />
+            canDownload={canDownload} hideControlRevision />
         </TightStack>
       )}
       {request.review && (
