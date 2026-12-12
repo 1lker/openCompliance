@@ -213,10 +213,11 @@ function TestsTable({
         />
       ),
     },
+    // RegisterTable's column gap adds 32 px of horizontal cell padding, so give the badge its full width.
     {
       key: "result",
       header: "Result",
-      width: pixel(CHECK_RESULT_COLUMN_WIDTH),
+      width: pixel(CHECK_RESULT_COLUMN_WIDTH + 32),
       renderCell: (row) => <CheckResultBadge result={row.result.outcome as CheckResult} />,
     },
     {
