@@ -135,6 +135,7 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   bamboohr: ({ resources }) => (resources.length > 0 ? count(resources.length, "company", "companies") : providerDisplay.bamboohr.resources),
   // Deel's settings name no organization, so the inventory lists its fixed target.
   deel: () => providerDisplay.deel.resources,
+  snowflake: ({ resources }) => (resources.length > 0 ? count(resources.length, "account", "accounts") : providerDisplay.snowflake.resources),
 };
 
 /** The one line under a connector's name: what it reads. */
