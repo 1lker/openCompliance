@@ -314,11 +314,15 @@ test("My work and Home's Needs attention say a failed check was self-reported, a
   }));
   await page.route("**/api/my-work", (route) => route.fulfill({ json: work }));
 
-  for (const [path, where] of [["/", page.getByRole("region", { name: "Needs attention", exact: true })], ["/my-work", page.getByRole("main")]] as const) {
+  // Home lists the queue as list rows; My work lists it as a table.
+  for (const [path, where, rowRole] of [
+    ["/", page.getByRole("region", { name: "Needs attention", exact: true }), "listitem"],
+    ["/my-work", page.getByRole("main"), "row"],
+  ] as const) {
     await page.goto(path);
-    await expect(where.getByRole("row").filter({ hasText: scripted.title })).toContainText("Self-reported");
-    await expect(where.getByRole("row").filter({ hasText: connector.title })).toContainText(connector.repository);
-    await expect(where.getByRole("row").filter({ hasText: connector.title })).not.toContainText("Self-reported");
+    await expect(where.getByRole(rowRole).filter({ hasText: scripted.title })).toContainText("Self-reported");
+    await expect(where.getByRole(rowRole).filter({ hasText: connector.title })).toContainText(connector.repository);
+    await expect(where.getByRole(rowRole).filter({ hasText: connector.title })).not.toContainText("Self-reported");
   }
 });
 
