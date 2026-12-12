@@ -18,7 +18,6 @@ export type DsrDetailRequesterSectionProps = {
   request: DataSubjectRequestDetail;
   canReadRequesterDetails: boolean;
   canManage: boolean;
-  onVerifyIdentity: () => void;
   onEditRequest?: () => void;
 };
 
@@ -31,7 +30,6 @@ export function DsrDetailRequesterSection({
   request,
   canReadRequesterDetails,
   canManage,
-  onVerifyIdentity,
   onEditRequest,
 }: DsrDetailRequesterSectionProps) {
   const closed = isDsrClosed(request);
@@ -41,12 +39,8 @@ export function DsrDetailRequesterSection({
       ? "Privacy-restricted details"
       : "Pseudonymized view";
 
-  const actions = canManage && !closed ? (
-    <Button label="Update verification" variant="secondary" onClick={onVerifyIdentity} />
-  ) : undefined;
-
   return (
-    <Region title="Requester and identity verification" meta={meta} actions={actions}>
+    <Region title="Requester and identity verification" meta={meta}>
       <ContentStack>
         <Facts placement="page">
           <MetadataListItem label="Requester category">

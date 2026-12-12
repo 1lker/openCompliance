@@ -166,16 +166,6 @@ function DetailsTab({
                 ]}
               />
             </MetadataListItem>
-            <MetadataListItem label="Current revision">
-              <InlineFacts
-                tone="body"
-                items={[
-                  `Revision ${activity.revision}`,
-                  <Person key="by" person={activity.revisedBy} inline />,
-                  <DateText key="at" value={activity.revisedAt} withTime />,
-                ]}
-              />
-            </MetadataListItem>
           </Facts>
 
           {hasProseDetails && (

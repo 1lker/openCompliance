@@ -226,6 +226,11 @@ function listEnvelope(
   };
 }
 
+async function openHeaderAction(page: Page, name: string) {
+  await page.getByRole("button", { name: /^More actions for DSR-/ }).click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}
+
 function notifications(page: Page) {
   return page.getByRole("region", { name: "Notifications" });
 }
@@ -432,7 +437,7 @@ test(
     expect(recordsInWordsViolations(await page.locator("body").innerText(), "dsr-detail")).toEqual([]);
 
     // Step 1: pause and resume for identity-verification wait while identity is pending
-    await page.getByRole("button", { name: "Pause for ID wait", exact: true }).click();
+    await openHeaderAction(page, "Pause clock for ID wait");
     const pauseDialog = page.getByRole("dialog", { name: "Pause clock for identity verification" });
     await pauseDialog.getByLabel(/^Paused on/).fill("2026-02-03");
     await pauseDialog.getByRole("textbox", { name: /^Wait note/ }).fill("Awaiting account email reply.");
@@ -463,7 +468,9 @@ test(
       method: "Authenticated account session",
       verifiedOn: "2026-02-07",
     });
-    await expect(page.getByRole("button", { name: "Pause for ID wait", exact: true })).toHaveCount(0);
+    await page.getByRole("button", { name: /^More actions for DSR-/ }).click();
+    await expect(page.getByRole("menuitem", { name: "Pause clock for ID wait", exact: true })).toHaveCount(0);
+    await page.keyboard.press("Escape");
 
     // Step 3: update workflow steps
     await page.getByRole("button", { name: "Update workflow", exact: true }).click();
@@ -523,7 +530,7 @@ test(
     });
 
     await page.goto("/data-subject-requests?request=202");
-    await page.getByRole("button", { name: "Extend deadline", exact: true }).click();
+    await openHeaderAction(page, "Extend deadline");
     const dialog = page.getByRole("dialog", { name: "Extend statutory deadline" });
 
     // Refused when both notification date and reason are blank
@@ -849,7 +856,7 @@ test(
 
     // Multi-field action drawers guard unsaved edits on close
     const openExtend = async () => {
-      await page.getByRole("button", { name: "Extend deadline", exact: true }).click();
+      await openHeaderAction(page, "Extend deadline");
       const drawer = page.getByRole("dialog", { name: "Extend statutory deadline" });
       await expect(drawer).toBeVisible();
       return drawer;
@@ -987,7 +994,7 @@ test("allows Art. 12(3) extension notification within pause-adjusted initial mon
   });
 
   await page.goto("/data-subject-requests?request=208");
-  await page.getByRole("button", { name: "Extend deadline", exact: true }).click();
+  await openHeaderAction(page, "Extend deadline");
   const overlay = page.getByRole("dialog", { name: /Extend statutory deadline/i });
   await expect(overlay).toBeVisible();
   await overlay.getByLabel(/^Requester notified on/).fill("2026-03-03");

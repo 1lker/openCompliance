@@ -1,4 +1,3 @@
-import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -75,10 +74,6 @@ function PauseEntry({ pause }: { pause: DsrClockPause }) {
 
 export type DsrDetailDeadlineSectionProps = {
   request: DataSubjectRequestDetail;
-  canManage: boolean;
-  onPauseClock: () => void;
-  onResumeClock: () => void;
-  onExtendDeadline: () => void;
 };
 
 /**
@@ -86,22 +81,11 @@ export type DsrDetailDeadlineSectionProps = {
  * Shows receipt date, initial due date, calendar rule summary, Art. 12(3) extension record,
  * identity-verification pause log, and permanent late mark.
  */
-export function DsrDetailDeadlineSection({
-  request,
-  canManage,
-  onPauseClock,
-  onResumeClock,
-  onExtendDeadline,
-}: DsrDetailDeadlineSectionProps) {
+export function DsrDetailDeadlineSection({ request }: DsrDetailDeadlineSectionProps) {
   const closed = isDsrClosed(request);
   const dueDateForDisplay = closed && request.effectiveDueOnAtClose
     ? request.effectiveDueOnAtClose
     : request.effectiveDueOn;
-  const canPause =
-    !request.clockPaused
-    && request.identityVerificationStatus !== "verified"
-    && request.identityVerificationStatus !== "not_needed";
-
   const meta = request.clockPaused
     ? "Clock paused for verification"
     : request.extensionApplied
@@ -114,21 +98,8 @@ export function DsrDetailDeadlineSection({
     && Boolean(request.effectiveDueOnAtClose)
     && request.effectiveDueOnAtClose !== request.effectiveDueOn;
 
-  const actions = canManage && !closed && (request.clockPaused || canPause || !request.extensionApplied) ? (
-    <>
-      {request.clockPaused ? (
-        <Button label="Resume clock" variant="secondary" onClick={onResumeClock} />
-      ) : canPause ? (
-        <Button label="Pause for ID wait" variant="secondary" onClick={onPauseClock} />
-      ) : null}
-      {!request.extensionApplied && (
-        <Button label="Extend deadline" variant="secondary" onClick={onExtendDeadline} />
-      )}
-    </>
-  ) : undefined;
-
   return (
-    <Region title="Deadline and statutory clock" meta={meta} actions={actions}>
+    <Region title="Deadline and statutory clock" meta={meta}>
       <ContentStack>
         {request.answeredLate && (
           <StatusMark
