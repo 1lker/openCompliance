@@ -574,7 +574,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     {
       key: "request",
       header: "Request",
-      width: proportional(5.3, { minWidth: 0 }),
+      width: proportional(5.45, { minWidth: 0 }),
       renderCell: (request) => {
         const target = { controlId: request.controlId, id: request.id };
         return (
@@ -590,7 +590,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     {
       key: "state",
       header: "State",
-      width: proportional(1.5, { minWidth: 0 }),
+      width: proportional(1.35, { minWidth: 0 }),
       renderCell: (request) => <StateCell request={request} />,
     },
     {
