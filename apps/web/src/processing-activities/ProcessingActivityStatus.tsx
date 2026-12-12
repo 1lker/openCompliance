@@ -44,21 +44,22 @@ export function DpiaStatusText({ status, stale = false }: { status: DpiaStatus; 
 /**
  * Historical DPIA screening outcome shown in the DPIA screening section.
  * Keeps the attention warning while a DPIA is still required or screening is stale,
- * and clears it to plain neutral text once a matching current DPIA record is completed.
+ * and clears it to plain neutral text only once a matching current DPIA is approved
+ * (`approved` or `approved_with_measures`).
  */
 export function DpiaScreeningOutcomeText({
   outcome,
-  completed = false,
+  approved = false,
   stale = false,
 }: {
   outcome: DpiaScreeningOutcome;
-  completed?: boolean;
+  approved?: boolean;
   stale?: boolean;
 }) {
   if (stale) {
     return <StatusMark form="attention" label="Re-screening needed" detail={dpiaScreeningOutcomeLabels[outcome]} />;
   }
-  if (outcome === "required" && !completed) {
+  if (outcome === "required" && !approved) {
     return <StatusMark form="attention" label={dpiaScreeningOutcomeLabels.required} />;
   }
   return <StatusMark form="plain" label={dpiaScreeningOutcomeLabels[outcome]} />;

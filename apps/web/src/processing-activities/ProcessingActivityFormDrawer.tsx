@@ -618,7 +618,7 @@ export function ProcessingActivityFormDrawer({
         value={draft.reviewIntervalDays}
         isIntegerOnly
         isDisabled={busy}
-        description="Required. Days between periodic reviews."
+        description="Days between periodic reviews."
         onChange={(value) => {
           committedInterval.current.days = value ?? undefined;
           setDraft((prev) => ({ ...prev, reviewIntervalDays: value ?? undefined }));

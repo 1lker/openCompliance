@@ -538,6 +538,12 @@ export default function ProcessingActivitiesPage({
         label="Missing details"
         isLabelHidden
         placeholder="Missing details"
+        triggerDisplay="labels"
+        formatValue={(items) =>
+          items.length === 1
+            ? items[0]!.label
+            : `Missing ${items.map((item) => item.label.replace(/^Missing\s+/i, "")).join(", ")}`
+        }
         hasClear
         value={missingDetailValues}
         options={[

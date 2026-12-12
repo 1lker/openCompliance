@@ -20,6 +20,7 @@ import { scopeHref } from "../program-scope/route";
 import { scopeKinds } from "../program-scope/transport";
 import { riskRecordHref } from "../risk-register/route";
 import { createRequestId } from "../shared/requestId";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
@@ -35,6 +36,7 @@ import {
   TabPanel,
   TightStack,
 } from "../ui/layout";
+import { OriginScope } from "../ui/layout/OriginScope";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
@@ -80,7 +82,9 @@ import {
   dpiaDecisionLabels,
   dpiaScreeningOutcomeLabels,
   dpiaScreeningQuestionLabels,
+  effectiveDpiaStatus,
   formatReviewInterval,
+  isApprovedDpiaDecision,
   legalBasisLabels,
   matchingCurrentDpia,
   processingActivityChangeLabel,
@@ -106,9 +110,13 @@ type LinkedPeekOpener = (event: MouseEvent, target: LinkedRecordPeekTarget) => v
 
 function DetailsTab({
   activity,
+  useHeavyPeek,
+  activeLinkedPeek,
   onOpenLinked,
 }: {
   activity: ProcessingActivity;
+  useHeavyPeek: boolean;
+  activeLinkedPeek: LinkedRecordPeekTarget | null;
   onOpenLinked: LinkedPeekOpener;
 }) {
   const hasProseDetails = Boolean(
@@ -228,13 +236,22 @@ function DetailsTab({
                 <TightStack>
                   {activity.processors.map((vendor) => (
                     <InlineRow key={vendor.id}>
-                      <Link
-                        href={vendorHref(vendor.id)}
-                        hasUnderline
-                        onClick={(event) => onOpenLinked(event, { kind: "vendor", id: vendor.id, title: vendor.name })}
-                      >
-                        {vendor.name}
-                      </Link>
+                      <OriginScope origin={activity.name}>
+                        <Link
+                          href={vendorHref(vendor.id)}
+                          hasUnderline
+                          aria-current={
+                            useHeavyPeek && activeLinkedPeek?.kind === "vendor" && activeLinkedPeek.id === vendor.id
+                              ? "true"
+                              : undefined
+                          }
+                          onClick={useHeavyPeek
+                            ? (event) => onOpenLinked(event, { kind: "vendor", id: vendor.id, title: vendor.name })
+                            : undefined}
+                        >
+                          {vendor.name}
+                        </Link>
+                      </OriginScope>
                       {vendor.country && (
                         <>
                           <Text as="span" type="supporting" color="secondary" aria-hidden="true">·</Text>
@@ -252,14 +269,22 @@ function DetailsTab({
               <MetadataListItem label="Security measures (controls)">
                 <TightStack>
                   {activity.securityMeasures.map((control) => (
-                    <Link
-                      key={control.id}
-                      href={controlRecordHref(control.id)}
-                      hasUnderline
-                      onClick={(event) => onOpenLinked(event, { kind: "control", id: control.id, title: control.title })}
-                    >
-                      {control.title}
-                    </Link>
+                    <OriginScope key={control.id} origin={activity.name}>
+                      <Link
+                        href={controlRecordHref(control.id)}
+                        hasUnderline
+                        aria-current={
+                          useHeavyPeek && activeLinkedPeek?.kind === "control" && activeLinkedPeek.id === control.id
+                            ? "true"
+                            : undefined
+                        }
+                        onClick={useHeavyPeek
+                          ? (event) => onOpenLinked(event, { kind: "control", id: control.id, title: control.title })
+                          : undefined}
+                      >
+                        {control.title}
+                      </Link>
+                    </OriginScope>
                   ))}
                 </TightStack>
               </MetadataListItem>
@@ -273,13 +298,20 @@ function DetailsTab({
                       : system.kind;
                     return (
                       <InlineRow key={system.id}>
-                        <Link
-                          href={scopeHref({ filter: "active", entryId: system.id })}
-                          hasUnderline
-                          onClick={(event) => onOpenLinked(event, { kind: "scope", id: system.id, title: system.name })}
-                        >
-                          {system.name}
-                        </Link>
+                        <OriginScope origin={activity.name}>
+                          <Link
+                            href={scopeHref({ filter: "active", entryId: system.id })}
+                            hasUnderline
+                            aria-current={
+                              activeLinkedPeek?.kind === "scope" && activeLinkedPeek.id === system.id
+                                ? "true"
+                                : undefined
+                            }
+                            onClick={(event) => onOpenLinked(event, { kind: "scope", id: system.id, title: system.name })}
+                          >
+                            {system.name}
+                          </Link>
+                        </OriginScope>
                         {kindLabel && (
                           <>
                             <Text as="span" type="supporting" color="secondary" aria-hidden="true">·</Text>
@@ -303,9 +335,15 @@ function DetailsTab({
 
 function DpiaRecordMetadata({
   record,
+  originLabel,
+  useHeavyPeek,
+  activeLinkedPeek,
   onOpenLinked,
 }: {
   record: DpiaRecord;
+  originLabel: string;
+  useHeavyPeek: boolean;
+  activeLinkedPeek: LinkedRecordPeekTarget | null;
   onOpenLinked: LinkedPeekOpener;
 }) {
   return (
@@ -343,14 +381,22 @@ function DpiaRecordMetadata({
           <MetadataListItem label="Linked risks">
             <TightStack>
               {record.risks.map((risk) => (
-                <Link
-                  key={risk.id}
-                  href={riskRecordHref(risk.id)}
-                  hasUnderline
-                  onClick={(event) => onOpenLinked(event, { kind: "risk", id: risk.id, title: risk.title })}
-                >
-                  {risk.title}
-                </Link>
+                <OriginScope key={risk.id} origin={originLabel}>
+                  <Link
+                    href={riskRecordHref(risk.id)}
+                    hasUnderline
+                    aria-current={
+                      useHeavyPeek && activeLinkedPeek?.kind === "risk" && activeLinkedPeek.id === risk.id
+                        ? "true"
+                        : undefined
+                    }
+                    onClick={useHeavyPeek
+                      ? (event) => onOpenLinked(event, { kind: "risk", id: risk.id, title: risk.title })
+                      : undefined}
+                  >
+                    {risk.title}
+                  </Link>
+                </OriginScope>
               ))}
             </TightStack>
           </MetadataListItem>
@@ -373,6 +419,8 @@ function DpiaTab({
   activity,
   latestScreening,
   latestDpia,
+  useHeavyPeek,
+  activeLinkedPeek,
   onOpenScreening,
   onOpenDpia,
   onOpenLinked,
@@ -381,6 +429,8 @@ function DpiaTab({
   activity: ProcessingActivity;
   latestScreening: DpiaScreening | null;
   latestDpia: DpiaRecord | null;
+  useHeavyPeek: boolean;
+  activeLinkedPeek: LinkedRecordPeekTarget | null;
   onOpenScreening: () => void;
   onOpenDpia: () => void;
   onOpenLinked: LinkedPeekOpener;
@@ -446,7 +496,7 @@ function DpiaTab({
                 <MetadataListItem label="Outcome">
                   <DpiaScreeningOutcomeText
                     outcome={currentScreening.outcome}
-                    completed={currentDpia !== null}
+                    approved={isApprovedDpiaDecision(currentDpia?.decision)}
                     stale={activity.dpiaScreeningStale}
                   />
                 </MetadataListItem>
@@ -527,7 +577,13 @@ function DpiaTab({
         >
           <ContentStack>
             {currentDpia ? (
-              <DpiaRecordMetadata record={currentDpia} onOpenLinked={onOpenLinked} />
+              <DpiaRecordMetadata
+                record={currentDpia}
+                originLabel={activity.name}
+                useHeavyPeek={useHeavyPeek}
+                activeLinkedPeek={activeLinkedPeek}
+                onOpenLinked={onOpenLinked}
+              />
             ) : (activity.dpiaStatus === "required" || currentScreening?.outcome === "required") ? (
               <EmptyState
                 isCompact
@@ -553,7 +609,13 @@ function DpiaTab({
                   >
                     <ContentStack>
                       <Divider />
-                      <DpiaRecordMetadata record={record} onOpenLinked={onOpenLinked} />
+                      <DpiaRecordMetadata
+                        record={record}
+                        originLabel={activity.name}
+                        useHeavyPeek={useHeavyPeek}
+                        activeLinkedPeek={activeLinkedPeek}
+                        onOpenLinked={onOpenLinked}
+                      />
                     </ContentStack>
                   </Collapsible>
                 ))}
@@ -853,6 +915,8 @@ export default function ProcessingActivityRecordPage({
   const router = useRouter();
   const host = usePageHostContext();
   const toast = useActionToast();
+  const isNarrow = useIsNarrow();
+  const useHeavyPeek = !isNarrow;
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   const activeTab = parseRecordTab(search);
@@ -870,6 +934,7 @@ export default function ProcessingActivityRecordPage({
 
   function handleOpenLinked(event: MouseEvent, target: LinkedRecordPeekTarget) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    if (!useHeavyPeek && target.kind !== "scope") return;
     event.preventDefault();
     setOverlay(null);
     setLinkedPeek(target);
@@ -965,6 +1030,8 @@ export default function ProcessingActivityRecordPage({
   }
 
   const currentDpiaForDrawer = matchingCurrentDpia(detail.latestScreening, detail.latestDpia);
+  const displayDpiaStatus = effectiveDpiaStatus(activity.dpiaStatus, currentDpiaForDrawer);
+  const activeLinkedPeek = overlay === null ? linkedPeek : null;
 
   const menuItems: MoreMenuProps["items"] =
     activity.status === "active"
@@ -973,9 +1040,9 @@ export default function ProcessingActivityRecordPage({
           { label: "Change owner", onClick: () => openOverlay("owner") },
           { label: "Change review interval", onClick: () => openOverlay("interval") },
           { label: "Screen for DPIA", onClick: () => openOverlay("screen") },
-          ...(activity.dpiaStatus === "required" || activity.dpiaStatus === "completed"
+          ...(displayDpiaStatus === "required" || displayDpiaStatus === "completed" || currentDpiaForDrawer !== null
             ? [{
-                label: activity.dpiaStatus === "completed" ? "Update DPIA" : "Record DPIA",
+                label: currentDpiaForDrawer !== null || displayDpiaStatus === "completed" ? "Update DPIA" : "Record DPIA",
                 onClick: () => openOverlay("dpia"),
               }]
             : []),
@@ -995,12 +1062,13 @@ export default function ProcessingActivityRecordPage({
 
   const overlays = (
     <>
-      <OverlayPresence value={overlay === null ? linkedPeek : null}>
+      <OverlayPresence value={activeLinkedPeek}>
         {(target) => (
           <ProcessingActivityLinkedPeek
             access={access}
             target={target}
             originLabel={activity.name}
+            onAccessChange={onAccessChange}
             onClose={() => setLinkedPeek(null)}
           />
         )}
@@ -1164,7 +1232,7 @@ export default function ProcessingActivityRecordPage({
             <Person person={activity.ownerActive ? activity.owner : null} />
           </MetadataListItem>
           <MetadataListItem label="DPIA">
-            <DpiaStatusText status={activity.dpiaStatus} stale={activity.dpiaScreeningStale} />
+            <DpiaStatusText status={displayDpiaStatus} stale={activity.dpiaScreeningStale} />
           </MetadataListItem>
           <MetadataListItem label="Next review">
             <ActivityReviewText activity={activity} />
@@ -1178,7 +1246,12 @@ export default function ProcessingActivityRecordPage({
         aria-labelledby={`processing-activity-tab-${activeTab}`}
       >
         {activeTab === "details" && (
-          <DetailsTab activity={activity} onOpenLinked={handleOpenLinked} />
+          <DetailsTab
+            activity={activity}
+            useHeavyPeek={useHeavyPeek}
+            activeLinkedPeek={activeLinkedPeek}
+            onOpenLinked={handleOpenLinked}
+          />
         )}
         {activeTab === "dpia" && (
           <DpiaTab
@@ -1186,6 +1259,8 @@ export default function ProcessingActivityRecordPage({
             activity={activity}
             latestScreening={detail.latestScreening}
             latestDpia={detail.latestDpia}
+            useHeavyPeek={useHeavyPeek}
+            activeLinkedPeek={activeLinkedPeek}
             onOpenScreening={() => openOverlay("screen")}
             onOpenDpia={() => openOverlay("dpia")}
             onOpenLinked={handleOpenLinked}

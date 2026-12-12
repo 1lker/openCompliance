@@ -3,11 +3,10 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import ControlPeek from "../controls/ControlPeek";
-import { ControlScopeError, listControlRevisions } from "../controls/transport";
-import { controlRegisterKeys, type PeekedControlState } from "../controls/useControlRegister";
+import ControlPeekById from "../controls/ControlPeekById";
+import { ControlScopeError } from "../controls/transport";
 import { scopeHref } from "../program-scope/route";
 import {
   heldPeriods,
@@ -25,7 +24,7 @@ import {
 import { riskRegisterKeys } from "../risk-register/queries";
 import RiskPeek, { type RiskPeekStatus } from "../risk-register/RiskPeek";
 import { readRisk } from "../risk-register/transport";
-import { sessionScopeKey } from "../shared/access";
+import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
@@ -39,6 +38,7 @@ import type { VendorRoute } from "../vendors/route";
 import { loadVendor, type VendorDetail } from "../vendors/transport";
 import type { Loaded } from "../vendors/useVendors";
 import { VendorPeek } from "../vendors/VendorPeek";
+import { reachesSection } from "../workspace-session/capabilities";
 
 export type LinkedRecordPeekTarget =
   | { kind: "risk"; id: string; title: string }
@@ -55,15 +55,52 @@ function isUnavailableFailure(failure: unknown): boolean {
   );
 }
 
+/**
+ * Forwards an HTTP 200 session/workspace scope mismatch (`ControlScopeError`) to the workspace
+ * session boundary so the mounted record page withdraws and revalidates access immediately.
+ */
+function useForwardControlScopeError(
+  error: unknown,
+  onAccessChange: (error?: ApiError) => void,
+) {
+  const reportedError = useRef<unknown>(null);
+  useLayoutEffect(() => {
+    if (!(error instanceof ControlScopeError)) {
+      reportedError.current = null;
+      return;
+    }
+    if (reportedError.current === error) return;
+    reportedError.current = error;
+    onAccessChange();
+  }, [error, onAccessChange]);
+}
+
+async function readScopedVendor(
+  access: WorkspaceAccess,
+  vendorId: string,
+  signal: AbortSignal,
+): Promise<VendorDetail> {
+  if (access.role !== "operator" || !isProgramRecordId(vendorId)) {
+    throw new ControlScopeError();
+  }
+  const detail = await loadVendor(vendorId, signal);
+  if (!sameMemberScope(detail.access, access) || detail.vendor.id !== vendorId) {
+    throw new ControlScopeError();
+  }
+  return detail;
+}
+
 function LinkedRiskPeek({
   access,
   riskId,
   originLabel,
+  onAccessChange,
   onClose,
 }: {
   access: WorkspaceAccess;
   riskId: string;
   originLabel: string;
+  onAccessChange: (error?: ApiError) => void;
   onClose: () => void;
 }) {
   const validId = isProgramRecordId(riskId);
@@ -73,6 +110,8 @@ function LinkedRiskPeek({
     queryFn: ({ signal }) => readRisk(access, riskId, withRequestTimeout(signal)),
     retry: false,
   });
+
+  useForwardControlScopeError(query.error, onAccessChange);
 
   let status: RiskPeekStatus;
   if (!validId || (query.isError && isUnavailableFailure(query.error))) {
@@ -93,7 +132,7 @@ function LinkedRiskPeek({
         isOpen
         disabled={false}
         canManage={false}
-        canReadHistory
+        canReadHistory={reachesSection(access, "riskHistory")}
         focusKey={`risk:${riskId}`}
         onClose={onClose}
         onRetry={() => void query.refetch()}
@@ -107,20 +146,24 @@ function LinkedVendorPeek({
   access,
   vendorId,
   originLabel,
+  onAccessChange,
   onClose,
 }: {
   access: WorkspaceAccess;
   vendorId: string;
   originLabel: string;
+  onAccessChange: (error?: ApiError) => void;
   onClose: () => void;
 }) {
   const validId = isProgramRecordId(vendorId);
   const query = useQuery({
     queryKey: ["processing-activities", ...sessionScopeKey(access), "linked-vendor", vendorId],
     enabled: validId,
-    queryFn: ({ signal }) => loadVendor(vendorId, withRequestTimeout(signal)),
+    queryFn: ({ signal }) => readScopedVendor(access, vendorId, withRequestTimeout(signal)),
     retry: false,
   });
+
+  useForwardControlScopeError(query.error, onAccessChange);
 
   const route = useMemo<VendorRoute>(
     () => ({
@@ -169,63 +212,6 @@ function LinkedVendorPeek({
   );
 }
 
-function LinkedControlPeek({
-  access,
-  controlId,
-  originLabel,
-  onClose,
-}: {
-  access: WorkspaceAccess;
-  controlId: string;
-  originLabel: string;
-  onClose: () => void;
-}) {
-  const validId = isProgramRecordId(controlId);
-  const query = useQuery({
-    queryKey: controlRegisterKeys.peek(access, controlId),
-    enabled: validId,
-    queryFn: ({ signal }) => listControlRevisions(access, controlId, null, withRequestTimeout(signal)),
-    retry: false,
-  });
-
-  const unavailable = query.isError && isUnavailableFailure(query.error);
-  const latest = !unavailable ? query.data?.revisions[0] : undefined;
-  const loadedControl = latest && latest.id === controlId ? latest : undefined;
-
-  let peekState: Exclude<PeekedControlState, { kind: "closed" }>;
-  if (!validId || unavailable) {
-    peekState = { kind: "unavailable" };
-  } else if (query.isPending && !loadedControl) {
-    peekState = { kind: "loading" };
-  } else if (loadedControl) {
-    peekState = {
-      kind: "ready",
-      control: loadedControl,
-      refreshFailure: query.isError
-        ? {
-            loadedAt: query.dataUpdatedAt > 0 ? query.dataUpdatedAt : undefined,
-            onRetry: () => void query.refetch(),
-            isRetrying: query.isRefetching,
-          }
-        : undefined,
-    };
-  } else if (query.isError) {
-    peekState = { kind: "error", onRetry: () => void query.refetch() };
-  } else {
-    peekState = { kind: "unavailable" };
-  }
-
-  return (
-    <ControlPeek
-      access={access}
-      peek={peekState}
-      originLabel={originLabel}
-      focusKey={`control:${controlId}`}
-      onClose={onClose}
-    />
-  );
-}
-
 function ScopeInScopeFact({ detail }: { detail: ScopeDetail }) {
   const [held] = heldPeriods(detail.periods);
   if (held) return <ScopeDates from={held.inScopeFrom} retiredOn={held.retiredOn} />;
@@ -240,12 +226,14 @@ function LinkedScopeEntryPeek({
   entryId,
   fallbackTitle,
   originLabel,
+  onAccessChange,
   onClose,
 }: {
   access: WorkspaceAccess;
   entryId: string;
   fallbackTitle: string;
   originLabel: string;
+  onAccessChange: (error?: ApiError) => void;
   onClose: () => void;
 }) {
   const validId = isProgramRecordId(entryId);
@@ -255,6 +243,8 @@ function LinkedScopeEntryPeek({
     queryFn: ({ signal }) => readScopeEntry(access, entryId, withRequestTimeout(signal)),
     retry: false,
   });
+
+  useForwardControlScopeError(query.error, onAccessChange);
 
   const missing = !validId || (query.isError && isUnavailableFailure(query.error));
   const detail = !missing ? query.data : undefined;
@@ -342,11 +332,13 @@ export default function ProcessingActivityLinkedPeek({
   access,
   target,
   originLabel,
+  onAccessChange,
   onClose,
 }: {
   access: WorkspaceAccess;
   target: LinkedRecordPeekTarget;
   originLabel: string;
+  onAccessChange: (error?: ApiError) => void;
   onClose: () => void;
 }) {
   switch (target.kind) {
@@ -356,6 +348,7 @@ export default function ProcessingActivityLinkedPeek({
           access={access}
           riskId={target.id}
           originLabel={originLabel}
+          onAccessChange={onAccessChange}
           onClose={onClose}
         />
       );
@@ -365,15 +358,18 @@ export default function ProcessingActivityLinkedPeek({
           access={access}
           vendorId={target.id}
           originLabel={originLabel}
+          onAccessChange={onAccessChange}
           onClose={onClose}
         />
       );
     case "control":
       return (
-        <LinkedControlPeek
+        <ControlPeekById
           access={access}
           controlId={target.id}
           originLabel={originLabel}
+          focusKey={`control:${target.id}`}
+          onAccessChange={onAccessChange}
           onClose={onClose}
         />
       );
@@ -384,6 +380,7 @@ export default function ProcessingActivityLinkedPeek({
           entryId={target.id}
           fallbackTitle={target.title}
           originLabel={originLabel}
+          onAccessChange={onAccessChange}
           onClose={onClose}
         />
       );
