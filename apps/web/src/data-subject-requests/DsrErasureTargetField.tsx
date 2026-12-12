@@ -1,9 +1,8 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  ApiError,
   loadCheckPage,
   type CheckCursor,
   type CheckSummary,
@@ -11,7 +10,7 @@ import {
 } from "../api";
 import { actionLabel, eventActor, namedTargets, systemActorLabel } from "../activity/eventLabels";
 import { DEFAULT_ACTIVITY_FILTERS } from "../activity/filters";
-import { listActivity, type ActivityEvent } from "../activity/transport";
+import { ActivityScopeError, listActivity, type ActivityEvent } from "../activity/transport";
 import { DocumentVersionField } from "../controls/DocumentVersionPicker";
 import {
   classificationLabels,
@@ -21,11 +20,20 @@ import {
   type EvidenceDocument,
 } from "../evidence-documents/transport";
 import { PeopleRecordField } from "../evidence-retention/PlaceLegalHoldDrawer";
+import { sameAccess, sessionScopeKey } from "../shared/access";
+import { isAuthError, type ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
-import { Actions, ContentStack } from "../ui/layout";
+import { ContentStack, PageFailure } from "../ui/layout";
 import { FormDrawerFooterContent } from "../ui/overlay/FormDrawer";
-import { RecordPicker, SelectionTray, type PickerRecord, type TrayItem } from "../ui/pickers/RecordPicker";
+import {
+  RecordPicker,
+  SelectionTray,
+  type PickerColumns,
+  type PickerRecord,
+  type TrayItem,
+} from "../ui/pickers/RecordPicker";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { meets, reachesSection, viewRequirements } from "../workspace-session/capabilities";
 import type { DsrEvidenceClass } from "./types";
 
 const SINGLE_RECORD_LIMIT = 1;
@@ -42,9 +50,60 @@ export type DsrErasureTargetFieldProps = {
   onAccessChange: (error?: ApiError) => void;
 };
 
-function isUnauthorized(failure: unknown): failure is ApiError {
-  return failure instanceof ApiError && failure.status === 401;
-}
+type PagedBrowseResult<Item, Cursor> = {
+  access: WorkspaceAccess | undefined;
+  items: Item[];
+  nextCursor: Cursor | null;
+};
+
+type PagedBrowseError<Cursor> = {
+  message: string;
+  term: string;
+  cursor: Cursor | null;
+};
+
+type VersionsLoadError = {
+  message: string;
+  documentId: string;
+  before: string | null;
+};
+
+type SinglePagedTargetPickerProps<Item, Cursor> = {
+  access: WorkspaceAccess;
+  open: boolean;
+  canBrowse: boolean;
+  value: string;
+  onChange: (nextRecordId: string) => void;
+  status?: { type: "error"; message: string };
+  isDisabled: boolean;
+  onAccessChange: (error?: ApiError) => void;
+  getKey: (item: Item) => string;
+  toPickerRecord: (item: Item) => PickerRecord;
+  canSelectItem?: (item: Item) => boolean;
+  trayLabel: (item: Item) => string;
+  fetchPage: (
+    access: WorkspaceAccess,
+    term: string,
+    cursor: Cursor | null,
+    signal: AbortSignal,
+  ) => Promise<PagedBrowseResult<Item, Cursor>>;
+  onSelectItem?: (item: Item | null) => void;
+  onReset?: () => void;
+  resetSignal?: number;
+  children?: ReactNode;
+  label: string;
+  noun: string;
+  columns: PickerColumns;
+  searchLabel: string;
+  searchDescription: string;
+  emptyText: string;
+  noMatchText: string;
+  loadErrorMessage: string;
+  deniedTitle: string;
+  deniedDescription: string;
+  manualDescription: string;
+  manualPlaceholder: string;
+};
 
 function activityActorText(event: ActivityEvent): string {
   const actor = eventActor(event);
@@ -58,6 +117,116 @@ function activityReferenceText(event: ActivityEvent): string | undefined {
   const targets = namedTargets(event);
   const first = targets.find((target) => !target.supporting) ?? targets[0];
   return first ? `${first.label}: ${first.value}` : undefined;
+}
+
+function isSingleVersionRemoved(doc: EvidenceDocument): boolean {
+  return doc.versionCount <= 1 && Boolean(doc.currentVersion.tombstonedAt);
+}
+
+function canSelectDocument(doc: EvidenceDocument): boolean {
+  return !isSingleVersionRemoved(doc);
+}
+
+function documentKey(doc: EvidenceDocument): string {
+  return doc.id;
+}
+
+function toDocumentPickerRecord(doc: EvidenceDocument): PickerRecord {
+  return {
+    key: doc.id,
+    title: doc.title,
+    kind: "Uploaded document",
+    reference: `Version ${doc.currentVersion.version} · ${doc.currentVersion.fileName}`,
+    result: <Text color="secondary">{classificationLabels[doc.classification]}</Text>,
+    date: <DateText value={doc.currentVersion.uploadedAt} />,
+    disabledReason: isSingleVersionRemoved(doc) ? "Already removed" : undefined,
+  };
+}
+
+async function fetchDocumentPage(
+  _access: WorkspaceAccess,
+  term: string,
+  before: string | null,
+  signal: AbortSignal,
+): Promise<PagedBrowseResult<EvidenceDocument, string>> {
+  const page = await listDocuments({ search: term, classification: null }, before, signal);
+  return {
+    access: page.access,
+    items: page.documents,
+    nextCursor: page.nextBefore,
+  };
+}
+
+function checkKey(check: CheckSummary): string {
+  return check.id;
+}
+
+function checkTrayLabel(check: CheckSummary): string {
+  return check.title;
+}
+
+function toCheckPickerRecord(check: CheckSummary): PickerRecord {
+  return {
+    key: check.id,
+    title: check.title,
+    kind: "Connector receipt",
+    reference: check.repository || undefined,
+    result: <CheckResultBadge result={check.status} />,
+    date: <DateText value={check.checkedAt} />,
+  };
+}
+
+async function fetchCheckPage(
+  _access: WorkspaceAccess,
+  term: string,
+  cursor: CheckCursor | null,
+  signal: AbortSignal,
+): Promise<PagedBrowseResult<CheckSummary, CheckCursor>> {
+  const page = await loadCheckPage({ search: term.trim() || undefined, cursor }, signal);
+  return {
+    access: page.access,
+    items: page.checks,
+    nextCursor: page.nextCursor,
+  };
+}
+
+function activityKey(event: ActivityEvent): string {
+  return event.id;
+}
+
+function activityTrayLabel(event: ActivityEvent): string {
+  const reference = activityReferenceText(event);
+  return reference ? `${actionLabel(event)} · ${reference}` : actionLabel(event);
+}
+
+function toActivityPickerRecord(event: ActivityEvent): PickerRecord {
+  return {
+    key: event.id,
+    title: actionLabel(event),
+    kind: "Activity event",
+    reference: activityReferenceText(event),
+    result: <Text color="secondary">{activityActorText(event)}</Text>,
+    date: <DateText value={event.recordedAt} withTime />,
+  };
+}
+
+async function fetchActivityPage(
+  access: WorkspaceAccess,
+  term: string,
+  before: string | null,
+  signal: AbortSignal,
+): Promise<PagedBrowseResult<ActivityEvent, string>> {
+  const page = await listActivity(
+    access,
+    before,
+    signal,
+    { ...DEFAULT_ACTIVITY_FILTERS, q: term, reads: "include" },
+  );
+  return {
+    access: page.access,
+    items: page.events,
+    nextCursor: page.nextBefore,
+  };
 }
 
 function ManualRecordFallback({
@@ -81,12 +250,13 @@ function ManualRecordFallback({
 }) {
   return (
     <ContentStack>
-      <Text color="secondary">
-        Could not load {noun} to browse right now. Retry browsing or enter the record ID manually.
-      </Text>
-      <Actions>
-        <Button label="Retry" variant="secondary" isDisabled={isDisabled} onClick={onRetry} />
-      </Actions>
+      <PageFailure
+        kind="load"
+        announcement="status"
+        title={`Could not load ${noun}`}
+        description="Retry browsing or enter the record ID manually."
+        action={<Button label="Retry" variant="secondary" isDisabled={isDisabled} onClick={onRetry} />}
+      />
       <TextInput
         label="Record ID"
         description={description}
@@ -100,78 +270,157 @@ function ManualRecordFallback({
   );
 }
 
-function UploadedDocumentTargetPicker({
+/**
+ * Shared single-select cursor-paged picker for DSR erasure evidence classes.
+ * Owns capability gating, `sameAccess` / `ActivityScopeError` scope enforcement,
+ * abort handling, exact cursor-preserving retries, and `RecordPicker` + `SelectionTray` plumbing.
+ */
+function SinglePagedTargetPicker<Item, Cursor>({
+  access,
   open,
+  canBrowse,
   value,
   onChange,
-  onWaitingChange,
   status,
   isDisabled,
   onAccessChange,
-}: {
-  open: boolean;
-  value: string;
-  onChange: (nextRecordId: string) => void;
-  onWaitingChange?: (waiting: boolean) => void;
-  status?: { type: "error"; message: string };
-  isDisabled: boolean;
-  onAccessChange: (error?: ApiError) => void;
-}) {
-  const [search, setSearch] = useState("");
-  const [documents, setDocuments] = useState<EvidenceDocument[]>();
-  const [nextBefore, setNextBefore] = useState<string | null>(null);
+  getKey,
+  toPickerRecord,
+  canSelectItem,
+  trayLabel,
+  fetchPage,
+  onSelectItem,
+  onReset,
+  resetSignal = 0,
+  children,
+  label,
+  noun,
+  columns,
+  searchLabel,
+  searchDescription,
+  emptyText,
+  noMatchText,
+  loadErrorMessage,
+  deniedTitle,
+  deniedDescription,
+  manualDescription,
+  manualPlaceholder,
+}: SinglePagedTargetPickerProps<Item, Cursor>) {
+  const scopeKey = sessionScopeKey(access).join("\0");
+  const [searchState, setSearchState] = useState<{ scopeKey: string; term: string }>({
+    scopeKey,
+    term: "",
+  });
+  const search = searchState.scopeKey === scopeKey ? searchState.term : "";
+  const setSearch = (term: string) => setSearchState({ scopeKey, term });
+
+  const [items, setItems] = useState<Item[]>();
+  const [nextCursor, setNextCursor] = useState<Cursor | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [initialError, setInitialError] = useState(false);
-  const [loadMoreError, setLoadMoreError] = useState("");
-  const [reloadTick, setReloadTick] = useState(0);
-
-  const [selectedDoc, setSelectedDoc] = useState<EvidenceDocument | null>(null);
-  const [versions, setVersions] = useState<DocumentVersion[]>();
-  const [olderVersions, setOlderVersions] = useState<string | null>(null);
-  const [selectedVersion, setSelectedVersion] = useState<number>();
-  const [loadingVersions, setLoadingVersions] = useState(false);
-  const [versionsError, setVersionsError] = useState("");
+  const [loadError, setLoadError] = useState<PagedBrowseError<Cursor> | null>(null);
+  const [selectedItem, setSelectedItem] = useState<Item | null>(null);
 
   const listAbort = useRef<AbortController | null>(null);
-  const versionsAbort = useRef<AbortController | null>(null);
+  const itemsRef = useRef<Item[] | undefined>(undefined);
+  itemsRef.current = items;
+  const prevScopeKeyRef = useRef(scopeKey);
+  const prevResetSignalRef = useRef(resetSignal);
+
+  const accessRef = useRef(access);
+  accessRef.current = access;
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
-  const onWaitingChangeRef = useRef(onWaitingChange);
-  onWaitingChangeRef.current = onWaitingChange;
   const onAccessChangeRef = useRef(onAccessChange);
   onAccessChangeRef.current = onAccessChange;
+  const fetchPageRef = useRef(fetchPage);
+  fetchPageRef.current = fetchPage;
+  const getKeyRef = useRef(getKey);
+  getKeyRef.current = getKey;
+  const canSelectItemRef = useRef(canSelectItem);
+  canSelectItemRef.current = canSelectItem;
+  const onSelectItemRef = useRef(onSelectItem);
+  onSelectItemRef.current = onSelectItem;
+  const onResetRef = useRef(onReset);
+  onResetRef.current = onReset;
+  const loadErrorMessageRef = useRef(loadErrorMessage);
+  loadErrorMessageRef.current = loadErrorMessage;
 
-  function fetchDocuments(term: string, before: string | null) {
+  function clearState() {
+    listAbort.current?.abort();
+    itemsRef.current = undefined;
+    setItems(undefined);
+    setNextCursor(null);
+    setSelectedItem(null);
+    setLoading(false);
+    setLoadingMore(false);
+    setInitialError(false);
+    setLoadError(null);
+    onResetRef.current?.();
+    onChangeRef.current("");
+  }
+
+  function fetchRows(term: string, cursor: Cursor | null) {
     listAbort.current?.abort();
     const controller = new AbortController();
     listAbort.current = controller;
-    if (before === null) {
+    const requestAccess = accessRef.current;
+    if (cursor === null) {
       setLoading(true);
       setInitialError(false);
-      setLoadMoreError("");
+      setLoadError(null);
+      setNextCursor(null);
     } else {
       setLoadingMore(true);
-      setLoadMoreError("");
+      setLoadError(null);
     }
-    listDocuments({ search: term, classification: null }, before, controller.signal).then(
+    fetchPageRef.current(requestAccess, term, cursor, controller.signal).then(
       (page) => {
         if (controller.signal.aborted) return;
-        setDocuments((current) => (before && current
-          ? [...current, ...page.documents.filter((doc) => !current.some((existing) => existing.id === doc.id))]
-          : page.documents));
-        setNextBefore(page.nextBefore);
+        if (
+          !page.access
+          || !sameAccess(requestAccess, page.access)
+          || !sameAccess(accessRef.current, page.access)
+        ) {
+          clearState();
+          onAccessChangeRef.current();
+          return;
+        }
+        const keyOf = getKeyRef.current;
+        setItems((current) => {
+          const next = cursor !== null && current
+            ? [...current, ...page.items.filter((item) => !current.some((existing) => keyOf(existing) === keyOf(item)))]
+            : page.items;
+          itemsRef.current = next;
+          return next;
+        });
+        setNextCursor(page.nextCursor);
+        setInitialError(false);
+        setLoadError(null);
       },
       (failure: unknown) => {
         if (controller.signal.aborted) return;
-        if (isUnauthorized(failure)) {
+        if (failure instanceof ActivityScopeError) {
+          clearState();
+          onAccessChangeRef.current();
+          return;
+        }
+        if (isAuthError(failure)) {
+          clearState();
           onAccessChangeRef.current(failure);
           return;
         }
-        if (before === null && documents === undefined) {
+        const nextError: PagedBrowseError<Cursor> = {
+          message: loadErrorMessageRef.current,
+          term,
+          cursor,
+        };
+        if (cursor === null && itemsRef.current === undefined) {
           setInitialError(true);
+          setLoadError(nextError);
         } else {
-          setLoadMoreError("Could not load uploaded documents.");
+          setLoadError(nextError);
         }
       },
     ).finally(() => {
@@ -183,87 +432,44 @@ function UploadedDocumentTargetPicker({
     return controller;
   }
 
-  function fetchVersions(docId: string, before: string | null) {
-    versionsAbort.current?.abort();
-    const controller = new AbortController();
-    versionsAbort.current = controller;
-    setLoadingVersions(true);
-    setVersionsError("");
-    loadDocument(docId, before, controller.signal).then(
-      (detail) => {
-        if (controller.signal.aborted) return;
-        setVersions((current) => (before && current
-          ? [...current, ...detail.versions.filter((item) => !current.some((existing) => existing.version === item.version))]
-          : detail.versions));
-        setOlderVersions(detail.nextBefore);
-        if (before === null) {
-          const preferred = detail.versions.find((item) => !item.tombstonedAt) ?? detail.versions[0];
-          if (preferred) {
-            setSelectedVersion(preferred.version);
-            onChangeRef.current(`${docId}:v${preferred.version}`);
-          } else {
-            setSelectedVersion(undefined);
-            onChangeRef.current("");
-          }
-        }
-      },
-      (failure: unknown) => {
-        if (controller.signal.aborted) return;
-        if (isUnauthorized(failure)) {
-          onAccessChangeRef.current(failure);
-          return;
-        }
-        setVersionsError("Could not load versions for this document.");
-      },
-    ).finally(() => {
-      if (!controller.signal.aborted) {
-        setLoadingVersions(false);
-      }
-    });
-  }
+  useEffect(() => {
+    if (prevResetSignalRef.current === resetSignal) return;
+    prevResetSignalRef.current = resetSignal;
+    clearState();
+  }, [resetSignal]);
 
   useEffect(() => {
-    if (!open) return;
-    const controller = fetchDocuments(search, null);
+    if (prevScopeKeyRef.current !== scopeKey) {
+      prevScopeKeyRef.current = scopeKey;
+      clearState();
+    }
+    if (!open || !canBrowse) {
+      listAbort.current?.abort();
+      return;
+    }
+    const controller = fetchRows(search, null);
     return () => controller.abort();
-  }, [open, search, reloadTick]);
+  }, [open, canBrowse, search, scopeKey]);
 
-  useEffect(() => {
-    onWaitingChangeRef.current?.(Boolean(selectedDoc) && loadingVersions && selectedVersion === undefined);
-  }, [loadingVersions, selectedDoc, selectedVersion]);
-
-  useEffect(() => () => {
-    listAbort.current?.abort();
-    versionsAbort.current?.abort();
-    onWaitingChangeRef.current?.(false);
-  }, []);
+  useEffect(() => () => listAbort.current?.abort(), []);
 
   const records = useMemo<PickerRecord[]>(
-    () => (documents ?? []).map((doc) => ({
-      key: doc.id,
-      title: doc.title,
-      kind: "Uploaded document",
-      reference: `Version ${doc.currentVersion.version} · ${doc.currentVersion.fileName}`,
-      result: <Text color="secondary">{classificationLabels[doc.classification]}</Text>,
-      date: <DateText value={doc.currentVersion.uploadedAt} />,
-    })),
-    [documents],
+    () => (items ?? []).map(toPickerRecord),
+    [items, toPickerRecord],
   );
 
   const selectedKeys = useMemo(
-    () => new Set(selectedDoc ? [selectedDoc.id] : []),
-    [selectedDoc],
+    () => new Set(selectedItem ? [getKey(selectedItem)] : []),
+    [getKey, selectedItem],
   );
 
   function clearSelection() {
-    versionsAbort.current?.abort();
-    setSelectedDoc(null);
-    setVersions(undefined);
-    setOlderVersions(null);
-    setSelectedVersion(undefined);
-    setLoadingVersions(false);
-    setVersionsError("");
-    onChangeRef.current("");
+    setSelectedItem(null);
+    if (onSelectItemRef.current) {
+      onSelectItemRef.current(null);
+    } else {
+      onChangeRef.current("");
+    }
   }
 
   function handleToggle(record: PickerRecord, checked: boolean) {
@@ -271,39 +477,63 @@ function UploadedDocumentTargetPicker({
       clearSelection();
       return;
     }
-    const found = documents?.find((doc) => doc.id === record.key)
-      ?? (selectedDoc?.id === record.key ? selectedDoc : null);
+    const keyOf = getKeyRef.current;
+    const found = items?.find((item) => keyOf(item) === record.key)
+      ?? (selectedItem && keyOf(selectedItem) === record.key ? selectedItem : null);
     if (!found) return;
-    setSelectedDoc(found);
-    setVersions(undefined);
-    setOlderVersions(null);
-    setSelectedVersion(undefined);
-    setVersionsError("");
-    onChangeRef.current("");
-    fetchVersions(found.id, null);
+    if (canSelectItemRef.current && !canSelectItemRef.current(found)) return;
+    setSelectedItem(found);
+    if (onSelectItemRef.current) {
+      onSelectItemRef.current(found);
+    } else {
+      onChangeRef.current(keyOf(found));
+    }
   }
 
-  if (initialError && documents === undefined) {
+  if (!canBrowse) {
+    return (
+      <ContentStack>
+        <PageFailure
+          kind="denied"
+          announcement="status"
+          title={deniedTitle}
+          description={deniedDescription}
+        />
+        <TextInput
+          label="Record ID"
+          description={manualDescription}
+          placeholder={manualPlaceholder}
+          value={value}
+          onChange={onChange}
+          status={status}
+          isDisabled={isDisabled}
+        />
+      </ContentStack>
+    );
+  }
+
+  if (initialError && items === undefined) {
     return (
       <ManualRecordFallback
-        noun="uploaded documents"
-        description="Format: <documentId>:v<version>, for example 12:v1."
-        placeholder="12:v1"
+        noun={noun}
+        description={manualDescription}
+        placeholder={manualPlaceholder}
         value={value}
         onChange={onChange}
-        onRetry={() => setReloadTick((tick) => tick + 1)}
+        onRetry={() => {
+          onChangeRef.current("");
+          fetchRows(search, null);
+        }}
         status={status}
         isDisabled={isDisabled}
       />
     );
   }
 
-  const trayItems: TrayItem[] = selectedDoc
+  const trayItems: TrayItem[] = selectedItem
     ? [{
-      key: selectedDoc.id,
-      label: selectedVersion !== undefined
-        ? `${selectedDoc.title} (Version ${selectedVersion})`
-        : selectedDoc.title,
+      key: getKey(selectedItem),
+      label: trayLabel(selectedItem),
       onRemove: clearSelection,
     }]
     : [];
@@ -311,63 +541,40 @@ function UploadedDocumentTargetPicker({
   return (
     <ContentStack>
       <RecordPicker
-        label="Documents"
-        columns={{ record: "Document", result: "Classification", date: "Uploaded" }}
+        label={label}
+        columns={columns}
         records={records}
         selectedKeys={selectedKeys}
         count={selectedKeys.size}
         limit={SINGLE_RECORD_LIMIT}
         onToggle={handleToggle}
         onToggleAll={(rows, checked) => {
-          if (checked && rows[0]) handleToggle(rows[0], true);
-          else clearSelection();
+          if (checked) {
+            const firstSelectable = rows.find((row) => row.disabledReason === undefined);
+            if (firstSelectable) handleToggle(firstSelectable, true);
+          } else {
+            clearSelection();
+          }
         }}
         search={search}
         onSearch={setSearch}
-        searchLabel="Search uploaded documents"
-        searchDescription="Search by document title. Press Enter to search."
-        loading={loading && documents === undefined}
-        error={loadMoreError || undefined}
+        searchLabel={searchLabel}
+        searchDescription={searchDescription}
+        loading={loading}
+        error={loadError?.message}
         onRetry={() => {
-          if (nextBefore && documents !== undefined) fetchDocuments(search, nextBefore);
-          else setReloadTick((tick) => tick + 1);
+          if (loadError) fetchRows(loadError.term, loadError.cursor);
+          else fetchRows(search, null);
         }}
-        hasMore={nextBefore !== null}
+        hasMore={nextCursor !== null}
         loadingMore={loadingMore}
-        onLoadMore={() => { if (nextBefore) fetchDocuments(search, nextBefore); }}
+        onLoadMore={() => { if (nextCursor !== null) fetchRows(search, nextCursor); }}
         isDisabled={isDisabled}
-        emptyText="No uploaded documents in this workspace."
-        noMatchText="No uploaded documents match this search."
+        emptyText={emptyText}
+        noMatchText={noMatchText}
       />
 
-      {selectedDoc && (
-        versionsError ? (
-          <ContentStack>
-            <Text color="secondary">{versionsError}</Text>
-            <Actions>
-              <Button
-                label="Retry loading versions"
-                variant="secondary"
-                isDisabled={isDisabled}
-                onClick={() => fetchVersions(selectedDoc.id, null)}
-              />
-            </Actions>
-          </ContentStack>
-        ) : (
-          <DocumentVersionField
-            versions={versions}
-            value={selectedVersion}
-            onChange={(nextVersion) => {
-              setSelectedVersion(nextVersion);
-              onChangeRef.current(`${selectedDoc.id}:v${nextVersion}`);
-            }}
-            hasDocument
-            isLoading={loadingVersions}
-            isDisabled={isDisabled}
-            onLoadOlder={olderVersions ? () => fetchVersions(selectedDoc.id, olderVersions) : undefined}
-          />
-        )
-      )}
+      {children}
 
       <FormDrawerFooterContent>
         <SelectionTray
@@ -381,193 +588,12 @@ function UploadedDocumentTargetPicker({
   );
 }
 
-function ConnectorReceiptTargetPicker({
-  open,
-  value,
-  onChange,
-  status,
-  isDisabled,
-  onAccessChange,
-}: {
-  open: boolean;
-  value: string;
-  onChange: (nextRecordId: string) => void;
-  status?: { type: "error"; message: string };
-  isDisabled: boolean;
-  onAccessChange: (error?: ApiError) => void;
-}) {
-  const [search, setSearch] = useState("");
-  const [checks, setChecks] = useState<CheckSummary[]>();
-  const [nextCursor, setNextCursor] = useState<CheckCursor | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [initialError, setInitialError] = useState(false);
-  const [loadMoreError, setLoadMoreError] = useState("");
-  const [reloadTick, setReloadTick] = useState(0);
-  const [selectedCheck, setSelectedCheck] = useState<CheckSummary | null>(null);
-
-  const listAbort = useRef<AbortController | null>(null);
-  const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
-  const onAccessChangeRef = useRef(onAccessChange);
-  onAccessChangeRef.current = onAccessChange;
-
-  function fetchChecks(term: string, cursor: CheckCursor | null) {
-    listAbort.current?.abort();
-    const controller = new AbortController();
-    listAbort.current = controller;
-    if (cursor === null) {
-      setLoading(true);
-      setInitialError(false);
-      setLoadMoreError("");
-    } else {
-      setLoadingMore(true);
-      setLoadMoreError("");
-    }
-    loadCheckPage({ search: term.trim() || undefined, cursor }, controller.signal).then(
-      (page) => {
-        if (controller.signal.aborted) return;
-        setChecks((current) => (cursor && current
-          ? [...current, ...page.checks.filter((check) => !current.some((existing) => existing.id === check.id))]
-          : page.checks));
-        setNextCursor(page.nextCursor);
-      },
-      (failure: unknown) => {
-        if (controller.signal.aborted) return;
-        if (isUnauthorized(failure)) {
-          onAccessChangeRef.current(failure);
-          return;
-        }
-        if (cursor === null && checks === undefined) {
-          setInitialError(true);
-        } else {
-          setLoadMoreError("Could not load connector receipts.");
-        }
-      },
-    ).finally(() => {
-      if (!controller.signal.aborted) {
-        setLoading(false);
-        setLoadingMore(false);
-      }
-    });
-    return controller;
-  }
-
-  useEffect(() => {
-    if (!open) return;
-    const controller = fetchChecks(search, null);
-    return () => controller.abort();
-  }, [open, search, reloadTick]);
-
-  useEffect(() => () => listAbort.current?.abort(), []);
-
-  const records = useMemo<PickerRecord[]>(
-    () => (checks ?? []).map((check) => ({
-      key: check.id,
-      title: check.title,
-      kind: "Connector receipt",
-      reference: check.repository || undefined,
-      result: <CheckResultBadge result={check.status} />,
-      date: <DateText value={check.checkedAt} />,
-    })),
-    [checks],
-  );
-
-  const selectedKeys = useMemo(
-    () => new Set(selectedCheck ? [selectedCheck.id] : []),
-    [selectedCheck],
-  );
-
-  function handleToggle(record: PickerRecord, checked: boolean) {
-    if (!checked) {
-      setSelectedCheck(null);
-      onChangeRef.current("");
-      return;
-    }
-    const found = checks?.find((check) => check.id === record.key)
-      ?? (selectedCheck?.id === record.key ? selectedCheck : null);
-    if (!found) return;
-    setSelectedCheck(found);
-    onChangeRef.current(found.id);
-  }
-
-  if (initialError && checks === undefined) {
-    return (
-      <ManualRecordFallback
-        noun="connector receipts"
-        description="Check identifier, for example github-branch-protection."
-        placeholder="check-id"
-        value={value}
-        onChange={onChange}
-        onRetry={() => setReloadTick((tick) => tick + 1)}
-        status={status}
-        isDisabled={isDisabled}
-      />
-    );
-  }
-
-  const trayItems: TrayItem[] = selectedCheck
-    ? [{
-      key: selectedCheck.id,
-      label: selectedCheck.title,
-      onRemove: () => {
-        setSelectedCheck(null);
-        onChangeRef.current("");
-      },
-    }]
-    : [];
-
-  return (
-    <>
-      <RecordPicker
-        label="Connector receipts"
-        columns={{ record: "Check", result: "Result", date: "Checked" }}
-        records={records}
-        selectedKeys={selectedKeys}
-        count={selectedKeys.size}
-        limit={SINGLE_RECORD_LIMIT}
-        onToggle={handleToggle}
-        onToggleAll={(rows, checked) => {
-          if (checked && rows[0]) handleToggle(rows[0], true);
-          else {
-            setSelectedCheck(null);
-            onChangeRef.current("");
-          }
-        }}
-        search={search}
-        onSearch={setSearch}
-        searchLabel="Search connector receipts"
-        searchDescription="Search by check name or repository. Press Enter to search."
-        loading={loading && checks === undefined}
-        error={loadMoreError || undefined}
-        onRetry={() => {
-          if (nextCursor && checks !== undefined) fetchChecks(search, nextCursor);
-          else setReloadTick((tick) => tick + 1);
-        }}
-        hasMore={nextCursor !== null}
-        loadingMore={loadingMore}
-        onLoadMore={() => { if (nextCursor) fetchChecks(search, nextCursor); }}
-        isDisabled={isDisabled}
-        emptyText="No connector receipts in this workspace."
-        noMatchText="No connector receipts match this search."
-      />
-      <FormDrawerFooterContent>
-        <SelectionTray
-          items={trayItems}
-          count={selectedKeys.size}
-          limit={SINGLE_RECORD_LIMIT}
-          isDisabled={isDisabled}
-        />
-      </FormDrawerFooterContent>
-    </>
-  );
-}
-
-function ActivityLogTargetPicker({
+function UploadedDocumentTargetPicker({
   access,
   open,
   value,
   onChange,
+  onWaitingChange,
   status,
   isDisabled,
   onAccessChange,
@@ -576,188 +602,216 @@ function ActivityLogTargetPicker({
   open: boolean;
   value: string;
   onChange: (nextRecordId: string) => void;
+  onWaitingChange?: (waiting: boolean) => void;
   status?: { type: "error"; message: string };
   isDisabled: boolean;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const [search, setSearch] = useState("");
-  const [events, setEvents] = useState<ActivityEvent[]>();
-  const [nextBefore, setNextBefore] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [initialError, setInitialError] = useState(false);
-  const [loadMoreError, setLoadMoreError] = useState("");
-  const [reloadTick, setReloadTick] = useState(0);
-  const [selectedEvent, setSelectedEvent] = useState<ActivityEvent | null>(null);
+  const canBrowse = reachesSection(access, "evidenceDocuments");
+  const [selectedDoc, setSelectedDoc] = useState<EvidenceDocument | null>(null);
+  const [versions, setVersions] = useState<DocumentVersion[]>();
+  const [olderVersions, setOlderVersions] = useState<string | null>(null);
+  const [selectedVersion, setSelectedVersion] = useState<number>();
+  const [loadingVersions, setLoadingVersions] = useState(false);
+  const [versionsError, setVersionsError] = useState<VersionsLoadError | null>(null);
+  const [resetSignal, setResetSignal] = useState(0);
 
-  const listAbort = useRef<AbortController | null>(null);
+  const versionsAbort = useRef<AbortController | null>(null);
+  const selectedVersionRef = useRef<number | undefined>(undefined);
+  selectedVersionRef.current = selectedVersion;
+  const accessRef = useRef(access);
+  accessRef.current = access;
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const onWaitingChangeRef = useRef(onWaitingChange);
+  onWaitingChangeRef.current = onWaitingChange;
   const onAccessChangeRef = useRef(onAccessChange);
   onAccessChangeRef.current = onAccessChange;
 
-  function fetchEvents(term: string, before: string | null) {
-    listAbort.current?.abort();
+  function resetVersions() {
+    versionsAbort.current?.abort();
+    setSelectedDoc(null);
+    setVersions(undefined);
+    setOlderVersions(null);
+    selectedVersionRef.current = undefined;
+    setSelectedVersion(undefined);
+    setLoadingVersions(false);
+    setVersionsError(null);
+  }
+
+  function fetchVersions(docId: string, before: string | null) {
+    versionsAbort.current?.abort();
     const controller = new AbortController();
-    listAbort.current = controller;
-    if (before === null) {
-      setLoading(true);
-      setInitialError(false);
-      setLoadMoreError("");
-    } else {
-      setLoadingMore(true);
-      setLoadMoreError("");
-    }
-    listActivity(
-      access,
-      before,
-      controller.signal,
-      { ...DEFAULT_ACTIVITY_FILTERS, q: term, reads: "include" },
-    ).then(
-      (page) => {
+    versionsAbort.current = controller;
+    const requestAccess = accessRef.current;
+    setLoadingVersions(true);
+    setVersionsError(null);
+    loadDocument(docId, before, controller.signal).then(
+      (detail) => {
         if (controller.signal.aborted) return;
-        setEvents((current) => (before && current
-          ? [...current, ...page.events.filter((event) => !current.some((existing) => existing.id === event.id))]
-          : page.events));
-        setNextBefore(page.nextBefore);
+        if (!sameAccess(requestAccess, detail.access) || !sameAccess(accessRef.current, detail.access)) {
+          resetVersions();
+          setResetSignal((tick) => tick + 1);
+          onChangeRef.current("");
+          onAccessChangeRef.current();
+          return;
+        }
+        const active = detail.versions.filter((item) => !item.tombstonedAt);
+        setVersions((current) => (before && current
+          ? [...current, ...active.filter((item) => !current.some((existing) => existing.version === item.version))]
+          : active));
+        setOlderVersions(detail.nextBefore);
+        if (before === null) {
+          const preferred = active[0];
+          if (preferred) {
+            selectedVersionRef.current = preferred.version;
+            setSelectedVersion(preferred.version);
+            onChangeRef.current(`${docId}:v${preferred.version}`);
+          } else {
+            selectedVersionRef.current = undefined;
+            setSelectedVersion(undefined);
+            onChangeRef.current("");
+          }
+        } else if (selectedVersionRef.current === undefined) {
+          const preferred = active[0];
+          if (preferred) {
+            selectedVersionRef.current = preferred.version;
+            setSelectedVersion(preferred.version);
+            onChangeRef.current(`${docId}:v${preferred.version}`);
+          }
+        }
       },
       (failure: unknown) => {
         if (controller.signal.aborted) return;
-        if (isUnauthorized(failure)) {
+        if (isAuthError(failure)) {
+          resetVersions();
+          setResetSignal((tick) => tick + 1);
+          onChangeRef.current("");
           onAccessChangeRef.current(failure);
           return;
         }
-        if (before === null && events === undefined) {
-          setInitialError(true);
-        } else {
-          setLoadMoreError("Could not load activity log entries.");
-        }
+        setVersionsError({
+          message: before === null
+            ? "Could not load versions for this document."
+            : "Could not load older versions for this document.",
+          documentId: docId,
+          before,
+        });
       },
     ).finally(() => {
       if (!controller.signal.aborted) {
-        setLoading(false);
-        setLoadingMore(false);
+        setLoadingVersions(false);
       }
     });
-    return controller;
+  }
+
+  function handleSelectDoc(doc: EvidenceDocument | null) {
+    versionsAbort.current?.abort();
+    setSelectedDoc(doc);
+    setVersions(undefined);
+    setOlderVersions(null);
+    selectedVersionRef.current = undefined;
+    setSelectedVersion(undefined);
+    setLoadingVersions(false);
+    setVersionsError(null);
+    onChangeRef.current("");
+    if (doc) {
+      fetchVersions(doc.id, null);
+    }
   }
 
   useEffect(() => {
-    if (!open) return;
-    const controller = fetchEvents(search, null);
-    return () => controller.abort();
-  }, [open, search, reloadTick, access]);
+    onWaitingChangeRef.current?.(Boolean(selectedDoc) && loadingVersions && selectedVersion === undefined);
+  }, [loadingVersions, selectedDoc, selectedVersion]);
 
-  useEffect(() => () => listAbort.current?.abort(), []);
-
-  const records = useMemo<PickerRecord[]>(
-    () => (events ?? []).map((event) => ({
-      key: event.id,
-      title: actionLabel(event),
-      kind: "Activity event",
-      reference: activityReferenceText(event),
-      result: <Text color="secondary">{activityActorText(event)}</Text>,
-      date: <DateText value={event.recordedAt} withTime />,
-    })),
-    [events],
-  );
-
-  const selectedKeys = useMemo(
-    () => new Set(selectedEvent ? [selectedEvent.id] : []),
-    [selectedEvent],
-  );
-
-  function handleToggle(record: PickerRecord, checked: boolean) {
-    if (!checked) {
-      setSelectedEvent(null);
-      onChangeRef.current("");
-      return;
-    }
-    const found = events?.find((event) => event.id === record.key)
-      ?? (selectedEvent?.id === record.key ? selectedEvent : null);
-    if (!found) return;
-    setSelectedEvent(found);
-    onChangeRef.current(found.id);
-  }
-
-  if (initialError && events === undefined) {
-    return (
-      <ManualRecordFallback
-        noun="activity log entries"
-        description="Numeric activity event identifier."
-        placeholder="event-id"
-        value={value}
-        onChange={onChange}
-        onRetry={() => setReloadTick((tick) => tick + 1)}
-        status={status}
-        isDisabled={isDisabled}
-      />
-    );
-  }
-
-  const trayItems: TrayItem[] = selectedEvent
-    ? [{
-      key: selectedEvent.id,
-      label: activityReferenceText(selectedEvent)
-        ? `${actionLabel(selectedEvent)} · ${activityReferenceText(selectedEvent)}`
-        : actionLabel(selectedEvent),
-      onRemove: () => {
-        setSelectedEvent(null);
-        onChangeRef.current("");
-      },
-    }]
-    : [];
+  useEffect(() => () => {
+    versionsAbort.current?.abort();
+    onWaitingChangeRef.current?.(false);
+  }, []);
 
   return (
-    <>
-      <RecordPicker
-        label="Activity log entries"
-        columns={{ record: "Activity event", result: "Actor", date: "Recorded" }}
-        records={records}
-        selectedKeys={selectedKeys}
-        count={selectedKeys.size}
-        limit={SINGLE_RECORD_LIMIT}
-        onToggle={handleToggle}
-        onToggleAll={(rows, checked) => {
-          if (checked && rows[0]) handleToggle(rows[0], true);
-          else {
-            setSelectedEvent(null);
-            onChangeRef.current("");
-          }
-        }}
-        search={search}
-        onSearch={setSearch}
-        searchLabel="Search activity log"
-        searchDescription="Search by action, person, or record name. Press Enter to search."
-        loading={loading && events === undefined}
-        error={loadMoreError || undefined}
-        onRetry={() => {
-          if (nextBefore && events !== undefined) fetchEvents(search, nextBefore);
-          else setReloadTick((tick) => tick + 1);
-        }}
-        hasMore={nextBefore !== null}
-        loadingMore={loadingMore}
-        onLoadMore={() => { if (nextBefore) fetchEvents(search, nextBefore); }}
-        isDisabled={isDisabled}
-        emptyText="No activity log entries in this workspace."
-        noMatchText="No activity log entries match this search."
-      />
-      <FormDrawerFooterContent>
-        <SelectionTray
-          items={trayItems}
-          count={selectedKeys.size}
-          limit={SINGLE_RECORD_LIMIT}
-          isDisabled={isDisabled}
-        />
-      </FormDrawerFooterContent>
-    </>
+    <SinglePagedTargetPicker
+      access={access}
+      open={open}
+      canBrowse={canBrowse}
+      value={value}
+      onChange={onChange}
+      status={status}
+      isDisabled={isDisabled}
+      onAccessChange={onAccessChange}
+      getKey={documentKey}
+      toPickerRecord={toDocumentPickerRecord}
+      canSelectItem={canSelectDocument}
+      trayLabel={(doc) => (
+        selectedVersion !== undefined ? `${doc.title} (Version ${selectedVersion})` : doc.title
+      )}
+      fetchPage={fetchDocumentPage}
+      onSelectItem={handleSelectDoc}
+      onReset={resetVersions}
+      resetSignal={resetSignal}
+      label="Documents"
+      noun="uploaded documents"
+      columns={{ record: "Document", result: "Classification", date: "Uploaded" }}
+      searchLabel="Search uploaded documents"
+      searchDescription="Search by document title. Press Enter to search."
+      emptyText="No uploaded documents in this workspace."
+      noMatchText="No uploaded documents match this search."
+      loadErrorMessage="Could not load uploaded documents."
+      deniedTitle="Uploaded documents cannot be browsed"
+      deniedDescription="Ask an administrator of this workspace for document access, or enter the record ID manually."
+      manualDescription="Format: <documentId>:v<version>, for example 12:v1."
+      manualPlaceholder="12:v1"
+    >
+      {selectedDoc && (
+        <ContentStack>
+          {versionsError && (
+            <PageFailure
+              kind="load"
+              announcement="status"
+              title={versionsError.message}
+              action={(
+                <Button
+                  label="Retry"
+                  variant="secondary"
+                  isLoading={loadingVersions}
+                  isDisabled={isDisabled}
+                  onClick={() => fetchVersions(versionsError.documentId, versionsError.before)}
+                />
+              )}
+            />
+          )}
+          {versions !== undefined && versions.length === 0 && !versionsError && (
+            <Text color="secondary">
+              {olderVersions
+                ? "All loaded versions of this document have already been removed. Load older versions to check earlier uploads."
+                : "All versions of this document have already been removed."}
+            </Text>
+          )}
+          {(versions !== undefined || !versionsError) && (
+            <DocumentVersionField
+              versions={versions}
+              value={selectedVersion}
+              onChange={(nextVersion) => {
+                selectedVersionRef.current = nextVersion;
+                setSelectedVersion(nextVersion);
+                onChangeRef.current(`${selectedDoc.id}:v${nextVersion}`);
+              }}
+              hasDocument
+              isLoading={loadingVersions}
+              isDisabled={isDisabled}
+              onLoadOlder={olderVersions ? () => fetchVersions(selectedDoc.id, olderVersions) : undefined}
+            />
+          )}
+        </ContentStack>
+      )}
+    </SinglePagedTargetPicker>
   );
 }
 
 /**
  * Searchable evidence-record selector for DSR erasure (`uploaded_documents`, `connector_receipts`,
- * `activity_log`, and `people_records`). Falls back cleanly to manual record ID entry only if the
- * browse endpoint cannot be reached.
+ * `activity_log`, and `people_records`). Capability-gated per evidence class with workspace-scope
+ * checks and manual record ID fallback when browsing is unavailable or denied.
  */
 export function DsrErasureTargetField({
   access,
@@ -793,6 +847,7 @@ export function DsrErasureTargetField({
       return (
         <UploadedDocumentTargetPicker
           key="uploaded_documents"
+          access={access}
           open={open}
           value={value}
           onChange={onChange}
@@ -802,30 +857,71 @@ export function DsrErasureTargetField({
           onAccessChange={onAccessChange}
         />
       );
-    case "connector_receipts":
+    case "connector_receipts": {
+      const evidenceRequires = viewRequirements.evidence?.requires;
+      const canBrowse = evidenceRequires !== undefined && meets(access, evidenceRequires);
       return (
-        <ConnectorReceiptTargetPicker
+        <SinglePagedTargetPicker
           key="connector_receipts"
+          access={access}
           open={open}
+          canBrowse={canBrowse}
           value={value}
           onChange={onChange}
           status={status}
           isDisabled={isDisabled}
           onAccessChange={onAccessChange}
+          getKey={checkKey}
+          toPickerRecord={toCheckPickerRecord}
+          trayLabel={checkTrayLabel}
+          fetchPage={fetchCheckPage}
+          label="Connector receipts"
+          noun="connector receipts"
+          columns={{ record: "Check", result: "Result", date: "Checked" }}
+          searchLabel="Search connector receipts"
+          searchDescription="Search by check name or repository. Press Enter to search."
+          emptyText="No connector receipts in this workspace."
+          noMatchText="No connector receipts match this search."
+          loadErrorMessage="Could not load connector receipts."
+          deniedTitle="Connector receipts cannot be browsed"
+          deniedDescription="Ask an administrator of this workspace for evidence access, or enter the record ID manually."
+          manualDescription="Check identifier, for example github-branch-protection."
+          manualPlaceholder="check-id"
         />
       );
-    case "activity_log":
+    }
+    case "activity_log": {
+      const activityRequires = viewRequirements.activity?.requires;
+      const canBrowse = activityRequires !== undefined && meets(access, activityRequires);
       return (
-        <ActivityLogTargetPicker
+        <SinglePagedTargetPicker
           key="activity_log"
           access={access}
           open={open}
+          canBrowse={canBrowse}
           value={value}
           onChange={onChange}
           status={status}
           isDisabled={isDisabled}
           onAccessChange={onAccessChange}
+          getKey={activityKey}
+          toPickerRecord={toActivityPickerRecord}
+          trayLabel={activityTrayLabel}
+          fetchPage={fetchActivityPage}
+          label="Activity log entries"
+          noun="activity log entries"
+          columns={{ record: "Activity event", result: "Actor", date: "Recorded" }}
+          searchLabel="Search activity log"
+          searchDescription="Search by action, person, or record name. Press Enter to search."
+          emptyText="No activity log entries in this workspace."
+          noMatchText="No activity log entries match this search."
+          loadErrorMessage="Could not load activity log entries."
+          deniedTitle="Activity log cannot be browsed"
+          deniedDescription="Ask an administrator of this workspace for activity log access, or enter the record ID manually."
+          manualDescription="Numeric activity event identifier."
+          manualPlaceholder="event-id"
         />
       );
+    }
   }
 }

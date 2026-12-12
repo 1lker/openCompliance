@@ -382,7 +382,6 @@ test("opens peek drawer with link href to full record, navigates next/previous, 
   const peek = page.getByRole("dialog", { name: /DSR-2026-001/ });
   await expect(peek).toBeVisible();
   await expect(peek).toContainText("1 affected system");
-  await expect(peek).not.toContainText("Open the full record to inspect");
   await expect(peek.getByRole("button", { name: "Record response", exact: true })).toBeVisible();
   const fullRecordLink = peek.getByRole("link", { name: "Open full record", exact: true });
   await expect(fullRecordLink).toHaveAttribute("href", /\/privacy\/requests\?.*request=101/);

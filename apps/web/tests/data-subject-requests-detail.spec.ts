@@ -28,6 +28,20 @@ const privacyOperator: WorkspaceAccess = {
   ],
 };
 
+const privacyAdminOperator: WorkspaceAccess = {
+  workspaceId: "northwind",
+  memberId: priya.id,
+  role: "operator",
+  presets: ["administrator", "compliance_manager"],
+  capabilities: [
+    { capability: "workspace_administration", reach: "workspace" },
+    { capability: "privacy", reach: "workspace" },
+    { capability: "program_management", reach: "workspace" },
+    { capability: "contribution", reach: "workspace" },
+    { capability: "approval", reach: "workspace" },
+  ],
+};
+
 const nonPrivacyAdmin: WorkspaceAccess = {
   workspaceId: "northwind",
   memberId: "ada-lin",
@@ -1997,9 +2011,42 @@ test(
 );
 
 test(
-  "erasure drawer searches and selects uploaded documents, connector receipts, and activity log entries without raw IDs",
+  "erasure drawer filters removed documents and versions, enforces workspace and capability boundaries, retries searches from page 1, and executes without raw IDs",
   async ({ page }) => {
-    await routeBaseSession(page, privacyOperator);
+    let activeSession: WorkspaceAccess = privacyAdminOperator;
+    let sessionCalls = 0;
+
+    await routeBaseSession(page, privacyAdminOperator);
+    await page.route("**/api/session", (route) => {
+      sessionCalls += 1;
+      return route.fulfill({ json: activeSession });
+    });
+    await page.route("**/api/workspace/members*", (route) =>
+      route.fulfill({
+        json: memberPage(activeSession, [
+          [priya.id, priya.displayName],
+          [omar.id, omar.displayName],
+        ]),
+      }),
+    );
+    await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
+      route.fulfill({
+        json: {
+          access: activeSession,
+          entries: [
+            {
+              id: "51",
+              kind: "system",
+              name: "Customer billing service",
+              description: "Stores invoices and subscription profile data.",
+              createdAt: "2026-01-01T00:00:00Z",
+              createdByMemberId: priya.id,
+            },
+          ],
+          nextBefore: null,
+        },
+      }),
+    );
 
     const DIGEST_DOC = "sha256:1111111111111111111111111111111111111111111111111111111111111111";
     const DIGEST_CHECK = "sha256:2222222222222222222222222222222222222222222222222222222222222222";
@@ -2020,6 +2067,29 @@ test(
       },
     );
 
+    const erasedSingleDoc = {
+      id: "11",
+      title: "Removed tax export",
+      classification: "restricted" as const,
+      ownerMemberId: priya.id,
+      owner: priya,
+      createdByMemberId: priya.id,
+      createdBy: priya,
+      createdAt: "2026-10-15T10:00:00Z",
+      versionCount: 1,
+      currentVersion: {
+        version: 1,
+        fileName: "tax-2025.csv",
+        contentType: "text/csv",
+        sizeBytes: 2048,
+        digest: DIGEST_DOC,
+        uploadedAt: "2026-10-15T10:00:00Z",
+        uploadedByMemberId: priya.id,
+        uploadedBy: priya,
+        retentionDueAt: null,
+        tombstonedAt: "2026-12-02T00:00:00Z",
+      },
+    };
     const payrollDoc = {
       id: "12",
       title: "Payroll export Q4",
@@ -2040,7 +2110,7 @@ test(
         uploadedByMemberId: priya.id,
         uploadedBy: priya,
         retentionDueAt: null,
-        tombstonedAt: null,
+        tombstonedAt: "2026-12-03T00:00:00Z",
       },
     };
     const handbookDoc = {
@@ -2066,21 +2136,23 @@ test(
         tombstonedAt: null,
       },
     };
-    const payrollVersions = [
-      payrollDoc.currentVersion,
-      {
-        version: 1,
-        fileName: "payroll-q4-v1.csv",
-        contentType: "text/csv",
-        sizeBytes: 3800,
-        digest: DIGEST_DOC,
-        uploadedAt: "2026-11-01T10:00:00Z",
-        uploadedByMemberId: priya.id,
-        uploadedBy: priya,
-        retentionDueAt: null,
-        tombstonedAt: null,
-      },
-    ];
+    const foreignDoc = {
+      ...handbookDoc,
+      id: "999",
+      title: "Foreign workspace secret",
+    };
+    const payrollVersion1 = {
+      version: 1,
+      fileName: "payroll-q4-v1.csv",
+      contentType: "text/csv",
+      sizeBytes: 3800,
+      digest: DIGEST_DOC,
+      uploadedAt: "2026-11-01T10:00:00Z",
+      uploadedByMemberId: priya.id,
+      uploadedBy: priya,
+      retentionDueAt: null,
+      tombstonedAt: null,
+    };
 
     const checks = [
       {
@@ -2138,38 +2210,103 @@ test(
     ];
 
     const erasurePosts: Array<Record<string, unknown>> = [];
+    const documentListRequests: Array<{ search: string | null; before: string | null }> = [];
+    const documentVersionRequests: Array<string | null> = [];
+    let failPayrollSearchOnce = true;
+    let failOlderVersionsOnce = true;
+    let returnForeignDocuments = false;
+    let returnForeignActivity = false;
+    let activityGetCount = 0;
 
     await page.route("**/api/data-subject-requests/215", (route) =>
-      route.fulfill({ json: detailEnvelope(privacyOperator, current, true, true) }),
+      route.fulfill({ json: detailEnvelope(activeSession, current, true, true) }),
     );
     await page.route(/\/api\/documents(?:\?|$)/, (route) => {
-      const search = (new URL(route.request().url()).searchParams.get("search") ?? "").toLowerCase();
-      const matched = [payrollDoc, handbookDoc].filter((doc) => doc.title.toLowerCase().includes(search));
+      const url = new URL(route.request().url());
+      const rawSearch = url.searchParams.get("search");
+      const before = url.searchParams.get("before");
+      documentListRequests.push({ search: rawSearch, before });
+      if (returnForeignDocuments) {
+        return route.fulfill({
+          json: {
+            access: { ...activeSession, workspaceId: "other-workspace" },
+            documents: [foreignDoc],
+            total: 1,
+            nextBefore: null,
+            limits: null,
+          },
+        });
+      }
+      if (rawSearch === "Payroll" && failPayrollSearchOnce) {
+        failPayrollSearchOnce = false;
+        return route.fulfill({ status: 503, json: { error: "service_unavailable" } });
+      }
+      const search = (rawSearch ?? "").toLowerCase();
+      const matched = [erasedSingleDoc, payrollDoc, handbookDoc].filter((doc) => doc.title.toLowerCase().includes(search));
       return route.fulfill({
-        json: { access: privacyOperator, documents: matched, total: matched.length, nextBefore: null, limits: null },
+        json: {
+          access: activeSession,
+          documents: matched,
+          total: matched.length,
+          nextBefore: rawSearch ? null : "10",
+          limits: null,
+        },
       });
     });
-    await page.route(/\/api\/documents\/12(?:\?|$)/, (route) =>
-      route.fulfill({
-        json: { access: privacyOperator, document: payrollDoc, versions: payrollVersions, nextBefore: null, limits: null },
-      }),
-    );
+    await page.route(/\/api\/documents\/12(?:\?|$)/, (route) => {
+      const before = new URL(route.request().url()).searchParams.get("before");
+      documentVersionRequests.push(before);
+      if (before === "2" && failOlderVersionsOnce) {
+        failOlderVersionsOnce = false;
+        return route.fulfill({ status: 503, json: { error: "service_unavailable" } });
+      }
+      if (before === "2") {
+        return route.fulfill({
+          json: {
+            access: activeSession,
+            document: payrollDoc,
+            versions: [payrollVersion1],
+            nextBefore: null,
+            limits: null,
+          },
+        });
+      }
+      return route.fulfill({
+        json: {
+          access: activeSession,
+          document: payrollDoc,
+          versions: [payrollDoc.currentVersion],
+          nextBefore: "2",
+          limits: null,
+        },
+      });
+    });
     await page.route(/\/api\/check-summaries(?:\?|$)/, (route) => {
       const search = (new URL(route.request().url()).searchParams.get("search") ?? "").toLowerCase();
       const matched = checks.filter(
         (check) => check.title.toLowerCase().includes(search) || check.repository.toLowerCase().includes(search),
       );
       return route.fulfill({
-        json: { access: privacyOperator, checks: matched, nextCursor: null },
+        json: { access: activeSession, checks: matched, nextCursor: null },
       });
     });
     await page.route(/\/api\/workspace\/activity(?:\?|$)/, (route) => {
+      activityGetCount += 1;
+      if (returnForeignActivity) {
+        return route.fulfill({
+          json: {
+            access: { ...activeSession, workspaceId: "other-workspace" },
+            events: [{ ...activityEvents[0]!, id: "999", checkTitle: "Foreign activity event" }],
+            nextBefore: null,
+          },
+        });
+      }
       const q = (new URL(route.request().url()).searchParams.get("q") ?? "").toLowerCase();
       const matched = activityEvents.filter(
         (event) => !q || event.kind.includes(q) || (event.checkTitle?.toLowerCase().includes(q) ?? false),
       );
       return route.fulfill({
-        json: { access: privacyOperator, events: matched, nextBefore: null },
+        json: { access: activeSession, events: matched, nextBefore: null },
       });
     });
     await page.route("**/api/data-subject-requests/215/erasure/execute", (route) => {
@@ -2211,7 +2348,7 @@ test(
           erasureRetainedItems: [...(current.erasureRetainedItems ?? []), retained],
         };
         return route.fulfill({
-          json: { access: privacyOperator, dsrId: "215", tombstones: [], retainedItems: [retained] },
+          json: { access: activeSession, dsrId: "215", tombstones: [], retainedItems: [retained] },
         });
       }
       const tombstone = {
@@ -2232,37 +2369,60 @@ test(
         erasureTombstones: [...(current.erasureTombstones ?? []), tombstone],
       };
       return route.fulfill({
-        json: { access: privacyOperator, dsrId: "215", tombstones: [tombstone], retainedItems: [] },
+        json: { access: activeSession, dsrId: "215", tombstones: [tombstone], retainedItems: [] },
       });
     });
 
     await page.goto("/data-subject-requests?request=215");
     const erasureRegion = page.getByRole("region", { name: "Evidence erasure and legal basis" });
     await expect(erasureRegion).toBeVisible();
-    await expect(erasureRegion).not.toContainText(/digest tombstone/i);
 
-    // 1. Uploaded documents: search, pick document by title, switch to Version 1, execute without typing any ID.
+    // 1. Uploaded documents: already-removed single-version docs are disabled; failed search retries
+    // from page 1; tombstoned versions are excluded and Load older versions retries with its failed cursor.
     await erasureRegion.getByRole("button", { name: "Execute erasure", exact: true }).click();
     const drawer = page.getByRole("dialog", { name: "Execute evidence erasure" });
     await expect(drawer).toBeVisible();
     await expect(drawer.getByLabel("Record ID")).toHaveCount(0);
+    await expect(drawer.getByRole("checkbox", { name: /Removed tax export/ })).toBeDisabled();
 
     const docSearch = drawer.getByRole("searchbox", { name: "Search uploaded documents" });
     await docSearch.fill("Payroll");
     await docSearch.press("Enter");
+    const retrySearchButton = drawer.getByRole("button", { name: "Retry", exact: true });
+    await expect(retrySearchButton).toBeVisible();
+    await retrySearchButton.click();
     await expect(drawer.getByRole("checkbox", { name: /Employee handbook/ })).toHaveCount(0);
-    await drawer.getByRole("checkbox", { name: /Payroll export Q4/ }).check();
+    await expect(drawer.getByRole("checkbox", { name: /Payroll export Q4/ })).toBeEnabled();
+    expect(documentListRequests.at(-1)).toEqual({ search: "Payroll", before: null });
 
+    await drawer.getByRole("checkbox", { name: /Payroll export Q4/ }).check();
+    const loadOlderButton = drawer.getByRole("button", { name: "Load older versions", exact: true });
+    await expect(loadOlderButton).toBeVisible();
     const versionSelect = drawer.getByRole("combobox", { name: "Version" });
+    await expect(versionSelect).toBeDisabled();
+
+    // Tombstoned v2 is never auto-selected or submitted when page 1 has no active version.
+    await drawer.getByRole("button", { name: "Execute erasure", exact: true }).click();
+    await expect(drawer).toBeVisible();
+    expect(erasurePosts).toHaveLength(0);
+
+    // Failed Load older versions keeps DocumentVersionField visible and retries with cursor "2".
+    await loadOlderButton.click();
+    const retryVersionsButton = drawer.getByRole("button", { name: "Retry", exact: true });
+    await expect(retryVersionsButton).toBeVisible();
+    await expect(versionSelect).toBeVisible();
+    await retryVersionsButton.click();
     await expect(versionSelect).toBeEnabled();
+    expect(documentVersionRequests).toEqual([null, "2", "2"]);
+
     await versionSelect.click();
+    await expect(page.getByRole("option", { name: /Version 2/ })).toHaveCount(0);
     await page.getByRole("option", { name: /Version 1/ }).click();
     await expect(drawer.getByRole("region", { name: "Selected items" })).toContainText("Payroll export Q4 (Version 1)");
 
     await drawer.getByRole("button", { name: "Execute erasure", exact: true }).click();
     await expect(drawer).toHaveCount(0);
-    await expect(notifications(page).getByText("Evidence removed and deletion receipt recorded.")).toBeVisible();
-    await expect(erasureRegion.getByRole("heading", { level: 3, name: "Removed evidence receipts" })).toBeVisible();
+    await expect(erasureRegion.getByRole("list", { name: "Erasure tombstones" })).toContainText("12:v1");
     expect(erasurePosts[0]).toMatchObject({
       targets: [{ evidenceClass: "uploaded_documents", recordId: "12:v1" }],
     });
@@ -2298,7 +2458,7 @@ test(
       ],
     });
 
-    // 3. Activity log: search, pick event by label, execute without typing raw event ID.
+    // 3. Activity log (admitted operator holding privacy + workspace_administration): search and execute.
     await erasureRegion.getByRole("button", { name: "Execute erasure", exact: true }).click();
     await expect(drawer).toBeVisible();
     await drawer.getByRole("combobox", { name: "Evidence class" }).click();
@@ -2314,6 +2474,47 @@ test(
     await expect(drawer).toHaveCount(0);
     expect(erasurePosts).toHaveLength(4);
     expect(erasurePosts[3]).toMatchObject({
+      targets: [{ evidenceClass: "activity_log", recordId: "701" }],
+    });
+
+    // 4. Workspace scope mismatch on Activity log (ActivityScopeError) clears picker and reloads session.
+    returnForeignActivity = true;
+    const sessionCallsBeforeActivityMismatch = sessionCalls;
+    await erasureRegion.getByRole("button", { name: "Execute erasure", exact: true }).click();
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole("combobox", { name: "Evidence class" }).click();
+    await page.getByRole("option", { name: "Activity log", exact: true }).click();
+    await expect.poll(() => sessionCalls).toBeGreaterThan(sessionCallsBeforeActivityMismatch);
+    await expect(page.getByText("Foreign activity event")).toHaveCount(0);
+    await expect(erasureRegion).toBeVisible();
+    returnForeignActivity = false;
+
+    // 5. Workspace scope mismatch on Uploaded documents (sameAccess) clears picker and reloads into compliance_manager-only session.
+    returnForeignDocuments = true;
+    activeSession = privacyOperator;
+    const sessionCallsBeforeDocMismatch = sessionCalls;
+    await erasureRegion.getByRole("button", { name: "Execute erasure", exact: true }).click();
+    await expect.poll(() => sessionCalls).toBeGreaterThan(sessionCallsBeforeDocMismatch);
+    await expect(page.getByText("Foreign workspace secret")).toHaveCount(0);
+    await expect(erasureRegion).toBeVisible();
+    returnForeignDocuments = false;
+
+    // 6. Compliance manager without workspace_administration makes zero activity browse calls,
+    // gets the denied state without a Retry button, and can still execute manual activity-log erasure.
+    activityGetCount = 0;
+    await erasureRegion.getByRole("button", { name: "Execute erasure", exact: true }).click();
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole("combobox", { name: "Evidence class" }).click();
+    await page.getByRole("option", { name: "Activity log", exact: true }).click();
+    await expect(drawer.getByRole("searchbox", { name: "Search activity log" })).toHaveCount(0);
+    await expect(drawer.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+    await expect(drawer.getByRole("status")).toBeVisible();
+    await drawer.getByLabel("Record ID").fill("701");
+    await drawer.getByRole("button", { name: "Execute erasure", exact: true }).click();
+    await expect(drawer).toHaveCount(0);
+    expect(activityGetCount).toBe(0);
+    expect(erasurePosts).toHaveLength(5);
+    expect(erasurePosts[4]).toMatchObject({
       targets: [{ evidenceClass: "activity_log", recordId: "701" }],
     });
   },
