@@ -128,12 +128,10 @@ function WorkspaceRailItemsSkeleton() {
       gap={compactRail ? 2 : 3}
       hAlign={compactRail ? "center" : undefined}
       className="workspace-rail-skeleton"
-      role="status"
-      aria-busy="true"
-      aria-label="Loading navigation"
+      aria-hidden="true"
     >
       {RAIL_SKELETON_GROUPS.map((group, groupIndex) => (
-        <VStack key={groupIndex} gap={1} hAlign={compactRail ? "center" : undefined} aria-hidden="true">
+        <VStack key={groupIndex} gap={1} hAlign={compactRail ? "center" : undefined}>
           {!compactRail && groupIndex > 0 && (
             <Skeleton width="var(--spacing-12)" height="var(--spacing-3)" radius={1} />
           )}

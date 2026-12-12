@@ -6,6 +6,7 @@ import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { useIsCompact } from "../ui/breakpoints";
 import { InnerNavLayout, type InnerNavGroup } from "../ui/layout/InnerNavLayout";
 import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostContext";
+import { useReportInnerSidebar } from "../ui/layout/RailInnerSidebarContext";
 import { reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
@@ -195,6 +196,13 @@ export default function AuditsShell({
       onNavigateSearch(selected.search);
     },
     [activeId, onNavigateSearch, visibleSections],
+  );
+
+  // Opening an audit engagement swaps the Audits inner sidebar for EngagementDetailSheet's own inner
+  // sidebar once the record loads; hold the reservation across the transition so the outer rail does
+  // not bounce open and re-collapse over the newly mounted engagement record.
+  useReportInnerSidebar(
+    !isCompact && view === "engagements" && isDetail && Boolean(access && access.role !== "tester"),
   );
 
   const compactTopLevel = !isDetail && isCompact && visibleSections.length > 1;
