@@ -573,16 +573,9 @@ export function ProwlerScansPage({
                     title="No Prowler scans imported"
                     description={
                       canManage
-                        ? "Upload a Prowler AWS JSON-OCSF report to record check results and scope coverage."
+                        ? "Use Import scan above to upload a Prowler AWS JSON-OCSF report and record scope coverage."
                         : "Imported Prowler AWS scans for this workspace appear here."
                     }
-                    actions={canManage && !accountMissing ? (
-                      <Button
-                        label="Import scan"
-                        variant="secondary"
-                        onClick={() => setImportOpen(true)}
-                      />
-                    ) : undefined}
                   />
                   {canManage && (
                     <Collapsible
