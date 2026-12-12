@@ -458,8 +458,23 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 - A banner that holds the screen's only next step (`Retry`, `Search older remediations`) cannot be dismissed. Only a purely informational banner, one with no action, is `isDismissable`. The action keeps its whole label: on a narrow row it wraps onto a second line and never ends in an ellipsis.
 - Toasts confirm actions; they never hold results. A result the person needs to read later stays on the page as status-kit text (the downloaded file and its fingerprint match, a verified connection), and the toast only says the action happened (`File downloaded`).
 - Loading a known layout is its `Skeleton`, sized in spacing tokens. `Spinner` only inside a busy button or where the size is unknown.
-- Empty is an `EmptyState` with a title, one sentence naming the next step, and at most one action; `isCompact` inside a region or peek. A denied view is the denied `Banner`, not an "unavailable" empty state.
 - One retry label: `Retry`.
+
+#### States: one rule each
+
+A view is in exactly one of these states at a time, shown by one shared piece in `src/ui/states` (or `src/ui/NotSetUp.tsx`). A screen never draws its own version, and never uses one state's piece for another (an "unavailable" empty state for a denied view, a refresh warning for a missing record).
+
+| State | When | Piece | What it shows |
+| --- | --- | --- | --- |
+| Loading | The first read has not answered | `PageSkeleton` (`register`, `record`, `split`, `overview`, `connection`, `settings`, `form`), `RegionSkeleton`, `PeekSkeleton`, `DividerRowsSkeleton` | The real frame at once, and grey bars in the shape of what is coming: the same split, the same rows, no tiles or cards the loaded page lacks, no second breadcrumb or title under a header that is already drawn. No words, no spinner |
+| Empty | The read answered with nothing, and nothing filters it | `EmptyState variant="first-use"` | One line (two at most) where the first row would be. The action is the page primary, so the line does not repeat it. A region the reader cannot add to is hidden instead |
+| Filtered empty | A search or filter matched nothing | `EmptyState variant="no-results"` | `No <items> match.` (or `No results`) where the first row would be, with `Clear filters` as its one action; the toolbar stays |
+| Denied | The reader's role may not see this view or record | `PageFailure kind="denied"` | The warning notice: `<Thing> unavailable`, and who grants access. `Recheck access` only where access can change while the page is open. Never an "unavailable" empty state, never an empty list |
+| Not found | The URL or a link names a record that does not exist, or that the server will not show this reader (it answers both the same way) | `NotFound` (`EmptyState variant="not-found"`) | A record page keeps its header (the record kind as title, its breadcrumbs) and shows `<Record> not found` as one line at `h2`, an optional muted line, and `Back to <list>`. A peek keeps its title and Close and shows the same line at `h3`. Never a hidden header, never a permission or refresh notice, never a second Close |
+| Not set up | The server lacks a capability the action needs | `NotSetUp` | The capability with `Not connected`, what cannot be done yet, and who can change it, in place of the action. No tone, no `Retry` |
+| Error | A read failed | `PageFailure kind="load"` (nothing on screen yet) or `kind="refresh"` (the last answer stays, with its load time) | The notice with `Retry`, in the place the skeleton held. One per page |
+
+"No results" and first-use lines are never shown before the read answers, and a failed or denied read is never drawn as empty.
 - A capability the server is not set up for is not a fault and not a warning. `NotSetUp` shows it before the person starts the work: the capability's name with the plain `Not connected` status (connection health, 2.2), one sentence on what cannot be done yet, and who can change that. On a page whose title is the capability, the name is not repeated: the block starts with the status. An operator reads that their server administrator sets it up, with an `Open Workspace settings` link; every other role is told to ask an operator. It never says `deployment`, `model provider`, an environment variable name or an HTTP status. The action it replaces is not drawn (no `Upload document` that opens a form which then fails), the page's own empty state is not drawn beside it (one empty state per empty fact), and what is already stored stays readable.
 
 ### 4.6 Primary action per view
@@ -704,10 +719,11 @@ Existing and kept as they are: `format.ts`, `DateText`, `DateField`, `Identifier
 | `pickers/RecordSelect` | `Typeahead` | `kind`, `value`, `onChange` | `Selector` over unbounded lists |
 | `pickers/RecordPicker` | `FormDrawer size="wide"`, `FilterBar`, `Table` selection, `Token` tray, infinite scroll | `kind`, `limit`, `selected`, `onSubmit`, `submitLabel` | 13 picker variants, per-row Select buttons |
 | `DateTimeField`, `DateRangeField` | `DateTimeInput`, `DateRangeInput` with the shared format | field props | Native date inputs, the `datetime-local` shim |
-| `states/PageSkeleton` | `Skeleton` | `template: "register" \| "record" \| "peek" \| "form"` | Bespoke skeletons, spinner panes |
+| `states/PageSkeleton` | `Skeleton`, `SplitView` | `kind: "register" \| "record" \| "split" \| "overview" \| "connection" \| "settings" \| "form"`, `label`, `rows?`, `filters?`, `tabs?` | Bespoke skeletons, spinner panes |
+| `states/EmptyState`, `states/NotFound` | `Text`, `HStack` | `variant: "first-use" \| "no-results" \| "not-found"`, `placement?`, `hint?`, `action?`; `NotFound`: `headingLevel: 2 \| 3`, `hint?`, `action?` | Astryx `EmptyState` blocks with icon, title, paragraph and a second button; "not found" drawn per screen |
 | `marks/Mark` | `HStack`, `Icon`, `Text` | `kind`, `id`, `size?: "md" \| "lg"`, `inline?`, `lazy?` (the browser loads the file when the row scrolls near; only long pickers pass it), `children` (the name) | Logos drawn per screen; see "Marks" |
 | `NotSetUp` | `ConnectorHealthText`, `Heading`, `Text`, `Link` | `capability`, `consequence`, `access`, `headingLevel?: 2 \| 3`, `labelledBy?` (the page heading, when the name is not drawn) | The "Not configured" banner, "configure … in your deployment" and "connect a model provider" texts, an upload form that fails after it is filled |
-| `states/PageFailure` (named in UX-FOUNDATION) | `Banner`, `DateText`, `Button` | `kind: "denied" \| "refresh" \| "load"`, `loadedAt?`, `onRetry?`, `grantedBy?` | 28 "unavailable" empty states, mixed banners |
+| `states/PageFailure` (named in UX-FOUNDATION) | `Notice`, `DateText`, `Button` | `kind: "denied" \| "refresh" \| "load"`, `loadedAt?`, `onRetry?`, `grantedBy?` | "Unavailable" empty states for denied views, mixed banners |
 | `feedback.ts` → `useActionToast` | `useToast` | `done(message, {undo?, href?})`, `failed(message, {retry?, reload?})` | Inline success text, success banners |
 | `url.ts` | router | `usePeek()`, `peekHref(kind, id)`, `useListState()` | Per-module URL code, `replaceState` selection |
 | `AccountMenu` | `Person`, `DropdownMenu` | `person`, `role`, `workspace` | Dock rows, monogram CSS |
@@ -847,7 +863,7 @@ Use neutral surfaces, text, lines and badges for the base interface. Keep semant
 
 ## Loading and refresh
 
-- Use the companion layout when loading each page. Overview reserves its framed check-result cards and recent ledger rows. Evidence reserves its framed checks-list rail (header, column strip, and check rows) alongside its inspection detail sheet (header badges, metadata surface, rule, and numbered observations). GitHub preserves its own reading structure. Use Astryx Skeleton, a single accessible status and a busy region with static placeholders.
+- Use the companion layout when loading each page. Overview reserves its regions and their rows, with no cards. Evidence reserves its checks list beside its reading pane from 1024 px (stacked below it), in the same split the loaded page uses. GitHub preserves its own reading structure. Use Astryx Skeleton, a single accessible status and a busy region with static placeholders.
 - Show a minimal loading header while the initial session is being checked. Ordinary navigation retains the confirmed workspace shell, including Back and Forward behavior. Scope or permission changes clear previously loaded evidence.
 - Keep the last authorized results and their load time visible during a temporary refresh failure. Use the same banner and retry action across views, and show the loading, empty and denied states at their respective points in the request lifecycle.
 
