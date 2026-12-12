@@ -15,8 +15,9 @@ use super::{
     alerts::{self, Alert, Family, OpenAlerts},
     code_security,
     evaluate::{
-        Account, AccountKind, CodeScanning, EVERY_ACCOUNT, Gap, INSECURE_TWO_FACTOR,
-        OrganizationFacts, RepositoryFacts, Source, TwoFactorAccounts, WITHOUT_TWO_FACTOR,
+        Account, AccountKind, BranchProtection, BranchRules, CodeScanning, CodeScanningState,
+        EVERY_ACCOUNT, Gap, INSECURE_TWO_FACTOR, OrganizationFacts, RepositoryFacts, Source,
+        TwoFactorAccounts, WITHOUT_TWO_FACTOR,
     },
     linked_people,
     rules::{
@@ -27,9 +28,8 @@ use super::{
 };
 use crate::{
     connector_contract::{CoverageReason, github::reason},
-    github_transport::{
-        Answer, AppCredentials, GitHubTransport, Installation, Paging, SourceError, Unlisted,
-    },
+    github_refusal::{ForbiddenReason, SettingAnswer, SettingsPageError},
+    github_transport::{AppCredentials, GitHubTransport, Installation, Paging, SourceError, Unlisted},
 };
 
 /// Where GitHub looks for a CODEOWNERS file, in its own order:
@@ -58,11 +58,42 @@ const ACCOUNT_LISTINGS: [(AccountKind, &str); 2] = [
     (AccountKind::OutsideCollaborators, "outside_collaborators"),
 ];
 
+const PLAN_REQUIRED_ANSWER: &str = "not available on this GitHub plan for private repositories. Upgrade the plan or make the repository public";
+
 pub fn gap(error: SourceError) -> Gap {
     match error {
         SourceError::Authentication => Gap::authentication(),
         SourceError::ResponseTooLarge => Gap::response_too_large(),
         other => Gap::because(reason(Some(other))),
+    }
+}
+
+pub fn forbidden_gap(reason: ForbiddenReason) -> Gap {
+    match reason {
+        ForbiddenReason::PlanRequired => {
+            Gap::answered(CoverageReason::OutOfLicence, PLAN_REQUIRED_ANSWER)
+        }
+        ForbiddenReason::CodeScanningDisabled => {
+            Gap::answered(CoverageReason::SourceUnavailable, "Code scanning is off")
+        }
+        ForbiddenReason::AdvancedSecurityRequired => Gap::answered(
+            CoverageReason::OutOfLicence,
+            "GitHub Advanced Security is not enabled for this repository",
+        ),
+        ForbiddenReason::DependabotAlertsDisabled => Gap::answered(
+            CoverageReason::SourceUnavailable,
+            "Dependabot alerts are off",
+        ),
+        ForbiddenReason::SecretScanningDisabled => {
+            Gap::answered(CoverageReason::SourceUnavailable, "Secret scanning is off")
+        }
+    }
+}
+
+fn page_gap(error: SettingsPageError) -> Gap {
+    match error {
+        SettingsPageError::Forbidden(reason) => forbidden_gap(reason),
+        SettingsPageError::Source(error) => gap(error),
     }
 }
 
@@ -172,10 +203,11 @@ async fn repository_settings(
         .map_err(gap)?;
     let id = repository_id.to_string();
     let described = match transport
-        .read_setting(&token, &["repositories", &id], &[])
+        .read_setting_classified(&token, &["repositories", &id], &[])
         .await
     {
-        Ok(Answer::Body(body)) => body,
+        Ok(SettingAnswer::Body(body)) => body,
+        Ok(SettingAnswer::Forbidden(reason)) => return Err(forbidden_gap(reason)),
         Ok(_) => return Err(Gap::because(CoverageReason::SourceUnavailable)),
         Err(error) => return Err(gap(error)),
     };
@@ -192,24 +224,31 @@ async fn repository_settings(
     let base = ["repos", owner.as_str(), name.as_str()];
     let administration = require(installation, ADMINISTRATION);
 
-    let protection: Source<Option<Value>> = match administration {
+    let protection: Source<BranchProtection> = match administration {
         Err(gap) => Err(gap),
         Ok(()) => {
             let path = [&base[..], &["branches", branch.as_str(), "protection"]].concat();
-            match transport.read_setting(&token, &path, &[]).await {
-                Ok(Answer::Body(body)) => Ok(Some(body)),
-                Ok(Answer::NotFound) => Ok(None),
-                Ok(Answer::Empty(_)) => Err(Gap::because(CoverageReason::SourceUnavailable)),
+            match transport.read_setting_classified(&token, &path, &[]).await {
+                Ok(SettingAnswer::Body(body)) => Ok(BranchProtection::Protected(body)),
+                Ok(SettingAnswer::NotFound) => Ok(BranchProtection::Unprotected),
+                Ok(SettingAnswer::Forbidden(ForbiddenReason::PlanRequired)) => {
+                    Ok(BranchProtection::UnavailableOnPlan)
+                }
+                Ok(SettingAnswer::Forbidden(other)) => Err(forbidden_gap(other)),
+                Ok(SettingAnswer::Empty(_)) => Err(Gap::because(CoverageReason::SourceUnavailable)),
                 Err(error) => Err(gap(error)),
             }
         }
     };
 
-    let rules: Source<Vec<Value>> = {
+    let rules: Source<BranchRules> = {
         let path = [&base[..], &["rules", "branches", branch.as_str()]].concat();
-        match transport.read_setting_pages(&token, &path).await {
-            (rules, None) => Ok(rules),
-            (_, Some(error)) => Err(gap(error)),
+        match transport.read_setting_pages_classified(&token, &path).await {
+            Ok(rules) => Ok(BranchRules::Rules(rules)),
+            Err(SettingsPageError::Forbidden(ForbiddenReason::PlanRequired)) => {
+                Ok(BranchRules::UnavailableOnPlan)
+            }
+            Err(error) => Err(page_gap(error)),
         }
     };
 
@@ -220,15 +259,16 @@ async fn repository_settings(
             for location in CODEOWNERS_PATHS {
                 let path = [&base[..], &["contents"], location].concat();
                 match transport
-                    .read_setting(&token, &path, &[("ref", branch.as_str())])
+                    .read_setting_classified(&token, &path, &[("ref", branch.as_str())])
                     .await
                 {
-                    Ok(Answer::Body(_)) => {
+                    Ok(SettingAnswer::Body(_)) => {
                         found = Ok(true);
                         break;
                     }
-                    Ok(Answer::NotFound) => {}
-                    Ok(Answer::Empty(_)) => {
+                    Ok(SettingAnswer::NotFound) => {}
+                    Ok(SettingAnswer::Forbidden(reason)) => found = Err(forbidden_gap(reason)),
+                    Ok(SettingAnswer::Empty(_)) => {
                         found = Err(Gap::because(CoverageReason::SourceUnavailable));
                     }
                     Err(error) => found = Err(gap(error)),
@@ -242,12 +282,16 @@ async fn repository_settings(
         Err(gap) => Err(gap),
         Ok(()) => {
             let path = [&base[..], &["vulnerability-alerts"]].concat();
-            match transport.read_setting(&token, &path, &[]).await {
+            match transport.read_setting_classified(&token, &path, &[]).await {
                 // GitHub answers 204 when alerts are enabled and 404 when they are not:
                 // https://docs.github.com/en/rest/repos/repos#check-if-vulnerability-alerts-are-enabled-for-a-repository
-                Ok(Answer::Empty(_)) => Ok(true),
-                Ok(Answer::NotFound) => Ok(false),
-                Ok(Answer::Body(_)) => Err(Gap::because(CoverageReason::SourceUnavailable)),
+                Ok(SettingAnswer::Empty(_)) => Ok(true),
+                Ok(SettingAnswer::NotFound)
+                | Ok(SettingAnswer::Forbidden(ForbiddenReason::DependabotAlertsDisabled)) => {
+                    Ok(false)
+                }
+                Ok(SettingAnswer::Forbidden(other)) => Err(forbidden_gap(other)),
+                Ok(SettingAnswer::Body(_)) => Err(Gap::because(CoverageReason::SourceUnavailable)),
                 Err(error) => Err(gap(error)),
             }
         }
@@ -265,9 +309,18 @@ async fn repository_settings(
         (_, Err(gap)) => Err(gap),
         (_, Ok(())) => {
             let path = [&base[..], &["code-security-configuration"]].concat();
-            match transport.read_setting(&token, &path, &[]).await {
-                Ok(Answer::Body(body)) => Ok(with_configuration(shown, &body)),
-                Ok(_) => Ok(shown),
+            match transport.read_setting_classified(&token, &path, &[]).await {
+                Ok(SettingAnswer::Body(body)) => Ok(with_configuration(shown, &body)),
+                Ok(SettingAnswer::NotFound | SettingAnswer::Empty(_)) => Ok(shown),
+                Ok(SettingAnswer::Forbidden(reason)) => {
+                    if shown.0.as_deref() == Some("disabled")
+                        || shown.1.as_deref() == Some("disabled")
+                    {
+                        Ok(shown)
+                    } else {
+                        Err(forbidden_gap(reason))
+                    }
+                }
                 Err(error) => Err(gap(error)),
             }
         }
@@ -549,22 +602,29 @@ async fn code_scanning(
         Err(gap) => Err(gap),
         Ok(()) => {
             let path = [base, &["code-scanning", "default-setup"]].concat();
-            match transport.read_setting(token, &path, &[]).await {
-                Ok(Answer::Body(body)) => match status(&body, "/state").as_deref() {
-                    Some("configured") => Ok(true),
-                    Some("not-configured") => Ok(false),
+            match transport.read_setting_classified(token, &path, &[]).await {
+                Ok(SettingAnswer::Body(body)) => match status(&body, "/state").as_deref() {
+                    Some("configured") => Ok(CodeScanningState::On),
+                    Some("not-configured") => Ok(CodeScanningState::Off),
                     _ => Err(Gap::because(CoverageReason::SourceUnavailable)),
                 },
-                Ok(Answer::NotFound) => Err(Gap::answered(
+                Ok(SettingAnswer::NotFound) => Err(Gap::answered(
                     CoverageReason::SourceUnavailable,
                     "GitHub answered that code scanning default setup was not found",
                 )),
+                Ok(SettingAnswer::Forbidden(ForbiddenReason::CodeScanningDisabled)) => {
+                    Ok(CodeScanningState::Disabled)
+                }
+                Ok(SettingAnswer::Forbidden(ForbiddenReason::AdvancedSecurityRequired)) => {
+                    Ok(CodeScanningState::AdvancedSecurityDisabled)
+                }
+                Ok(SettingAnswer::Forbidden(other)) => Err(forbidden_gap(other)),
                 Ok(_) => Err(Gap::because(CoverageReason::SourceUnavailable)),
                 Err(error) => Err(gap(error)),
             }
         }
     };
-    if default_setup == Ok(true) {
+    if default_setup == Ok(CodeScanningState::On) {
         return CodeScanning {
             default_setup,
             analyses: None,
@@ -576,16 +636,27 @@ async fn code_scanning(
             let path = [base, &["code-scanning", "analyses"]].concat();
             let reference = format!("refs/heads/{branch}");
             match transport
-                .read_setting(
+                .read_setting_classified(
                     token,
                     &path,
                     &[("ref", reference.as_str()), ("per_page", ONE_ANALYSIS)],
                 )
                 .await
             {
-                Ok(Answer::Body(Value::Array(analyses))) => Ok(!analyses.is_empty()),
+                Ok(SettingAnswer::Body(Value::Array(analyses))) => Ok(if analyses.is_empty() {
+                    CodeScanningState::Off
+                } else {
+                    CodeScanningState::On
+                }),
                 // GitHub answers 404 when the repository has no analysis.
-                Ok(Answer::NotFound) => Ok(false),
+                Ok(SettingAnswer::NotFound) => Ok(CodeScanningState::Off),
+                Ok(SettingAnswer::Forbidden(ForbiddenReason::CodeScanningDisabled)) => {
+                    Ok(CodeScanningState::Disabled)
+                }
+                Ok(SettingAnswer::Forbidden(ForbiddenReason::AdvancedSecurityRequired)) => {
+                    Ok(CodeScanningState::AdvancedSecurityDisabled)
+                }
+                Ok(SettingAnswer::Forbidden(other)) => Err(forbidden_gap(other)),
                 Ok(_) => Err(Gap::because(CoverageReason::SourceUnavailable)),
                 Err(error) => Err(gap(error)),
             }
@@ -704,19 +775,19 @@ pub async fn organization_owners(
         Err(error) => return Err(gap(error)),
     };
     let login = installation.account_login.as_str();
-    let (records, failure) = tokio::time::timeout(
+    match tokio::time::timeout(
         limit,
-        transport.read_setting_pages_where(
+        transport.read_setting_pages_where_classified(
             &token,
             &["orgs", login, "members"],
             &[("role", "admin")],
         ),
     )
     .await
-    .unwrap_or((Vec::new(), Some(SourceError::Unavailable)));
-    match failure {
-        Some(error) => Err(gap(error)),
-        None => accounts_of(&records),
+    .unwrap_or(Err(SettingsPageError::Source(SourceError::Unavailable)))
+    {
+        Err(error) => Err(page_gap(error)),
+        Ok(records) => accounts_of(&records),
     }
 }
 
@@ -740,15 +811,15 @@ pub async fn organization_invitations(
         Err(error) => return Err(gap(error)),
     };
     let login = installation.account_login.as_str();
-    let (records, failure) = tokio::time::timeout(
+    match tokio::time::timeout(
         limit,
-        transport.read_setting_pages(&token, &["orgs", login, "invitations"]),
+        transport.read_setting_pages_classified(&token, &["orgs", login, "invitations"]),
     )
     .await
-    .unwrap_or((Vec::new(), Some(SourceError::Unavailable)));
-    match failure {
-        Some(error) => Err(gap(error)),
-        None => records
+    .unwrap_or(Err(SettingsPageError::Source(SourceError::Unavailable)))
+    {
+        Err(error) => Err(page_gap(error)),
+        Ok(records) => records
             .iter()
             .map(|record| {
                 linked_people::parse_invitation(record)
@@ -766,12 +837,12 @@ async fn accounts(
     listing: &str,
     filter: &str,
 ) -> Source<Vec<Account>> {
-    let (records, failure) = transport
-        .read_setting_pages_where(token, &["orgs", login, listing], &[("filter", filter)])
-        .await;
-    match failure {
-        Some(error) => Err(gap(error)),
-        None => accounts_of(&records),
+    match transport
+        .read_setting_pages_where_classified(token, &["orgs", login, listing], &[("filter", filter)])
+        .await
+    {
+        Err(error) => Err(page_gap(error)),
+        Ok(records) => accounts_of(&records),
     }
 }
 
@@ -804,10 +875,14 @@ pub async fn organization(
         }
     };
     let login = installation.account_login.as_str();
-    let rest = match transport.read_setting(&token, &["orgs", login], &[]).await {
-        Ok(Answer::Body(body)) => Ok(body
+    let rest = match transport
+        .read_setting_classified(&token, &["orgs", login], &[])
+        .await
+    {
+        Ok(SettingAnswer::Body(body)) => Ok(body
             .get("two_factor_requirement_enabled")
             .and_then(Value::as_bool)),
+        Ok(SettingAnswer::Forbidden(reason)) => Err(forbidden_gap(reason)),
         Ok(_) => Err(Gap::because(CoverageReason::SourceUnavailable)),
         Err(error) => Err(gap(error)),
     };

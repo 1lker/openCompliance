@@ -366,8 +366,8 @@ fn a_feature_that_is_off_never_passes_on_an_empty_list() {
         // Code scanning not set up: neither default setup nor any analysis.
         let off = RepositoryFacts {
             code_scanning: CodeScanning {
-                default_setup: Ok(false),
-                analyses: Some(Ok(false)),
+                default_setup: Ok(CodeScanningState::Off),
+                analyses: Some(Ok(CodeScanningState::Off)),
             },
             alerts: OpenAlerts {
                 code_scanning: listing.clone(),

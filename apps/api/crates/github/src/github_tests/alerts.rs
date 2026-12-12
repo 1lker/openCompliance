@@ -16,7 +16,9 @@ use serde_json::Value;
 use sqlx::PgConnection;
 
 use super::{
-    evaluate::{CodeScanning, Evaluation, Gap, RepositoryFacts, Source, unread},
+    evaluate::{
+        CodeScanning, CodeScanningState, Evaluation, Gap, RepositoryFacts, Source, unread,
+    },
     rules::{
         CODE_SCANNING_CRITICAL_HIGH, DEPENDABOT_CRITICAL, DEPENDABOT_HIGH, DEPENDABOT_MEDIUM_LOW,
         SECRET_ALERTS_RESOLVED,
@@ -72,6 +74,13 @@ impl Family {
         }
     }
 
+    fn verb(self) -> &'static str {
+        match self {
+            Self::Dependabot => "are",
+            Self::CodeScanning | Self::SecretScanning => "is",
+        }
+    }
+
     fn key(self) -> &'static str {
         match self {
             Self::Dependabot => "dependabot",
@@ -90,7 +99,9 @@ impl Family {
                     analyses,
                 } = facts.code_scanning;
                 match (default_setup, analyses) {
-                    (Ok(true), _) | (_, Some(Ok(true))) => Ok(true),
+                    (Ok(CodeScanningState::On), _) | (_, Some(Ok(CodeScanningState::On))) => {
+                        Ok(true)
+                    }
                     (Err(gap), _) | (_, Some(Err(gap))) => Err(gap),
                     _ => Ok(false),
                 }
@@ -460,10 +471,11 @@ pub fn result(
     };
     let mut gaps: Vec<Gap> = Vec::new();
     let shown = match feature {
-        Ok(true) => format!("{} is on.", family.feature()),
+        Ok(true) => format!("{} {} on.", family.feature(), family.verb()),
         Ok(false) => format!(
-            "{} is off, so no list of its alerts shows the repository free of them.",
-            family.feature()
+            "{} {} off, so no list of alerts shows the repository free of them.",
+            family.feature(),
+            family.verb()
         ),
         Err(gap) => {
             gaps.push(gap);
@@ -481,7 +493,7 @@ pub fn result(
             detail.push(fact(
                 format!("{}-alerts", family.key()),
                 "Open alerts",
-                format!("Not listed: {} is off.", family.feature()),
+                format!("Not listed: {} {} off.", family.feature(), family.verb()),
             ));
             None
         }
