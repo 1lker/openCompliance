@@ -213,7 +213,6 @@ export function TombstonesTab({
           {row.dsrRequestId && (
             <Link
               href={workspaceHref("data-subject-requests", { request: row.dsrRequestId })}
-              hasUnderline
             >
               View DSR #{row.dsrRequestId}
             </Link>
