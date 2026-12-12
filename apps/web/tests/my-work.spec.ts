@@ -247,6 +247,13 @@ test("shows the member's own work in groups, most urgent first, with a link to w
   const exceptionRow = overdue.getByRole("row").filter({ hasText: "Branch protection exception" });
   await expect(exceptionRow.getByText("Expired exception", { exact: true })).toBeVisible();
   await expect(exceptionRow.getByText("Overdue · due 30 Nov 2026 · 3 days late")).toBeVisible();
+  // The status leads the meta line, so it starts at the same place on every row of a group.
+  const statusStarts = await Promise.all([
+    requestRow.getByText("Overdue · due 28 Nov 2026 · 5 days late"),
+    exceptionRow.getByText("Overdue · due 30 Nov 2026 · 3 days late"),
+  ].map(async (status) => (await status.boundingBox())?.x));
+  expect(statusStarts[0]).toBeDefined();
+  expect(statusStarts[1]).toBe(statusStarts[0]);
   await expect(exceptionRow.getByRole("link", { name: "Branch protection exception" })).toHaveAttribute(
     "href",
     "/evidence?check=chk-failed-102&renew=9",
