@@ -609,7 +609,7 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
     // FormDrawer Discard AlertDialog: Keep editing keeps typed input; Discard closes both and resets form state.
     await page.goto("/?view=controls");
     await page.getByRole("button", { name: "New control", exact: true }).click();
-    const drawer = page.getByRole("dialog", { name: "New control definition", exact: true });
+    const drawer = page.getByRole("dialog", { name: "New control", exact: true });
     await expect(drawer).toBeVisible();
     const titleField = drawer.getByRole("textbox").first();
     await titleField.fill("Draft control title");
@@ -689,7 +689,7 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
     await page.goto("/controls");
     const newControlButton = page.getByRole("button", { name: "New control", exact: true });
     await newControlButton.click();
-    const formDrawer = page.getByRole("dialog", { name: "New control definition", exact: true });
+    const formDrawer = page.getByRole("dialog", { name: "New control", exact: true });
     await expect(formDrawer).toBeVisible();
     await waitForFiniteAnimations(page);
     await assertPortaledInBody(formDrawer);
@@ -775,7 +775,7 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
     // 1. FormDrawer (New control definition)
     await page.goto("/controls");
     await page.getByRole("button", { name: "New control", exact: true }).click();
-    const formDrawer = page.getByRole("dialog", { name: "New control definition", exact: true });
+    const formDrawer = page.getByRole("dialog", { name: "New control", exact: true });
     await assertExitingDrawerNonInteractive(
       page,
       formDrawer,
@@ -802,10 +802,10 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
     await assertExitingDrawerNonInteractive(
       page,
       controlPeek,
-      controlPeek.getByRole("button", { name: "Request evidence", exact: true }),
+      controlPeek.getByRole("link", { name: "Open full record", exact: true }),
       () => page.keyboard.press("Escape"),
     );
-    await expect(page.getByRole("dialog", { name: "Request evidence" })).toHaveCount(0);
+    await expect(page).toHaveURL(/\/controls(?:\?|$)/);
   });
 
   test("chained ControlReviews drawers and MoreMenu ReviewIntervalDialog restore focus to their section controls", async ({ page }) => {
@@ -827,7 +827,7 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
     await reviewDrawer.getByLabel("Note").fill("Approval rule changed to require two reviewers.");
     await reviewDrawer.getByRole("button", { name: "Continue", exact: true }).click();
 
-    const editDrawer = page.getByRole("dialog", { name: "Edit control definition", exact: true });
+    const editDrawer = page.getByRole("dialog", { name: "Edit control", exact: true });
     await expect(editDrawer).toBeVisible();
     await expect(reviewDrawer).toHaveCount(0);
     await waitForFiniteAnimations(page);

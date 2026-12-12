@@ -25,6 +25,7 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { meets } from "../workspace-session/capabilities";
+import type { StarterOpenTarget } from "../starter-controls/starterRoute";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { ActivateFrameworksDialog } from "./ActivateFrameworksDialog";
 import FrameworkApplicabilitySection, { frameworkApplicabilityHref } from "./FrameworkApplicabilitySection";
@@ -102,7 +103,7 @@ export type FrameworkPageShellProps = {
   search: string;
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
-  onAddStarter: () => void;
+  onAddStarter: (target?: StarterOpenTarget) => void;
   additions: number;
 };
 

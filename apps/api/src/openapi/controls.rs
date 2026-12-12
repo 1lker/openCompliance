@@ -118,6 +118,7 @@ define_openapi! {
         control_register::evidence_requests::register::change_due_date,
         control_register::readiness::list,
         control_register::evidence_requests::create,
+        control_register::evidence_requests::bulk_create,
         control_register::evidence_requests::submit,
         control_register::evidence_requests::detail,
         control_register::evidence_requests::review::record,
