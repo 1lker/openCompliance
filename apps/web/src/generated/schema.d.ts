@@ -49738,6 +49738,8 @@ export interface operations {
                 applicability?: "applicable" | "excluded";
                 /** @description Only controls whose current definition has this evidence type; not_set for controls without one */
                 evidenceCadence?: components["schemas"]["EvidenceCadence"] | "not_set";
+                /** @description Only controls whose evidence on the current revision is in this state, the one each control reports as freshness */
+                freshness?: "current" | "due_soon" | "stale" | "never_provided";
                 /** @description Only controls whose current definition names this owner */
                 owner?: string;
                 /** @description Only controls whose next review is in this time state, by the rule My work uses */
@@ -49762,7 +49764,7 @@ export interface operations {
                     "application/json": components["schemas"]["ControlPage"];
                 };
             };
-            /** @description Invalid page cursor, search, applicability, evidence type, owner, review state, sort or page */
+            /** @description Invalid page cursor, search, applicability, evidence type, evidence state, owner, review state, sort or page */
             400: {
                 headers: {
                     [name: string]: unknown;

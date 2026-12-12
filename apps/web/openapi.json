@@ -21733,6 +21733,22 @@
             }
           },
           {
+            "name": "freshness",
+            "in": "query",
+            "description": "Only controls whose evidence on the current revision is in this state, the one each control reports as freshness",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "How recent a control's evidence is, computed on the server against its clock.",
+              "enum": [
+                "current",
+                "due_soon",
+                "stale",
+                "never_provided"
+              ]
+            }
+          },
+          {
             "name": "owner",
             "in": "query",
             "description": "Only controls whose current definition names this owner",
@@ -21795,7 +21811,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor, search, applicability, evidence type, owner, review state, sort or page",
+            "description": "Invalid page cursor, search, applicability, evidence type, evidence state, owner, review state, sort or page",
             "content": {
               "application/json": {
                 "schema": {

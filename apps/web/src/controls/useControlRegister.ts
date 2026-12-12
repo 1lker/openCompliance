@@ -121,7 +121,7 @@ export function useControlRegister(
   onAccessChange: (error?: ApiError) => void,
   filters: ControlListFilters | null,
 ) {
-  const { q, owner, review, applicability, evidenceCadence, sort, page } = filters ?? {};
+  const { q, owner, review, applicability, evidenceCadence, freshness, sort, page } = filters ?? {};
   const enabled = filters !== null;
   const queryClient = useQueryClient();
   const activeFilters = useMemo<ControlListFilters | null>(() => (enabled ? {
@@ -130,9 +130,10 @@ export function useControlRegister(
     ...(review ? { review } : {}),
     ...(applicability ? { applicability } : {}),
     ...(evidenceCadence ? { evidenceCadence } : {}),
+    ...(freshness ? { freshness } : {}),
     ...(sort ? { sort } : {}),
     ...(page && page > 1 ? { page } : {}),
-  } : null), [enabled, q, owner, review, applicability, evidenceCadence, sort, page]);
+  } : null), [enabled, q, owner, review, applicability, evidenceCadence, freshness, sort, page]);
   const [state, setState] = useState<State>(() => {
     if (!activeFilters) return { kind: "loading" };
     const cached = queryClient.getQueryData<ControlPage>(controlRegisterKeys.page(access, activeFilters));
@@ -165,8 +166,8 @@ export function useControlRegister(
   /** Control IDs updated out-of-band (bulk owner reassignment) whose remembered snapshots must refresh on relist. */
   const pendingEvictIds = useRef<Set<string>>(new Set());
 
-  // Only filters the server must evaluate (review time state, text search, sort order, later pages) need a server relist after writes.
-  const needsServerRelist = Boolean(review || q || (sort && sort !== "newest") || (page && page > 1));
+  // Only filters the server must evaluate (review time state, evidence state, text search, sort order, later pages) need a server relist after writes.
+  const needsServerRelist = Boolean(review || freshness || q || (sort && sort !== "newest") || (page && page > 1));
 
   const handleAccessError = useCallback((failure: unknown) => {
     if (failure instanceof ControlScopeError) {
