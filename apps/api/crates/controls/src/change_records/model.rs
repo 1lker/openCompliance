@@ -21,8 +21,9 @@ pub const TICKET_REF_MAX: usize = TITLE_MAX;
 pub const SOURCE_NAME_MAX: usize = TITLE_MAX;
 
 /// Plain-language 6-step change management checklist. Steps 1–3 derive from the recorded fields
-/// (basics, risk/impact note, testing note and rollback plan); steps 4–6 reflect the recorded
-/// approval, implementation and closure stages on the record.
+/// (title, description and affected system when the workspace has in-scope systems; risk/impact
+/// note; testing note and rollback plan); steps 4–6 reflect the recorded approval, implementation
+/// and closure stages on the record.
 pub const CHECKLIST_STEPS: [&str; CHECKLIST_LEN] = [
     "1. Record the title, category, affected system, business reason and change type.",
     "2. Note security and privacy impact, and trigger a risk or privacy review if needed.",
@@ -168,6 +169,7 @@ pub enum ChangeHistoryAction {
     Implemented,
     ImplementedWithoutApproval,
     Closed,
+    ClosedWithoutApproval,
     Imported,
     ApiRecorded,
 }
@@ -184,6 +186,7 @@ impl ChangeHistoryAction {
             Self::Implemented => "implemented",
             Self::ImplementedWithoutApproval => "implemented_without_approval",
             Self::Closed => "closed",
+            Self::ClosedWithoutApproval => "closed_without_approval",
             Self::Imported => "imported",
             Self::ApiRecorded => "api_recorded",
         }

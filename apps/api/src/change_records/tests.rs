@@ -4384,8 +4384,9 @@ async fn sole_operator_can_close_implemented_emergency_change_without_approval_w
     );
 
     // Because no other active approver exists in the workspace, Alice can close it without approval
-    // instead of deadlocking forever; the record preserves implementedWithoutApproval = true and
-    // leaves pending/overdue review state.
+    // instead of deadlocking forever; the record preserves implementedWithoutApproval = true,
+    // leaves pending/overdue review state, and records the server-written waiver reason in History
+    // beside the closer and their closure note.
     let closed = send(
         &app,
         Method::POST,
@@ -4393,7 +4394,7 @@ async fn sole_operator_can_close_implemented_emergency_change_without_approval_w
         Auth::Session(&alice),
         Some(json!({
             "requestId": "solo-emg-close",
-            "note": "Sole operator in workspace; verified after hotfix.",
+            "note": "Verified stable after hotfix.",
         })),
     )
     .await;
@@ -4403,12 +4404,155 @@ async fn sole_operator_can_close_implemented_emergency_change_without_approval_w
     assert!(closed.body["change"]["approvedAt"].is_null());
     assert!(closed.body["change"]["approvedBy"].is_null());
     assert_eq!(
+        closed.body["change"]["closureNote"],
+        "Verified stable after hotfix."
+    );
+    assert_eq!(
         closed.body["change"]["emergencyApprovalStatus"],
         "not_applicable"
     );
     assert_eq!(
         closed.body["change"]["checklist"],
         json!([true, false, false, false, true, true])
+    );
+
+    let expected_waiver =
+        "Follow-up approval waived: no other active approver existed in the workspace at close time.";
+    let emg_detail = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/{emg_id}"),
+        Auth::Session(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(emg_detail.status, StatusCode::OK, "{}", emg_detail.text);
+    let emg_history = emg_detail.body["history"].as_array().unwrap();
+    let history_len_after_close = emg_history.len();
+    assert_eq!(emg_history[0]["action"], "closed_without_approval");
+    assert_eq!(emg_history[0]["actor"]["id"], "alice");
+    assert_eq!(emg_history[0]["actor"]["displayName"], "Alice Sole Operator");
+    assert_eq!(emg_history[0]["fromState"], "implemented");
+    assert_eq!(emg_history[0]["toState"], "closed");
+    assert_eq!(
+        emg_history[0]["note"],
+        format!("{expected_waiver}\n\nVerified stable after hotfix.")
+    );
+
+    // 1b. Leaving the closure note blank STILL records the server-written waiver reason in History
+    // without inventing a user closureNote on the change record itself.
+    let blank_emg = send(
+        &app,
+        Method::POST,
+        CHANGES,
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "solo-emg-blank-create",
+            "title": "Emergency NAT rule isolation",
+            "description": "Block suspicious egress endpoint.",
+            "category": "cloud-console-and-iam",
+            "changeType": "emergency",
+        })),
+    )
+    .await;
+    assert_eq!(blank_emg.status, StatusCode::CREATED, "{}", blank_emg.text);
+    let blank_emg_id = blank_emg.body["change"]["id"].as_str().unwrap().to_owned();
+    let blank_impl = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{blank_emg_id}/implement"),
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "solo-emg-blank-impl",
+            "actualAt": (Utc::now() - Duration::hours(1)).to_rfc3339(),
+            "outcome": "successful",
+        })),
+    )
+    .await;
+    assert_eq!(blank_impl.status, StatusCode::OK, "{}", blank_impl.text);
+    let blank_closed = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{blank_emg_id}/close"),
+        Auth::Session(&alice),
+        Some(json!({ "requestId": "solo-emg-blank-close" })),
+    )
+    .await;
+    assert_eq!(blank_closed.status, StatusCode::OK, "{}", blank_closed.text);
+    assert!(blank_closed.body["change"]["closureNote"].is_null());
+    let blank_detail = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/{blank_emg_id}"),
+        Auth::Session(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(blank_detail.status, StatusCode::OK, "{}", blank_detail.text);
+    let blank_history = blank_detail.body["history"].as_array().unwrap();
+    assert_eq!(blank_history[0]["action"], "closed_without_approval");
+    assert_eq!(blank_history[0]["actor"]["id"], "alice");
+    assert_eq!(blank_history[0]["fromState"], "implemented");
+    assert_eq!(blank_history[0]["toState"], "closed");
+    assert_eq!(blank_history[0]["note"], expected_waiver);
+
+    // 1c. A full-length (2000-char) operator closure note fits beside the server-written waiver in History.
+    let max_note = "x".repeat(2000);
+    let long_emg = send(
+        &app,
+        Method::POST,
+        CHANGES,
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "solo-emg-long-create",
+            "title": "Emergency WAF rule update",
+            "description": "Block abusive API client range.",
+            "category": "cloud-console-and-iam",
+            "changeType": "emergency",
+        })),
+    )
+    .await;
+    assert_eq!(long_emg.status, StatusCode::CREATED, "{}", long_emg.text);
+    let long_emg_id = long_emg.body["change"]["id"].as_str().unwrap().to_owned();
+    let long_impl = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{long_emg_id}/implement"),
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "solo-emg-long-impl",
+            "actualAt": (Utc::now() - Duration::hours(1)).to_rfc3339(),
+            "outcome": "successful",
+        })),
+    )
+    .await;
+    assert_eq!(long_impl.status, StatusCode::OK, "{}", long_impl.text);
+    let long_closed = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{long_emg_id}/close"),
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "solo-emg-long-close",
+            "note": max_note,
+        })),
+    )
+    .await;
+    assert_eq!(long_closed.status, StatusCode::OK, "{}", long_closed.text);
+    let long_detail = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/{long_emg_id}"),
+        Auth::Session(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(long_detail.status, StatusCode::OK, "{}", long_detail.text);
+    let long_history = long_detail.body["history"].as_array().unwrap();
+    assert_eq!(long_history[0]["action"], "closed_without_approval");
+    assert_eq!(
+        long_history[0]["note"],
+        format!("{expected_waiver}\n\n{max_note}")
     );
 
     // 2. Participant-requested Emergency change in the same 1-operator workspace STILL requires
@@ -4477,12 +4621,33 @@ async fn sole_operator_can_close_implemented_emergency_change_without_approval_w
         Auth::Session(&alice),
         Some(json!({
             "requestId": "solo-emg-close",
-            "note": "Sole operator in workspace; verified after hotfix.",
+            "note": "Verified stable after hotfix.",
         })),
     )
     .await;
     assert_eq!(replay_close.status, StatusCode::OK, "{}", replay_close.text);
     assert_eq!(replay_close.body["change"]["state"], "closed");
+    let emg_detail_after_replay = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/{emg_id}"),
+        Auth::Session(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(
+        emg_detail_after_replay.status,
+        StatusCode::OK,
+        "{}",
+        emg_detail_after_replay.text
+    );
+    assert_eq!(
+        emg_detail_after_replay.body["history"]
+            .as_array()
+            .unwrap()
+            .len(),
+        history_len_after_close
+    );
 
     let second_emg = send(
         &app,
@@ -4705,5 +4870,286 @@ async fn checklist_steps_derive_from_saved_fields_and_implementation_counts_evid
     assert_eq!(
         impl_with_docs.body["change"]["checklist"],
         json!([true, true, true, true, true, false])
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn checklist_step_one_requires_affected_system_only_when_workspace_has_in_scope_systems() {
+    let pool = database().await;
+    let app = app(&pool);
+    let workspace = access::random_token().unwrap();
+
+    let alice = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "alice",
+        "Alice Operator",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    )
+    .await;
+
+    // 1. Workspace with NO in-scope systems: System field is disabled, so title + description
+    // complete step 1 without a target system, while an empty description keeps step 1 false.
+    let no_sys = send(
+        &app,
+        Method::POST,
+        CHANGES,
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "step1-no-scope-filled",
+            "title": "Rotate edge TLS key",
+            "description": "Replace expiring wildcard certificate.",
+            "category": "dns-tls-and-email-auth",
+            "changeType": "normal",
+        })),
+    )
+    .await;
+    assert_eq!(no_sys.status, StatusCode::CREATED, "{}", no_sys.text);
+    let no_sys_id = no_sys.body["change"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        no_sys.body["change"]["checklist"],
+        json!([true, false, false, false, false, false])
+    );
+
+    let no_desc = send(
+        &app,
+        Method::POST,
+        CHANGES,
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "step1-no-scope-empty-desc",
+            "title": "Draft without description",
+            "description": "",
+            "category": "dns-tls-and-email-auth",
+            "changeType": "normal",
+        })),
+    )
+    .await;
+    assert_eq!(no_desc.status, StatusCode::CREATED, "{}", no_desc.text);
+    assert_eq!(
+        no_desc.body["change"]["checklist"],
+        json!([false, false, false, false, false, false])
+    );
+
+    // 2. Once an in-scope system exists in Program scope, step 1 requires system_scope_entry_id.
+    let scope_created = send(
+        &app,
+        Method::POST,
+        "/api/program/scope",
+        Auth::Session(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "step1-scope-1",
+            "kind": "system",
+            "name": "Production Edge CDN",
+            "description": "Public edge network",
+            "inScopeFrom": "2026-01-01",
+        })),
+    )
+    .await;
+    assert_eq!(
+        scope_created.status,
+        StatusCode::CREATED,
+        "{}",
+        scope_created.text
+    );
+    let system_id = scope_created.body["entry"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let period_id = scope_created.body["entry"]["latestPeriodId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // Existing change without target system now reports step 1 as false in both detail and list.
+    let detail_missing_sys = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/{no_sys_id}"),
+        Auth::Session(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(
+        detail_missing_sys.status,
+        StatusCode::OK,
+        "{}",
+        detail_missing_sys.text
+    );
+    assert_eq!(
+        detail_missing_sys.body["change"]["checklist"],
+        json!([false, false, false, false, false, false])
+    );
+
+    let list_with_scope = send(&app, Method::GET, CHANGES, Auth::Session(&alice), None).await;
+    assert_eq!(
+        list_with_scope.status,
+        StatusCode::OK,
+        "{}",
+        list_with_scope.text
+    );
+    let listed_no_sys = list_with_scope.body["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == no_sys_id)
+        .unwrap();
+    assert_eq!(
+        listed_no_sys["checklist"],
+        json!([false, false, false, false, false, false])
+    );
+
+    // New change with title + description + target system completes step 1; empty description does not.
+    let with_sys = send(
+        &app,
+        Method::POST,
+        CHANGES,
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "step1-with-sys",
+            "title": "Update CDN cipher list",
+            "description": "Disable legacy TLS 1.1 ciphers.",
+            "systemScopeEntryId": system_id,
+            "category": "dns-tls-and-email-auth",
+            "changeType": "normal",
+        })),
+    )
+    .await;
+    assert_eq!(with_sys.status, StatusCode::CREATED, "{}", with_sys.text);
+    assert_eq!(
+        with_sys.body["change"]["checklist"],
+        json!([true, false, false, false, false, false])
+    );
+
+    let sys_no_desc = send(
+        &app,
+        Method::POST,
+        CHANGES,
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "step1-sys-empty-desc",
+            "title": "System recorded but no description",
+            "description": "",
+            "systemScopeEntryId": system_id,
+            "category": "dns-tls-and-email-auth",
+            "changeType": "normal",
+        })),
+    )
+    .await;
+    assert_eq!(
+        sys_no_desc.status,
+        StatusCode::CREATED,
+        "{}",
+        sys_no_desc.text
+    );
+    assert_eq!(
+        sys_no_desc.body["change"]["checklist"],
+        json!([false, false, false, false, false, false])
+    );
+
+    // Updating the earlier draft to record the affected system marks step 1 complete.
+    let assigned = send(
+        &app,
+        Method::PUT,
+        &format!("{CHANGES}/{no_sys_id}"),
+        Auth::Session(&alice),
+        Some(json!({
+            "title": "Rotate edge TLS key",
+            "description": "Replace expiring wildcard certificate.",
+            "systemScopeEntryId": system_id,
+            "category": "dns-tls-and-email-auth",
+            "changeType": "normal",
+        })),
+    )
+    .await;
+    assert_eq!(assigned.status, StatusCode::OK, "{}", assigned.text);
+    assert_eq!(
+        assigned.body["change"]["checklist"],
+        json!([true, false, false, false, false, false])
+    );
+
+    // 3. Create one more change without a system while the system is in scope (step 1 false), then
+    // retire that only scope entry so the workspace has zero in-scope systems again -> step 1 true.
+    let pending_sys = send(
+        &app,
+        Method::POST,
+        CHANGES,
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "step1-before-retire",
+            "title": "Update WAF rate limit",
+            "description": "Throttle burst API traffic.",
+            "category": "cloud-console-and-iam",
+            "changeType": "normal",
+        })),
+    )
+    .await;
+    assert_eq!(
+        pending_sys.status,
+        StatusCode::CREATED,
+        "{}",
+        pending_sys.text
+    );
+    let pending_sys_id = pending_sys.body["change"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        pending_sys.body["change"]["checklist"],
+        json!([false, false, false, false, false, false])
+    );
+
+    let retired = send(
+        &app,
+        Method::POST,
+        &format!("/api/program/scope/{system_id}/retirement"),
+        Auth::Session(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "step1-scope-retire",
+            "periodId": period_id,
+            "retiredOn": "2026-07-01",
+            "reason": "Decommissioned edge CDN",
+        })),
+    )
+    .await;
+    assert_eq!(retired.status, StatusCode::CREATED, "{}", retired.text);
+
+    let systems_after_retire = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/systems"),
+        Auth::Session(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(
+        systems_after_retire.status,
+        StatusCode::OK,
+        "{}",
+        systems_after_retire.text
+    );
+    assert_eq!(systems_after_retire.body["systems"], json!([]));
+
+    let detail_after_retire = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/{pending_sys_id}"),
+        Auth::Session(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(
+        detail_after_retire.status,
+        StatusCode::OK,
+        "{}",
+        detail_after_retire.text
+    );
+    assert_eq!(
+        detail_after_retire.body["change"]["checklist"],
+        json!([true, false, false, false, false, false])
     );
 }

@@ -128,7 +128,19 @@ const CHANGE_SELECT_PREFIX: &str = concat!(
         c.rollback_plan,
         c.linked_ticket_ref,
         ARRAY[
-            (btrim(c.title) <> '' AND btrim(c.description) <> ''),
+            (btrim(c.title) <> '' AND btrim(c.description) <> ''
+                AND (c.system_scope_entry_id IS NOT NULL
+                    OR NOT EXISTS (
+                        SELECT 1
+                        FROM program_scope_current_entries entry
+                        WHERE entry.workspace_id = c.workspace_id
+                          AND program_scope_entry_in_scope(
+                              entry.workspace_id,
+                              entry.id,
+                              program_scope_today(),
+                              'infinity'
+                          )
+                    ))),
             (btrim(c.risk_impact_note) <> ''),
             (btrim(c.testing_note) <> '' AND btrim(c.rollback_plan) <> ''),
             (c.approved_at IS NOT NULL

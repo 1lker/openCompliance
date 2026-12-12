@@ -17,6 +17,9 @@ use crate::{
     validation::{positive_id, text},
 };
 
+const SOLO_EMERGENCY_CLOSE_HISTORY_NOTE: &str =
+    "Follow-up approval waived: no other active approver existed in the workspace at close time.";
+
 use super::{
     model::{
         ApproveChangeRequest, ChangeHistoryAction, ChangeImplementationResponse, ChangeRecord,
@@ -1300,15 +1303,24 @@ pub async fn close(
         .execute(&mut *tx)
         .await
         .map_err(database_input)?;
+        let (history_action, history_note) = if closing_unapproved_emergency {
+            let combined = match note.as_deref() {
+                Some(user_note) => format!("{SOLO_EMERGENCY_CLOSE_HISTORY_NOTE}\n\n{user_note}"),
+                None => SOLO_EMERGENCY_CLOSE_HISTORY_NOTE.to_owned(),
+            };
+            (ChangeHistoryAction::ClosedWithoutApproval, Some(combined))
+        } else {
+            (ChangeHistoryAction::Closed, note)
+        };
         append_history(
             &mut tx,
             &member.workspace_id,
             locked.id,
-            ChangeHistoryAction::Closed,
+            history_action,
             &member.member_id,
             Some(locked.state),
             ChangeState::Closed,
-            note.as_deref(),
+            history_note.as_deref(),
             Some(&request_id),
             Some(&digest),
         )
