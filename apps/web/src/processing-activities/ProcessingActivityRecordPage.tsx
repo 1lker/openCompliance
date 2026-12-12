@@ -27,7 +27,7 @@ import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   Facts,
-  InlineRow,
+  InlineFacts,
   ItemLines,
   Page,
   PageFailure,
@@ -41,12 +41,12 @@ import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { OwnerField } from "../ui/people/OwnerField";
 import { Person, type PersonRecord } from "../ui/Person";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { vendorHref } from "../vendors/route";
 import {
-  ChangeOwnerDialog,
   ChangeReviewIntervalDialog,
   MarkReviewedDialog,
 } from "./ActivityReviewDialog";
@@ -63,6 +63,7 @@ import {
   DpiaStatusText,
   MissingLegalBasisText,
 } from "./ProcessingActivityStatus";
+import { useActivityOwnerSave } from "./ownerSave";
 import {
   useChangeActivityStatusMutation,
   useDpiaRecordsQuery,
@@ -98,7 +99,6 @@ import {
 type RecordOverlay =
   | "edit"
   | "review"
-  | "owner"
   | "interval"
   | "screen"
   | "dpia"
@@ -158,26 +158,13 @@ function DetailsTab({
               </MetadataListItem>
             )}
             <MetadataListItem label="Review cadence">
-              <ItemLines>
-                <Text>{formatReviewInterval(activity.reviewIntervalDays)}</Text>
-                {activity.lastReviewedOn && (
-                  <Text type="supporting" color="secondary">
-                    Last reviewed <DateText value={activity.lastReviewedOn} />
-                  </Text>
-                )}
-              </ItemLines>
-            </MetadataListItem>
-            <MetadataListItem label="Current revision">
-              <ItemLines>
-                <InlineRow>
-                  <Text>Revision {activity.revision}</Text>
-                  <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
-                  <Person person={activity.revisedBy} inline />
-                </InlineRow>
-                <Text type="supporting" color="secondary">
-                  <DateText value={activity.revisedAt} withTime />
-                </Text>
-              </ItemLines>
+              <InlineFacts
+                tone="body"
+                items={[
+                  formatReviewInterval(activity.reviewIntervalDays),
+                  activity.lastReviewedOn ? <>Last reviewed <DateText value={activity.lastReviewedOn} /></> : null,
+                ]}
+              />
             </MetadataListItem>
           </Facts>
 
@@ -232,47 +219,42 @@ function DetailsTab({
         <Region title="Linked records">
           <Facts placement="pane">
             {activity.processors.length > 0 && (
-              <MetadataListItem label="Processors (vendors)">
+              <MetadataListItem label="Processors">
                 <TightStack>
                   {activity.processors.map((vendor) => (
-                    <InlineRow key={vendor.id}>
-                      <OriginScope origin={activity.name}>
-                        <Link
-                          href={vendorHref(vendor.id)}
-                          hasUnderline
-                          aria-current={
-                            useHeavyPeek && activeLinkedPeek?.kind === "vendor" && activeLinkedPeek.id === vendor.id
-                              ? "true"
-                              : undefined
-                          }
-                          onClick={useHeavyPeek
-                            ? (event) => onOpenLinked(event, { kind: "vendor", id: vendor.id, title: vendor.name })
-                            : undefined}
-                        >
-                          {vendor.name}
-                        </Link>
-                      </OriginScope>
-                      {vendor.country && (
-                        <>
-                          <Text as="span" type="supporting" color="secondary" aria-hidden="true">·</Text>
-                          <Text as="span" type="supporting" color="secondary">
-                            {vendor.country}
-                          </Text>
-                        </>
-                      )}
-                    </InlineRow>
+                    <InlineFacts
+                      key={vendor.id}
+                      tone="body"
+                      items={[
+                        <OriginScope key="name" origin={activity.name}>
+                          <Link
+                            href={vendorHref(vendor.id)}
+                            aria-current={
+                              useHeavyPeek && activeLinkedPeek?.kind === "vendor" && activeLinkedPeek.id === vendor.id
+                                ? "true"
+                                : undefined
+                            }
+                            onClick={useHeavyPeek
+                              ? (event) => onOpenLinked(event, { kind: "vendor", id: vendor.id, title: vendor.name })
+                              : undefined}
+                          >
+                            {vendor.name}
+                          </Link>
+                        </OriginScope>,
+                        vendor.country,
+                      ]}
+                    />
                   ))}
                 </TightStack>
               </MetadataListItem>
             )}
             {activity.securityMeasures.length > 0 && (
-              <MetadataListItem label="Security measures (controls)">
+              <MetadataListItem label="Security measures">
                 <TightStack>
                   {activity.securityMeasures.map((control) => (
                     <OriginScope key={control.id} origin={activity.name}>
                       <Link
                         href={controlRecordHref(control.id)}
-                        hasUnderline
                         aria-current={
                           useHeavyPeek && activeLinkedPeek?.kind === "control" && activeLinkedPeek.id === control.id
                             ? "true"
@@ -290,37 +272,33 @@ function DetailsTab({
               </MetadataListItem>
             )}
             {activity.systems.length > 0 && (
-              <MetadataListItem label="Systems (program scope)">
+              <MetadataListItem label="Systems">
                 <TightStack>
                   {activity.systems.map((system) => {
                     const kindLabel = Object.hasOwn(scopeKinds, system.kind)
                       ? scopeKinds[system.kind as keyof typeof scopeKinds]
                       : system.kind;
                     return (
-                      <InlineRow key={system.id}>
-                        <OriginScope origin={activity.name}>
-                          <Link
-                            href={scopeHref({ filter: "active", entryId: system.id })}
-                            hasUnderline
-                            aria-current={
-                              activeLinkedPeek?.kind === "scope" && activeLinkedPeek.id === system.id
-                                ? "true"
-                                : undefined
-                            }
-                            onClick={(event) => onOpenLinked(event, { kind: "scope", id: system.id, title: system.name })}
-                          >
-                            {system.name}
-                          </Link>
-                        </OriginScope>
-                        {kindLabel && (
-                          <>
-                            <Text as="span" type="supporting" color="secondary" aria-hidden="true">·</Text>
-                            <Text as="span" type="supporting" color="secondary">
-                              {kindLabel}
-                            </Text>
-                          </>
-                        )}
-                      </InlineRow>
+                      <InlineFacts
+                        key={system.id}
+                        tone="body"
+                        items={[
+                          <OriginScope key="name" origin={activity.name}>
+                            <Link
+                              href={scopeHref({ filter: "active", entryId: system.id })}
+                              aria-current={
+                                activeLinkedPeek?.kind === "scope" && activeLinkedPeek.id === system.id
+                                  ? "true"
+                                  : undefined
+                              }
+                              onClick={(event) => onOpenLinked(event, { kind: "scope", id: system.id, title: system.name })}
+                            >
+                              {system.name}
+                            </Link>
+                          </OriginScope>,
+                          kindLabel,
+                        ]}
+                      />
                     );
                   })}
                 </TightStack>
@@ -384,7 +362,6 @@ function DpiaRecordMetadata({
                 <OriginScope key={risk.id} origin={originLabel}>
                   <Link
                     href={riskRecordHref(risk.id)}
-                    hasUnderline
                     aria-current={
                       useHeavyPeek && activeLinkedPeek?.kind === "risk" && activeLinkedPeek.id === risk.id
                         ? "true"
@@ -553,12 +530,7 @@ function DpiaTab({
               </Collapsible>
             </>
           ) : (
-            <EmptyState
-              isCompact
-              headingLevel={3}
-              title="Not screened yet"
-              description="Check whether this activity needs a DPIA (GDPR Art. 35)."
-            />
+            <Text color="secondary">Not screened yet</Text>
           )}
         </ContentStack>
       </Region>
@@ -923,6 +895,7 @@ export default function ProcessingActivityRecordPage({
   const fromParam = new URLSearchParams(search).get("from") ?? undefined;
   const backHref = registerBreadcrumbHref(search);
 
+  const ownerSave = useActivityOwnerSave(access);
   const [overlay, setOverlay] = useState<RecordOverlay>(null);
   const [linkedPeek, setLinkedPeek] = useState<LinkedRecordPeekTarget | null>(null);
   const [statusError, setStatusError] = useState("");
@@ -984,10 +957,10 @@ export default function ProcessingActivityRecordPage({
     }
   }
 
-  const breadcrumbs = (current: string) => (
+  const breadcrumbs = (current?: string) => (
     <Breadcrumbs label="Processing activities navigation">
       <BreadcrumbItem href={backHref}>Processing activities</BreadcrumbItem>
-      <BreadcrumbItem isCurrent>{current}</BreadcrumbItem>
+      {current && <BreadcrumbItem isCurrent>{current}</BreadcrumbItem>}
     </Breadcrumbs>
   );
 
@@ -998,7 +971,7 @@ export default function ProcessingActivityRecordPage({
           headingLevel={2}
           title="Processing activity not found"
           description="It may not exist in this workspace, or you may not have access to it."
-          actions={<Link href={backHref} hasUnderline>Back to processing activities</Link>}
+          actions={<Link href={backHref}>Back to processing activities</Link>}
         />
       </Page>
     );
@@ -1037,7 +1010,6 @@ export default function ProcessingActivityRecordPage({
     activity.status === "active"
       ? [
           { label: "Mark reviewed", onClick: () => openOverlay("review") },
-          { label: "Change owner", onClick: () => openOverlay("owner") },
           { label: "Change review interval", onClick: () => openOverlay("interval") },
           { label: "Screen for DPIA", onClick: () => openOverlay("screen") },
           ...(displayDpiaStatus === "required" || displayDpiaStatus === "completed" || currentDpiaForDrawer !== null
@@ -1116,16 +1088,6 @@ export default function ProcessingActivityRecordPage({
         />
       </OverlayPresence>
 
-      <OverlayPresence value={overlay === "owner"}>
-        <ChangeOwnerDialog
-          access={access}
-          activity={activity}
-          onClose={() => setOverlay(null)}
-          onSaved={() => setOverlay(null)}
-          onAccessChange={onAccessChange}
-        />
-      </OverlayPresence>
-
       <OverlayPresence value={overlay === "interval"}>
         <ChangeReviewIntervalDialog
           access={access}
@@ -1167,7 +1129,7 @@ export default function ProcessingActivityRecordPage({
   return (
     <Page
       type="record"
-      breadcrumbs={breadcrumbs(activity.name)}
+      breadcrumbs={breadcrumbs()}
       title={activity.name}
       status={<ActivityLifecycleText status={activity.status} />}
       description={activity.purpose}
@@ -1229,7 +1191,14 @@ export default function ProcessingActivityRecordPage({
             <Text>{processingRoleLabels[activity.role]}</Text>
           </MetadataListItem>
           <MetadataListItem label="Owner">
-            <Person person={activity.ownerActive ? activity.owner : null} />
+            <OwnerField
+              access={access}
+              owner={activity.ownerActive ? activity.owner : null}
+              canChange={activity.status === "active"}
+              onSave={(memberId, requestId) => ownerSave.save(activity, memberId, requestId)}
+              onReload={() => ownerSave.reload(activity.id)}
+              onAuthFailure={onAccessChange}
+            />
           </MetadataListItem>
           <MetadataListItem label="DPIA">
             <DpiaStatusText status={displayDpiaStatus} stale={activity.dpiaScreeningStale} />
