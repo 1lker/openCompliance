@@ -4,7 +4,7 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Children, createContext, isValidElement, useContext, type MouseEvent, type ReactNode } from "react";
+import { Children, createContext, isValidElement, useContext, type MouseEvent, type ReactNode, type Ref } from "react";
 import { isPlainLinkClick } from "../plainLinkClick";
 import "../ui.css";
 import "./page.css";
@@ -162,6 +162,10 @@ export type ListRowProps = {
   activateHint?: string;
   /** Marks the currently selected or inspected row (`aria-current="true"`). */
   isCurrent?: boolean;
+  /** Ref to the row's link trigger (with `href`), so a split inspector can return focus to the open row. */
+  triggerRef?: Ref<HTMLAnchorElement>;
+  /** Id of the region the row's trigger opens or updates (`aria-controls`), such as a split inspector's detail. */
+  controls?: string;
 };
 
 /**
@@ -190,6 +194,8 @@ export function ListRow({
   activateLabel,
   activateHint,
   isCurrent,
+  triggerRef,
+  controls,
 }: ListRowProps) {
   const kind = useContext(RowsKindContext);
   const interactive = Boolean(href || onActivate);
@@ -212,11 +218,13 @@ export function ListRow({
 
   const lead = href ? (
     <Link
+      ref={triggerRef}
       href={href}
       color="inherit"
       className="oc-list-row-trigger"
       label={activateLabel}
       aria-current={isCurrent ? "true" : undefined}
+      aria-controls={controls}
       onClick={onActivate ? (event) => {
         if (!isPlainLinkClick(event)) return;
         event.preventDefault();
@@ -232,6 +240,7 @@ export function ListRow({
       className="oc-list-row-trigger"
       aria-label={activateLabel}
       aria-current={isCurrent ? "true" : undefined}
+      aria-controls={controls}
       onClick={(event) => {
         event.currentTarget.focus();
         onActivate();
