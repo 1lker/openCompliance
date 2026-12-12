@@ -2,8 +2,10 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import { TITLE_MAX } from "../src/vendors/catalog";
+import { waitForFiniteAnimations } from "./support/animations";
 import { revealFilterCombobox } from "./support/filterBar";
 import { person } from "./support/people";
+import { widePanelCap } from "./support/widePanelCap";
 
 const controlsPath = /\/api\/controls(?:\?|$)/;
 const operator: WorkspaceAccess = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" };
@@ -358,4 +360,24 @@ test("caps Search controls input and query parameter at TITLE_MAX characters", a
 
   await expect(search).toHaveValue(expected);
   await expect.poll(() => requests.at(-1)?.get("q")).toBe(expected);
+});
+
+test("a control peek stops growing with the window at the wide-panel cap", async ({ page }) => {
+  await mockSession(page);
+  await mockRegister(page);
+  await page.route("**/api/controls/*/revisions*", (route) =>
+    route.fulfill({ json: { access: operator, revisions: [baseControl], nextBefore: null } }));
+
+  const widths: number[] = [];
+  for (const width of [1728, 2560]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto("/controls?peek=control%3A12");
+    const peek = page.getByRole("dialog", { name: baseControl.title });
+    await expect(peek).toBeVisible();
+    await waitForFiniteAnimations(page);
+    widths.push((await peek.boundingBox())?.width ?? 0);
+  }
+  const cap = await widePanelCap(page);
+  expect(widths[0]).toBeCloseTo(cap, 0);
+  expect(widths[1]).toBeCloseTo(cap, 0);
 });
