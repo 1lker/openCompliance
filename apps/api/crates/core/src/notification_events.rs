@@ -304,7 +304,7 @@ pub async fn emit(
     tx: &mut Transaction<'_, Postgres>,
     event: NewNotificationEvent,
 ) -> Result<Option<i64>, sqlx::Error> {
-    emit_in_connection(&mut **tx, event).await
+    emit_in_connection(tx, event).await
 }
 
 /// Appends one notification event on a caller-owned transaction connection without opening a
