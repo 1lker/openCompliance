@@ -10,6 +10,7 @@ import ControlEvidenceItems from "../evidence-items/ControlEvidenceItems";
 import { evidenceItemKeys } from "../evidence-items/queryKeys";
 import { MemberPerson } from "../people/useMemberPeople";
 import ControlScopeAssignments from "../program-scope/ControlScopeAssignments";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { ContentStack, Facts, InlineFacts, MachineText, Region, TightStack } from "../ui/layout";
@@ -23,7 +24,7 @@ import ControlEvidencePeriods from "./ControlEvidencePeriods";
 import ControlEvidenceRequests from "./ControlEvidenceRequests";
 import { applicabilityLabel, NextReview } from "./ControlFields";
 import ControlFrameworkReferences from "./ControlFrameworkReferences";
-import { ControlHealthMark, ControlLatestCheck } from "./ControlHealthMark";
+import { ControlHealthMark } from "./ControlHealthMark";
 import ControlHistory from "./ControlHistory";
 import ControlManualEvidence from "./ControlManualEvidence";
 import ControlPolicies from "./ControlPolicies";
@@ -71,6 +72,8 @@ export function useStaleControlPins(): StaleControlPins {
 export type EvidenceAddKind = "add_item" | "pin_doc" | "link_check" | "record_manual";
 
 export function ControlFactsStrip({ control }: { control: Control }) {
+  // Below 640 the strip is one column, so each value keeps to one line to leave the tab content on the first screen.
+  const narrow = useIsNarrow();
   return (
     <Facts aria-label="Control facts">
       <MetadataListItem label="Owner">
@@ -83,28 +86,27 @@ export function ControlFactsStrip({ control }: { control: Control }) {
       )}
       <MetadataListItem label="Health">
         {control.health || control.freshness ? (
-          <ControlHealthMark control={control} stacked />
+          <ControlHealthMark control={control} stacked={!narrow} />
         ) : (
           <Text as="span" color={control.evidenceCadence ? undefined : "secondary"}>
             {evidenceTypeLabel(control.evidenceCadence)}
           </Text>
         )}
       </MetadataListItem>
-      {control.health?.latestCheckResult && (
-        <MetadataListItem label="Latest check">
-          <ControlLatestCheck control={control} stacked />
-        </MetadataListItem>
-      )}
       {!control.retirement && (
         <MetadataListItem label="Next review">
-          <NextReview control={control} showInterval />
+          <NextReview control={control} showInterval stacked={!narrow} />
         </MetadataListItem>
       )}
       <MetadataListItem label="Revision">
-        <TightStack>
-          <Text as="span" hasTabularNumbers>Revision {control.revision}</Text>
-          <Text type="supporting" color="secondary"><DateText value={control.revisedAt} /></Text>
-        </TightStack>
+        {narrow ? (
+          <InlineFacts tone="body" items={[`Revision ${control.revision}`, <DateText value={control.revisedAt} />]} />
+        ) : (
+          <TightStack>
+            <Text as="span" hasTabularNumbers>Revision {control.revision}</Text>
+            <Text type="supporting" color="secondary"><DateText value={control.revisedAt} /></Text>
+          </TightStack>
+        )}
       </MetadataListItem>
     </Facts>
   );

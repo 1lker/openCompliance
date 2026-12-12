@@ -1,10 +1,10 @@
 import { Text } from "@astryxdesign/core/Text";
-import { TightStack } from "../ui/layout";
+import { InlineRow, TightStack } from "../ui/layout";
 import { DueText } from "../ui/status/DueText";
-import { ControlHealthMark, ControlLatestCheck } from "./ControlHealthMark";
+import { ControlHealthMark } from "./ControlHealthMark";
 import type { Control } from "./transport";
 
-export { ControlHealthMark, ControlLatestCheck };
+export { ControlHealthMark };
 
 export function applicabilityLabel(control: Control) {
   return control.applicability === "applicable" ? "Applicable" : "Excluded";
@@ -21,7 +21,12 @@ export function formatReviewInterval(months: number | null | undefined): string 
  * and the date the control stores where the server sends no schedule. Its overdue or due-soon state comes from
  * the server's clock (`control.reviewState`) and is never recomputed in the browser.
  */
-export function NextReview({ control, showInterval = false }: { control: Control; showInterval?: boolean }) {
+export function NextReview({ control, showInterval = false, stacked = true }: {
+  control: Control;
+  showInterval?: boolean;
+  /** Puts the interval under the date; otherwise both share one line. */
+  stacked?: boolean;
+}) {
   const date = control.reviewDueOn === undefined ? control.nextReviewOn : control.reviewDueOn;
   const state = control.reviewState === "overdue"
     ? "overdue"
@@ -31,6 +36,14 @@ export function NextReview({ control, showInterval = false }: { control: Control
   const interval = showInterval ? formatReviewInterval(control.reviewIntervalMonths) : null;
   if (!interval) {
     return <DueText date={date} state={state} noDateText="No review date" />;
+  }
+  if (!stacked) {
+    return (
+      <InlineRow>
+        <DueText date={date} state={state} noDateText="No review date" />
+        <Text type="supporting" color="secondary">{interval}</Text>
+      </InlineRow>
+    );
   }
   return (
     <TightStack>

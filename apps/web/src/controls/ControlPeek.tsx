@@ -10,7 +10,7 @@ import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { changesControl } from "../workspace-session/capabilities";
-import { applicabilityLabel, ControlEvidenceState, ControlLatestCheck, NextReview } from "./ControlFields";
+import { applicabilityLabel, ControlEvidenceState, NextReview } from "./ControlFields";
 import { evidenceLabelParts } from "./evidenceType";
 import { controlRecordHref, type ControlTab } from "./links";
 import type { Control } from "./transport";
@@ -131,9 +131,6 @@ export default function ControlPeek({
               <MetadataListItem label="Health">
                 <ControlEvidenceState control={control} stacked />
               </MetadataListItem>
-              {control.health?.latestCheckResult && (
-                <MetadataListItem label="Latest check"><ControlLatestCheck control={control} stacked /></MetadataListItem>
-              )}
               {!control.retirement && (
                 <MetadataListItem label="Next review"><NextReview control={control} showInterval /></MetadataListItem>
               )}

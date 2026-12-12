@@ -3,8 +3,7 @@ import type { ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { canOpenProviderSetup, providerDisplay } from "../connectors/providerDisplay";
 import { DateText } from "../ui/DateText";
-import { InlineRow, TightStack } from "../ui/layout";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { TightStack } from "../ui/layout";
 import { FreshnessText } from "../ui/status/FreshnessText";
 import { StatusMark, type StatusTextSize } from "../ui/status/StatusMark";
 import type { Control, ControlHealth } from "./transport";
@@ -73,6 +72,11 @@ export function ControlHealthMark({
   return <HealthStateMark health={health} size={size} stacked={stacked} />;
 }
 
+/** Every pinned check the server counted for the control, whatever its result. */
+function totalChecks(health: ControlHealth): number {
+  return health.failedChecks + health.insufficientChecks + health.notReportedChecks + health.passedChecks;
+}
+
 export function HealthStateMark({
   health,
   size,
@@ -95,22 +99,25 @@ export function HealthStateMark({
     case "check_failed": {
       const failedAt = health.latestFailedCheckAt
         ?? (health.latestCheckResult === "failed" ? health.latestCheckAt : null);
-      const detail = health.failedChecks > 1
-        ? `${health.failedChecks} checks`
+      const total = totalChecks(health);
+      const detail = total > 1
+        ? `${health.failedChecks} of ${total} checks failed`
         : failedAt
           ? <DateText value={failedAt} />
           : undefined;
       return renderMark((d) => <StatusMark form="failure" label="Check failed" detail={d} size={size} />, detail);
     }
     case "check_insufficient": {
-      const label = health.insufficientChecks > 0 ? "Check insufficient" : "Check not reported";
-      const count = health.insufficientChecks > 0 ? health.insufficientChecks : health.notReportedChecks;
+      const insufficient = health.insufficientChecks > 0;
+      const label = insufficient ? "Check insufficient" : "Check not reported";
+      const count = insufficient ? health.insufficientChecks : health.notReportedChecks;
+      const total = totalChecks(health);
       const insufficientAt = health.latestCheckResult === "insufficient_evidence"
         || (health.latestCheckResult === "passed" && health.notReportedChecks > 0)
         ? health.latestCheckAt
         : null;
-      const detail = count > 1
-        ? `${count} checks`
+      const detail = total > 1
+        ? `${count} of ${total} checks ${insufficient ? "insufficient" : "not reported"}`
         : insufficientAt
           ? <DateText value={insufficientAt} />
           : undefined;
@@ -155,45 +162,6 @@ export function HealthStateMark({
         health.evidenceDate ? <DateText value={health.evidenceDate} /> : undefined,
       );
   }
-}
-
-/** Shows the newest pinned check result for a control, when any check is linked. */
-export function ControlLatestCheck({
-  control,
-  size,
-  stacked = false,
-}: {
-  control: Control;
-  size?: StatusTextSize;
-  stacked?: boolean;
-}) {
-  const result = control.health?.latestCheckResult;
-  if (!result) {
-    return <Text type={size} color="secondary">No checks</Text>;
-  }
-  const at = control.health?.latestCheckAt;
-  if (stacked) {
-    return (
-      <TightStack>
-        <CheckResultBadge result={result} size={size} />
-        {at && (
-          <Text type="supporting" color="secondary">
-            <DateText value={at} />
-          </Text>
-        )}
-      </TightStack>
-    );
-  }
-  return (
-    <InlineRow>
-      <CheckResultBadge result={result} size={size} />
-      {at && (
-        <Text type={size ?? "supporting"} color="secondary">
-          <DateText value={at} />
-        </Text>
-      )}
-    </InlineRow>
-  );
 }
 
 /**
