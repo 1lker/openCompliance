@@ -3,7 +3,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Text } from "@astryxdesign/core/Text";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -19,6 +18,7 @@ import {
   DividerRows,
   FilterBar,
   InlineFacts,
+  InlineRow,
   ListRow,
   MachineText,
   PageFailure,
@@ -29,7 +29,6 @@ import {
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { truncateMiddle } from "../ui/truncate";
 import { defaultPolicyHistoryDates } from "./dates";
-import { policyRecordHref } from "./policyRoute";
 import PolicyRevisionView from "./PolicyRevisionView";
 import PolicyStatus from "./PolicyStatus";
 import {
@@ -49,13 +48,11 @@ type LookupMode = "all" | "as_of" | "period";
 export default function PolicyHistory({
   access,
   policy,
-  onOpenAcknowledgements,
   onOpenRoster,
   onAccessError,
 }: {
   access: WorkspaceAccess;
   policy: Policy;
-  onOpenAcknowledgements?: () => void;
   onOpenRoster?: (revision: number, effectiveFrom: string, initialAsOf?: string) => void;
   onAccessError: (failure: unknown) => void;
 }) {
@@ -276,33 +273,14 @@ export default function PolicyHistory({
                         showStatus={false}
                         showDraftLine={false}
                       />
-                      {revision.publication && (
-                        <InlineFacts
-                          tone="body"
-                          items={[
-                            <Link
-                              key="acks"
-                              href={policyRecordHref(policy.id, { tab: "acknowledgements" })}
-                              hasUnderline
-                              onClick={(event) => {
-                                if (!onOpenAcknowledgements) return;
-                                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                                event.preventDefault();
-                                onOpenAcknowledgements();
-                              }}
-                            >
-                              View acknowledgements
-                            </Link>,
-                            onOpenRoster ? (
-                              <Button
-                                key="roster"
-                                label="View point-in-time roster"
-                                variant="ghost"
-                                onClick={() => onOpenRoster(revision.revision, revision.publication!.effectiveFrom)}
-                              />
-                            ) : false,
-                          ]}
-                        />
+                      {revision.publication && onOpenRoster && (
+                        <InlineRow>
+                          <Button
+                            label="View point-in-time roster"
+                            variant="ghost"
+                            onClick={() => onOpenRoster(revision.revision, revision.publication!.effectiveFrom)}
+                          />
+                        </InlineRow>
                       )}
                     </ContentStack>
                   </Collapsible>

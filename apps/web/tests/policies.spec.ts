@@ -157,7 +157,7 @@ test("the register hides search when empty and shows state, owner display name, 
   await expect(page.getByText("2 policies", { exact: true })).toBeVisible();
 });
 
-test("a record shows its facts strip, comparison diff, expandable history links, unmounted drawers and returns focus on breadcrumb", async ({ page }) => {
+test("a record shows its facts strip, comparison diff, expandable history revisions, unmounted drawers and returns focus on breadcrumb", async ({ page }) => {
   await fixture(page, { history: [draft, inForce] });
   await expect(page.getByRole("table", { name: "Policies" })).toBeVisible();
   for (const name of ["Link policy", "Start from a template"]) {
@@ -201,7 +201,7 @@ test("a record shows its facts strip, comparison diff, expandable history links,
   expect(comparisonAria).toContain("Unchanged");
   expect(comparisonAria).not.toMatch(/[+\u2212=]\s*(Added|Removed|Unchanged)/);
 
-  // History lists revisions as expandable views without a row button and carries canonical record links.
+  // History lists revisions as expandable views without a row button and without links that repeat the tabs.
   await page.getByRole("button", { name: "History", exact: true }).click();
   const historyRegion = page.getByRole("region", { name: "Revision history" });
   await expect(historyRegion.getByRole("button", { name: /^View revision/ })).toHaveCount(0);
@@ -213,7 +213,7 @@ test("a record shows its facts strip, comparison diff, expandable history links,
   const revision = historyRegion.getByRole("region", { name: "Policy revision 1", exact: true });
   await expect(revision.getByText("Access is reviewed yearly.")).toBeVisible();
   await expect(revision.getByRole("heading")).toHaveCount(0);
-  await expect(revision.getByRole("link", { name: "View acknowledgements" })).toHaveAttribute("href", "/policies/49?tab=acknowledgements");
+  await expect(revision.getByRole("link")).toHaveCount(0);
   await expect(revision.getByRole("button", { name: "View point-in-time roster", exact: true })).toBeVisible();
   await first.press("Enter");
   await expect(first).toHaveAttribute("aria-expanded", "false");

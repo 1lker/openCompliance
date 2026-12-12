@@ -569,7 +569,6 @@ export default function PolicyRecord({
         <PolicyHistory
           access={access}
           policy={policy}
-          onOpenAcknowledgements={() => selectTab("acknowledgements")}
           onOpenRoster={(revision, effectiveFrom, initialAsOf) => {
             const trigger = captureOverlayTrigger();
             clearOverlays();
