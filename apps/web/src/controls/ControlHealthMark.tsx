@@ -49,10 +49,13 @@ export function ControlHealthMark({
   control,
   size,
   stacked = false,
+  compact = false,
 }: {
   control: Control;
   size?: StatusTextSize;
   stacked?: boolean;
+  /** The state alone, without its date or count, for register cells. */
+  compact?: boolean;
 }) {
   const health = control.health;
   if (!health) {
@@ -67,9 +70,9 @@ export function ControlHealthMark({
         />
       );
     }
-    return <FreshnessText state={control.freshness.state} date={control.freshness.date} size={size} />;
+    return <FreshnessText state={control.freshness.state} date={compact ? null : control.freshness.date} size={size} />;
   }
-  return <HealthStateMark health={health} size={size} stacked={stacked} />;
+  return <HealthStateMark health={health} size={size} stacked={stacked} compact={compact} />;
 }
 
 /** Every pinned check the server counted for the control, whatever its result. */
@@ -81,15 +84,19 @@ export function HealthStateMark({
   health,
   size,
   stacked = false,
+  compact = false,
 }: {
   health: ControlHealth;
   size?: StatusTextSize;
   stacked?: boolean;
+  compact?: boolean;
 }) {
   const renderMark = (
     mark: (detail?: ReactNode) => ReactNode,
     detail?: ReactNode,
-  ) => (stacked ? <StackedStatus mark={mark(undefined)} detail={detail} /> : <>{mark(detail)}</>);
+  ) => (compact
+    ? <>{mark(undefined)}</>
+    : stacked ? <StackedStatus mark={mark(undefined)} detail={detail} /> : <>{mark(detail)}</>);
 
   switch (health.state) {
     case "retired":

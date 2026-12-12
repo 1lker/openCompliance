@@ -768,7 +768,7 @@ test("the focused evidence request page opens under a breadcrumb with header act
 
   const crumbs = page.getByRole("navigation", { name: "Evidence request navigation" });
   await expect(crumbs.getByRole("link", { name: "Controls", exact: true })).toHaveAttribute("href", "/controls");
-  await expect(crumbs.getByRole("link", { name: control.title, exact: true })).toHaveAttribute("href", `/controls?control=${control.id}`);
+  await expect(crumbs.getByRole("link", { name: control.title, exact: true })).toHaveAttribute("href", `/controls/${control.id}`);
 
   const header = page.locator("header").filter({ has: title });
   await expect(header.getByRole("button", { name: "Submit evidence", exact: true })).toBeVisible();

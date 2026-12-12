@@ -784,7 +784,7 @@ test.describe("IAN-450 shared record peek contract", () => {
     const controlPeek = page.getByRole("dialog", { name: control1.title });
     await expect(controlPeek).toBeVisible();
 
-    await controlPeek.getByRole("button", { name: "More control actions", exact: true }).click();
+    await controlPeek.getByRole("button", { name: `Actions for ${control1.title}`, exact: true }).click();
     await page.getByRole("menuitem", { name: "Request evidence", exact: true }).click();
     const requestDrawer = page.getByRole("dialog", { name: "Request evidence" });
     await expect(requestDrawer).toBeVisible();

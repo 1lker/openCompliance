@@ -1809,6 +1809,42 @@ async fn retired_control_rejects_all_write_routes_with_409_control_retired() {
     .await
     .unwrap();
 
+    // An edit that changes nothing is refused as unchanged while the control is active; once it is
+    // retired, the same edit is refused as retired first.
+    let (status, history) = call(
+        &app,
+        &format!("{CONTROLS}/{id}/revisions"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{history}");
+    let head_revision = history["revisions"][0]["revision"].clone();
+    let unchanged_edit = |request_id: &str| {
+        json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": request_id,
+            "expectedRevision": head_revision,
+            "title": "Locked control",
+            "objective": "Verify write lock.",
+            "scope": "Production",
+            "ownerMemberId": "operator",
+            "applicability": "applicable",
+            "nextReviewOn": next_year
+        })
+    };
+    assert_eq!(
+        call(
+            &app,
+            &format!("{CONTROLS}/{id}/revisions"),
+            Some(&operator),
+            Some(unchanged_edit("pre-retire-unchanged-edit")),
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error": "control_unchanged"}))
+    );
+
     // Now retire the control.
     let (status, retired) = call(
         &app,
@@ -2175,6 +2211,34 @@ async fn retired_control_rejects_all_write_routes_with_409_control_retired() {
                 "requestId": "post-retire-bulk-owner",
                 "controlIds": [id],
                 "ownerMemberId": "second-op"
+            })),
+        )
+        .await,
+        retired_err
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("{CONTROLS}/{id}/revisions"),
+            Some(&operator),
+            Some(unchanged_edit("post-retire-unchanged-edit")),
+        )
+        .await,
+        retired_err
+    );
+    assert_eq!(
+        call(
+            &app,
+            "/api/controls/evidence-requests",
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "requestId": "post-retire-bulk-evreq",
+                "controlIds": [id],
+                "assigneeMemberId": "operator",
+                "prompt": "Blocked bulk request",
+                "dueOn": next_year
             })),
         )
         .await,

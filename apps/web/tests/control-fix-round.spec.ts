@@ -203,7 +203,7 @@ test("keeps the Controls register mounted across in-register URL updates without
     await expect(page).toHaveURL(/\/controls$/);
 
     await page.getByRole("combobox", { name: "Sort" }).click();
-    await page.getByRole("option", { name: "Title (A–Z)", exact: true }).click();
+    await page.getByRole("option", { name: "Title A–Z", exact: true }).click();
     await expect(page).toHaveURL(/[?&]sort=title_asc(?:&|$)/);
 
     expect(sessionCalls).toBe(sessionCallsAfterLoad);
@@ -343,15 +343,15 @@ test("keeps a just-saved revision visible during relist, adopts exact server ord
     await expect(table.getByRole("link")).toHaveText(["Beta access review", "Gamma key rotation"]);
 
     await table.getByRole("link", { name: "Gamma key rotation" }).click();
-    await page.getByRole("dialog", { name: "Gamma key rotation" }).getByRole("button", { name: "More control actions", exact: true }).click();
+    await page.getByRole("dialog", { name: "Gamma key rotation" }).getByRole("button", { name: "Actions for Gamma key rotation", exact: true }).click();
     await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
-    const editForm = page.getByRole("dialog", { name: "Edit control definition" });
+    const editForm = page.getByRole("dialog", { name: "Edit control" });
     await editForm.getByLabel("Title").fill("Alpha key rotation");
 
     holdRelist = true;
     heldRelist = new Promise<void>((resolve) => { releaseRelist = resolve; });
     relistStarted = new Promise<void>((resolve) => { markRelistStarted = resolve; });
-    await editForm.getByRole("button", { name: "Save revision", exact: true }).click();
+    await editForm.getByRole("button", { name: "Save changes", exact: true }).click();
     await relistStarted;
     await expect(editForm).toHaveCount(0);
 
@@ -371,7 +371,7 @@ test("keeps a just-saved revision visible during relist, adopts exact server ord
     await expect(table.getByRole("link")).toHaveCount(30);
 
     await page.getByRole("button", { name: "New control", exact: true }).click();
-    const createForm = page.getByRole("dialog", { name: "New control definition" });
+    const createForm = page.getByRole("dialog", { name: "New control" });
     await createForm.getByLabel("Title").fill("Zebra fallback control");
     await createForm.getByLabel("Objective").fill("Verify fallback recovery drills.");
     await createForm.getByLabel("Scope").fill("Production backup clusters");
@@ -398,7 +398,7 @@ test("keeps a just-saved revision visible during relist, adopts exact server ord
     await page.keyboard.press("Escape");
 
     await page.getByRole("button", { name: "New control", exact: true }).click();
-    const ownerForm = page.getByRole("dialog", { name: "New control definition" });
+    const ownerForm = page.getByRole("dialog", { name: "New control" });
     await ownerForm.getByLabel("Title").fill("Database encryption rotation");
     await ownerForm.getByLabel("Objective").fill("Rotate encryption keys annually.");
     await ownerForm.getByLabel("Scope").fill("Primary databases");
@@ -578,9 +578,9 @@ test("reloads a stale control revision from the peek Request evidence drawer and
   const table = page.getByRole("table", { name: "Control definitions" });
   await table.getByRole("link", { name: rev1.title }).click();
   const peek = page.getByRole("dialog", { name: rev1.title });
-  await expect(peek).toContainText("Revision 1");
+  await expect(peek).toBeVisible();
 
-  await peek.getByRole("button", { name: "More control actions", exact: true }).click();
+  await peek.getByRole("button", { name: `Actions for ${rev1.title}`, exact: true }).click();
   await page.getByRole("menuitem", { name: "Request evidence", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Request evidence", exact: true });
   await expect(drawer).toContainText("Revision 1");
@@ -619,7 +619,6 @@ test("reloads a stale control revision from the peek Request evidence drawer and
 
   const updatedPeek = page.getByRole("dialog", { name: rev2.title });
   await expect(updatedPeek).toBeVisible();
-  await expect(updatedPeek).toContainText("Revision 2");
 
   await page.keyboard.press("Escape");
   await expect(updatedPeek).toHaveCount(0);

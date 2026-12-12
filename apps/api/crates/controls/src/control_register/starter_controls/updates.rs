@@ -168,6 +168,7 @@ async fn adopted(
          ) u ON TRUE
          WHERE e.workspace_id = $1 AND e.library_entry IS NOT NULL
            AND ($2::bigint IS NULL OR e.control_id = $2)
+           AND (c.retired_at IS NULL OR $2::bigint IS NOT NULL)
          ORDER BY e.control_id"
     ))
     .bind(&member.workspace_id)

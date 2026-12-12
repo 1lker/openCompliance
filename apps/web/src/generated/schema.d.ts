@@ -4036,6 +4036,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/controls/evidence-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["bulkCreateControlEvidenceRequests"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/controls/reassign-owner": {
         parameters: {
             query?: never;
@@ -11508,6 +11524,18 @@ export interface components {
             skipped: components["schemas"]["SkippedControlOwner"][];
             updated: components["schemas"]["ReassignedControl"][];
         };
+        BulkCreateEvidenceRequest: {
+            /** @description An active operator or participant. */
+            assigneeMemberId: string;
+            /** @description 1 to 30 distinct control IDs. */
+            controlIds: string[];
+            /** Format: date */
+            dueOn: string;
+            memberId: string;
+            prompt: string;
+            requestId: string;
+            workspaceId: string;
+        };
         BulkDueDate: {
             /** Format: date */
             dueOn: string;
@@ -11517,6 +11545,10 @@ export interface components {
             /** @description One to 30 distinct requests. */
             requests: components["schemas"]["RegisterRequestKey"][];
             workspaceId: string;
+        };
+        BulkEvidenceRequestResponse: {
+            access: components["schemas"]["Member"];
+            requests: components["schemas"]["EvidenceRequest"][];
         };
         /** @description Moves the due date of up to 30 open work items in a single transaction. */
         BulkMoveWorkDueDate: {
@@ -12695,9 +12727,12 @@ export interface components {
             evidenceAssignee?: null | components["schemas"]["PersonRef"];
             /** @description Optional external control code preserved from a platform migration. */
             externalCode?: string | null;
+            /** @description Active framework packs mapped to the current revision; empty on older revisions. */
+            frameworks?: components["schemas"]["ControlFramework"][];
             freshness?: null | components["schemas"]["Freshness"];
             health?: null | components["schemas"]["ControlHealth"];
             id: string;
+            latestCheck?: null | components["schemas"]["ControlLatestCheck"];
             /** @description The owner by display name. */
             owner: components["schemas"]["PersonRef"];
             /** @description Whether the owner may still own controls: an operator of this workspace. */
@@ -12725,6 +12760,7 @@ export interface components {
             revisedByMemberId: string;
             /** Format: int32 */
             revision: number;
+            sectionCounts?: null | components["schemas"]["ControlSectionCounts"];
         };
         ControlDefinition: components["schemas"]["EvidenceSchedule"] & {
             applicability: components["schemas"]["Applicability"];
@@ -12837,6 +12873,11 @@ export interface components {
             /** @enum {string} */
             field: "review_interval_months";
         };
+        /** @description An active framework pack mapped to a control or offered by the controls register filter. */
+        ControlFramework: {
+            id: string;
+            name: string;
+        };
         /** @description An applicable control without current evidence. */
         ControlGap: {
             controlId: string;
@@ -12935,6 +12976,14 @@ export interface components {
          * @enum {string}
          */
         ControlHealthState: "retired" | "excluded" | "check_failed" | "check_insufficient" | "needs_work" | "source_disconnected" | "required_items_missing" | "stale" | "due_soon" | "never_provided" | "current";
+        /** @description The newest non-tombstoned check receipt pinned to a control's current revision. */
+        ControlLatestCheck: {
+            checkId: string;
+            checkTitle: string;
+            /** Format: date-time */
+            checkedAt: string;
+            result: components["schemas"]["CheckStatus"];
+        };
         ControlListSource: {
             content: string;
             /** @enum {string} */
@@ -12957,6 +13006,8 @@ export interface components {
         ControlPage: {
             access: components["schemas"]["Member"];
             controls: components["schemas"]["Control"][];
+            /** @description Active frameworks in this workspace, sorted by name then ID, for the framework filter. */
+            frameworks: components["schemas"]["ControlFramework"][];
             /** @description Whether another page follows under the active filters and sort. */
             hasMore: boolean;
             nextBefore: string | null;
@@ -12965,6 +13016,11 @@ export interface components {
              *     owner filter.
              */
             owners: components["schemas"]["PersonRef"][];
+            /**
+             * Format: int64
+             * @description Total number of controls matching the active filters across all pages.
+             */
+            totalCount: number;
         };
         ControlPart: {
             /**
@@ -13167,6 +13223,49 @@ export interface components {
         ControlRevision: components["schemas"]["Control"] & {
             /** @description Fields that changed from the preceding revision, in display order; empty on revision 1. */
             changes: components["schemas"]["ControlFieldChange"][];
+        };
+        /** @description Live section counts for a control's current revision. */
+        ControlSectionCounts: {
+            /**
+             * Format: int64
+             * @description Activity events recorded for this control.
+             */
+            activityEvents: number;
+            /**
+             * Format: int64
+             * @description Active evidence items defined for this control.
+             */
+            evidenceItems: number;
+            /**
+             * Format: int64
+             * @description Active framework requirements mapped to this control.
+             */
+            frameworkRequirements: number;
+            /**
+             * Format: int64
+             * @description Open or returned evidence requests awaiting submission on this control.
+             */
+            openEvidenceRequests: number;
+            /**
+             * Format: int64
+             * @description Current policies linked to this control.
+             */
+            policies: number;
+            /**
+             * Format: int64
+             * @description Recorded control reviews for this control.
+             */
+            reviews: number;
+            /**
+             * Format: int64
+             * @description Scope entries linked to the current revision of this control.
+             */
+            scopeEntries: number;
+        };
+        ControlWriteInput: components["schemas"]["ControlDefinition"] & {
+            memberId: string;
+            requestId: string;
+            workspaceId: string;
         };
         ConvertGitHubAppManifestRequest: {
             /** @description The `code` GitHub returned to the manifest's redirect URL. */
@@ -13442,10 +13541,12 @@ export interface components {
              */
             scopeEntries?: components["schemas"]["ScopeEntryRef"][];
         };
-        CreateControl: components["schemas"]["ControlDefinition"] & {
-            memberId: string;
-            requestId: string;
-            workspaceId: string;
+        CreateControl: components["schemas"]["ControlWriteInput"] & {
+            /**
+             * Format: int32
+             * @description Optional recurring review cadence in months for this control.
+             */
+            reviewIntervalMonths?: number | null;
         };
         CreateCustomRule: {
             /**
@@ -28253,7 +28354,7 @@ export interface components {
             /** Format: int64 */
             waitingForReview: number;
         };
-        ReviseControl: components["schemas"]["CreateControl"] & {
+        ReviseControl: components["schemas"]["ControlWriteInput"] & {
             /** Format: int32 */
             expectedRevision: number;
         };
@@ -50718,6 +50819,8 @@ export interface operations {
                 evidenceCadence?: components["schemas"]["EvidenceCadence"] | "not_set";
                 /** @description Only controls whose evidence on the current revision is in this state, the one each control reports as freshness */
                 freshness?: "current" | "due_soon" | "stale" | "never_provided";
+                /** @description Only controls mapped to a requirement in this active framework pack ID */
+                framework?: string;
                 /** @description Only controls whose current definition names this owner */
                 owner?: string;
                 /** @description Only controls whose next review is in this time state, by the rule My work uses */
@@ -50744,7 +50847,7 @@ export interface operations {
                     "application/json": components["schemas"]["ControlPage"];
                 };
             };
-            /** @description Invalid page cursor, search, applicability, evidence type, evidence state, owner, review state, sort or page */
+            /** @description Invalid page cursor, search, applicability, evidence type, evidence state, framework, owner, review state, sort or page */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -50868,6 +50971,102 @@ export interface operations {
                 };
             };
             /** @description Control definition could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    bulkCreateControlEvidenceRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkCreateEvidenceRequest"];
+            };
+        };
+        responses: {
+            /** @description Original requests for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkEvidenceRequestResponse"];
+                };
+            };
+            /** @description Evidence requested for each selected control at its current revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkEvidenceRequestResponse"];
+                };
+            };
+            /** @description Invalid control list, prompt, assignee or due date */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, actor binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A control or assignee is unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID already used for another request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The assignee's role may not be asked for evidence (evidence_request_assignee_role_not_allowed) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Evidence requests could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -54120,7 +54319,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Expected revision is stale or request ID belongs to a different revision request */
+            /** @description Expected revision is stale, definition is unchanged (control_unchanged), revision limit reached or request ID belongs to a different revision request */
             409: {
                 headers: {
                     [name: string]: unknown;

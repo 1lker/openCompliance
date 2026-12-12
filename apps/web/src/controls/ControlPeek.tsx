@@ -1,16 +1,20 @@
 import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
-import { ContentStack, Facts, InlineFacts, PageFailure } from "../ui/layout";
+import { DateText } from "../ui/DateText";
+import { ContentStack, Facts, InlineFacts, InlineRow, PageFailure } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { WrittenText } from "../ui/WrittenText";
 import { changesControl } from "../workspace-session/capabilities";
-import { applicabilityLabel, ControlEvidenceState, NextReview } from "./ControlFields";
+import { applicabilityLabel, ControlEvidenceState, NextReview, nextReviewDate } from "./ControlFields";
 import { evidenceLabelParts } from "./evidenceType";
 import { controlRecordHref, type ControlTab } from "./links";
 import type { Control } from "./transport";
@@ -55,18 +59,23 @@ export default function ControlPeek({
         ? "Could not load control"
         : "Control unavailable";
   const externalCode = control?.externalCode?.trim();
+  const mappedFrameworks = control?.frameworks ?? [];
   const subtitle = control
-    ? (externalCode ? <InlineFacts items={[externalCode, `Revision ${control.revision}`]} /> : `Revision ${control.revision}`)
+    ? (externalCode || (mappedFrameworks.length > 0 ? mappedFrameworks.map((item) => item.name).join(", ") : undefined))
     : undefined;
   const canEdit = control && !control.retirement ? changesControl(access, control) : false;
-  const menuItems = control && canEdit ? [
-    ...(onEdit ? [{ label: "Edit control", onClick: () => onEdit(control) }] : []),
-    ...(onRequestEvidence ? [{ label: "Request evidence", onClick: () => onRequestEvidence(control) }] : []),
+  const canRequest = canEdit;
+
+  const menuItems = control ? [
+    ...(canEdit && onEdit ? [{ label: "Edit control", onClick: () => onEdit(control) }] : []),
+    ...(canRequest && onRequestEvidence ? [{ label: "Request evidence", onClick: () => onRequestEvidence(control) }] : []),
   ] : [];
-  const headerEndContent = menuItems.length >= 2 ? (
-    <MoreMenu label="More control actions" alignment="end" items={menuItems} />
-  ) : menuItems.length === 1 ? (
-    <Button label={menuItems[0]!.label} variant="ghost" onClick={menuItems[0]!.onClick} />
+  const headerMenu = control && menuItems.length > 0 ? (
+    <MoreMenu
+      label={`Actions for ${control.title}`}
+      alignment="end"
+      items={menuItems}
+    />
   ) : undefined;
 
   const footer = control ? (
@@ -79,6 +88,45 @@ export default function ControlPeek({
     </OriginScope>
   ) : undefined;
 
+  const reviewDate = control ? nextReviewDate(control) : null;
+  const facts = control ? [
+    (
+      <MetadataListItem key="owner" label="Owner">
+        <MemberPerson person={control.owner} operator={control.ownerActive} />
+      </MetadataListItem>
+    ),
+    ...(control.applicability === "excluded" && control.health?.state !== "excluded" ? [(
+      <MetadataListItem key="applicability" label="Applicability">
+        {applicabilityLabel(control)}
+      </MetadataListItem>
+    )] : []),
+    ...(control.health || control.freshness ? [(
+      <MetadataListItem key="health" label="Health">
+        <ControlEvidenceState control={control} stacked />
+      </MetadataListItem>
+    )] : []),
+    ...(reviewDate && !control.retirement ? [(
+      <MetadataListItem key="next-review" label="Next review">
+        <NextReview control={control} showInterval />
+      </MetadataListItem>
+    )] : []),
+    ...(control.latestCheck && !control.health ? [(
+      <MetadataListItem key="latest-check" label="Latest check">
+        <InlineRow>
+          <CheckResultBadge result={control.latestCheck.result} />
+          <Text type="supporting" color="secondary">
+            <DateText value={control.latestCheck.checkedAt} />
+          </Text>
+        </InlineRow>
+      </MetadataListItem>
+    )] : []),
+    ...(control.evidenceCadence ? [(
+      <MetadataListItem key="evidence-type" label="Evidence type">
+        <InlineFacts tone="body" items={evidenceLabelParts(control)} />
+      </MetadataListItem>
+    )] : []),
+  ].slice(0, 5) : [];
+
   return (
     <PeekPanel
       title={title}
@@ -89,7 +137,7 @@ export default function ControlPeek({
       onPrevious={onPrevious}
       onNext={onNext}
       hasNavigation={hasNavigation}
-      headerEndContent={headerEndContent}
+      headerEndContent={headerMenu}
       focusKey={focusKey}
       footer={footer}
     >
@@ -102,9 +150,10 @@ export default function ControlPeek({
           onRetry={peek.onRetry}
         />
       ) : peek.kind === "invalid" || peek.kind === "unavailable" || !control ? (
-        <PageFailure
-          kind="denied"
-          title="Control unavailable."
+        <EmptyState
+          isCompact
+          headingLevel={3}
+          title="Not available in this workspace"
           description="It may not exist in this workspace, or you may not have access to it."
         />
       ) : (
@@ -122,21 +171,7 @@ export default function ControlPeek({
             )}
 
             <Facts placement="peek">
-              <MetadataListItem label="Owner">
-                <MemberPerson person={control.owner} operator={control.ownerActive} />
-              </MetadataListItem>
-              {control.applicability === "excluded" && control.health?.state !== "excluded" && (
-                <MetadataListItem label="Applicability">{applicabilityLabel(control)}</MetadataListItem>
-              )}
-              <MetadataListItem label="Health">
-                <ControlEvidenceState control={control} stacked />
-              </MetadataListItem>
-              {!control.retirement && (
-                <MetadataListItem label="Next review"><NextReview control={control} showInterval /></MetadataListItem>
-              )}
-              <MetadataListItem label="Evidence type">
-                <InlineFacts tone="body" items={evidenceLabelParts(control)} />
-              </MetadataListItem>
+              {facts}
             </Facts>
           </ContentStack>
 

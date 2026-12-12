@@ -20,7 +20,7 @@ export const NOT_SET_LABEL = "Not set";
 export const EVIDENCE_TYPES: { value: EvidenceType; label: string; description: string }[] = [
   { value: "continuous_automated", label: "Automated test", description: "A connected source checks this control. Its results are the evidence." },
   { value: "periodic_manual", label: "Recurring evidence", description: "Someone provides evidence every period." },
-  { value: "event_driven", label: "Record kept as work happens", description: "Evidence is recorded each time the activity happens." },
+  { value: "event_driven", label: "Event record", description: "Evidence is recorded each time the activity happens." },
   { value: "policy", label: "Policy", description: "An approved policy is the evidence." },
   { value: "one_time_design", label: "Design evidence", description: "Recorded once. Stays current until the control changes." },
 ];
@@ -52,12 +52,11 @@ export function evidenceTypeLabel(type: EvidenceType | null | undefined) {
 }
 
 /**
- * Evidence type text for register rows where no "Evidence type" field label stands beside it:
- * names the field when unset so a bare "Not set" never appears without context.
+ * Evidence type text for register rows: omits unset controls so register rows stay scannable
+ * instead of repeating "Evidence type: Not set".
  */
-export function registerEvidenceTypeLabel(type: EvidenceType | null | undefined): string {
-  if (!type) return `Evidence type: ${NOT_SET_LABEL}`;
-  return evidenceTypeLabel(type);
+export function registerEvidenceTypeLabel(type: EvidenceType | null | undefined): string | undefined {
+  return type ? evidenceTypeLabel(type) : undefined;
 }
 
 /** Whether a control belongs in the register under `filter`; every control does without one. */

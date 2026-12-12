@@ -607,7 +607,7 @@ test("region, form drawer, info drawer and dialog actions stack primary-first at
     "Single-button Region",
   );
 
-  // 2. PeekPanel footer (ControlPeek: single Open full record footer action; Edit control & Request evidence live in header More menu).
+  // 2. PeekPanel footer (ControlPeek: single "Open full record" footer link, Edit/Request in header ⋯ menu).
   await page.goto("/controls?peek=control%3A12");
   const controlPeek = page.getByRole("dialog", { name: control.title, exact: true });
   await expect(controlPeek).toBeVisible();
@@ -623,9 +623,7 @@ test("region, form drawer, info drawer and dialog actions stack primary-first at
     viewportWidth,
     "ControlPeek",
   );
-  const peekMore = controlPeek.getByRole("button", { name: "More control actions", exact: true });
-  await expect(peekMore).toBeVisible();
-  await peekMore.click();
+  await controlPeek.getByRole("button", { name: `Actions for ${control.title}`, exact: true }).click();
   await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["Edit control", "Request evidence"]);
   await page.keyboard.press("Escape");
 

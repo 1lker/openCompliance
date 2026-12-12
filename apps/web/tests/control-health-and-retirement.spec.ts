@@ -377,7 +377,7 @@ test("failing control shows Check failed across register, peek, header and item 
   await expect(peek.getByRole("link", { name: "Open connection" })).toHaveCount(0);
   await expect(peek.getByRole("button", { name: "Edit control", exact: true })).toHaveCount(0);
   await expect(peek.getByRole("button", { name: "Request evidence", exact: true })).toHaveCount(0);
-  await peek.getByRole("button", { name: "More control actions", exact: true }).click();
+  await peek.getByRole("button", { name: `Actions for ${failingControl.title}`, exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Edit control", exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Request evidence", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
