@@ -218,6 +218,9 @@ export function blockerKindLabel(kind: string): string {
   return Object.hasOwn(BLOCKER_KIND_LABELS, kind) ? BLOCKER_KIND_LABELS[kind]! : kind;
 }
 
+/** What a record or class with no retention period shows: it is kept until someone deletes it. */
+export const KEPT_INDEFINITELY = "Kept indefinitely";
+
 export function formatRetentionDays(days: number): string {
   return days === 1 ? "1 day" : `${days.toLocaleString()} days`;
 }

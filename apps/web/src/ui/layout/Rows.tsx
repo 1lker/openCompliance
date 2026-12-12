@@ -163,7 +163,8 @@ export type ListRowProps = {
 /**
  * Shared row inside `Rows` (`List hasDividers edge="flush"`, IAN-857 R5 + Addendum 1):
  * - Whole-row click activates the row's single main target (`href` or `onActivate`) with no repeated
- *   text button in `endContent`.
+ *   text button in `endContent`. The trigger takes focus first (Safari and Firefox on Mac do not
+ *   focus a clicked button), so a drawer or peek opened from the row returns focus to it.
  * - Overflow `menu` (`MoreMenu`) sits on the title line instead of a fixed side column so narrow
  *   screens keep full content width.
  * - `meta` stays on one line and truncates with ellipsis, revealing `metaTitle` on hover.
@@ -211,6 +212,7 @@ export function ListRow({
       onClick={onActivate ? (event) => {
         if (!isPlainLinkClick(event)) return;
         event.preventDefault();
+        event.currentTarget.focus();
         onActivate();
       } : undefined}
     >
@@ -222,7 +224,10 @@ export function ListRow({
       className="oc-list-row-trigger"
       aria-label={activateLabel}
       aria-current={isCurrent ? "true" : undefined}
-      onClick={onActivate}
+      onClick={(event) => {
+        event.currentTarget.focus();
+        onActivate();
+      }}
     >
       {triggerContent}
     </button>

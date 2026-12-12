@@ -86,7 +86,6 @@ export function PinToControlDrawer({
       isOpen={isOpen && activeVersion !== null}
       title="Pin to control"
       subtitle={documentTitle}
-      size="wide"
       onClose={onClose}
       onSubmit={submit}
       submitLabel="Pin to control"
