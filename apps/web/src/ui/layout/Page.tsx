@@ -450,7 +450,7 @@ export function Page({
   const headerSlot = showHeader ? (
     <LayoutHeader
       padding={6}
-      paddingBlockEnd={0}
+      paddingBlockEnd={3}
       className={isFullBleedTabs ? "oc-page-header-bleed" : undefined}
     >
       <VStack gap={4}>
@@ -487,7 +487,9 @@ export function Page({
   const bodyClassName = isAutoHeight ? "oc-page-body-narrow" : undefined;
 
   const contentSlot = effectiveType === "split" ? (
-    <div className="oc-page-split-frame">{children}</div>
+    <div className="oc-page-split-frame">
+      <Layout height={isAutoHeight ? "auto" : "fill"} content={children} />
+    </div>
   ) : (
     <LayoutContent ref={setScrollEl} padding={6} isScrollable={!isAutoHeight} role={contentRole}>
       <VStack ref={setBodyEl} gap={6} aria-busy={isBusy || undefined} className={bodyClassName}>

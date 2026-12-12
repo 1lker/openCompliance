@@ -58,10 +58,10 @@ type StateFilter = "all" | "active" | "inactive";
 type PackRow = PackSummary & { key: string };
 
 const COLUMN_WIDTHS = {
-  title: proportional(3.2, { minWidth: 0 }),
-  status: proportional(1.5, { minWidth: 0 }),
-  readiness: proportional(1.2, { minWidth: 0 }),
-  coverage: proportional(1.7, { minWidth: 0 }),
+  title: proportional(3.5, { minWidth: 0 }),
+  status: proportional(1.9, { minWidth: 0 }),
+  readiness: proportional(1.1, { minWidth: 0 }),
+  coverage: proportional(1.5, { minWidth: 0 }),
   actions: pixel(104),
 } as const;
 

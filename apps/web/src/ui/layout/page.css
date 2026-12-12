@@ -18,8 +18,27 @@
   margin-inline: auto;
 }
 
-.oc-page-split-frame:has(> .oc-split-narrow) {
+.oc-page-split-frame > * {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.oc-page-split-frame:has(.oc-split-narrow) {
   block-size: auto;
+}
+
+/*
+ * R4: Light horizontal toolbar inside the 960 px frame — ghost selectors already carry horizontal
+ * padding, so a tighter gap and 192 px search floor let registers fit filters and count on one row.
+ */
+@media (width >= 40rem) {
+  .oc-filter-bar-controls {
+    gap: var(--spacing-2);
+  }
+
+  .oc-filter-bar-controls > :has(input[type="search"]) {
+    min-inline-size: calc(var(--spacing-12) * 4);
+  }
 }
 
 /*

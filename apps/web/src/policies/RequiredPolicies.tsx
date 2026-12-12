@@ -256,11 +256,11 @@ export default function RequiredPolicies({ state, actionLabel, hasPolicies, canA
     : <RequiredFor title={item.policy.title} needs={item.policy.needs} requirements={item.policy.requirements} />);
   // Fits the 960 px column cleanly: one quiet primary row action + "⋯" menu revealed on hover/focus (R5).
   const wide: TableColumn<ListedRow>[] = [
-    { key: "control", header: "Required policy", width: proportional(3, { minWidth: 0 }), renderCell: control },
-    { key: "policy", header: "Linked policy", width: proportional(1.6, { minWidth: 0 }), renderCell: (item) => <LinkedPolicy row={adopted(item)} /> },
-    { key: "status", header: "Status", width: proportional(1.2, { minWidth: 0 }), renderCell: (item) => <RowStatus row={adopted(item)} /> },
-    { key: "nextReview", header: "Next review", width: pixel(148), renderCell: (item) => <NextReview row={adopted(item)} /> },
-    { key: "action", header: "Action", width: pixel(156), align: "end", renderCell: action },
+    { key: "control", header: "Required policy", width: proportional(3.4, { minWidth: 0 }), renderCell: control },
+    { key: "policy", header: "Linked policy", width: proportional(1.4, { minWidth: 0 }), renderCell: (item) => <LinkedPolicy row={adopted(item)} /> },
+    { key: "status", header: "Status", width: proportional(1.0, { minWidth: 0 }), renderCell: (item) => <RowStatus row={adopted(item)} /> },
+    { key: "nextReview", header: "Next review", width: pixel(132), renderCell: (item) => <NextReview row={adopted(item)} /> },
+    { key: "action", header: "Action", width: pixel(148), align: "end", renderCell: action },
   ];
   const stacked: TableColumn<ListedRow>[] = [{
     key: "control", header: "Required policy", width: proportional(1),

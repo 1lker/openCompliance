@@ -523,7 +523,7 @@ export function WorkTable({
     {
       key: "item",
       header: "Item",
-      width: showOwner ? proportional(2.6, { minWidth: 150 }) : proportional(2.8, { minWidth: 180 }),
+      width: showOwner ? proportional(2.1, { minWidth: 140 }) : proportional(2.3, { minWidth: 150 }),
       renderCell: (item: QueueRow) => (
         <ItemTitle
           item={item}
@@ -544,8 +544,8 @@ export function WorkTable({
       key: "why",
       header: "Why",
       width: showOwner
-        ? proportional(1.7, { minWidth: CHECK_RESULT_COLUMN_WIDTH })
-        : proportional(1.6, { minWidth: CHECK_RESULT_COLUMN_WIDTH }),
+        ? proportional(1.8, { minWidth: CHECK_RESULT_COLUMN_WIDTH })
+        : proportional(2.0, { minWidth: CHECK_RESULT_COLUMN_WIDTH }),
       renderCell: (item: QueueRow) => <Why item={item} asOf={asOf} showOwner={showOwner} />,
     }] : []),
     ...(hasRowActions ? [{
