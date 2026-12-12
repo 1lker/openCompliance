@@ -46,14 +46,17 @@ export const ITEM_NEED_LABELS: Record<EvidenceItemNeed, string> = {
   suggested: "Suggested",
 };
 
-/** How often an item's evidence is collected, falling back to the control's interval for periodic items. */
+/**
+ * How often an item's evidence is collected, falling back to the control's interval for periodic items.
+ * A periodic item with no interval on it or its control has no cadence to show.
+ */
 export function cadenceText(
   { cadence, interval }: Pick<EvidenceItemDefinition, "cadence" | "interval">,
   controlInterval?: EvidenceInterval | null,
-) {
+): string | null {
   if (cadence === "periodic") {
     const effective = interval ?? controlInterval ?? null;
-    return effective ? INTERVAL_LABELS[effective] : "Interval not set";
+    return effective ? INTERVAL_LABELS[effective] : null;
   }
   return ITEM_CADENCE_LABELS[cadence];
 }
