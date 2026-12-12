@@ -313,6 +313,7 @@ function WorkGroupSection({
   showOwner,
   selectedKeys,
   onSelectedKeysChange,
+  hasSelectionColumn,
   onPageChange,
   onRetryPage,
   onOpen,
@@ -329,6 +330,7 @@ function WorkGroupSection({
   showOwner: boolean;
   selectedKeys?: Set<string>;
   onSelectedKeysChange?: (updater: Set<string> | ((previous: Set<string>) => Set<string>)) => void;
+  hasSelectionColumn: boolean;
   onPageChange: (key: WorkGroupKey, page: number) => void;
   onRetryPage: (key: WorkGroupKey) => void;
   onOpen: OpenItem;
@@ -382,6 +384,7 @@ function WorkGroupSection({
           showOwner={showOwner}
           selectedKeys={selectedKeys}
           onSelectedKeysChange={onSelectedKeysChange}
+          hasSelectionColumn={hasSelectionColumn}
           pagination={pagination}
           tableRef={tableRef}
           isBusy={isBusy || view.status === "loading"}
@@ -787,6 +790,8 @@ export default function MyWork({
   const kindOptions = availableKindOptions(activeScope, asked, presentKinds, selectedKinds);
   const showFilterBar = canManageTeam || total > 0 || hasFilters || (!data && kindOptions.length > 1);
   const nextStep = activeScope === "mine" ? emptyNextSteps[access.role] : undefined;
+  // One group with something to select gives every group the selection column, so the item columns of all groups line up.
+  const hasSelectionColumn = allVisibleRows.some(isBulkSelectable);
 
   const refreshBanner = data && status === "error" && loadedAt ? (
     <PageFailure
@@ -983,6 +988,7 @@ export default function MyWork({
       showOwner={showOwner}
       selectedKeys={canManageTeam ? selectedKeys : undefined}
       onSelectedKeysChange={canManageTeam ? setSelectedKeys : undefined}
+      hasSelectionColumn={hasSelectionColumn}
       onPageChange={handleGroupPageChange}
       onRetryPage={retryGroupPage}
       onOpen={open}

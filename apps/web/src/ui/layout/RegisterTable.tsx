@@ -26,7 +26,7 @@ import { usePageHostContext } from "./PageHostContext";
 import { activateRowTarget, isSyntheticRowDelegation } from "./rowClick";
 import "../ui.css";
 
-const SELECTION_COLUMN_KEY = "__xds_selection";
+export const SELECTION_COLUMN_KEY = "__xds_selection";
 
 /**
  * Wide-table cells never break a word to fit a column (DESIGN.md 4.3). A word that does not fit
