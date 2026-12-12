@@ -152,7 +152,7 @@ export default function PublishedDocumentsSection({
   const publishedAtColumn: TableColumn<TrustCenterDocument> = {
     key: "publishedAt",
     header: "Published",
-    width: proportional(1),
+    width: pixel(220),
     renderCell: (item) => item.updatedAt ? (
       <TightStack>
         <Text><DateText value={item.publishedAt} withTime /></Text>
