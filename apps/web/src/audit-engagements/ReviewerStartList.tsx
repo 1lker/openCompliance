@@ -7,11 +7,11 @@ import { CalendarDate } from "../WorkspaceOverview";
 import { useIsNarrow } from "../ui/breakpoints";
 import { ContentStack, InlineFacts, Rows, TightStack } from "../ui/layout";
 import { AccessEndText } from "./EngagementList";
-import { engagementHref } from "./helpers";
+import { engagementHref, lastIncludedDay } from "./helpers";
 import type { AuditEngagement } from "./types";
 
 export function itemsToReviewText(engagement: AuditEngagement): string {
-  const { itemsToReview, reviewItems, openFollowUps } = engagement;
+  const { itemsToReview, reviewItems, openFollowUps, answeredFollowUps } = engagement;
   const closed = Boolean(
     engagement.revokedAt
     || engagement.completedAt
@@ -26,12 +26,17 @@ export function itemsToReviewText(engagement: AuditEngagement): string {
     return `${Math.max(0, reviewItems - itemsToReview)} of ${reviewItems} dispositioned`;
   }
   const openCount = openFollowUps ?? 0;
+  const answeredCount = Math.min(openCount, answeredFollowUps ?? 0);
+  const awaitingOperatorCount = Math.max(0, openCount - answeredCount);
   const remaining: string[] = [];
   if (itemsToReview > 0) {
     remaining.push(`${itemsToReview} ${itemsToReview === 1 ? "item" : "items"} to review`);
   }
-  if (openCount > 0) {
-    remaining.push(`${openCount} open ${openCount === 1 ? "follow-up" : "follow-ups"}`);
+  if (answeredCount > 0) {
+    remaining.push(`${answeredCount} answered ${answeredCount === 1 ? "follow-up" : "follow-ups"}`);
+  }
+  if (awaitingOperatorCount > 0) {
+    remaining.push(`${awaitingOperatorCount} open ${awaitingOperatorCount === 1 ? "follow-up" : "follow-ups"} awaiting operator`);
   }
   if (remaining.length > 0) return remaining.join(" · ");
   if (reviewItems === 0) return "Nothing to review yet";
@@ -71,7 +76,7 @@ export function ReviewerStartList({
                 items={[
                   engagement.asOfOn
                     ? <>As of <CalendarDate value={engagement.asOfOn} /></>
-                    : <><CalendarDate value={engagement.periodFrom} /> – <CalendarDate value={engagement.periodUntil} /></>,
+                    : <><CalendarDate value={engagement.periodFrom} /> – <CalendarDate value={lastIncludedDay(engagement.periodUntil)} /></>,
                   <AccessEndText engagement={engagement} />,
                   engagement.invitedByDisplayName && `Invited by ${engagement.invitedByDisplayName}`,
                 ]}

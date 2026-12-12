@@ -442,6 +442,24 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive search across engagement title and auditor firm",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Filter by engagement lifecycle state",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/EngagementState"
+            }
           }
         ],
         "responses": {
@@ -456,7 +474,7 @@
             }
           },
           "400": {
-            "description": "Invalid cursor",
+            "description": "Invalid query parameter",
             "content": {
               "application/json": {
                 "schema": {
@@ -2740,6 +2758,131 @@
           },
           "409": {
             "description": "Request ID conflict, follow-up already resolved, or the engagement is completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      }
+    },
+    "/api/audit-engagements/{id}/feedback/{feedback_id}/attachment": {
+      "get": {
+        "tags": [
+          "audit_engagement::feedback"
+        ],
+        "operationId": "downloadAuditFeedbackAttachment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "feedback_id",
+            "in": "path",
+            "description": "Feedback response event ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "variant",
+            "in": "query",
+            "description": "Optional variant (`original` or `redacted`); reviewers are refused unredacted originals on restricted engagements",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/DownloadVariant"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The attached evidence document version's bytes (or its immutable redacted derivative when restricted)",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid feedback ID or variant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Unredacted export restricted for this engagement; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement, response, or attachment unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Original bytes were tombstoned under retention, or a redacted derivative is required and not yet prepared",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Stored bytes are missing or no longer match the frozen digest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private document storage is not configured",
             "content": {
               "application/json": {
                 "schema": {
@@ -64126,6 +64269,14 @@
             "format": "int64",
             "description": "Reviewers who currently have the engagement."
           },
+          "answeredFollowUps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Open follow-up threads that already have at least one operator response and are waiting on\nreviewer verification. Left out of the handoff export, which keeps its format."
+          },
           "asOfOn": {
             "type": [
               "string",
@@ -64201,6 +64352,14 @@
           },
           "createdByMemberId": {
             "type": "string"
+          },
+          "flaggedItems": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Selected items whose latest disposition is `follow_up_requested` or `exception_noted`.\nLeft out of the handoff export, which keeps its format."
           },
           "frameworkPack": {
             "oneOf": [
@@ -64610,11 +64769,27 @@
                   "response"
                 ]
               },
+              "attachment": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FeedbackDocumentAttachmentInput"
+                  }
+                ]
+              },
               "followUpId": {
                 "type": "string"
               },
               "note": {
                 "type": "string"
+              },
+              "sourceReference": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             }
           },
@@ -64656,6 +64831,17 @@
           "recordedAt"
         ],
         "properties": {
+          "attachment": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FeedbackDocumentAttachment",
+                "description": "Optional evidence document version attached to an operator response. Left out of the\nhandoff export, which keeps its format."
+              }
+            ]
+          },
           "author": {
             "oneOf": [
               {
@@ -64714,6 +64900,13 @@
           },
           "selection": {
             "$ref": "#/components/schemas/FeedbackSelection"
+          },
+          "sourceReference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional supporting HTTPS URL or reference identifier attached to an operator response."
           }
         }
       },
@@ -64742,6 +64935,16 @@
               "$ref": "#/components/schemas/AuditFeedbackEvent"
             }
           },
+          "followUpStates": {
+            "type": "object",
+            "description": "Server-computed turn state (`waiting_on_operator`, `waiting_on_reviewer`, or `resolved`)\nkeyed by follow-up ID for follow-ups appearing on this page.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FollowUpTurnState"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "nextBefore": {
             "type": [
               "string",
@@ -64759,14 +64962,22 @@
             "type": "object",
             "required": [
               "followUp",
-              "resolved"
+              "resolved",
+              "answered",
+              "turnState"
             ],
             "properties": {
+              "answered": {
+                "type": "boolean"
+              },
               "followUp": {
                 "$ref": "#/components/schemas/AuditFeedbackEvent"
               },
               "resolved": {
                 "type": "boolean"
+              },
+              "turnState": {
+                "$ref": "#/components/schemas/FollowUpTurnState"
               }
             }
           }
@@ -70398,6 +70609,13 @@
             "items": {
               "$ref": "#/components/schemas/DispositionRevision"
             }
+          },
+          "engagementReviews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EngagementCheckReview"
+            },
+            "description": "Dispositions and follow-ups recorded against this check inside released, non-revoked\naudit engagements (operators only)."
           },
           "evidenceRevisionDigest": {
             "type": "string"
@@ -84275,6 +84493,111 @@
           }
         }
       },
+      "EngagementCheckDisposition": {
+        "type": "object",
+        "required": [
+          "disposition",
+          "rationale",
+          "reviewerMemberId",
+          "reviewer",
+          "recordedAt"
+        ],
+        "properties": {
+          "disposition": {
+            "$ref": "#/components/schemas/RecordedDisposition"
+          },
+          "rationale": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewer": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "reviewerMemberId": {
+            "type": "string"
+          }
+        }
+      },
+      "EngagementCheckFollowUp": {
+        "type": "object",
+        "required": [
+          "id",
+          "prompt",
+          "status",
+          "authorMemberId",
+          "author",
+          "recordedAt",
+          "responseCount"
+        ],
+        "properties": {
+          "author": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "authorMemberId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "responseCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EngagementFollowUpStatus"
+          }
+        }
+      },
+      "EngagementCheckReview": {
+        "type": "object",
+        "required": [
+          "engagementId",
+          "engagementTitle",
+          "evidenceRevisionDigest",
+          "matchesCurrentRevision",
+          "followUps"
+        ],
+        "properties": {
+          "disposition": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EngagementCheckDisposition"
+              }
+            ]
+          },
+          "engagementId": {
+            "type": "string"
+          },
+          "engagementTitle": {
+            "type": "string"
+          },
+          "evidenceRevisionDigest": {
+            "type": "string"
+          },
+          "followUps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EngagementCheckFollowUp"
+            }
+          },
+          "matchesCurrentRevision": {
+            "type": "boolean"
+          }
+        }
+      },
       "EngagementContinuity": {
         "type": "object",
         "required": [
@@ -84386,6 +84709,14 @@
             }
           }
         }
+      },
+      "EngagementFollowUpStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "responded",
+          "resolved"
+        ]
       },
       "EngagementFrameworkReadiness": {
         "type": "object",
@@ -88959,6 +89290,69 @@
           "rejected"
         ]
       },
+      "FeedbackDocumentAttachment": {
+        "type": "object",
+        "required": [
+          "documentId",
+          "version",
+          "title",
+          "fileName",
+          "contentType",
+          "sizeBytes"
+        ],
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "redacted": {
+            "type": "boolean"
+          },
+          "redactionMissing": {
+            "type": "boolean"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "tombstonedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "FeedbackDocumentAttachmentInput": {
+        "type": "object",
+        "required": [
+          "documentId",
+          "version"
+        ],
+        "properties": {
+          "documentId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "FeedbackSelection": {
         "oneOf": [
           {
@@ -89496,6 +89890,14 @@
           "responded",
           "resolved",
           "superseded"
+        ]
+      },
+      "FollowUpTurnState": {
+        "type": "string",
+        "enum": [
+          "waiting_on_operator",
+          "waiting_on_reviewer",
+          "resolved"
         ]
       },
       "Framework": {
@@ -115648,6 +116050,14 @@
               "checkId": {
                 "type": "string"
               },
+              "checkedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "When the pinned check revision was checked (omitted when unavailable to the viewer)."
+              },
               "evidenceRevisionDigest": {
                 "type": "string"
               },
@@ -115683,6 +116093,13 @@
                 "type": "boolean",
                 "description": "True when restricted export requires a redacted derivative and none exists yet."
               },
+              "repository": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The check's repository in the pinned revision (omitted when unavailable to the viewer)."
+              },
               "selfReported": {
                 "oneOf": [
                   {
@@ -115691,6 +116108,17 @@
                   {
                     "$ref": "#/components/schemas/SelfReportedSource",
                     "description": "Present when a script reported the check for a custom rule through an API token: the\nresult is self-reported."
+                  }
+                ]
+              },
+              "status": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CheckStatus",
+                    "description": "The check's status in the pinned revision (omitted when unavailable to the viewer)."
                   }
                 ]
               },

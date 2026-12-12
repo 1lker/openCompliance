@@ -671,10 +671,9 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   await expect(ledger).not.toContainText("sha256:");
 
   // Thread pagination & 409 follow_up_resolved immediate control retirement
-  await ledger.getByRole("button", { name: "Actions for Follow-up question on External report · External API penetration test, revision 1" }).click();
-  await page.getByRole("menuitem", { name: "Open thread 10" }).click();
+  await ledger.getByRole("button", { name: "View thread for External report · External API penetration test, revision 1" }).click();
   await expect(page.getByRole("heading", { name: "Follow-up thread" })).toBeVisible();
-  await page.getByRole("button", { name: "Load older replies" }).click();
+  await page.getByRole("button", { name: "Load earlier replies" }).click();
   await expect(page.getByText("Checking test harness logs.")).toBeVisible();
 
   triggerFollowUpResolvedConflict = true;
@@ -1031,15 +1030,14 @@ test("in-record evidence, GitHub sample, and follow-up navigation keeps the enga
   // 4. Open follow-up thread from the feedback ledger.
   await engagementNav.getByRole("link", { name: /^Reviewer feedback/ }).click();
   const ledger = page.getByRole("region", { name: "Reviewer feedback", exact: true });
-  await ledger.getByRole("button", { name: "Actions for Follow-up question on External report · External API penetration test, revision 1" }).click();
-  await page.getByRole("menuitem", { name: "Open thread 10", exact: true }).click();
+  await ledger.getByRole("button", { name: "View thread for External report · External API penetration test, revision 1", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Follow-up thread" })).toBeVisible();
   await expect(page).toHaveURL((url) => url.searchParams.get("followUp") === "10");
   expect(detailCalls).toBe(initialDetailCalls);
   expect(sessionCallsAfterOpen).toBe(0);
 
-  // 5. Close follow-up thread.
-  await page.getByRole("button", { name: "Close thread", exact: true }).click();
+  // 5. Return to feedback ledger from follow-up thread.
+  await page.getByRole("button", { name: "Back to feedback", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Follow-up thread" })).toHaveCount(0);
   await expect(page).toHaveURL((url) => !url.searchParams.has("followUp"));
   expect(detailCalls).toBe(initialDetailCalls);

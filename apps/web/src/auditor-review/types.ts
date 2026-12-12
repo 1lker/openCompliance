@@ -11,6 +11,10 @@ export type DispositionRevision = components["schemas"]["DispositionRevision"];
 export type FollowUpStatus = components["schemas"]["FollowUpStatus"];
 export type ReviewFollowUp = components["schemas"]["ReviewFollowUp"];
 export type FollowUpResponse = components["schemas"]["FollowUpResponse"];
+export type EngagementFollowUpStatus = components["schemas"]["EngagementFollowUpStatus"];
+export type EngagementCheckFollowUp = components["schemas"]["EngagementCheckFollowUp"];
+export type EngagementCheckDisposition = components["schemas"]["EngagementCheckDisposition"];
+export type EngagementCheckReview = components["schemas"]["EngagementCheckReview"];
 export type ReplayAcknowledgement = components["schemas"]["ReplayAcknowledgement"];
 export type RawReceipt =
   paths["/api/checks/{id}/review/revisions/{digest}"]["get"]["responses"][200]["content"]["application/json"];

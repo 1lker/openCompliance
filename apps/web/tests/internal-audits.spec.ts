@@ -1195,7 +1195,7 @@ test("auditor exception noted disposition raises a linked nonconformity and enga
     nonconformityIds: [ncItem.id],
   })]);
 
-  await engagementNav.getByRole("link", { name: "Policies & scope", exact: true }).click();
+  await engagementNav.getByRole("link", { name: "Governance records", exact: true }).click();
   const pinnedSection = page.getByRole("region", { name: /Internal audits, management reviews and corrective actions/ });
   await expect(pinnedSection.getByRole("link", { name: auditItem.title })).toBeVisible();
   await expect(pinnedSection.getByRole("link", { name: reviewItem.title })).toBeVisible();
@@ -1955,7 +1955,7 @@ test("pinned governance records display frozen revision details inline and open 
     return route.fulfill({ json: { access: operator, audit: liveAuditRev2 } });
   });
 
-  await page.goto("/audit-engagements?engagement=eng-pin&section=governance");
+  await page.goto("/audit-engagements?engagement=eng-pin&section=records");
   const pinnedSection = page.getByRole("region", { name: /Internal audits, management reviews and corrective actions/ });
   await expect(pinnedSection.getByText("Frozen rev 1 identity scope")).toBeVisible();
   await expect(pinnedSection.getByText("Frozen rev 1 finding")).toBeVisible();

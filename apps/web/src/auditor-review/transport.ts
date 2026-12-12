@@ -14,6 +14,10 @@ import type {
   CheckReview,
   CreateFollowUpRequest,
   DispositionRevision,
+  EngagementCheckDisposition,
+  EngagementCheckFollowUp,
+  EngagementCheckReview,
+  EngagementFollowUpStatus,
   FollowUpResponse,
   FollowUpResponseRequest,
   FollowUpStatus,
@@ -43,6 +47,7 @@ const reviewDispositions = new Set<string>([
 ]);
 
 const followUpStatuses = new Set<string>(["open", "responded", "resolved", "superseded"]);
+const engagementFollowUpStatuses = new Set<string>(["open", "responded", "resolved"]);
 const reviewRoles = new Set<string>(["operator", "reviewer"]);
 const revisionDigestPattern = /^sha256:[0-9a-f]{64}$/;
 
@@ -203,6 +208,78 @@ function parseReviewFollowUp(value: unknown): ReviewFollowUp {
   };
 }
 
+function parseEngagementCheckDisposition(value: unknown): EngagementCheckDisposition {
+  if (
+    !isRecord(value)
+    || typeof value.disposition !== "string"
+    || !recordedDispositions.has(value.disposition)
+    || typeof value.rationale !== "string"
+    || !isNonEmptyString(value.reviewerMemberId)
+    || !isPersonOf(value.reviewer, value.reviewerMemberId)
+    || !isTimestamp(value.recordedAt)
+  ) {
+    throw new Error("Invalid engagement disposition payload");
+  }
+  return {
+    disposition: value.disposition as RecordedDisposition,
+    rationale: value.rationale,
+    reviewerMemberId: value.reviewerMemberId,
+    reviewer: value.reviewer,
+    recordedAt: value.recordedAt,
+  };
+}
+
+function parseEngagementCheckFollowUp(value: unknown): EngagementCheckFollowUp {
+  if (
+    !isRecord(value)
+    || !isNonEmptyString(value.id)
+    || typeof value.prompt !== "string"
+    || typeof value.status !== "string"
+    || !engagementFollowUpStatuses.has(value.status)
+    || !isNonEmptyString(value.authorMemberId)
+    || !isPersonOf(value.author, value.authorMemberId)
+    || !isTimestamp(value.recordedAt)
+    || typeof value.responseCount !== "number"
+    || !Number.isSafeInteger(value.responseCount)
+    || value.responseCount < 0
+  ) {
+    throw new Error("Invalid engagement follow-up payload");
+  }
+  return {
+    id: value.id,
+    prompt: value.prompt,
+    status: value.status as EngagementFollowUpStatus,
+    authorMemberId: value.authorMemberId,
+    author: value.author,
+    recordedAt: value.recordedAt,
+    responseCount: value.responseCount,
+  };
+}
+
+function parseEngagementCheckReview(value: unknown): EngagementCheckReview {
+  if (
+    !isRecord(value)
+    || !isNonEmptyString(value.engagementId)
+    || !isNonEmptyString(value.engagementTitle)
+    || !isValidRevisionDigest(value.evidenceRevisionDigest)
+    || typeof value.matchesCurrentRevision !== "boolean"
+    || !Array.isArray(value.followUps)
+  ) {
+    throw new Error("Invalid engagement check review payload");
+  }
+  const disposition = value.disposition === undefined || value.disposition === null
+    ? undefined
+    : parseEngagementCheckDisposition(value.disposition);
+  return {
+    engagementId: value.engagementId,
+    engagementTitle: value.engagementTitle,
+    evidenceRevisionDigest: value.evidenceRevisionDigest,
+    matchesCurrentRevision: value.matchesCurrentRevision,
+    ...(disposition ? { disposition } : {}),
+    followUps: value.followUps.map(parseEngagementCheckFollowUp),
+  };
+}
+
 function parseReviewResponse(value: unknown, expectedCheckId: string): ReviewResponse {
   if (
     !isRecord(value)
@@ -227,6 +304,12 @@ function parseReviewResponse(value: unknown, expectedCheckId: string): ReviewRes
 
   const evidence = parseEvidenceCheck(value.evidence, expectedCheckId);
 
+  const engagementReviews = value.engagementReviews === undefined
+    ? undefined
+    : Array.isArray(value.engagementReviews)
+      ? value.engagementReviews.map(parseEngagementCheckReview)
+      : (() => { throw new Error("Invalid check review payload"); })();
+
   return {
     workspaceId: value.workspaceId,
     memberId: value.memberId,
@@ -237,6 +320,7 @@ function parseReviewResponse(value: unknown, expectedCheckId: string): ReviewRes
     currentDisposition,
     dispositionHistory: value.dispositionHistory.map(parseDispositionRevision),
     followUps: value.followUps.map(parseReviewFollowUp),
+    ...(engagementReviews && engagementReviews.length > 0 ? { engagementReviews } : {}),
     evidence,
   };
 }

@@ -214,8 +214,7 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     // 5. Operator responds to the follow-up thread
     await opPage.goto(`/audits/engagements?engagement=${encodeURIComponent(engagementId)}&section=feedback`);
     await expect(opPage.getByRole("heading", { name: engagementTitle, exact: true, level: 1 })).toBeVisible();
-    await opPage.getByRole("region", { name: "Reviewer feedback" }).getByRole("button", { name: /^Actions for Follow-up question/ }).first().click();
-    await opPage.getByRole("menuitem", { name: /^Open thread / }).click();
+    await opPage.getByRole("region", { name: "Reviewer feedback" }).getByRole("button", { name: /^View thread/ }).first().click();
     await expect(opPage.getByRole("heading", { name: "Follow-up thread", exact: true })).toBeVisible();
     await opPage.getByLabel("Operator response").fill("Fallback port 8443 enforces TLS 1.3 only.");
     await opPage.getByRole("button", { name: "Send response", exact: true }).click();
@@ -223,8 +222,7 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
 
     // 6. Engagement Auditor resolves the follow-up thread
     await audPage.goto(`/audits/engagements?engagement=${encodeURIComponent(engagementId)}&section=feedback`);
-    await audPage.getByRole("region", { name: "Reviewer feedback" }).getByRole("button", { name: /^Actions for Follow-up question/ }).first().click();
-    await audPage.getByRole("menuitem", { name: /^Open thread / }).click();
+    await audPage.getByRole("region", { name: "Reviewer feedback" }).getByRole("button", { name: /^View thread/ }).first().click();
     await expect(audPage.getByText("Fallback port 8443 enforces TLS 1.3 only.", { exact: true }).first()).toBeVisible();
     await audPage.getByLabel("Resolution note").fill("Verified TLS 1.3 restriction in config.");
     await audPage.getByRole("button", { name: "Resolve follow-up", exact: true }).click();

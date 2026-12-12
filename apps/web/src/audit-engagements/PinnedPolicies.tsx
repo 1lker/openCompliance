@@ -10,14 +10,13 @@ import { policyVersionSelectionKey, type TargetDispositionSummary } from "./help
 /** Policy versions pinned to the engagement: in force on its as-of date, or during its period. */
 export default function PinnedPolicies({
   items,
-  pointInTime,
   headingLevel = 2,
   dispositions,
   activePolicy,
   onInspect,
 }: {
   items: readonly SelectedPolicy[];
-  pointInTime: boolean;
+  pointInTime?: boolean;
   headingLevel?: 2 | 3;
   dispositions?: ReadonlyMap<string, TargetDispositionSummary>;
   activePolicy?: { policyId: string; revision: number } | null;
@@ -28,11 +27,6 @@ export default function PinnedPolicies({
       title={`Policies (${items.length})`}
       headingId="pinned-policies-heading"
       level={headingLevel}
-      description={
-        pointInTime
-          ? "The version of each policy in force on the as-of date."
-          : "Every version of each policy in force during the period."
-      }
     >
       <Rows aria-label="Pinned policy versions">
         {items.map((policy) => {

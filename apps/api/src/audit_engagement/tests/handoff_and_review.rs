@@ -269,6 +269,7 @@ async fn operator_check_review_surfaces_engagement_disposition_and_follow_ups() 
         Some(json!({
             "workspaceId": workspace,
             "memberId": "operator",
+            "requestId": "withdraw-1",
             "reason": "Selected wrong revision.",
         })),
     )
@@ -530,7 +531,7 @@ async fn follow_up_turn_state_and_response_attachments_enforce_scope_and_redacti
     let denied: Value = serde_json::from_slice(&denied_bytes).unwrap();
     assert_eq!(denied["error"], "unredacted_export_restricted");
 
-    // Revoking the engagement cuts off reviewer download with 404.
+    // Revoking the auditor's only engagement ends their session (401) and cuts off download access.
     let (status, _) = call(
         &app,
         &format!("{ENGAGEMENTS}/{eng_id}/revoke"),
@@ -545,7 +546,7 @@ async fn follow_up_turn_state_and_response_attachments_enforce_scope_and_redacti
     assert_eq!(status, StatusCode::OK);
     let (status, _) =
         raw_request(&app, Method::GET, &att_path, &reviewer, None, Vec::new()).await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]
