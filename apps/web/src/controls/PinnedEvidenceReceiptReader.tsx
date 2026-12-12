@@ -154,12 +154,16 @@ export default function PinnedEvidenceReceiptReader({
                 <MemberPerson person={link.linkedBy} inline />
               </MetadataListItem>
               <MetadataListItem label="Control revision">
-                <TightStack>
-                  <Text as="span">Control revision {link.controlRevision}</Text>
-                  <Text as="span" type="supporting" color="secondary">
-                    {revisionContext.summary}
-                  </Text>
-                </TightStack>
+                {revisionContext.isHistoric ? (
+                  <TightStack>
+                    <Text as="span">{link.controlRevision}</Text>
+                    <Text as="span" type="supporting" color="secondary">
+                      {revisionContext.summary}
+                    </Text>
+                  </TightStack>
+                ) : (
+                  <Text as="span">{link.controlRevision} (current)</Text>
+                )}
               </MetadataListItem>
               {state.receipt.evidence.selfReported ? (
                 <SelfReportedSubject

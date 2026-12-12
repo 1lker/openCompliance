@@ -398,10 +398,11 @@ test("a control owner changes only their own controls and sees no workspace admi
     await page.getByRole("button", { name: "Details", exact: true }).click();
   }
   await expect(page.getByRole("heading", { level: 1, name: otherControl.title })).toBeVisible();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
   await expect(page.getByRole("button", { name: "Edit control", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Reviews", exact: true }).getByText("Review interval")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Reviews", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Record review", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Set review interval", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "More control actions", exact: true })).toHaveCount(0);
 
   await page.goto("/?view=controls");
   await page.getByRole("link", { name: ownControl.title }).click();
@@ -417,9 +418,12 @@ test("a control owner changes only their own controls and sees no workspace admi
     await page.getByRole("button", { name: "Details", exact: true }).click();
   }
   await expect(page.getByRole("heading", { level: 1, name: ownControl.title })).toBeVisible();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
   await expect(page.getByRole("button", { name: "Edit control", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Record review", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Set review interval", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "More control actions", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Change review interval", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
 
   const navigation = await workspaceNavigation(page);
   await expect(navigation.getByRole("link", { name: "Home", exact: true })).toBeVisible();
@@ -1538,6 +1542,7 @@ test("a control owner requests and reviews evidence only on controls they own, a
   await ownPanel.getByRole("button", { name: `More actions for ${ownSubmitted.prompt}`, exact: true }).click();
   await page.getByRole("menuitem", { name: "Review submission", exact: true }).click();
   const reviewDrawer = page.getByRole("dialog", { name: "Review evidence", exact: true });
+  await reviewDrawer.getByRole("radio", { name: "Accept evidence", exact: true }).check();
   await reviewDrawer.getByLabel("Review reason").fill("Complete and signed.");
   await reviewDrawer.getByRole("button", { name: "Record review", exact: true }).click();
   await expect(reviewDrawer).toHaveCount(0);

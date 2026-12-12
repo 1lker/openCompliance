@@ -108,6 +108,7 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'audit_engagement_read', 'audit_engagement_created', 'audit_engagement_revoked',
     'audit_check_read', 'audit_report_read', 'audit_feedback_read', 'audit_feedback_recorded',
     'audit_handoff_exported', 'audit_manual_evidence_read', 'control_created', 'control_revised',
+    'control_retired', 'control_scope_unlinked',
     'control_evidence_attached', 'control_manual_evidence_recorded',
     'applicability_statement_exported', 'audit_applicability_statement_read',
     'check_exception_proposed', 'check_exception_approved', 'check_exception_rejected',

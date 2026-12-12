@@ -6,7 +6,7 @@ import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineRow, PageFailure } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, InlineRow, PageFailure } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -15,7 +15,7 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { WrittenText } from "../ui/WrittenText";
 import { changesControl } from "../workspace-session/capabilities";
 import { applicabilityLabel, ControlEvidenceState, NextReview, nextReviewDate } from "./ControlFields";
-import { evidenceLabel } from "./evidenceType";
+import { evidenceLabelParts } from "./evidenceType";
 import { controlRecordHref, type ControlTab } from "./links";
 import type { Control } from "./transport";
 import type { PeekedControlState } from "./useControlRegister";
@@ -63,7 +63,7 @@ export default function ControlPeek({
   const subtitle = control
     ? (externalCode || (mappedFrameworks.length > 0 ? mappedFrameworks.map((item) => item.name).join(", ") : undefined))
     : undefined;
-  const canEdit = control ? changesControl(access, control) : false;
+  const canEdit = control && !control.retirement ? changesControl(access, control) : false;
   const canRequest = canEdit;
 
   const menuItems = control ? [
@@ -95,22 +95,22 @@ export default function ControlPeek({
         <MemberPerson person={control.owner} operator={control.ownerActive} />
       </MetadataListItem>
     ),
-    ...(control.applicability === "excluded" ? [(
+    ...(control.applicability === "excluded" && control.health?.state !== "excluded" ? [(
       <MetadataListItem key="applicability" label="Applicability">
         {applicabilityLabel(control)}
       </MetadataListItem>
     )] : []),
-    ...(control.freshness ? [(
-      <MetadataListItem key="evidence" label="Evidence">
-        <ControlEvidenceState control={control} />
+    ...(control.health || control.freshness ? [(
+      <MetadataListItem key="health" label="Health">
+        <ControlEvidenceState control={control} stacked />
       </MetadataListItem>
     )] : []),
-    ...(reviewDate ? [(
+    ...(reviewDate && !control.retirement ? [(
       <MetadataListItem key="next-review" label="Next review">
-        <NextReview control={control} />
+        <NextReview control={control} showInterval />
       </MetadataListItem>
     )] : []),
-    ...(control.latestCheck ? [(
+    ...(control.latestCheck && !control.health ? [(
       <MetadataListItem key="latest-check" label="Latest check">
         <InlineRow>
           <CheckResultBadge result={control.latestCheck.result} />
@@ -122,7 +122,7 @@ export default function ControlPeek({
     )] : []),
     ...(control.evidenceCadence ? [(
       <MetadataListItem key="evidence-type" label="Evidence type">
-        {evidenceLabel(control)}
+        <InlineFacts tone="body" items={evidenceLabelParts(control)} />
       </MetadataListItem>
     )] : []),
   ].slice(0, 5) : [];

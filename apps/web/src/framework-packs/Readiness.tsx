@@ -389,12 +389,17 @@ function ControlLink({
 
 /** Concise blocker lines explaining why an unmet requirement is held back, derived from readiness gaps. */
 function requirementBlockerReasons(
-  identifier: string,
+  row: FrameworkReadiness["requirements"][number],
   readiness: FrameworkReadiness,
   requirementMap: ReadonlyMap<string, Requirement>,
 ): string[] {
+  const { identifier } = row;
+  const retired = row.retiredControlCount ?? 0;
+  const noControl = retired > 0
+    ? (retired === 1 ? "Mapped control retired" : `${retired} mapped controls retired`)
+    : "No control mapped";
   const req = requirementMap.get(identifier);
-  if (req && req.state === "no_control") return ["No control mapped"];
+  if (req && req.state === "no_control") return [noControl];
   const reasons: string[] = [];
   if (readiness.controls.missing.some((row) => row.requirements.includes(identifier))) {
     reasons.push("Control evidence missing");
@@ -408,7 +413,7 @@ function requirementBlockerReasons(
   if (readiness.policies.missing.some((row) => row.requirements.includes(identifier))) {
     reasons.push("Policy not in force");
   }
-  return reasons.length > 0 ? reasons : ["No control mapped"];
+  return reasons.length > 0 ? reasons : [noControl];
 }
 
 type Column<T extends Record<string, unknown>> = {
@@ -545,14 +550,14 @@ export function MissingList({
             key: "reason", header: "Blocker", narrow: "supporting",
             renderCell: (row, isNarrowCell) => (
               <TightStack>
-                {requirementBlockerReasons(row.identifier, readiness, requirementMap).map((reason) => (
+                {requirementBlockerReasons(row, readiness, requirementMap).map((reason) => (
                   <Text key={reason} type={isNarrowCell ? "supporting" : undefined} color="secondary">
                     {reason}
                   </Text>
                 ))}
               </TightStack>
             ),
-            renderPieces: (row) => requirementBlockerReasons(row.identifier, readiness, requirementMap),
+            renderPieces: (row) => requirementBlockerReasons(row, readiness, requirementMap),
           },
           { key: "state", header: "Readiness", renderCell: (row, isNarrowCell) => <ReadinessText state={row.state} size={isNarrowCell ? "supporting" : undefined} /> },
           ...(onMapRequirement ? [{
