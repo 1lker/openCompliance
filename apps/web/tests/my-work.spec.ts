@@ -344,6 +344,8 @@ test("pages one group with Pagination instead of Show more and returns to the fi
   await expect(overdue.getByRole("row")).toHaveCount(31);
   await expect(overdue.getByText("Showing 1–30 of 35")).toBeVisible();
   await expect(overdue.getByText("Control review 100", { exact: true })).toBeVisible();
+  await expect(rowLink(page, overdue.getByRole("row").filter({ hasText: "Control review 100" }), "Control review 100", "Review control"))
+    .toBeFocused();
   await expectNoHorizontalOverflow(page);
 });
 
