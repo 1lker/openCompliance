@@ -119,6 +119,7 @@ pub(crate) enum VendorChange {
     InUse,
     Reviewed,
     Ended,
+    Reopened,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
@@ -212,12 +213,17 @@ impl Draft {
         today: NaiveDate,
     ) -> Result<Self, AppError> {
         let rule = tiering::rule()?;
-        if let Some(answers) = &self.tier_answers
-            && let Some(tier) = rule.tier(self.data_shared, answers)
-            && self.tier != Some(tier)
-        {
-            self.tier = Some(tier);
-            self.tier_assessed_on = Some(today);
+        if let Some(answers) = &self.tier_answers {
+            if let Some(tier) = rule.tier(self.data_shared, answers) {
+                if self.tier != Some(tier) {
+                    self.tier = Some(tier);
+                    self.tier_assessed_on = Some(today);
+                }
+            } else {
+                self.tier = None;
+                self.tier_answers = None;
+                self.tier_assessed_on = None;
+            }
         }
         self.next_review_on = match (self.status.scheduled(), self.tier) {
             (true, Some(tier)) => match before.filter(|before| before.status.scheduled()) {
@@ -339,6 +345,9 @@ pub(crate) struct Vendor {
     certificate_expires_on: Option<NaiveDate>,
     #[sqlx(try_from = "String")]
     certificate_state: CertificateState,
+    /// True when the latest recorded certificate includes an attached document version.
+    #[schema(required = false)]
+    certificate_documented: bool,
     revised_by_member_id: String,
     /// The member who recorded this revision, by display name.
     #[sqlx(json)]

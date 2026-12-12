@@ -28,6 +28,7 @@ pub(super) fn vendor_fields(due: &str) -> String {
          v.security_page_url,v.dpa_url,v.subprocessors_url,created.catalog_vendor_id,
          certificate.certificate_name,certificate.certificate_expires_on,
          {certificate_state} AS certificate_state,
+         COALESCE(certificate.certificate_documented,false) AS certificate_documented,
          v.revised_by_member_id,{reviser} AS revised_by,v.revised_at,
          created.created_by_member_id,created.created_at",
         owner = person_json("v.workspace_id", "v.owner_member_id"),

@@ -5,10 +5,11 @@ use axum::{
 };
 
 use super::{
-    AnswerTierQuestions, ApproveVendor, Change, CreateVendor, DataShared, Draft, EditVendor,
-    OffboardVendor, ProcessingRole, StartVendorUse, VendorChange, VendorResponse, VendorStatus,
-    at_revision, due_soon_days, insert_revision, optional_catalog_vendor_id, request_digest,
-    revise, tiering, today, valid_date, vendor_member, writer,
+    AnswerTierQuestions, ApproveVendor, Change, ChangeVendorOwner, CreateVendor, DataShared, Draft,
+    EditVendor, OffboardVendor, ProcessingRole, ReopenVendor, StartVendorUse, VendorChange,
+    VendorResponse, VendorStatus, at_revision, due_soon_days, insert_revision,
+    optional_catalog_vendor_id, request_digest, revise, tiering, today, valid_date, vendor_member,
+    writer,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -16,6 +17,7 @@ use crate::{
     config::DueSoonWindow,
     errors::{self, conflict, invalid},
     limits::TEXT_MAX,
+    valid_id,
     validation::{optional_text, text},
 };
 
@@ -383,6 +385,103 @@ pub async fn offboard(
             draft
                 .disposition_confirmation
                 .clone_from(&Some(input.confirmation.clone()));
+            Ok(draft)
+        },
+    )
+    .await
+}
+
+#[utoipa::path(
+    post, path = "/api/vendors/{id}/owner", operation_id = "changeVendorOwner",
+    params(("id" = String, Path, description = "Vendor ID")), request_body = ChangeVendorOwner,
+    responses(
+        (status = 200, description = "Original revision for the exact request", body = VendorResponse),
+        (status = 201, description = "Vendor owner updated in a new revision", body = VendorResponse),
+        (status = 400, description = "Invalid owner member ID or revision", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin, session binding or role refused", body = ApiError),
+        (status = 404, description = "Vendor or owner unavailable in this workspace", body = ApiError),
+        (status = 409, description = "Expected revision is stale, the vendor has ended, or the request ID belongs to a different change", body = ApiError),
+        (status = 500, description = "The owner change could not be stored", body = ApiError)
+    )
+)]
+pub async fn change_owner(
+    State(state): State<AppState>,
+    window: Option<Extension<DueSoonWindow>>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<ChangeVendorOwner>, JsonRejection>,
+) -> Result<(StatusCode, Json<VendorResponse>), AppError> {
+    let writer = writer(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    if !valid_id(&input.owner_member_id) {
+        return Err(invalid());
+    }
+    let digest = request_digest("owner", &input)?;
+    let owner_member_id = &input.owner_member_id;
+    revise(
+        writer,
+        window,
+        &id,
+        Change {
+            binding: &input.revision,
+            digest,
+            kind: VendorChange::Edited,
+        },
+        |mut draft, _, _| {
+            draft.require_open()?;
+            draft.owner_member_id.clone_from(owner_member_id);
+            Ok(draft)
+        },
+    )
+    .await
+}
+
+#[utoipa::path(
+    post, path = "/api/vendors/{id}/reopen", operation_id = "reopenVendor",
+    params(("id" = String, Path, description = "Vendor ID")), request_body = ReopenVendor,
+    responses(
+        (status = 200, description = "Original revision for the exact request", body = VendorResponse),
+        (status = 201, description = "Ended vendor reopened as proposed; its history and tier stay", body = VendorResponse),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin, session binding or role refused", body = ApiError),
+        (status = 404, description = "Vendor unavailable in this workspace", body = ApiError),
+        (status = 409, description = "Expected revision is stale, the vendor is not ended, or the request ID belongs to a different change", body = ApiError),
+        (status = 500, description = "The revision could not be stored", body = ApiError)
+    )
+)]
+pub async fn reopen(
+    State(state): State<AppState>,
+    window: Option<Extension<DueSoonWindow>>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<ReopenVendor>, JsonRejection>,
+) -> Result<(StatusCode, Json<VendorResponse>), AppError> {
+    let writer = writer(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    let digest = request_digest("reopen", &input)?;
+    revise(
+        writer,
+        window,
+        &id,
+        Change {
+            binding: &input.revision,
+            digest,
+            kind: VendorChange::Reopened,
+        },
+        |mut draft, _, _| {
+            if draft.status != VendorStatus::Ended {
+                return Err(conflict(ErrorCode::VendorNotEnded));
+            }
+            draft.status = VendorStatus::Proposed;
+            draft.ended_on = None;
+            draft.data_disposition = None;
+            draft.disposition_confirmation = None;
+            draft.approved_by_member_id = None;
+            draft.approved_on = None;
+            draft.approval_conditions = None;
+            draft.dpa_exemption_reason = None;
             Ok(draft)
         },
     )

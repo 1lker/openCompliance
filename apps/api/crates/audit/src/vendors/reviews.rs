@@ -1,6 +1,8 @@
 //! Vendor reviews: what was examined (received document versions from the library and a
 //! certificate with its expiry), the decision, and findings linked to risks.
 
+use std::collections::BTreeMap;
+
 use axum::{
     Extension, Json,
     extract::{Path, State, rejection::JsonRejection},
@@ -90,6 +92,10 @@ pub struct RecordVendorReview {
     /// Completed questionnaire version.
     #[serde(default)]
     questionnaire: Option<DocumentVersionRef>,
+    /// When true, records the submitting member's saved in-app review questionnaire draft answers
+    /// on this review and counts them as examined questionnaire evidence when non-empty.
+    #[serde(default)]
+    use_questionnaire_draft: bool,
     #[serde(default)]
     certificate: Option<CertificateInput>,
     decision: VendorReviewDecision,
@@ -211,6 +217,9 @@ pub(crate) struct VendorReview {
     #[schema(required = true)]
     #[sqlx(json(nullable))]
     questionnaire: Option<ExaminedDocument>,
+    /// Number of in-app review questionnaire answers recorded with this review; 0 when none.
+    #[schema(required = false)]
+    questionnaire_answer_count: i32,
     #[schema(required = true)]
     #[sqlx(json(nullable))]
     certificate: Option<VendorCertificate>,
@@ -372,6 +381,9 @@ fn review_fields(
         "r.id::text AS id,r.vendor_id::text AS vendor_id,r.vendor_revision,r.reviewed_on,r.reviewer_member_id,
          {reviewer} AS reviewer,
          {report} AS report,{questionnaire} AS questionnaire,
+         CASE WHEN r.questionnaire_answers IS NULL THEN 0
+              ELSE (SELECT count(*)::int FROM jsonb_object_keys(r.questionnaire_answers))
+         END AS questionnaire_answer_count,
          CASE WHEN r.certificate_name IS NULL THEN NULL ELSE jsonb_build_object(
              'name',r.certificate_name,'expiresOn',r.certificate_expires_on,'document',{certificate}
          ) END AS certificate,
@@ -548,7 +560,32 @@ pub async fn record(
             if input.reviewed_on > today {
                 return Err(errors::invalid_code(ErrorCode::ReviewDateInFuture));
             }
-            if !tiering::rule()?.review_complete(tier, &input.examined()) {
+            let questionnaire_answers = if input.use_questionnaire_draft {
+                sqlx::query_scalar::<
+                    _,
+                    sqlx::types::Json<
+                        BTreeMap<String, super::questionnaire_draft::QuestionnaireDraftAnswer>,
+                    >,
+                >(
+                    "SELECT answers FROM vendor_review_questionnaire_drafts
+                     WHERE (workspace_id, vendor_id, member_id) = ($1, $2, $3) FOR UPDATE",
+                )
+                .bind(&member.workspace_id)
+                .bind(id)
+                .bind(&member.member_id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(errors::database_unavailable)?
+                .map(|sqlx::types::Json(answers)| answers)
+                .filter(|answers| !answers.is_empty())
+            } else {
+                None
+            };
+            let mut examined = input.examined();
+            if questionnaire_answers.is_some() && !examined.contains(&ExaminedKind::Questionnaire) {
+                examined.push(ExaminedKind::Questionnaire);
+            }
+            if !tiering::rule()?.review_complete(tier, &examined) {
                 return Err(errors::invalid_code(ErrorCode::ReviewEvidenceRequired));
             }
             let locked_docs = lock_versions_ordered(
@@ -599,9 +636,9 @@ pub async fn record(
             let review_id = sqlx::query_scalar::<_, i64>(
                     "INSERT INTO vendor_reviews (workspace_id,vendor_id,vendor_revision,reviewed_on,
                          reviewer_member_id,report_document_id,report_version,questionnaire_document_id,
-                         questionnaire_version,certificate_name,certificate_expires_on,certificate_document_id,
-                         certificate_version,decision,decision_notes)
-                     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id",
+                         questionnaire_version,questionnaire_answers,certificate_name,certificate_expires_on,
+                         certificate_document_id,certificate_version,decision,decision_notes)
+                     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id",
                 )
                 .bind(&member.workspace_id)
                 .bind(id)
@@ -612,6 +649,7 @@ pub async fn record(
                 .bind(report.1)
                 .bind(questionnaire.0)
                 .bind(questionnaire.1)
+                .bind(questionnaire_answers.as_ref().map(sqlx::types::Json))
                 .bind(input.certificate.as_ref().map(|certificate| certificate.name.as_str()))
                 .bind(input.certificate.as_ref().map(|certificate| certificate.expires_on))
                 .bind(certificate_document.0)

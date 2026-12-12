@@ -293,6 +293,21 @@ pub struct OffboardVendor {
     pub(super) confirmation: String,
 }
 
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeVendorOwner {
+    #[serde(flatten)]
+    pub(super) revision: VendorRevisionBinding,
+    pub(super) owner_member_id: String,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReopenVendor {
+    #[serde(flatten)]
+    pub(super) revision: VendorRevisionBinding,
+}
+
 pub(super) fn optional_catalog_vendor_id(value: Option<&str>) -> Result<Option<String>, AppError> {
     let Some(trimmed) = value.map(str::trim).filter(|value| !value.is_empty()) else {
         return Ok(None);

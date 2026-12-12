@@ -132,6 +132,10 @@ pub(crate) struct ReviewQuestion {
     conditional_on: Option<QuestionCondition>,
     evidence_expected: String,
     finding_trigger: String,
+    /// Concise finding title (up to 80 characters) prefilled when this question triggers a finding.
+    #[serde(default)]
+    #[schema(required = false)]
+    finding_title: String,
     starter_controls: Vec<String>,
     framework_requirements: BTreeMap<String, Vec<String>>,
     sources: Vec<QuestionSource>,
@@ -411,9 +415,15 @@ fn validate(
         if question.text.trim().is_empty()
             || question.evidence_expected.trim().is_empty()
             || question.finding_trigger.trim().is_empty()
+            || question.finding_title.trim().is_empty()
         {
             problems.push(format!(
-                "question '{id}': text, evidenceExpected and findingTrigger must not be empty"
+                "question '{id}': text, evidenceExpected, findingTrigger and findingTitle must not be empty"
+            ));
+        }
+        if question.finding_title.chars().count() > 80 {
+            problems.push(format!(
+                "question '{id}': findingTitle must be at most 80 characters"
             ));
         }
         if question.sources.is_empty()
@@ -764,6 +774,35 @@ mod tests {
         assert_eq!(ncsc_sources, 33);
         assert_eq!(enisa_sources, 23);
         assert!(!SHIPPED.contains('\u{2014}'));
+        for question in &set.questions {
+            let title = question.finding_title.trim();
+            assert!(!title.is_empty(), "{}: empty findingTitle", question.id);
+            assert!(
+                title.chars().count() <= 80,
+                "{}: findingTitle too long ({}): {title}",
+                question.id,
+                title.chars().count()
+            );
+            assert!(
+                !title.ends_with('.') && !title.contains('_'),
+                "{}: findingTitle should be a plain concise title: {title}",
+                question.id
+            );
+        }
+    }
+
+    #[test]
+    fn empty_or_overlong_finding_title_stops_startup() {
+        let q0 = question_id(0);
+        let empty = problems_after(|set| {
+            set["questions"][0]["findingTitle"] = json!("   ");
+        });
+        assert_refused_by(&empty, &[&q0, "findingTitle"]);
+
+        let overlong = problems_after(|set| {
+            set["questions"][0]["findingTitle"] = json!("x".repeat(81));
+        });
+        assert_refused_by(&overlong, &[&q0, "80 characters"]);
     }
 
     /// The startup problems of the shipped set after `change`; empty when it is still accepted.
