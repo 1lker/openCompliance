@@ -1162,6 +1162,7 @@ async fn a_review_sets_or_clears_the_next_review_of_a_control_without_an_interva
 
     // A revision made later keeps the date it recorded; only the current one reads the schedule.
     let mut edit = definition("owner", "Change review", &past);
+    edit["scope"] = json!("Updated review scope");
     edit["workspaceId"] = json!(workspace);
     edit["memberId"] = json!("owner");
     edit["requestId"] = json!("edit-after");

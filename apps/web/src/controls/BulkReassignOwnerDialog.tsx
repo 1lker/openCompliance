@@ -60,8 +60,8 @@ const controlOwnerBatch: OwnerBatchRegister<BulkControlOwnerOutcome> = {
   noun: { one: "control", many: "controls" },
   requestPrefix: "ctrl-owner",
   describe: (count) => count === 1
-    ? "Choose a new owner for 1 selected control. A new revision will be recorded; if this member already owns it, it will be left unchanged."
-    : `Choose a new owner for ${count} selected controls. Each updated control gets a new revision; controls already owned by this member are left unchanged.`,
+    ? "Choose a new owner for 1 selected control."
+    : `Choose a new owner for ${count} selected controls.`,
   reassign: reassignControlOwners,
 };
 
@@ -173,6 +173,8 @@ export function OwnerBatchDialog<Outcome>({
 
   const count = selectedIds.length;
 
+  const ownerPicked = isValidMemberId(ownerMemberId);
+
   return (
     <FormDialog
       isOpen={isOpen}
@@ -181,7 +183,8 @@ export function OwnerBatchDialog<Outcome>({
       onSubmit={() => void submit()}
       submitLabel={count === 1 ? `Reassign 1 ${noun.one}` : `Reassign ${count} ${noun.many}`}
       isSubmitting={busy}
-      isSubmitDisabled={count === 0}
+      isSubmitDisabled={count === 0 || !ownerPicked}
+      disabledReason={count > 0 && !ownerPicked ? "Choose a new owner." : undefined}
       error={error || undefined}
       formRef={formRef}
       returnFocusFallbackRef={returnFocusFallbackRef}

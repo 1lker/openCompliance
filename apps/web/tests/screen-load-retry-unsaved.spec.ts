@@ -194,7 +194,7 @@ test.describe("code-load Retry checks for unsaved changes before reloading", () 
     await page.goto("/controls");
     await expect(page.getByRole("heading", { level: 2, name: "No controls yet" })).toBeVisible();
     await page.getByRole("button", { name: "New control", exact: true }).click();
-    const drawer = page.getByRole("dialog", { name: "New control definition", exact: true });
+    const drawer = page.getByRole("dialog", { name: "New control", exact: true });
     await expect(drawer).toBeVisible();
     await drawer.getByRole("textbox").first().fill("Unsaved control title");
     await drawer.getByRole("button", { name: "Cancel", exact: true }).click();

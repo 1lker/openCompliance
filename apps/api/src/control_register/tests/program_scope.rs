@@ -197,7 +197,9 @@ async fn program_scope_entries_and_assignments_are_private_and_preserve_revision
     assert_eq!(historical["controlRevision"], 1);
     assert_eq!(historical["linkedByMemberId"], "operator");
     let (_, after_attach) = call(&app, CONTROLS, Some(&operator), None).await;
-    assert_eq!(after_attach["controls"], json!([created["control"]]));
+    let mut expected_after_attach = created["control"].clone();
+    expected_after_attach["sectionCounts"]["scopeEntries"] = json!(1);
+    assert_eq!(after_attach["controls"], json!([expected_after_attach]));
 
     definition["requestId"] = json!("edit");
     definition["expectedRevision"] = json!(1);
