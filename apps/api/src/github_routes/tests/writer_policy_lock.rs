@@ -152,6 +152,23 @@ fn writers() -> [Writer; 156] {
             event: Some("control_revised"),
         },
         Writer {
+            name: "request evidence for controls in bulk",
+            method: Method::POST,
+            path: "/api/controls/evidence-requests",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "control-evidence-lock-1",
+                    "controlIds": ["1"],
+                    "assigneeMemberId": member,
+                    "prompt": "Provide current review evidence.",
+                    "dueOn": "2999-12-31",
+                })
+            },
+            event: Some("control_evidence_requested"),
+        },
+        Writer {
             name: "reassign policy owners in bulk",
             method: Method::POST,
             path: "/api/program/policies/reassign-owner",

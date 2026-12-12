@@ -16,7 +16,7 @@ use utoipa::ToSchema;
 
 use super::{
     Applicability, CONTROL_OWNERS, Control, ControlActivity, ControlDefinition, ControlQuery,
-    ControlResponse, CreateControl, LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE,
+    ControlResponse, ControlWriteInput, LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE,
     control_derived_joins, control_fields, due_soon_days,
     evidence_schedule::{EvidenceCadence, EvidenceInterval},
     finish_write, record_activity,
@@ -35,7 +35,7 @@ use crate::{
 #[serde(rename_all = "camelCase")]
 pub struct ReviseControl {
     #[serde(flatten)]
-    input: CreateControl,
+    input: ControlWriteInput,
     expected_revision: i32,
 }
 
@@ -416,7 +416,7 @@ pub async fn list(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or session binding refused", body = ApiError),
         (status = 404, description = "Control or the requested operator owner unavailable in this scope", body = ApiError),
-        (status = 409, description = "Expected revision is stale or request ID belongs to a different revision request", body = ApiError),
+        (status = 409, description = "Expected revision is stale, definition is unchanged (control_unchanged), revision limit reached or request ID belongs to a different revision request", body = ApiError),
         (status = 500, description = "Control revision could not be recorded", body = ApiError)
     )
 )]
@@ -454,6 +454,9 @@ pub async fn append(
     let head = current_head(&mut tx, &member, id).await?;
     if head.revision != request.expected_revision {
         return Err(conflict(ErrorCode::RevisionChanged));
+    }
+    if input.definition == head.definition {
+        return Err(conflict(ErrorCode::ControlUnchanged));
     }
     let revision = head
         .revision
