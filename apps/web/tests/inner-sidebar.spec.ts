@@ -415,19 +415,20 @@ test(
     const width = page.viewportSize()?.width ?? 1440;
     const innerNav = page.getByRole("navigation", { name: "Audit engagement sections", exact: true });
 
-    // Overview renders concise summary links instead of full sibling section bodies.
+    // Overview renders a short status and blockers summary without repeating the inner sidebar sections.
     const overviewRegion = page.getByRole("region", { name: "Overview", exact: true });
     await expect(overviewRegion).toBeVisible();
-    await expect(overviewRegion.getByRole("link", { name: "Audit team", exact: true })).toBeVisible();
-    await expect(overviewRegion.getByRole("link", { name: "Selected evidence", exact: true })).toBeVisible();
-    await expect(overviewRegion.getByRole("link", { name: "Details", exact: true })).toBeVisible();
+    await expect(overviewRegion).toContainText("1 active reviewer");
+    await expect(overviewRegion).toContainText("1 check");
+    await expect(overviewRegion.getByRole("link", { name: "1 item waiting for review", exact: true })).toBeVisible();
+    await expect(overviewRegion.getByRole("link", { name: "Details", exact: true })).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Selected evidence", exact: true })).toHaveCount(0);
 
     if (width >= 1024) {
       await expect(innerNav).toBeVisible();
       await expect(innerNav.getByRole("link", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
 
-      await overviewRegion.getByRole("link", { name: "Selected evidence", exact: true }).click();
+      await innerNav.getByRole("link", { name: /^Selected evidence/ }).click();
       await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("evidence");
       await expect(innerNav.getByRole("link", { name: /^Selected evidence/ })).toHaveAttribute("aria-current", "page");
 
