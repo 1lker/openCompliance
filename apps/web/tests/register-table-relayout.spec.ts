@@ -150,7 +150,7 @@ test("at 1440 px /tests returns to wide columns when active frameworks load and 
       // Before active frameworks load, inactive requirements render in Supports and overflow the wide column.
       {
         ...inactive,
-        identifier: "UNBROKEN-INACTIVE-REQUIREMENT-IDENTIFIER-THAT-OVERFLOWS-SUPPORTS-COLUMN",
+        identifier: "UNBROKEN_INACTIVE_REQUIREMENT_IDENTIFIER_THAT_OVERFLOWS_SUPPORTS_COLUMN",
         title: "Change management",
       },
     ],
