@@ -1839,8 +1839,8 @@ async fn compliance_manager_reviewer_directory_reports_oidc_and_invites_with_sub
         sqlx::query(
             "INSERT INTO sessions
                  (digest, workspace_id, member_id, authentication_method, identity_issuer,
-                  identity_acr, oidc_generation)
-             VALUES ($1, $2, 'cm-oidc', 'oidc', $3, $4, $5)",
+                  identity_subject, identity_acr, oidc_generation)
+             VALUES ($1, $2, 'cm-oidc', 'oidc', $3, 'sub-cm-oidc', $4, $5)",
         )
         .bind(digest.as_slice())
         .bind(&workspace)
