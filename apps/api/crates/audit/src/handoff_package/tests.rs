@@ -175,6 +175,51 @@ async fn missing_and_unexpected_files_are_named() {
     assert_eq!(report.problems.len(), 1);
 }
 
+/// A package file that counts the bytes the verifier reads from it.
+struct Counted {
+    file: Cursor<Vec<u8>>,
+    read: u64,
+}
+
+impl std::io::Read for Counted {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let read = std::io::Read::read(&mut self.file, buffer)?;
+        self.read += read as u64;
+        Ok(read)
+    }
+}
+
+impl std::io::Seek for Counted {
+    fn seek(&mut self, position: std::io::SeekFrom) -> std::io::Result<u64> {
+        std::io::Seek::seek(&mut self.file, position)
+    }
+}
+
+#[tokio::test]
+async fn an_oversized_manifest_or_handoff_is_refused_before_it_is_read() {
+    let limit = crate::audit_engagement::handoff::MAX_DOWNLOAD_BYTES;
+    let package = signed().await;
+    for name in [MANIFEST_FILE, HANDOFF_FILE] {
+        let mut oversized = files(&package.bytes);
+        for (file, bytes) in &mut oversized {
+            if file == name {
+                *bytes = vec![b' '; limit + 1];
+            }
+        }
+        let mut file = Counted {
+            file: Cursor::new(archive(&oversized)),
+            read: 0,
+        };
+        let report = verify(&mut file, Some(&package.fingerprint));
+        assert!(names_file(&report, name), "{}", report.render());
+        assert!(
+            file.read < limit as u64,
+            "{name} was read ({} bytes) before it was refused",
+            file.read
+        );
+    }
+}
+
 #[tokio::test]
 async fn a_truncated_package_fails_as_an_archive() {
     let package = signed().await;
