@@ -247,7 +247,7 @@ function MemberPeekBody({
             {recordLinks.map((item) => (
               <ListItem
                 key={item.label}
-                label={<Link href={item.href} hasUnderline>{item.label}</Link>}
+                label={<Link href={item.href} color="inherit">{item.label}</Link>}
               />
             ))}
           </Rows>
