@@ -326,6 +326,27 @@ test("names each scoped control's owner and says why they can no longer own it",
   await expect(panel(page)).not.toContainText("marco-alvarez");
 });
 
+test("opens program scope from the region's menu", async ({ page }) => {
+  await mockOverviewShell(page);
+  await page.route(scopeCatalogPath, (route) =>
+    route.fulfill({ json: { access: actor, entries: [primaryScope], nextBefore: null } }),
+  );
+  await page.route(readinessPath, (route) =>
+    route.fulfill({
+      json: readinessPayload(
+        primaryScope,
+        { currentEvidence: 1, earlierEvidenceOnly: 0, noEvidence: 0, earlierScopeOnly: 0 },
+        [controlCurrent],
+      ),
+    }),
+  );
+
+  await page.goto("/");
+  await panel(page).getByRole("button", { name: regionMenuName, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Open program scope", exact: true }).click();
+  await expect(page).toHaveURL((url) => url.pathname === "/settings/program-scope");
+});
+
 test("a scoped control whose only pinned check was not applicable is listed with the pin counted, and the scope stays shown", async ({ page }) => {
   await mockOverviewShell(page);
   const outcomes = { passed: 0, failed: 0, insufficientEvidence: 0, notApplicable: 1 };
