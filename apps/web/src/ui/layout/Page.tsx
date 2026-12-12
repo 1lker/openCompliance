@@ -1,9 +1,9 @@
 import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
-import { TabList, type TabListOverflow } from "@astryxdesign/core/TabList";
+import { TabList, type TabListOverflow, type TabListSize } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { cloneElement, Fragment, isValidElement, useEffect, useState, type ReactNode } from "react";
-import { useIsAutoHeightViewport } from "../breakpoints";
+import { useIsAutoHeightViewport, useMediaQuery } from "../breakpoints";
 import {
   HeaderAreasContext,
   PageHeader,
@@ -47,6 +47,9 @@ const CONTENT_WIDTH_BY_TYPE: Record<PageType, number> = {
   settings: 960,
   form: 640,
 };
+
+/** D1 (12 Dec): record tabs are control height (`sm`) at a fine pointer from 640 px; touch and narrow keep the Astryx default. */
+const TAB_CONTROL_SIZE_MEDIA_QUERY = "(hover: hover) and (pointer: fine) and (width >= 40rem)";
 
 const TAB_SELECTOR = '[role="tab"], [data-tab-value]';
 const TAB_STOP_SELECTOR = '[role="tab"], [data-tab-value], [data-tab-menu]';
@@ -320,6 +323,7 @@ export function Page({
   const [isScrolled, setIsScrolled] = useState(false);
   const [areaTabsContainer, setAreaTabsContainer] = useState<HTMLDivElement | null>(null);
   const [tabsContainer, setTabsContainer] = useState<HTMLDivElement | null>(null);
+  const tabControlSize: TabListSize | undefined = useMediaQuery(TAB_CONTROL_SIZE_MEDIA_QUERY) ? "sm" : undefined;
 
   useEffect(() => {
     if (!scrollEl || effectiveType === "split" || isAutoHeight) {
@@ -379,11 +383,12 @@ export function Page({
 
   const resolvedTabs =
     tabs
-    && isValidElement<{ isFullBleed?: boolean; overflow?: TabListOverflow }>(tabs)
+    && isValidElement<{ isFullBleed?: boolean; overflow?: TabListOverflow; size?: TabListSize }>(tabs)
     && tabs.type === TabList
       ? cloneElement(tabs, {
           isFullBleed: tabs.props.isFullBleed ?? false,
           overflow: tabs.props.overflow ?? "scroll",
+          size: tabs.props.size ?? tabControlSize,
         })
       : tabs;
   const isFullBleedTabs = Boolean(
@@ -391,7 +396,12 @@ export function Page({
     && isValidElement<{ isFullBleed?: boolean }>(resolvedTabs)
     && resolvedTabs.props.isFullBleed,
   );
-  const tabsWrapperClass = isFullBleedTabs ? "oc-page-tabs oc-page-tabs-bleed" : "oc-page-tabs";
+  const isTabListRow = isValidElement(resolvedTabs) && resolvedTabs.type === TabList;
+  const tabsWrapperClass = isFullBleedTabs
+    ? "oc-page-tabs oc-page-tabs-bleed"
+    : isTabListRow
+      ? "oc-page-tabs oc-page-tabs-list"
+      : "oc-page-tabs";
 
   const activeAreaTabValue = getActiveTabValue(resolvedAreaTabs);
   const activeTabValue = getActiveTabValue(resolvedTabs);

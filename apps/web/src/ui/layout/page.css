@@ -152,6 +152,29 @@
 }
 
 /*
+ * Tabs (tabs.md): the row starts on the title's left edge, every tab sits in primary ink at one weight,
+ * and the current one differs by the thin ink underline alone. Narrow and touch screens keep the touch height.
+ */
+.oc-page-tabs-list {
+  margin-inline-start: calc(-1 * var(--spacing-3));
+}
+
+.oc-page-tabs [data-tab-value]:not(:disabled):not([aria-disabled="true"]) {
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-normal);
+}
+
+.oc-page-tabs .astryx-tab-indicator {
+  background-color: var(--color-text-primary);
+}
+
+@media (pointer: coarse), (width < 40rem) {
+  .oc-page-tabs [data-tab-value] {
+    min-block-size: var(--spacing-11);
+  }
+}
+
+/*
  * R5: Row titles sit in primary ink with no underline and no accent link colour. Whole clickable
  * register rows show pointer cursor; secondary cell links underline on hover only.
  */

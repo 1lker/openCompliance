@@ -20,8 +20,8 @@ export type AreaNavProps = {
  * and non-ISO framework packs).
  *
  * Uses plain `<a>` links inside `<nav>` with `aria-current="page"` so every sibling link stays
- * directly reachable with `Tab`, wraps across lines on narrow viewports without overlapping scroll
- * controls, and inherits SPA routing from `<NavigationRoot>`.
+ * directly reachable with `Tab`, scrolls sideways inside its own row on narrow viewports instead of
+ * wrapping, and inherits SPA routing from `<NavigationRoot>`.
  */
 export function AreaNav({
   label,
