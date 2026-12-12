@@ -16,7 +16,7 @@ type ViewCase = {
   title?: string;
   /** The one primary action the view's header shows (DESIGN.md 4.6), or none. */
   primary?: string;
-  /** Every action the header shows, the primary first; absent when the view's header has none. */
+  /** Every action the header shows, in order: the secondary, the view's menu, then the primary last; absent when the view's header has none. */
   actions?: string[];
   /** The data this state of the view reads, over the workspace every view shares. */
   mock?: (page: Page) => Promise<unknown>;
@@ -43,7 +43,7 @@ const operatorViews: ViewCase[] = [
   { name: "My work", path: viewPaths["my-work"], actions: ["Program overview"] },
   { name: "Controls", path: viewPaths.controls, primary: "New control" },
   { name: "Risk register", path: viewPaths["risk-register"], title: "Risks", primary: "Add risk" },
-  { name: "Incidents", path: viewPaths.incidents, primary: "Record incident", actions: ["Record incident", "More incident actions"] },
+  { name: "Incidents", path: viewPaths.incidents, primary: "Record incident", actions: ["More incident actions", "Record incident"] },
   { name: "Program scope", path: viewPaths["program-scope"], primary: "Add scope entry" },
   {
     name: "Statement of Applicability",
@@ -77,7 +77,7 @@ const operatorViews: ViewCase[] = [
   { name: "External findings, as a tester", path: viewPaths.findings, title: "External findings", mock: signedInAsTester },
   {
     name: "Internal audits", path: viewPaths["internal-audits"], title: "Internal audits", primary: "Plan internal audit",
-    actions: ["Plan internal audit", "More internal audit actions"],
+    actions: ["More internal audit actions", "Plan internal audit"],
   },
   { name: "Members", path: viewPaths.members, primary: "Add member" },
   { name: "API tokens", path: viewPaths["api-tokens"], primary: "Create API token" },
@@ -122,7 +122,7 @@ const operatorViews: ViewCase[] = [
   },
   {
     name: "Slack, not connected", path: viewPaths.slack, title: "Slack",
-    primary: "Connect Slack", actions: ["Connect Slack", "Slack connection actions"],
+    primary: "Connect Slack", actions: ["Slack connection actions", "Connect Slack"],
   },
   {
     name: "Slack, connected", path: viewPaths.slack, title: "Slack",
@@ -150,7 +150,7 @@ const operatorViews: ViewCase[] = [
   },
   {
     name: "Google Workspace, not connected", path: viewPaths["google-workspace"], title: "Google Workspace",
-    primary: "Connect Google Workspace", actions: ["Connect Google Workspace", "More Google Workspace actions"],
+    primary: "Connect Google Workspace", actions: ["More Google Workspace actions", "Connect Google Workspace"],
     mock: signedInWithShared,
   },
   {
@@ -180,7 +180,7 @@ const operatorViews: ViewCase[] = [
   },
   {
     name: "JumpCloud, not connected", path: viewPaths.jumpcloud, title: "JumpCloud",
-    primary: "Connect JumpCloud", actions: ["Connect JumpCloud", "JumpCloud connection actions"],
+    primary: "Connect JumpCloud", actions: ["JumpCloud connection actions", "Connect JumpCloud"],
     mock: (page) => page.route(connections.jumpcloud.path, (route) => route.fulfill({ json: connections.jumpcloud.notConnected })),
   },
   {
@@ -328,7 +328,7 @@ const operatorViews: ViewCase[] = [
     name: "Changes",
     path: viewPaths.changes,
     primary: "New change",
-    actions: ["New change", "Import CSV", "More change register actions"],
+    actions: ["Import CSV", "More change register actions", "New change"],
   },
   { name: "Data subject requests", path: viewPaths["data-subject-requests"], title: "Privacy", primary: "Log request" },
   { name: "Notifications", path: viewPaths.notifications, actions: ["Refresh", "Send test"] },
@@ -337,7 +337,7 @@ const operatorViews: ViewCase[] = [
     name: "Vulnerabilities",
     path: viewPaths.vulnerabilities,
     primary: "Add vulnerability",
-    actions: ["Import CSV", "Add vulnerability", "More vulnerability register actions"],
+    actions: ["Import CSV", "More vulnerability register actions", "Add vulnerability"],
   },
   {
     name: "Prowler scans",

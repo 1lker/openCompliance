@@ -305,7 +305,9 @@ test(
 
     // Keyboard-only More engagement actions -> Revoke engagement (Cancel focused, active signed-in reviewers named).
     const moreButton = page.getByRole("button", { name: "More engagement actions", exact: true });
-    await tabToLocator(page, moreButton, 5);
+    // The menu now sits before the primary in the header, so it is one step back from Export handoff.
+    await page.keyboard.press("Shift+Tab");
+    await expect(moreButton).toBeFocused();
     await openRevokeFromFocusedMoreMenu(page);
     const revokeDialog = page.getByRole("alertdialog", { name: `Revoke ${engagement.title}?` });
     const cancelButton = revokeDialog.getByRole("button", { name: "Cancel", exact: true });

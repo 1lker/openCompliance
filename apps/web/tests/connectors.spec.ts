@@ -2022,8 +2022,12 @@ test("invalidates connector coverage after connector actions and framework chang
   await page.route(/\/api\/connector-coverage(?:\?|$)/, (route) =>
     failBoth ? route.fulfill({ status: 500, json: { error: "unavailable" } }) : route.fulfill({ json: initialCoverage }),
   );
+  // Retry refetches coverage only once its read has failed, so let that failure land before pressing it.
+  const coverageFailed = page.waitForResponse((res) => /\/api\/connector-coverage(?:\?|$)/.test(res.url()) && res.status() === 500);
   await page.goto("/connectors");
   await expect(page.getByText("Connectors could not be loaded")).toBeVisible();
+  await coverageFailed;
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   failBoth = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(connectorRow(page, "GitHub").getByRole("link", { name: /^View tests for GitHub/ })).toBeVisible();

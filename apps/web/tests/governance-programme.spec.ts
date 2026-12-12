@@ -321,7 +321,7 @@ test("corrective action promotes Edit details for the owner and promotes Record 
   await expect(peek.getByRole("button", { name: "Record effectiveness review" })).toHaveCount(0);
 
   await page.goto("/internal-audits?nonconformity=31");
-  await expect.poll(() => headerActionNames(page)).toEqual(["Edit details", "Record effectiveness review"]);
+  await expect.poll(() => headerActionNames(page)).toEqual(["Record effectiveness review", "Edit details"]);
 
   // Independent reviewer viewing an action_completed item with a plan gets Record effectiveness review as primary.
   const readyForReview = makeNonconformity({
@@ -344,7 +344,7 @@ test("corrective action promotes Edit details for the owner and promotes Record 
   await expect(peekPanel(page).getByRole("button", { name: "Record effectiveness review" })).toBeVisible();
 
   await page.goto("/internal-audits?nonconformity=31");
-  await expect.poll(() => headerActionNames(page)).toEqual(["Record effectiveness review", "Edit details"]);
+  await expect.poll(() => headerActionNames(page)).toEqual(["Edit details", "Record effectiveness review"]);
 });
 
 test("draft management review leads with Edit draft, supports single-topic edits and adding decisions, and uses a compact create drawer", async ({ page }) => {
@@ -398,12 +398,12 @@ test("draft management review leads with Edit draft, supports single-topic edits
   expect(createPayloads).toHaveLength(1);
   expect((createPayloads[0]?.inputs as ManagementReviewInputItem[])).toHaveLength(MANAGEMENT_REVIEW_INPUTS.length);
 
-  // 2. Incomplete draft leads with Edit draft, and per-topic Edit updates just that topic.
+  // 2. Incomplete draft leads with Edit draft (the primary, last in the row), and per-topic Edit updates just that topic.
   await page.goto("/internal-audits?review=21");
   await expect.poll(() => headerActionNames(page)).toEqual([
-    "Edit draft",
     "Mark complete",
     "More actions for Q2 ISMS management review",
+    "Edit draft",
   ]);
 
   await page.getByRole("button", { name: "Edit Third-party and supplier security status" }).click();
@@ -417,9 +417,9 @@ test("draft management review leads with Edit draft, supports single-topic edits
 
   // Once all 8 topics are covered, Mark complete becomes the primary header action.
   await expect.poll(() => headerActionNames(page)).toEqual([
-    "Mark complete",
     "Edit draft",
     "More actions for Q2 ISMS management review",
+    "Mark complete",
   ]);
 
   // 3. Decisions & actions tab shows empty state when no decisions exist, and Add decision records one.
