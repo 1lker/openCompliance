@@ -140,54 +140,66 @@ export function isPeekableWorkItem(item: WorkItem, access: WorkspaceAccess): boo
   return !isGroupedRow(item) && !opensTaskInPlace(item, access) && hasWorkItemPeek(item);
 }
 
-/** The nouns of a row's reason: its result, health, missing owner, or governing date, one fact each, on the supporting line. */
+/**
+ * The nouns of a row's reason, one fact each, for the supporting line. The status mark (a check's result,
+ * a connector's health, an overdue or due soon date) leads the line so it starts at one x down a group; the
+ * facts that follow the kind are a missing owner or the governing date.
+ */
 function whyFacts({ item, asOf, showOwner, showDate }: {
   item: QueueRow;
   asOf: string;
   showOwner: boolean;
   showDate: boolean;
-}): ReactNode[] {
+}): { status: ReactNode[]; rest: ReactNode[] } {
   switch (item.kind) {
     case "failed_check":
     case "insufficient_evidence":
-      return [
-        <CheckResultBadge key="result" result={item.kind === "failed_check" ? "failed" : "insufficient_evidence"} />,
-        <Text key="checked" type="supporting" color="secondary">checked <DateText value={item.waitingSince ?? ""} /></Text>,
-      ];
+      return {
+        status: [<CheckResultBadge key="result" result={item.kind === "failed_check" ? "failed" : "insufficient_evidence"} />],
+        rest: [<Text key="checked" type="supporting" color="secondary">checked <DateText value={item.waitingSince ?? ""} /></Text>],
+      };
     case "connector_attention":
-      return [
-        <ConnectorHealthText
-          key="health"
-          state="degraded"
-          size="supporting"
-          reason={<>since <DateText value={item.waitingSince ?? ""} /></>}
-        />,
-      ];
+      return {
+        status: [
+          <ConnectorHealthText
+            key="health"
+            state="degraded"
+            size="supporting"
+            reason={<>since <DateText value={item.waitingSince ?? ""} /></>}
+          />,
+        ],
+        rest: [],
+      };
     case "control_owner":
     case "risk_owner":
-      if (!showOwner) return [<Person key="owner" person={null} size="supporting" />];
+      if (!showOwner) return { status: [], rest: [<Person key="owner" person={null} size="supporting" />] };
       break;
     default:
       break;
   }
   // When no owner is named beside the row, a record whose owner can no longer act shows "No owner" here.
-  if (!showOwner && item.primaryAction === "assign_owner") return [<Person key="owner" person={null} size="supporting" />];
+  if (!showOwner && item.primaryAction === "assign_owner") {
+    return { status: [], rest: [<Person key="owner" person={null} size="supporting" />] };
+  }
   // A finding whose remediation owner may not open its task waits on the members who may, naming that owner.
   if (!showOwner && namesOtherOwner(item)) {
-    return [<Person key="owner" person={item.owner ?? null} secondary="Owner" size="supporting" />];
+    return { status: [], rest: [<Person key="owner" person={item.owner ?? null} secondary="Owner" size="supporting" />] };
   }
-  if (!showDate) return [];
+  if (!showDate) return { status: [], rest: [] };
   switch (item.group) {
     case "overdue":
-      return [<DueText key="due" date={item.dueOn} state="overdue" asOf={asOf} size="supporting" />];
+      return { status: [<DueText key="due" date={item.dueOn} state="overdue" asOf={asOf} size="supporting" />], rest: [] };
     case "dueSoon":
-      return [<DueText key="due" date={item.dueOn} state="due_soon" size="supporting" />];
+      return { status: [<DueText key="due" date={item.dueOn} state="due_soon" size="supporting" />], rest: [] };
     case "upcoming":
-      return [<DueText key="due" date={item.dueOn} state="none" prefix={isGroupedRow(item) ? "Next due" : "Due"} size="supporting" />];
+      return {
+        status: [],
+        rest: [<DueText key="due" date={item.dueOn} state="none" prefix={isGroupedRow(item) ? "Next due" : "Due"} size="supporting" />],
+      };
     case "waiting":
-      return [<DueText key="due" date={item.waitingSince} state="waiting" size="supporting" />];
+      return { status: [], rest: [<DueText key="due" date={item.waitingSince} state="waiting" size="supporting" />] };
     case "noDate":
-      return [<DueText key="due" date={null} state="none" size="supporting" />];
+      return { status: [], rest: [<DueText key="due" date={null} state="none" size="supporting" />] };
   }
 }
 
@@ -247,10 +259,12 @@ function ItemTitle({ item, access, onOpen, isCurrent, asOf, showOwner, showDate 
   const detailText = item.detail && !isGroupedRow(item) && !WRITTEN_DETAIL_KINDS.has(item.kind)
     ? checkSubjectText({ repository: item.detail, selfReported: item.selfReported })
     : null;
-  // One meta line: what it is, why it needs attention, whose it is, and the subject it concerns.
+  // One meta line: the status when the row has one, then what it is, when it is due, whose it is, and the subject it concerns.
+  const why = whyFacts({ item, asOf, showOwner, showDate });
   const facts: ReactNode[] = [
+    ...why.status,
     <Text key="kind" as="span" type="supporting" color="secondary">{kindLabels[item.kind]}</Text>,
-    ...whyFacts({ item, asOf, showOwner, showDate }),
+    ...why.rest,
     showOwner ? <OwnerCell key="owner" item={item} /> : null,
     detailText
       ? <Text key="detail" as="span" type="supporting" color="secondary" maxLines={2}>{detailText}</Text>
