@@ -5,6 +5,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
@@ -22,16 +23,15 @@ import {
   InlineFact,
   InlineFacts,
   InlineRow,
+  ListRow,
   Page,
   PageFailure,
   Rows,
   TightStack,
 } from "../ui/layout";
-import { PageHeaderMenu } from "../ui/PageHeader";
 import { Person } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { Region } from "../ui/Region";
-import { RowWithAction } from "../ui/RowWithAction";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
@@ -180,7 +180,7 @@ function ManagementReviewHistory({
   }, [linkedNonconformities, nonconformitiesLookup.items]);
 
   return (
-    <Region title="Revision history" meta={`${revisionCount}`}>
+    <Region title="Revision history">
       {revisions.status === "unavailable" ? (
         <PageFailure kind="denied" title="Revision history is not available" />
       ) : (
@@ -452,7 +452,7 @@ export default function ManagementReviewRecord({
         <Text color="secondary">
           Viewing pinned revision {review.revision} in read-only mode.
         </Text>
-        <Link href={managementReviewHref(review.id)} hasUnderline>
+        <Link href={managementReviewHref(review.id)}>
           View latest revision
         </Link>
       </InlineRow>
@@ -490,7 +490,7 @@ export default function ManagementReviewRecord({
       />
       <Tab
         value="decisions"
-        label="Decisions & actions"
+        label="Decisions"
         endContent={<Text type="supporting">{review.decisions.length + detail.actions.length}</Text>}
       />
       <Tab value="history" label="History" endContent={<Text type="supporting">{detail.revisionCount}</Text>} />
@@ -513,16 +513,6 @@ export default function ManagementReviewRecord({
         </MetadataListItem>
       )}
     </Facts>
-  );
-
-  const headerMenu = (
-    <PageHeaderMenu
-      label={`More actions for ${review.title}`}
-      items={[
-        { label: "Add decision", onClick: () => onAddDecision(detail) },
-        { label: "Add action", onClick: () => onAddAction(detail) },
-      ]}
-    />
   );
 
   return (
@@ -548,19 +538,16 @@ export default function ManagementReviewRecord({
         )
       ) : undefined}
       secondaryActions={canMutate && isDraft ? (
-        <>
-          {readyToComplete ? (
-            <Button label="Edit draft" variant="secondary" onClick={() => onEdit(detail)} />
-          ) : (
-            <Button
-              label="Mark complete"
-              variant="secondary"
-              isLoading={completing}
-              onClick={() => void handleComplete(detail)}
-            />
-          )}
-          {headerMenu}
-        </>
+        readyToComplete ? (
+          <Button label="Edit draft" variant="secondary" onClick={() => onEdit(detail)} />
+        ) : (
+          <Button
+            label="Mark complete"
+            variant="secondary"
+            isLoading={completing}
+            onClick={() => void handleComplete(detail)}
+          />
+        )
       ) : undefined}
       tabs={tabs}
       notice={noticeItems.length > 0 ? <ContentStack>{noticeItems}</ContentStack> : undefined}
@@ -569,51 +556,33 @@ export default function ManagementReviewRecord({
     >
       {tab === "inputs" && (
         <>
-          <Region title="Required review topics" meta={`${coveredCount} of ${MANAGEMENT_REVIEW_INPUTS.length} covered`}>
+          <Region title="Required review topics">
             <Rows aria-label="Management review inputs">
               {MANAGEMENT_REVIEW_INPUTS.map((canonical) => {
                 const entry = review.inputs.find((item) => item.key === canonical.key);
                 const status = entry?.status ?? "pending";
-                const summaryNode = (
-                  <TightStack>
-                    <InlineRow>
-                      <Text type="label">{canonical.order}. {canonical.topic}</Text>
-                      <ReviewInputStatusText status={status} />
-                    </InlineRow>
-                    {status === "addressed" && entry?.summary && (
-                      <WrittenText as="p">{entry.summary}</WrittenText>
-                    )}
-                    {status === "not_applicable" && entry?.notApplicableReason && (
-                      <WrittenText as="p">{entry.notApplicableReason}</WrittenText>
-                    )}
-                    {status === "pending" && (
-                      <Text color="secondary">Not addressed yet</Text>
-                    )}
-                  </TightStack>
-                );
+                const title = `${canonical.order}. ${canonical.topic}`;
                 return (
-                  <ListItem
+                  <ListRow
                     key={canonical.key}
-                    label={canMutate && isDraft ? (
-                      <RowWithAction
-                        summary={summaryNode}
-                        action={(
-                          <Button
-                            label="Edit"
-                            aria-label={`Edit ${canonical.topic}`}
-                            variant="ghost"
-                            onClick={() => onEditInput(detail, canonical.key)}
-                          />
-                        )}
-                      />
-                    ) : summaryNode}
+                    title={title}
+                    status={<ReviewInputStatusText status={status} />}
+                    body={
+                      status === "addressed" && entry?.summary
+                        ? <WrittenText as="p">{entry.summary}</WrittenText>
+                        : status === "not_applicable" && entry?.notApplicableReason
+                          ? <WrittenText as="p">{entry.notApplicableReason}</WrittenText>
+                          : undefined
+                    }
+                    onActivate={canMutate && isDraft ? () => onEditInput(detail, canonical.key) : undefined}
+                    activateLabel={canMutate && isDraft ? `Edit ${title}` : undefined}
                   />
                 );
               })}
             </Rows>
           </Region>
 
-          <Region title="Attendees and sign-off" meta={`${review.attendees.length}`}>
+          <Region title="Attendees and sign-off">
             <ContentStack>
               {review.attendees.length === 0 ? (
                 <Text color="secondary">No attendees recorded yet.</Text>
@@ -756,43 +725,40 @@ export default function ManagementReviewRecord({
             ) : (
               <Rows aria-label="Management review actions">
                 {detail.actions.map((action) => (
-                  <ListItem
+                  <ListRow
                     key={action.id}
-                    label={(
-                      <RowWithAction
-                        summary={(
-                          <TightStack>
-                            <InlineRow>
-                              <Text type="label">{action.title}</Text>
-                              <ReviewActionStatusText status={action.status} />
-                            </InlineRow>
-                            <InlineRow>
-                              <Person person={action.owner} secondary="Owner" inline />
-                              {action.status === "open" ? (
-                                <DueText
-                                  date={action.dueOn}
-                                  state={action.overdue ? "overdue" : "none"}
-                                  prefix="Due"
-                                />
-                              ) : action.completedAt ? (
-                                <Text type="supporting" color="secondary">
-                                  Completed <DateText value={action.completedAt} withTime />
-                                </Text>
-                              ) : null}
-                            </InlineRow>
-                            {action.description && <WrittenText as="p">{action.description}</WrittenText>}
-                          </TightStack>
-                        )}
-                        action={canMutate && action.status === "open" ? (
-                          <Button
-                            label="Mark completed"
-                            variant="ghost"
-                            isLoading={completingActionId === action.id}
-                            onClick={() => void handleCompleteAction(detail, action.id)}
+                    title={action.title}
+                    status={<ReviewActionStatusText status={action.status} />}
+                    meta={(
+                      <InlineRow>
+                        <Person person={action.owner} secondary="Owner" inline />
+                        {action.status === "open" ? (
+                          <DueText
+                            date={action.dueOn}
+                            state={action.overdue ? "overdue" : "none"}
+                            prefix="Due"
                           />
-                        ) : undefined}
-                      />
+                        ) : action.completedAt ? (
+                          <Text type="supporting" color="secondary">
+                            Completed <DateText value={action.completedAt} withTime />
+                          </Text>
+                        ) : null}
+                      </InlineRow>
                     )}
+                    body={action.description ? <WrittenText as="p">{action.description}</WrittenText> : undefined}
+                    menu={canMutate && action.status === "open" ? (
+                      <MoreMenu
+                        label={`More actions for ${action.title}`}
+                        alignment="end"
+                        items={[
+                          {
+                            label: "Mark completed",
+                            isDisabled: completingActionId === action.id,
+                            onClick: () => void handleCompleteAction(detail, action.id),
+                          },
+                        ]}
+                      />
+                    ) : undefined}
                   />
                 ))}
               </Rows>
