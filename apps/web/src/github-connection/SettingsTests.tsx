@@ -64,8 +64,10 @@ function TestGap({ test }: { test: SettingsTest }) {
   // A refused read that names no permission (a 403 for a setting the plan lacks) still says why.
   const reason = test.coverageReasons.find((item) => item !== "missing_permission") ?? test.coverageReasons[0];
   if (reason) return <Text color="secondary">{reasonText[reason]}</Text>;
-  const offReason = test.outcome === "insufficient_evidence" ? featureOffReason(test.ruleId) : undefined;
-  return offReason ? <Text color="secondary">{offReason}</Text> : null;
+  const offReason = test.outcome === "insufficient_evidence" && test.coverage === "complete"
+    ? featureOffReason(test.ruleId)
+    : undefined;
+  return offReason ? <Text color="secondary">{`${offReason}.`}</Text> : null;
 }
 
 function TestRow({ test }: { test: SettingsTest }) {

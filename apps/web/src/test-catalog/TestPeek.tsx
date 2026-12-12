@@ -27,10 +27,9 @@ import { partitionRequirementGroups, type RequirementGroup } from "./activeFrame
 import {
   cadenceText,
   EntryState,
-  featureOffReason,
   firstSentence,
   lastCompleteRun,
-  reasonText,
+  runInsufficientReason,
   versionLabel,
 } from "./display";
 import { testRecordHref, type CatalogFilters, type TestTab } from "./route";
@@ -64,13 +63,7 @@ function PeekRunItem({ run, href, ruleId }: { run: TestRun; href?: string; ruleI
     ? `Pull request #${run.pullRequest}`
     : <DateText value={run.checkedAt} withTime />;
   const label = href ? <Link href={href} hasUnderline>{text}</Link> : <Text>{text}</Text>;
-  const detail = run.result !== "insufficient_evidence"
-    ? undefined
-    : run.coverageReasons.length > 0
-      ? reasonText(run.coverageReasons, run.unsetSettings, run.overlappingSettings)
-      : run.coverage === "complete" && ruleId
-        ? featureOffReason(ruleId)
-        : undefined;
+  const detail = runInsufficientReason(run, ruleId);
   return (
     <ListItem
       label={label}

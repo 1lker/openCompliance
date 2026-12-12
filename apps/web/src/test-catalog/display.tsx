@@ -7,7 +7,7 @@ import { InlineRow, MachineText, TightStack } from "../ui/layout";
 import { CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { LIFECYCLES, LifecycleText } from "../ui/status/LifecycleText";
 import type { TestStatusFilter } from "./route";
-import type { CoverageReason, TestCadence, TestCatalogEntry, TestRequirement, TestScopeState } from "./transport";
+import type { CoverageReason, TestCadence, TestCatalogEntry, TestRequirement, TestRun, TestScopeState } from "./transport";
 
 const REASON_LABELS: Record<CoverageReason, string> = {
   missing_permission: "A permission is missing",
@@ -76,16 +76,25 @@ export function partialReadReason(
 }
 
 const FEATURE_OFF_REASONS: Record<string, string> = {
-  "github.dependabot-critical-within-sla": "Dependabot alerts are off.",
-  "github.dependabot-high-within-sla": "Dependabot alerts are off.",
-  "github.dependabot-medium-low-within-sla": "Dependabot alerts are off.",
-  "github.code-scanning-critical-high-within-sla": "Code scanning is off.",
-  "github.secret-alerts-resolved": "Secret scanning is off.",
+  "github.dependabot-critical-within-sla": "Dependabot alerts are off",
+  "github.dependabot-high-within-sla": "Dependabot alerts are off",
+  "github.dependabot-medium-low-within-sla": "Dependabot alerts are off",
+  "github.code-scanning-critical-high-within-sla": "Code scanning is off",
+  "github.secret-alerts-resolved": "Secret scanning is off",
 };
 
 /** Why an alert-SLA rule with complete coverage still recorded insufficient evidence: its feature is off. */
 export function featureOffReason(ruleId: string): string | undefined {
   return FEATURE_OFF_REASONS[ruleId];
+}
+
+/** Why one recorded run could not decide, shared between the test peek and the test record runs table. */
+export function runInsufficientReason(run: TestRun, ruleId?: string): string | undefined {
+  if (run.result !== "insufficient_evidence") return undefined;
+  if (run.coverageReasons.length > 0) {
+    return reasonText(run.coverageReasons, run.unsetSettings, run.overlappingSettings);
+  }
+  return run.coverage === "complete" && ruleId ? featureOffReason(ruleId) : undefined;
 }
 
 /** Why a scope's latest run could not decide, in the same words as the GitHub schedule. */

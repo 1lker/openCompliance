@@ -282,7 +282,26 @@ test("a never run or failing connector's tests do not count", async ({ page }) =
 
 test("a degraded connector still counts a test whose latest run read its whole scope, and not one that was rate limited", async ({ page }) => {
   await mockSession(page);
-  await mockConnectorCoverage(page, githubDegraded());
+  const degraded = githubDegraded();
+  degraded.connectors = degraded.connectors.map((connector) => connector.provider === "github"
+    ? {
+      ...connector,
+      tests: [...connector.tests, {
+        ruleId: "github.dependabot-critical-within-sla",
+        title: "Critical Dependabot alerts fixed in time",
+        checks: "No critical Dependabot alert stays open longer than the days set.",
+        lastCompleteRunAt: "2026-12-03T09:05:00Z",
+        covers: false,
+        partialReasons: [],
+        partialRunReason: null,
+        unreadScopes: [],
+        requirements: [],
+        intendedControls: [],
+        starterControls: [],
+      }],
+    }
+    : connector);
+  await mockConnectorCoverage(page, degraded);
   await page.goto("/connector-coverage");
   await expect(connectorRow(page, "GitHub").locator('[data-status-tone="warning"]', { hasText: "Needs attention" })).toBeVisible();
   await page.goto("/connector-coverage?peek=connector%3Agithub");
@@ -293,6 +312,9 @@ test("a degraded connector still counts a test whose latest run read its whole s
   await expect(test("Branch protection")).toContainText("GitHub rate limited collection.");
   await expect(test("Branch protection")).not.toContainText(COUNTED_TEST);
   await expect(test("Branch protection").locator("time")).toHaveCount(0);
+  await expect(test("Critical Dependabot alerts fixed in time")).toContainText("Dependabot alerts are off.");
+  await expect(test("Critical Dependabot alerts fixed in time")).not.toContainText(COUNTED_TEST);
+  await expect(test("Critical Dependabot alerts fixed in time")).not.toContainText("Coverage incomplete");
 });
 
 test("the side panel names each unread scope next to its reason and omits scopes that read whole", async ({ page }) => {

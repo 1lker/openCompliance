@@ -51,11 +51,10 @@ import { sortRequirementsActiveFirst, useActiveFrameworks } from "./activeFramew
 import {
   cadenceText,
   EntryState,
-  featureOffReason,
   firstSentence,
   lastCompleteRun,
-  reasonText,
   restOfChecks,
+  runInsufficientReason,
   versionLabel,
 } from "./display";
 import { formatPermission } from "./permissions";
@@ -99,13 +98,7 @@ function Conditions({ version }: { version: TestRuleVersion }) {
 }
 
 function RunResult({ run, ruleId }: { run: TestRun; ruleId?: string }) {
-  const detail = run.result !== "insufficient_evidence"
-    ? undefined
-    : run.coverageReasons.length > 0
-      ? reasonText(run.coverageReasons, run.unsetSettings, run.overlappingSettings)
-      : run.coverage === "complete" && ruleId
-        ? featureOffReason(ruleId)
-        : undefined;
+  const detail = runInsufficientReason(run, ruleId);
   return (
     <TightStack>
       <CheckResultBadge result={run.result} />
