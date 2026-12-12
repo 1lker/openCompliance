@@ -502,30 +502,28 @@ export function ProwlerScansPage({
             title="Set up Prowler imports"
             meta={supportedProwlerText}
           >
-            <EmptyState
-              isCompact
-              headingLevel={3}
-              title="Set an AWS account to import scans"
-              description={(
-                <Text as="span" id={importDisabledReasonId}>
-                  Prowler is an open-source AWS security scanner. Save your 12-digit AWS account ID or connect AWS to import JSON-OCSF reports.
-                </Text>
-              )}
-              actions={canManage ? (
-                <InlineRow>
-                  <Button
-                    label="Set AWS account"
-                    variant="secondary"
-                    onClick={() => setSettingsOpen(true)}
-                  />
-                  {canOpenAws && (
-                    <Link href={workspaceHref("aws")} hasUnderline>
-                      Open AWS connector
-                    </Link>
-                  )}
-                </InlineRow>
-              ) : undefined}
-            />
+            <ContentStack id={importDisabledReasonId}>
+              <EmptyState
+                isCompact
+                headingLevel={3}
+                title="Set an AWS account to import scans"
+                description="Prowler is an open-source AWS security scanner. Save your 12-digit AWS account ID or connect AWS to import JSON-OCSF reports."
+                actions={canManage ? (
+                  <InlineRow>
+                    <Button
+                      label="Set AWS account"
+                      variant="secondary"
+                      onClick={() => setSettingsOpen(true)}
+                    />
+                    {canOpenAws && (
+                      <Link href={workspaceHref("aws")} hasUnderline>
+                        Open AWS connector
+                      </Link>
+                    )}
+                  </InlineRow>
+                ) : undefined}
+              />
+            </ContentStack>
           </Region>
 
           <Region title="How to export a report from Prowler">

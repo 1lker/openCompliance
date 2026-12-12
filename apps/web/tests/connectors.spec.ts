@@ -6,6 +6,7 @@ import type { components } from "../src/generated/schema";
 import { viewForPath } from "../src/routes/paths";
 import { viewRequirements } from "../src/workspace-session/capabilities";
 import { scanAccessibility } from "./support/accessibility";
+import { coverage as sampleCoverage, mockConnectorCoverage } from "./support/connectorCoverage";
 import { dismissToasts, notifications } from "./support/toast";
 
 type Connector = components["schemas"]["ConnectorInventoryItem"];
@@ -582,11 +583,12 @@ test("lists every connector with its state, and its name opens its own page", as
     ["Jamf Pro", "/jamf-pro", "plain", true],
     ["Kandji (Iru)", "/kandji", "plain", true],
   ];
-  for (const [name, href, form, notEnabled] of expected) {
+  for (const [name, href, form] of expected) {
     await expect(row(name).getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
     await expect(state(name)).toHaveAttribute("data-status-form", form);
-    await expect(row(name).getByText(NOT_ENABLED, { exact: true })).toHaveCount(notEnabled ? 1 : 0);
+    await expect(row(name).getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
   }
+  await expect(page.getByText(`${contractProviders.length - 5} connectors are not enabled on this server yet.`, { exact: false })).toBeVisible();
   // Only a connector the inventory reports on carries its actions here; the others are set up on their own page.
   await expect(table.getByRole("button", { name: /^Actions for / })).toHaveCount(2);
   await expectAccessible(page);
@@ -638,7 +640,9 @@ test("Rippling is listed from the inventory, never from its own page's read, wit
   expect(ownReads).toBe(0);
 
   await openInventory(page, [github]);
-  await expect(connectorRow(page, "Rippling").getByText(NOT_ENABLED, { exact: true })).toHaveCount(1);
+  await expect(statusOf(page, "Rippling")).toHaveAttribute("data-status-form", "plain");
+  await expect(connectorRow(page, "Rippling").getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
+  await expect(page.getByText(`${contractProviders.length - 3} connectors are not enabled on this server yet.`, { exact: false })).toBeVisible();
   await expect(page.getByRole("button", { name: "Actions for Rippling" })).toHaveCount(0);
   expect(ownReads).toBe(0);
 });
@@ -1179,7 +1183,7 @@ test("an enabled Slack connector reads as connected with its last run, and one n
   await expect(statusOf(page, "Slack")).toHaveAttribute("data-status-form", "plain");
   await expect(connectorRow(page, "Slack").getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
   await expect(connectorRow(page, "Slack").locator("time")).toHaveCount(0);
-  await expect(connectorRow(page, "Slack").getByText("none yet")).toBeVisible();
+  await expect(connectorRow(page, "Slack").getByText("No runs")).toBeVisible();
 });
 
 test("email domains count the listed domains, and a run that read only part of its records needs attention", async ({ page }) => {
@@ -1296,7 +1300,8 @@ test("a connector with no credential, or none stored yet, says it has no secret 
   await expect(await secretCell(page, "People joins")).toHaveText("No secret reference");
   await expect(await secretCell(page, "Slack")).toHaveText("No secret reference");
   // Okta is not set up on this server, so it is not in the inventory and has no credential here either.
-  await expect(connectorRow(page, "Okta").getByText(NOT_ENABLED, { exact: true })).toHaveCount(1);
+  await expect(statusOf(page, "Okta")).toHaveAttribute("data-status-form", "plain");
+  await expect(connectorRow(page, "Okta").getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
   await expect(await secretCell(page, "Okta")).toHaveText("No secret reference");
 });
 
@@ -1395,7 +1400,8 @@ test("the public demo operator opens Connectors, sees every connector as not ena
   await expect(page.getByRole("heading", { name: "Connectors", level: 1 })).toBeVisible();
   const links = page.getByRole("table", { name: "Connectors" }).getByRole("row").getByRole("link");
   await expect(links).toHaveCount(contractProviders.length - 1);
-  await expect(page.getByRole("table", { name: "Connectors" }).getByText(NOT_ENABLED, { exact: true })).toHaveCount(contractProviders.length);
+  await expect(page.getByRole("table", { name: "Connectors" }).getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
+  await expect(page.getByText("No server-configured connectors are enabled on this server yet.", { exact: false })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Actions for|^Validate/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "What each connector would test" })).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
@@ -1727,6 +1733,8 @@ test("searches connectors via URL ?q=, restores the filter across reload, and re
   const search = page.getByRole("textbox", { name: "Search connectors" });
   await expect(table.getByRole("row")).toHaveCount(1 + contractProviders.length);
 
+  const initialHeaders = await table.getByRole("columnheader").allInnerTexts();
+
   await search.fill("google");
   await expect(page).toHaveURL(/\/connectors\?q=google$/);
   await expect(table.getByRole("row")).toHaveCount(3);
@@ -1743,9 +1751,76 @@ test("searches connectors via URL ?q=, restores the filter across reload, and re
   await search.fill("zzzz-no-match");
   await expect(page).toHaveURL(/\/connectors\?q=zzzz-no-match$/);
   await expect(page.getByRole("heading", { name: "No connectors match" })).toBeVisible();
+  expect(await table.getByRole("columnheader").allInnerTexts()).toEqual(initialHeaders);
   await page.getByRole("button", { name: "Clear search", exact: true }).click();
 
   await expect(page).toHaveURL(/\/connectors$/);
   await expect(search).toHaveValue("");
   await expect(table.getByRole("row")).toHaveCount(1 + contractProviders.length);
+});
+
+test("pins active and zero-setup connectors first, filters by status and category, inspects coverage in place, and keeps compact navigation consistent", async ({ page }) => {
+  await mockConnectorCoverage(page, sampleCoverage());
+  await openInventory(page, [{ ...github, health: "healthy" }, google]);
+
+  const table = page.getByRole("table", { name: "Connectors" });
+  const firstFourNames = await table.locator("tbody tr .oc-mark-name").evaluateAll((els) =>
+    els.slice(0, 4).map((el) => el.textContent?.trim()),
+  );
+  // Failing/degraded first, then healthy connected, then zero-setup ready tools alphabetically.
+  expect(firstFourNames).toEqual(["Google Workspace", "GitHub", "Email domains", "People joins"]);
+
+  // Active-framework counts appear in the Covers column; clicking Covers opens the peek while the name link stays on /github.
+  const githubRow = connectorRow(page, "GitHub");
+  await expect(githubRow.getByRole("link", { name: "GitHub", exact: true })).toHaveAttribute("href", "/github");
+  const coversButton = githubRow.getByRole("button", { name: /^View tests for GitHub/ });
+  await expect(coversButton).toContainText("1 test");
+  await expect(coversButton).toContainText("2 SOC 2");
+  await coversButton.click();
+  const peek = page.getByRole("dialog", { name: "GitHub" });
+  await expect(peek).toBeVisible();
+  await expect(peek.getByRole("link", { name: "Open connection" })).toHaveAttribute("href", "/github");
+  await page.keyboard.press("Escape");
+  await expect(peek).toHaveCount(0);
+
+  // Filter by status and category, then clear.
+  await page.getByRole("combobox", { name: "Status" }).click();
+  await page.getByRole("option", { name: "Needs attention", exact: true }).click();
+  await expect(table.getByRole("row")).toHaveCount(2);
+  await expect(connectorRow(page, "Google Workspace")).toBeVisible();
+
+  await page.getByRole("combobox", { name: "Category" }).click();
+  await page.getByRole("option", { name: "Cloud & hosting", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "No connectors match" })).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  await expect(table.getByRole("row")).toHaveCount(1 + contractProviders.length);
+
+  // Below 1024 px, the labelled Connectors navigation picker stays available on an unconfigured connector page
+  // both with zero connected connectors and with one connected connector.
+  await page.setViewportSize({ width: 768, height: 1024 });
+  for (const connectedList of [[], [github]] as const) {
+    await page.unrouteAll({ behavior: "wait" });
+    await mockSession(page, operator);
+    await routeOwnReads(page);
+    await page.route(inventoryPath, (route) => route.fulfill({ json: { access: operator, connectors: connectedList } }));
+    await page.route("**/api/connectors/aws", (route) => route.fulfill({
+      json: {
+        access: operator,
+        configured: false,
+        accountId: null,
+        roleName: null,
+        regions: [],
+        health: "not_configured",
+        disconnected: false,
+        running: false,
+        schedule: null,
+        latestRun: null,
+        tests: [],
+      },
+    }));
+    await page.goto("/aws");
+    await expect(page.getByRole("heading", { name: "AWS", level: 1 })).toBeVisible();
+    await expect(page.getByText("Connectors navigation", { exact: true })).toBeVisible();
+    await expect(page.getByRole("combobox", { name: /^Connectors navigation/ })).toBeVisible();
+  }
 });
