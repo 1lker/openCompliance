@@ -4,7 +4,6 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import type { ConnectorHealth, WorkspaceAccess } from "../api";
@@ -14,6 +13,7 @@ import "../ui/icons";
 import {
   Facts,
   FilterBar,
+  FilterSelector,
   InlineFacts,
   ItemLines,
   Page,
@@ -344,13 +344,14 @@ function DeliveryLog({
     >
       {(count > 0 || status !== null || after !== null) && (
         <FilterBar count={countText}>
-          <Selector
+          <FilterSelector
             label="Status"
             options={[
               { value: ALL_STATUSES, label: "All messages" },
               ...deliveryStatuses.map((value) => ({ value, label: statusFilterLabels[value] })),
             ]}
             value={status ?? ALL_STATUSES}
+            defaultValue={ALL_STATUSES}
             onChange={(value) => onStatusChange(value === ALL_STATUSES ? null : value as DeliveryStatus)}
           />
         </FilterBar>

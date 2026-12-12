@@ -7,6 +7,7 @@ import type {
   ChangeRecord,
   ChangeSettings,
 } from "../src/change-records/types";
+import { revealFilterCombobox } from "./support/filterBar";
 import { person } from "./support/people";
 import { settleReads } from "./support/settledReads";
 
@@ -330,11 +331,7 @@ test("persists period and facet filters in the URL across reload and clears them
   await toInput.fill("2026-12-31");
 
   const selectChangeFilter = async (name: string, option: string) => {
-    const combo = page.getByRole("combobox", { name });
-    if (!(await combo.isVisible().catch(() => false))) {
-      await page.getByRole("search", { name: "Filter changes" }).getByRole("button", { name: /^Filters(?:\s+\(\d+\))?$/ }).click();
-      await expect(combo).toBeVisible();
-    }
+    const combo = await revealFilterCombobox(page, name);
     await combo.click();
     await page.getByRole("option", { name: option }).click();
   };

@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
-async function openOverflowFilters(scope: Page | Locator) {
+export async function openOverflowFilters(scope: Page | Locator) {
   const trigger = scope.getByRole("search").getByRole("button", { name: /^Filters(?:\s+\(\d+\))?$/ }).first();
   if (await trigger.isVisible().catch(() => false)) {
     const expanded = await trigger.getAttribute("aria-expanded");

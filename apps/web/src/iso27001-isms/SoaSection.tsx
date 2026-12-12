@@ -20,6 +20,7 @@ import {
   Actions,
   Facts,
   FilterBar,
+  FilterSelector,
   InlineFact,
   InlineFacts,
   ItemLines,
@@ -848,11 +849,12 @@ export default function SoaSection({
                   onNavigate({ domain: nextDomain }, true);
                 }}
               />
-              <Selector
+              <FilterSelector
                 label="Applicability filter"
                 isLabelHidden
                 options={ENTRY_FILTER_OPTIONS}
                 value={entryFilter}
+                defaultValue="all"
                 onChange={(value) => {
                   if (
                     value === "all"

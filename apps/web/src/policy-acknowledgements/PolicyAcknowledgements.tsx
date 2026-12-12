@@ -33,6 +33,7 @@ import {
   ContentStack,
   Facts,
   FilterBar,
+  FilterSelector,
   InlineFacts,
   InlineRow,
   ItemLines,
@@ -1700,11 +1701,12 @@ export default function PolicyAcknowledgements({
               )}
               {!isLegacyView && (
                 <>
-                  <Selector
+                  <FilterSelector
                     label="Status"
                     isLabelHidden
                     options={STATUS_FILTER_OPTIONS}
                     value={statusFilter}
+                    defaultValue="all"
                     onChange={(value) => {
                       const next = value as StatusFilter;
                       setStatusFilter(next);

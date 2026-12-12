@@ -6,7 +6,7 @@ import {
   type MultiSelectorSelectedItem,
 } from "@astryxdesign/core/MultiSelector";
 import { Popover } from "@astryxdesign/core/Popover";
-import { Selector, type SelectorProps } from "@astryxdesign/core/Selector";
+import { Selector, type SelectorOptionType, type SelectorProps } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import {
@@ -56,15 +56,39 @@ function flattenChildren(nodes: ReactNode): ReactNode[] {
   return result;
 }
 
-function isSortSelector(node: ReactNode): node is ReactElement<SelectorProps> {
-  if (!isValidElement(node) || node.type !== Selector) return false;
-  const label = (node.props as SelectorProps).label;
+/**
+ * Filter-bar selector props: extends Astryx `SelectorProps` with an explicit `defaultValue`
+ * representing the resting, unfiltered state of a non-clearable selector (for example `"active"`
+ * or `"all"`). `FilterBar` counts the filter as active only when `value` differs from `defaultValue`.
+ */
+export type FilterSelectorProps<T extends SelectorOptionType = SelectorOptionType> = SelectorProps<T> & {
+  defaultValue?: string;
+};
+
+/**
+ * Shared filter-bar wrapper around Astryx `Selector` that accepts a resting `defaultValue` so
+ * `FilterBar`'s `"Filters (N)"` overflow badge ignores non-clearable sentinel defaults.
+ */
+export function FilterSelector<T extends SelectorOptionType = SelectorOptionType>({
+  defaultValue: _defaultValue,
+  ...props
+}: FilterSelectorProps<T>) {
+  return <Selector {...(props as SelectorProps<T>)} />;
+}
+
+function isSelectorElement(node: ReactNode): node is ReactElement<FilterSelectorProps> {
+  return isValidElement(node) && (node.type === Selector || node.type === FilterSelector);
+}
+
+function isSortSelector(node: ReactNode): node is ReactElement<FilterSelectorProps> {
+  if (!isSelectorElement(node)) return false;
+  const label = node.props.label;
   return typeof label === "string" && /^sort\b/i.test(label.trim());
 }
 
-function isDirectFilter(node: ReactNode): node is ReactElement<SelectorProps | MultiSelectorProps> {
+function isDirectFilter(node: ReactNode): node is ReactElement<FilterSelectorProps | MultiSelectorProps> {
   if (!isValidElement(node)) return false;
-  if (node.type === Selector) return !isSortSelector(node);
+  if (isSelectorElement(node)) return !isSortSelector(node);
   return node.type === MultiSelector;
 }
 
@@ -72,19 +96,47 @@ function isTrailingActionButton(node: ReactNode): boolean {
   return isValidElement(node) && node.type === Button;
 }
 
+function isHiddenLabelGhostControl(node: ReactNode): boolean {
+  if (!isValidElement(node)) return false;
+  if (isSelectorElement(node)) {
+    const props = node.props;
+    return (props.variant === undefined || props.variant === "ghost") && Boolean(props.isLabelHidden);
+  }
+  if (node.type === MultiSelector) {
+    const props = node.props as MultiSelectorProps;
+    return (props.variant === undefined || props.variant === "ghost") && Boolean(props.isLabelHidden);
+  }
+  return false;
+}
+
+function appendClassName(existing: string | undefined, extra: string): string {
+  return existing ? `${existing} ${extra}` : extra;
+}
+
 function countActiveValues(node: ReactNode): number {
   if (!isValidElement(node)) return 0;
-  if (node.type === Selector) {
-    const value = (node.props as SelectorProps).value;
-    return value !== null && value !== undefined && value !== "" ? 1 : 0;
+  if (isSelectorElement(node)) {
+    const { value, defaultValue } = node.props;
+    if (value === null || value === undefined || value === "") return 0;
+    if (defaultValue !== undefined) {
+      return value === defaultValue ? 0 : 1;
+    }
+    return 1;
   }
   if (node.type === MultiSelector) {
     const value = (node.props as MultiSelectorProps).value;
     return Array.isArray(value) && value.length > 0 ? 1 : 0;
   }
-  const props = node.props as { value?: unknown; children?: ReactNode };
-  if (typeof props.value === "string" && props.value.trim() !== "") return 1;
-  if (Array.isArray(props.value) && props.value.length > 0) return 1;
+  const props = node.props as { value?: unknown; defaultValue?: unknown; children?: ReactNode };
+  if (typeof props.value === "string") {
+    if (props.defaultValue !== undefined) {
+      return props.value === props.defaultValue ? 0 : 1;
+    }
+    return props.value.trim() !== "" ? 1 : 0;
+  }
+  if (Array.isArray(props.value)) {
+    return props.value.length > 0 ? 1 : 0;
+  }
   let total = 0;
   Children.forEach(props.children, (child) => {
     total += countActiveValues(child);
@@ -98,19 +150,29 @@ function enhanceToolbarControl(child: ReactNode): ReactNode {
     const fragmentProps = child.props as { children?: ReactNode };
     return cloneElement(child, undefined, Children.map(fragmentProps.children, enhanceToolbarControl));
   }
-  if (child.type === Selector) {
-    const props = child.props as SelectorProps;
+  if (isSelectorElement(child)) {
+    const props = child.props;
+    const isGhost = props.variant === undefined || props.variant === "ghost";
+    const patch: Partial<FilterSelectorProps> = {};
     if (props.variant === undefined) {
-      return cloneElement(child as ReactElement<SelectorProps>, {
-        variant: "ghost",
-      });
+      patch.variant = "ghost";
+    }
+    if (isGhost) {
+      patch.controlClassName = appendClassName(props.controlClassName, "oc-filter-ghost-control");
+    }
+    if (Object.keys(patch).length > 0) {
+      return cloneElement(child, patch);
     }
   }
   if (child.type === MultiSelector) {
     const props = child.props as MultiSelectorProps;
+    const isGhost = props.variant === undefined || props.variant === "ghost";
     const patch: Partial<MultiSelectorProps> = {};
     if (props.variant === undefined) {
       patch.variant = "ghost";
+    }
+    if (isGhost) {
+      patch.controlClassName = appendClassName(props.controlClassName, "oc-filter-ghost-control");
     }
     if (props.formatValue === undefined && (props.triggerDisplay === undefined || props.triggerDisplay === "count")) {
       patch.formatValue = formatMultiFilterValue;
@@ -124,8 +186,8 @@ function enhanceToolbarControl(child: ReactNode): ReactNode {
 
 function enhancePopoverFilter(child: ReactNode): ReactNode {
   if (!isValidElement(child)) return child;
-  if (child.type === Selector) {
-    return cloneElement(child as ReactElement<SelectorProps>, {
+  if (isSelectorElement(child)) {
+    return cloneElement(child, {
       isLabelHidden: false,
       isOptional: false,
       width: "100%",
@@ -188,7 +250,7 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
     const flat = flattenChildren(children);
     const leading: ReactNode[] = [];
     const filters: ReactNode[] = [];
-    const sorts: ReactElement<SelectorProps>[] = [];
+    const sorts: ReactElement<FilterSelectorProps>[] = [];
     const trailing: ReactNode[] = [];
     let seenFilter = false;
     for (const item of flat) {
@@ -234,6 +296,7 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
     : filterItems.length;
   const visibleFilters = filterItems.slice(0, effectiveVisibleCount);
   const overflowFilters = filterItems.slice(effectiveVisibleCount);
+  const hasOverflowButton = overflowFilters.length > 0;
   const activeOverflowCount = overflowFilters.reduce<number>((sum, item) => sum + countActiveValues(item), 0);
 
   useEffect(() => {
@@ -334,7 +397,19 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
     }
     filterWidthsRef.current.length = filterItems.length;
     recomputeOverflow();
-  }, [canManageOverflow, filterItems.length, sig, leadingItems.length, trailingItems.length, sortItems.length, count, endContent, recomputeOverflow]);
+  }, [
+    canManageOverflow,
+    filterItems.length,
+    sig,
+    leadingItems.length,
+    trailingItems.length,
+    sortItems.length,
+    count,
+    endContent,
+    hasOverflowButton,
+    activeOverflowCount,
+    recomputeOverflow,
+  ]);
 
   useEffect(() => {
     if (!canManageOverflow) return;
@@ -345,8 +420,9 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
     });
     observer.observe(bar);
     if (endRef.current) observer.observe(endRef.current);
+    if (overflowBtnRef.current) observer.observe(overflowBtnRef.current);
     return () => observer.disconnect();
-  }, [canManageOverflow, recomputeOverflow]);
+  }, [canManageOverflow, hasOverflowButton, recomputeOverflow]);
 
   const hasEnd = sortItems.length > 0 || Boolean(countNode) || Boolean(endContent);
 
@@ -375,12 +451,18 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
               className="oc-filter-bar-item"
               data-oc-filter-slot="filter"
               data-oc-filter-index={index}
+              data-oc-leading-ghost={leadingItems.length === 0 && index === 0 && isHiddenLabelGhostControl(item) ? "true" : undefined}
             >
               {enhanceToolbarControl(item)}
             </div>
           ))}
-          {overflowFilters.length > 0 && (
-            <div ref={overflowBtnRef} className="oc-filter-bar-item" data-oc-filter-slot="overflow">
+          {hasOverflowButton && (
+            <div
+              ref={overflowBtnRef}
+              className="oc-filter-bar-item"
+              data-oc-filter-slot="overflow"
+              data-oc-leading-ghost={leadingItems.length === 0 && visibleFilters.length === 0 ? "true" : undefined}
+            >
               <Popover
                 label="More filters"
                 isOpen={filtersOpen}

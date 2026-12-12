@@ -4,6 +4,7 @@ import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { fieldError } from "./support/fields";
+import { revealFilterCombobox } from "./support/filterBar";
 import { dismissToasts, expectToastsClearedByForm, notifications } from "./support/toast";
 import { chosenPerson, memberPage } from "./support/personPicker";
 
@@ -147,16 +148,6 @@ test("shows the evidence type of every control and, for an automated one, its te
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
-/** Opens the toolbar's overflow Filters popover if the named filter combobox collapsed into it. */
-async function revealRegisterFilter(page: Page, name: string) {
-  const combobox = page.getByRole("combobox", { name, exact: true });
-  if (await combobox.isVisible().catch(() => false)) return combobox;
-  const trigger = page.getByRole("search", { name: "Filter controls" }).getByRole("button", { name: /^Filters(?:\s+\(\d+\))?$/ });
-  await trigger.click();
-  await expect(combobox).toBeVisible();
-  return combobox;
-}
-
 test("filters the register by evidence type in the URL and keeps the filter on reload", async ({ page }) => {
   await mockSession(page);
   const requests: (string | null)[] = [];
@@ -164,7 +155,7 @@ test("filters the register by evidence type in the URL and keeps the filter on r
   await page.goto("/?view=controls");
   await expect(page.getByText(`${all.length} controls`, { exact: true })).toBeVisible();
 
-  const filter = await revealRegisterFilter(page, "Evidence type");
+  const filter = await revealFilterCombobox(page, "Evidence type");
   await filter.click();
   for (const label of ["Automated test", "Recurring evidence", "Record kept as work happens", "Policy", "Design evidence", "Not set"]) {
     await expect(page.getByRole("option", { name: label, exact: true })).toBeVisible();

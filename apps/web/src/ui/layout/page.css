@@ -80,11 +80,34 @@
   .oc-filter-bar-controls > :has(input[type="search"]) {
     min-inline-size: calc(var(--spacing-12) * 3 + var(--spacing-6));
   }
+
+  /*
+   * Line test: pull a ghost filter trigger that starts a toolbar left by Astryx's ghost
+   * inline padding (--spacing-3) so its label aligns flush with the content left edge while
+   * keeping its hover/focus fill intact.
+   */
+  .oc-filter-bar-controls > .oc-filter-bar-item[data-oc-leading-ghost="true"]:first-child {
+    margin-inline-start: calc(-1 * var(--spacing-3));
+  }
+
+  .oc-filter-bar-controls > .oc-filter-bar-item:first-child:not([data-oc-leading-ghost="true"]) .oc-filter-ghost-control {
+    margin-inline-start: calc(-1 * var(--spacing-3));
+  }
 }
 
 @media (width < 40rem) {
   .oc-filter-bar-item:not(:has([role="radiogroup"])) > * {
     inline-size: 100%;
+  }
+
+  .oc-filter-bar .oc-filter-bar-controls .oc-filter-ghost-control {
+    margin-inline-start: calc(-1 * var(--spacing-3));
+    width: calc(100% + var(--spacing-3));
+    inline-size: calc(100% + var(--spacing-3));
+  }
+
+  .oc-filter-bar .oc-filter-bar-end > .oc-filter-bar-item:first-child .oc-filter-ghost-control {
+    margin-inline-start: calc(-1 * var(--spacing-3));
   }
 }
 
