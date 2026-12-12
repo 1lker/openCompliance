@@ -170,7 +170,7 @@ export default function HomeQueue({
         shown > 0 && queueMeta(shown, summary.total, summary.exact),
         failed && loadedAt && <LoadedAt value={loadedAt} />,
       ])}
-      actions={<Link href={views["my-work"].href} hasUnderline>View all</Link>}
+      actions={<Link href={views["my-work"].href} color="secondary">View all</Link>}
     >
       {!data ? (
         failed ? (

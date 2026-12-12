@@ -409,7 +409,7 @@ export default function HomeRecentActivity({
       title="Recent activity"
       headingId={HEADING_ID}
       meta={data && metaLine([failed && loadedAt && <LoadedAt value={loadedAt} />])}
-      actions={<Link href={views.activity.href} hasUnderline>View all</Link>}
+      actions={<Link href={views.activity.href} color="secondary">View all</Link>}
     >
       {!data ? (
         failed ? (

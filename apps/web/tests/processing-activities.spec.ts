@@ -9,6 +9,7 @@ import type {
   ProcessingActivitySummary,
 } from "../src/processing-activities/types";
 import type { ScopeRegisterEntry } from "../src/program-scope/transport";
+import { revealFilterCombobox } from "./support/filterBar";
 import { person } from "./support/people";
 
 const operator: WorkspaceAccess = {
@@ -277,7 +278,7 @@ test("persists search, role, review and DPIA filters in the URL across reloads a
 
   // Missing details filter names the active gap(s), excludes processors, persists in the URL, and clears.
   await page.goto("/processing-activities");
-  const missingDetailsFilter = page.getByRole("combobox", { name: "Missing details" });
+  const missingDetailsFilter = await revealFilterCombobox(page, "Missing details");
   await expect(missingDetailsFilter).toBeVisible();
   await expect(missingDetailsFilter).toContainText("Missing details");
 
@@ -319,13 +320,14 @@ test("persists search, role, review and DPIA filters in the URL across reloads a
 
   await page.reload();
   await expect(page).toHaveURL(/missingRetention=true/);
-  await expect(missingDetailsFilter).toContainText("Missing retention");
+  await expect(await revealFilterCombobox(page, "Missing details")).toContainText("Missing retention");
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("link", { name: missingBothController.name })).toBeVisible();
   const clearFilterBarButton = page.getByRole("button", { name: "Clear filters", exact: true });
   await expect(clearFilterBarButton).toBeVisible();
   await clearFilterBarButton.click();
   await expect(page).toHaveURL(/\/privacy\/processing-activities$/);
-  await expect(missingDetailsFilter).toContainText("Missing details");
+  await expect(await revealFilterCombobox(page, "Missing details")).toContainText("Missing details");
   await expect(page.getByRole("link", { name: billingActivity.name })).toBeVisible();
 });
 

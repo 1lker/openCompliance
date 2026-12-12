@@ -320,7 +320,7 @@ function WorkspaceApp({
         ripplingHeaderAction
       ) : view === "my-work" && access?.role === "operator" && !roleRestricted
         && !lacksViewCapability(access, "overview") ? (
-        <Link href={views.overview.href} hasUnderline>Program overview</Link>
+        <Link href={views.overview.href} color="secondary">Program overview</Link>
       ) : access?.role === "operator" && view === "controls" && parseControlsRoute(search).kind === "catalogue"
         && meets(access, CREATE_CONTROL_REQUIRES) && !roleRestricted && !verifyingNavigation ? (
         <Button id={NEW_CONTROL_BUTTON_ID} label="New control" variant="primary"

@@ -1030,7 +1030,7 @@ test("in-record evidence, GitHub sample, and follow-up navigation keeps the enga
   // 4. Open follow-up thread from the feedback ledger.
   await engagementNav.getByRole("link", { name: /^Reviewer feedback/ }).click();
   const ledger = page.getByRole("region", { name: "Reviewer feedback", exact: true });
-  await ledger.getByRole("button", { name: "View thread for External report · External API penetration test, revision 1", exact: true }).click();
+  await ledger.getByRole("button", { name: "View thread for External report · External API penetration test, revision 1" }).click();
   await expect(page.getByRole("heading", { name: "Follow-up thread" })).toBeVisible();
   await expect(page).toHaveURL((url) => url.searchParams.get("followUp") === "10");
   expect(detailCalls).toBe(initialDetailCalls);

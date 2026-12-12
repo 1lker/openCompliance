@@ -1,10 +1,17 @@
+import { Link } from "@astryxdesign/core/Link";
 import { List } from "@astryxdesign/core/List";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Children, isValidElement, type ReactNode } from "react";
+import { Children, createContext, isValidElement, useContext, type MouseEvent, type ReactNode } from "react";
+import { isPlainLinkClick } from "../plainLinkClick";
 import "../ui.css";
+import "./page.css";
+import { activateRowTarget, isSyntheticRowDelegation } from "./rowClick";
 
 export type RowsKind = "records" | "log" | "settings";
+
+const RowsKindContext = createContext<RowsKind>("records");
 
 const densityByKind = {
   records: "balanced",
@@ -42,20 +49,22 @@ export function Rows({
   children,
 }: RowsProps) {
   return (
-    <SizeProvider value={kind === "log" ? "sm" : null}>
-      <List
-        density={densityByKind[kind]}
-        hasDividers
-        edge="flush"
-        listStyle={listStyle}
-        start={start}
-        header={header}
-        aria-label={ariaLabel}
-        aria-labelledby={ariaLabelledBy}
-      >
-        {children}
-      </List>
-    </SizeProvider>
+    <RowsKindContext.Provider value={kind}>
+      <SizeProvider value={kind === "log" ? "sm" : null}>
+        <List
+          density={densityByKind[kind]}
+          hasDividers
+          edge="flush"
+          listStyle={listStyle}
+          start={start}
+          header={header}
+          aria-label={ariaLabel}
+          aria-labelledby={ariaLabelledBy}
+        >
+          {children}
+        </List>
+      </SizeProvider>
+    </RowsKindContext.Provider>
   );
 }
 
@@ -114,5 +123,140 @@ export function DividerRows({
         ))}
       </VStack>
     </SizeProvider>
+  );
+}
+
+/**
+ * Trailing row controls (such as a row's "⋯" MoreMenu or one quiet row action on rows without a
+ * page of their own) shown on row hover and focus-within on fine-pointer desktops, and always
+ * visible on coarse pointers and narrow viewports (R5).
+ */
+export function RowHoverActions({ children }: { children?: ReactNode }) {
+  return <div className="oc-row-hover-actions">{children}</div>;
+}
+
+export type ListRowProps = {
+  /** Primary row lead (title, kind, or status). When `onActivate` or `href` is set, rendered as the primary row trigger. */
+  title: ReactNode;
+  /** Optional status or turn-state placed inline beside the title (never taking a narrow side column). */
+  status?: ReactNode;
+  /** Single-line muted metadata line (`role · timestamp · selection`); truncates on one line with full text on hover. */
+  meta?: ReactNode;
+  /** Plain-text string shown on hover over the truncated metadata line. */
+  metaTitle?: string;
+  /** Full-width body content below the metadata line (written text, attachments, secondary links). */
+  body?: ReactNode;
+  /** Optional row overflow menu (`MoreMenu`) placed on the title line; never a repeated text button. */
+  menu?: ReactNode;
+  /** Click handler for the row's single main action. */
+  onActivate?: () => void;
+  /** Navigation target when the row's single main action is a link. */
+  href?: string;
+  /** Full accessible name for the row's primary trigger (must contain the visible `title` per WCAG 2.5.3). */
+  activateLabel?: string;
+  /** Supplementary accessible action hint appended to the visible `title` (keeps WCAG 2.5.3 Label in Name). */
+  activateHint?: string;
+  /** Marks the currently selected or inspected row (`aria-current="true"`). */
+  isCurrent?: boolean;
+};
+
+/**
+ * Shared row inside `Rows` (`List hasDividers edge="flush"`, IAN-857 R5 + Addendum 1):
+ * - Whole-row click activates the row's single main target (`href` or `onActivate`) with no repeated
+ *   text button in `endContent`.
+ * - Overflow `menu` (`MoreMenu`) sits on the title line instead of a fixed side column so narrow
+ *   screens keep full content width.
+ * - `meta` stays on one line and truncates with ellipsis, revealing `metaTitle` on hover.
+ * - Links inside `body` use primary ink with hover-only underline and clean word wrapping.
+ */
+export function ListRow({
+  title,
+  status,
+  meta,
+  metaTitle,
+  body,
+  menu,
+  onActivate,
+  href,
+  activateLabel,
+  activateHint,
+  isCurrent,
+}: ListRowProps) {
+  const kind = useContext(RowsKindContext);
+  const interactive = Boolean(href || onActivate);
+
+  const handleRowClick = (event: MouseEvent<HTMLLIElement>) => {
+    if (!interactive) return;
+    const row = event.currentTarget;
+    if (isSyntheticRowDelegation(row)) return;
+    const trigger = row.querySelector<HTMLElement>(".oc-list-row-trigger");
+    if (!trigger) return;
+    activateRowTarget(event, row, trigger);
+  };
+
+  const triggerContent = activateHint ? (
+    <>
+      {title}
+      <VisuallyHidden>{` — ${activateHint}`}</VisuallyHidden>
+    </>
+  ) : title;
+
+  const lead = href ? (
+    <Link
+      href={href}
+      color="inherit"
+      className="oc-list-row-trigger"
+      label={activateLabel}
+      aria-current={isCurrent ? "true" : undefined}
+      onClick={onActivate ? (event) => {
+        if (!isPlainLinkClick(event)) return;
+        event.preventDefault();
+        onActivate();
+      } : undefined}
+    >
+      {triggerContent}
+    </Link>
+  ) : onActivate ? (
+    <button
+      type="button"
+      className="oc-list-row-trigger"
+      aria-label={activateLabel}
+      aria-current={isCurrent ? "true" : undefined}
+      onClick={onActivate}
+    >
+      {triggerContent}
+    </button>
+  ) : (
+    <span className="oc-list-row-lead">{title}</span>
+  );
+
+  return (
+    <li
+      className="oc-list-row-item"
+      data-rows-kind={kind}
+      data-interactive={interactive ? "true" : undefined}
+      data-current={isCurrent ? "true" : undefined}
+      onClick={interactive ? handleRowClick : undefined}
+    >
+      <div className="oc-list-row">
+        <div className="oc-list-row-head">
+          <div className="oc-list-row-title-group">
+            {lead}
+            {status && <span className="oc-list-row-status">{status}</span>}
+          </div>
+          {menu && (
+            <div className="oc-list-row-menu">
+              <RowHoverActions>{menu}</RowHoverActions>
+            </div>
+          )}
+        </div>
+        {meta && (
+          <div className="oc-list-row-meta" title={metaTitle}>
+            {meta}
+          </div>
+        )}
+        {body && <div className="oc-list-row-body">{body}</div>}
+      </div>
+    </li>
   );
 }

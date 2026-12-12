@@ -3,6 +3,7 @@ import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { Fragment, type ReactNode } from "react";
 import { connectorPeekHref } from "../connector-coverage/display";
 import {
@@ -12,7 +13,7 @@ import {
   type ConnectorCoverageSummary,
 } from "../connector-coverage/summary";
 import { DateText } from "../ui/DateText";
-import { InlineRow, RegisterTable, TightStack } from "../ui/layout";
+import { InlineRow, RegisterTable, RowHoverActions, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
@@ -257,7 +258,7 @@ function CoversCell({
     <Link
       href={connectorPeekHref(provider)}
       type="inherit"
-      hasUnderline
+      color="inherit"
       label={accessibleLabel}
       aria-current={selected ? "true" : undefined}
       onClick={(event) => {
@@ -316,7 +317,7 @@ function ConnectorIdentity({
     <TightStack>
       <Mark kind="connector" id={row.provider}>
         {display.setup.href !== null
-          ? <Link href={display.setup.href} hasUnderline>{display.label}</Link>
+          ? <Link href={display.setup.href} color="inherit">{display.label}</Link>
           : <Text>{display.label}</Text>}
       </Mark>
       {layout === "narrow" ? <StatusMark row={row} reason={supporting} size="supporting" /> : <Text type="supporting">{supporting}</Text>}
@@ -360,7 +361,7 @@ function OwnSecretCell({ provider, read }: { provider: ConnectorProvider; read: 
   if (credential.kind === "none") return <Text color="secondary">{NO_SECRET_REFERENCE}</Text>;
   const { label, setup } = providerDisplay[provider];
   if (setup.href === null) return <Text color="secondary">{NO_SECRET_REFERENCE}</Text>;
-  return <Link href={setup.href} color="secondary" hasUnderline>{`On the ${label} page`}</Link>;
+  return <Link href={setup.href} color="secondary">{`On the ${label} page`}</Link>;
 }
 
 /**
@@ -494,17 +495,20 @@ export default function ConnectorTable({
   };
   const actions: TableColumn<ConnectorRow> = {
     key: "actions",
-    header: "Actions",
-    width: pixel(80),
+    header: <VisuallyHidden>Actions</VisuallyHidden>,
+    width: pixel(layout === "narrow" ? 80 : 56),
+    align: "end",
     renderCell: (row) => {
       if (row.kind !== "inventory") return false;
       const items = actionsFor(row.connector, (action) => onAction(row.connector, action));
       return items.length > 0 && (
-        <MoreMenu
-          label={`Actions for ${providerDisplay[row.provider].label}`}
-          alignment="end"
-          items={items}
-        />
+        <RowHoverActions>
+          <MoreMenu
+            label={`Actions for ${providerDisplay[row.provider].label}`}
+            alignment="end"
+            items={items}
+          />
+        </RowHoverActions>
       );
     },
   };

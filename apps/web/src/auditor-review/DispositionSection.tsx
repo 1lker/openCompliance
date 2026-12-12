@@ -15,7 +15,8 @@ import { pinnedCheckEngagementHref } from "../audit-engagements/reviewerRunLinks
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { TEXT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
-import { Actions, ContentStack, Facts, IndentedRow, InlineFacts, InlineRow, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, IndentedRow, InlineFacts, InlineRow, ListRow, Rows, TightStack } from "../ui/layout";
+import { formatDateTime } from "../ui/format";
 import { DispositionText } from "../ui/status/DispositionText";
 import { WrittenText } from "../ui/WrittenText";
 import { CheckTimestamp } from "../WorkspaceOverview";
@@ -192,36 +193,32 @@ export function DispositionSection({
                   {entry.followUps.length > 0 && (
                     <IndentedRow>
                       <Rows kind="log" aria-label={`Follow-ups in ${entry.engagementTitle}`}>
-                        {entry.followUps.map((followUp) => (
-                          <ListItem
-                            key={followUp.id}
-                            align="start"
-                            label={<FollowUpTurnStateText state={followUp.turnState} />}
-                            description={
-                              <TightStack>
+                        {entry.followUps.map((followUp) => {
+                          const author = people(followUp.author);
+                          const metaTitle = [author, formatDateTime(followUp.recordedAt)].filter(Boolean).join(" · ");
+                          return (
+                            <ListRow
+                              key={followUp.id}
+                              title={<FollowUpTurnStateText state={followUp.turnState} />}
+                              href={engagementHref({
+                                engagementId: entry.engagementId,
+                                section: "feedback",
+                                followUpId: followUp.id,
+                              })}
+                              activateHint={followUp.turnState === "waiting_on_operator" ? "Respond in engagement" : "Open thread"}
+                              meta={(
                                 <InlineFacts
                                   items={[
-                                    people(followUp.author),
+                                    author,
                                     <CheckTimestamp value={followUp.recordedAt} />,
                                   ]}
                                 />
-                                {followUp.prompt && <WrittenText>{followUp.prompt}</WrittenText>}
-                              </TightStack>
-                            }
-                            endContent={
-                              <Link
-                                href={engagementHref({
-                                  engagementId: entry.engagementId,
-                                  section: "feedback",
-                                  followUpId: followUp.id,
-                                })}
-                                hasUnderline
-                              >
-                                {followUp.turnState === "waiting_on_operator" ? "Respond in engagement" : "Open thread"}
-                              </Link>
-                            }
-                          />
-                        ))}
+                              )}
+                              metaTitle={metaTitle}
+                              body={followUp.prompt ? <WrittenText>{followUp.prompt}</WrittenText> : undefined}
+                            />
+                          );
+                        })}
                       </Rows>
                     </IndentedRow>
                   )}

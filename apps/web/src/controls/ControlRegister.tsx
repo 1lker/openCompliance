@@ -494,36 +494,37 @@ export default function ControlRegister({
     {
       key: "title",
       header: "Control",
-      width: proportional(2.5, { minWidth: 0 }),
+      width: proportional(3.5, { minWidth: 0 }),
       renderCell: (control) => (
         <ItemLines
           lead={titleLink(control)}
-          supporting={registerEvidenceTypeLabel(control.evidenceCadence)}
+          supporting={(
+            <InlineFacts
+              items={[
+                registerEvidenceTypeLabel(control.evidenceCadence),
+                applicabilityLabel(control),
+              ]}
+            />
+          )}
         />
       ),
     },
     {
       key: "owner",
       header: "Owner",
-      width: proportional(1.9, { minWidth: 0 }),
-      renderCell: (control) => <MemberPerson person={control.owner} operator={control.ownerActive} />,
-    },
-    {
-      key: "applicability",
-      header: "Applicability",
       width: proportional(1.5, { minWidth: 0 }),
-      renderCell: (control) => <Text>{applicabilityLabel(control)}</Text>,
+      renderCell: (control) => <MemberPerson person={control.owner} operator={control.ownerActive} />,
     },
     {
       key: "evidence",
       header: "Evidence",
-      width: proportional(2.1, { minWidth: 0 }),
+      width: proportional(1.4, { minWidth: 0 }),
       renderCell: (control) => <ControlEvidenceState control={control} />,
     },
     {
       key: "nextReview",
       header: "Next review",
-      width: proportional(2, { minWidth: 0 }),
+      width: proportional(1.3, { minWidth: 0 }),
       renderCell: (control) => <NextReview control={control} />,
     },
   ];
