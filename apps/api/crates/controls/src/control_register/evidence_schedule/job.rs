@@ -47,7 +47,8 @@ fn due_controls() -> String {
              SELECT period FROM control_evidence_schedule_periods(c.workspace_id,c.id,{day}) period
              WHERE period @> {day}
          ) current
-         WHERE snapshot.definition->>'evidenceCadence'='periodic_manual'
+         WHERE c.retired_at IS NULL
+           AND snapshot.definition->>'evidenceCadence'='periodic_manual'
            AND snapshot.definition->>'applicability'='applicable'
            AND ($2::text IS NULL OR c.workspace_id=$2)
            AND ($3::bigint IS NULL OR c.id=$3)

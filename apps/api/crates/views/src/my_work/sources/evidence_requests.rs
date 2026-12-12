@@ -39,7 +39,9 @@ pub(super) fn awaiting(filter: &str) -> String {
              SELECT {fields}
              FROM control_evidence_requests request
              {PINNED_REQUEST_JOINS}
-             WHERE request.workspace_id=$1 AND {REQUEST_AWAITING_SUBMISSION}
+             WHERE request.workspace_id=$1
+               AND control.retired_at IS NULL
+               AND {REQUEST_AWAITING_SUBMISSION}
          ) pinned
          WHERE {filter}",
         fields = pinned_request_fields()

@@ -322,6 +322,7 @@ test("reloads an outdated definition explicitly, retries a revision and browses 
 
   // Open the full record from the peek and browse immutable revisions on the History tab.
   await peek.getByRole("link", { name: "Open full record", exact: true }).click();
+  await expect(page).toHaveURL(/\/controls\/12/);
   await page.getByRole("button", { name: "History", exact: true }).click();
   await expect(page).toHaveURL(/\/controls\/12\?tab=history/);
   const history = page.getByRole("region", { name: "Revision history" });

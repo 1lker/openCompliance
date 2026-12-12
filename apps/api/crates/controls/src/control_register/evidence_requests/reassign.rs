@@ -12,7 +12,10 @@ use super::{EvidenceRequest, EvidenceRequestResponse, assignee_eligibility, bind
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    control_register::{ControlActivity, TEXT_MAX, record_activity, revisions::require_control},
+    control_register::{
+        ControlActivity, TEXT_MAX, record_activity, retirement::require_not_retired,
+        revisions::require_control,
+    },
     errors::{self, conflict, invalid},
     valid_id,
     validation::{positive_id, text},
@@ -85,6 +88,7 @@ pub async fn record(
             Json(EvidenceRequestResponse::seen_by(member, request)),
         ));
     }
+    require_not_retired(&mut tx, &member, control_id).await?;
     let request = by_id(&mut tx, &member, control_id, request_id).await?;
     if !request.awaiting_submission() {
         return Err(conflict(ErrorCode::EvidenceRequestNotOpen));

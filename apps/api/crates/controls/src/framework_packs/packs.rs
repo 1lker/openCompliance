@@ -42,8 +42,10 @@ fn summary_select() -> String {
               AND NOT {REQUIREMENT_IS_SECTION}
               AND EXISTS (
                   SELECT 1 FROM framework_requirement_mappings m
+                  JOIN program_controls c ON (c.workspace_id, c.id) = (m.workspace_id, m.control_id)
                   WHERE (m.workspace_id, m.requirement_id) = (r.workspace_id, r.id)
                     AND m.unmapped_at IS NULL
+                    AND c.retired_at IS NULL
               )) AS mapped_requirement_count,
            latest.active AS activation_active,
            latest.recorded_by_member_id AS activation_member_id,

@@ -36,7 +36,7 @@ export function EvidenceItemFormDrawer({ isOpen, item, busy, error, onSave, onCl
   const [cadence, setCadence] = useState<EvidenceItemCadence>("kept_current");
   const [interval, setInterval] = useState<Interval | null>(null);
   const [providingRole, setProvidingRole] = useState("");
-  const [need, setNeed] = useState<EvidenceItemNeed>("suggested");
+  const [need, setNeed] = useState<EvidenceItemNeed>("required");
   const [requiredWhen, setRequiredWhen] = useState("");
   const [dirty, setDirty] = useState(false);
   const [problems, setProblems] = useState<FieldProblems<ItemField>>({});
@@ -49,7 +49,7 @@ export function EvidenceItemFormDrawer({ isOpen, item, busy, error, onSave, onCl
     setCadence(item?.cadence ?? "kept_current");
     setInterval(item?.interval ?? null);
     setProvidingRole(item?.providingRole ?? "");
-    setNeed(item?.need ?? "suggested");
+    setNeed(item?.need ?? "required");
     setRequiredWhen(item?.requiredWhen ?? "");
     setDirty(false);
     setProblems({});

@@ -119,6 +119,15 @@ export function useControlEvidence(
     }, "Could not load that check. Select it again to retry.");
   }
 
+  function back() {
+    interaction.current?.abort();
+    setStage("choose");
+    setPreview(undefined);
+    setBusy(false);
+    setError("");
+    if (!choices) void choose();
+  }
+
   function close() {
     interaction.current?.abort();
     setStage("closed");
@@ -141,7 +150,7 @@ export function useControlEvidence(
 
   return {
     page, listBusy, listError, stage, choices, preview, busy, error,
-    loadLinks, choose, inspect, close, attach,
+    loadLinks, choose, inspect, back, close, attach,
     reloadControl: () => act(onReloadControl, "Could not load the current control revision."),
   };
 }

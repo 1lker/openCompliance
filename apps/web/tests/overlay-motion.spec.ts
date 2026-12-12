@@ -814,8 +814,7 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
     await page.route("**/api/remediations?*", (route) => route.fulfill({ json: { tasks: [] } }));
 
     await page.goto(`/controls/${control1.id}?tab=details`);
-    const reviews = page.getByRole("region", { name: "Reviews", exact: true });
-    const recordReviewButton = reviews.getByRole("button", { name: "Record review", exact: true });
+    const recordReviewButton = page.getByRole("button", { name: "Record review", exact: true });
     await expect(recordReviewButton).toBeVisible();
 
     // 1. Chained RecordReviewDrawer -> ControlDefinitionForm -> Cancel restores Record review
@@ -835,15 +834,15 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
     await expect(editDrawer).toHaveCount(0);
     await expect(recordReviewButton).toBeFocused();
 
-    // 2. Set review interval -> ReviewIntervalDialog -> Cancel restores Set review interval
-    const intervalButton = reviews.getByRole("button", { name: "Set review interval", exact: true });
-    await intervalButton.click();
+    // 2. More control actions -> Change review interval -> Cancel restores Record review
+    await page.getByRole("button", { name: "More control actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Change review interval", exact: true }).click();
     const intervalDialog = page.getByRole("dialog", { name: "Set review interval" });
     await expect(intervalDialog).toBeVisible();
     await waitForFiniteAnimations(page);
     await intervalDialog.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(intervalDialog).toHaveCount(0);
-    await expect(intervalButton).toBeFocused();
+    await expect(recordReviewButton).toBeFocused();
   });
 
   test("deferred post-close focus lands on Reload control revision after a 409 conflict closes ManualEvidenceForm", async ({ page }) => {
@@ -857,10 +856,11 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
     });
 
     await page.goto(`/controls/${control1.id}`);
-    const section = page.getByRole("region", { name: "Manual evidence", exact: true });
-    await expect(section).toBeVisible();
+    const itemsSection = page.getByRole("region", { name: "Evidence items", exact: true });
+    await expect(itemsSection).toBeVisible();
 
-    await section.getByRole("button", { name: "Record manual evidence", exact: true }).click();
+    await itemsSection.getByRole("button", { name: "Add evidence", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Record manual evidence", exact: true }).click();
     const form = page.getByRole("dialog", { name: "Record manual evidence", exact: true });
     await expect(form).toBeVisible();
     await waitForFiniteAnimations(page);
@@ -872,6 +872,7 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
     await form.getByRole("button", { name: "Save manual evidence", exact: true }).click();
 
     await expect(form).toHaveCount(0);
+    const section = page.getByRole("region", { name: "Manual evidence", exact: true });
     const reloadButton = section.getByRole("button", { name: "Reload control revision", exact: true });
     await expect(reloadButton).toBeVisible();
     await expect(reloadButton).toBeFocused();

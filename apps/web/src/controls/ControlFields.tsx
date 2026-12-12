@@ -1,13 +1,22 @@
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { DateText } from "../ui/DateText";
+import { InlineFacts, TightStack } from "../ui/layout";
 import { DueText } from "../ui/status/DueText";
-import { FRESHNESS_LABELS, FreshnessText } from "../ui/status/FreshnessText";
 import { StatusMark, type StatusTextSize } from "../ui/status/StatusMark";
+import { ControlHealthMark } from "./ControlHealthMark";
 import type { Control } from "./transport";
+
+export { ControlHealthMark };
 
 export function applicabilityLabel(control: Control) {
   return control.applicability === "applicable" ? "Applicable" : "Excluded";
+}
+
+export function formatReviewInterval(months: number | null | undefined): string | null {
+  if (months == null) return null;
+  if (months % 12 === 0) return months === 12 ? "Every year" : `Every ${months / 12} years`;
+  return months === 1 ? "Every month" : `Every ${months} months`;
 }
 
 /**
@@ -27,10 +36,15 @@ export function NextReview({
   control,
   compact = false,
   size = "body",
+  showInterval = false,
+  stacked = true,
 }: {
   control: Control;
   compact?: boolean;
   size?: StatusTextSize;
+  showInterval?: boolean;
+  /** Puts the interval under the date; otherwise both share one line. */
+  stacked?: boolean;
 }) {
   const date = nextReviewDate(control);
   const state = control.reviewState === "overdue"
@@ -52,31 +66,34 @@ export function NextReview({
       />
     );
   }
-  return <DueText date={date} state={state} noDateText="No review date" size={size} />;
+  const due = <DueText date={date} state={state} noDateText="No review date" size={size} />;
+  const interval = showInterval ? formatReviewInterval(control.reviewIntervalMonths) : null;
+  if (!interval) return due;
+  if (!stacked) {
+    return <InlineFacts tone="body" items={[due, interval]} />;
+  }
+  return (
+    <TightStack>
+      {due}
+      <Text type="supporting" color="secondary">{interval}</Text>
+    </TightStack>
+  );
 }
 
 /**
- * Whether the control has current evidence, from the server's freshness calculation. Register cells
- * pass `compact` to show the short state without its collection date; the peek keeps the date.
+ * Shared server-computed control health shown identically in register, peek, and record header.
+ * Register cells pass `compact` to show the short state without its date or count.
  */
 export function ControlEvidenceState({
   control,
   compact = false,
-  size = "body",
+  stacked = false,
+  size,
 }: {
   control: Control;
   compact?: boolean;
+  stacked?: boolean;
   size?: StatusTextSize;
 }) {
-  if (!control.freshness) {
-    return <Text type={size} color="secondary">Not available</Text>;
-  }
-  if (compact) {
-    const { state } = control.freshness;
-    const label = FRESHNESS_LABELS[state];
-    if (state === "current") return <StatusMark form="done" label={label} size={size} />;
-    if (state === "stale") return <StatusMark form="attention" label={label} size={size} />;
-    return <StatusMark form="plain" icon={state === "due_soon" ? "clock" : "oc:evidenceNeverProvided"} label={label} size={size} />;
-  }
-  return <FreshnessText state={control.freshness.state} date={control.freshness.date} size={size} />;
+  return <ControlHealthMark control={control} compact={compact} stacked={stacked && !compact} size={size} />;
 }

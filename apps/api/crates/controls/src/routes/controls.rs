@@ -28,6 +28,14 @@ pub(super) fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
+            "/controls/{id}/retire",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::retirement::retire,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
             "/controls/evidence-requests",
             route_guard::post(
                 Members(MANAGE_PROGRAM),
@@ -98,6 +106,13 @@ pub(super) fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
+            "/controls/{id}/framework-references/{reference_id}",
+            route_guard::delete(
+                Members(MANAGE_PROGRAM),
+                control_register::framework_references::remove,
+            ),
+        )
+        .route(
             "/controls/{id}/prowler-evidence",
             route_guard::get(Members(OWN_CONTROLS), control_register::prowler::list)
                 .post(Members(OWN_CONTROLS), control_register::prowler::attach)
@@ -111,6 +126,13 @@ pub(super) fn routes() -> ApiRoutes {
                     control_register::scope_links::attach,
                 )
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/controls/{id}/scope-links/{link_id}",
+            route_guard::delete(
+                Members(MANAGE_PROGRAM),
+                control_register::scope_links::remove,
+            ),
         )
         .route(
             "/controls/{id}/evidence-requests",
