@@ -127,7 +127,7 @@ export function RecentChecks({ overview }: { overview: Overview }) {
                 ? `${check.title} ${check.repository} ${SELF_REPORTED}`
                 : `${check.title} ${check.repository}`}
               status={<CheckResultBadge result={check.status} />}
-              meta={(
+              body={(
                 <InlineFacts
                   items={[
                     subject,

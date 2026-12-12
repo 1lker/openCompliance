@@ -166,6 +166,22 @@ test("shows real check totals and links directly to recent evidence", async ({ p
   await expect(page.getByRole("table", { name: "Checks", exact: true })).toBeVisible();
 });
 
+test("keeps the whole time of a recent check in its row beside the longest repository name", { tag: "@narrow" }, async ({ page }) => {
+  const repository = `northwind-platform-engineering/${"payments-settlement-".repeat(4)}service`;
+  await page.route(overviewPath, (route) => route.fulfill({
+    json: summarizeOverview([{ ...failedCheck, id: "check-long-repository", repository }]),
+  }));
+  await page.goto("/");
+
+  const row = page.getByRole("region", { name: "Recent checks", exact: true }).getByRole("listitem").first();
+  const time = row.locator("time");
+  await expect(time).toHaveText(/14:20 UTC$/);
+  const rowBox = await row.boundingBox();
+  const timeBox = await time.boundingBox();
+  if (!rowBox || !timeBox) throw new Error("The row and its time have a box");
+  expect(timeBox.x + timeBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width);
+});
+
 test("shows the selected check and exposes its evidence at this width", async ({ page }) => {
   await routeChecks(page, (route) => route.fulfill({ json: { checks: sampleChecks } }));
   await page.goto(evidencePath);
