@@ -839,9 +839,12 @@ async fn preview_sign_in_and_plain_http_hints_are_distinct_and_use_workspace_wor
         "must not leak 'Shared installs'"
     );
 
-    let tls_probe =
-        tls::certificate_trusting("http://example.test", Threshold::Unset, RootCertStore::empty())
-            .await;
+    let tls_probe = tls::certificate_trusting(
+        "http://example.test",
+        Threshold::Unset,
+        RootCertStore::empty(),
+    )
+    .await;
     assert_probe(
         &tls_probe,
         ProbeId::TlsCertificate,
