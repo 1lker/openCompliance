@@ -352,7 +352,7 @@ test("check, external-finding, and vendor-finding fix tasks open in place; contr
   await vendorDrawer.getByRole("button", { name: "Cancel", exact: true }).last().click();
   await expect(vendorDrawer).toHaveCount(0);
 
-  await expect(page.getByRole("row").filter({ hasText: controlReview.title }).getByRole("link", { name: "Open item", exact: true }))
+  await expect(page.getByRole("row").filter({ hasText: controlReview.title }).getByRole("link", { name: "Open task", exact: true }))
     .toHaveAttribute("href", "/controls?control=12&revision=1");
 
   await page.getByRole("row").filter({ hasText: unowned.title }).getByRole("link", { name: "Assign owner", exact: true }).click();

@@ -368,7 +368,7 @@ test(
     await expect(selectedCheckLink).toHaveAttribute("aria-current", "true");
 
     const detail = page.getByRole("article", { name: failedCheck.title, exact: true });
-    const createButton = detail.getByRole("button", { name: "Create redacted derivative", exact: true });
+    const createButton = detail.getByRole("button", { name: "Create redacted copy", exact: true });
     await expect(createButton).toBeVisible();
 
     const initial = page.viewportSize() ?? DESKTOP;
@@ -392,7 +392,7 @@ test(
 
     await createButton.click();
 
-    const drawer = page.getByRole("dialog", { name: "Create redacted derivative", exact: true });
+    const drawer = page.getByRole("dialog", { name: "Create redacted copy", exact: true });
     await expect(drawer).toBeVisible();
     await waitForFiniteAnimations(page);
 
@@ -596,7 +596,7 @@ for (const { reader, act } of [
     act: async (page: Page) => {
       await page
         .getByRole("article", { name: failedCheck.title, exact: true })
-        .getByRole("button", { name: "Create redacted derivative", exact: true })
+        .getByRole("button", { name: "Create redacted copy", exact: true })
         .focus();
     },
   },

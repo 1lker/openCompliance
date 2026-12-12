@@ -1,0 +1,526 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { Check, WorkspaceAccess } from "../src/api";
+import type { MyWork, WorkGroup } from "../src/my-work/transport";
+import { routeChecks } from "./support/checkRoutes";
+import { person } from "./support/people";
+
+const operator: WorkspaceAccess = {
+  workspaceId: "northwind",
+  memberId: "priya-shah",
+  role: "operator",
+};
+const secondOperator = { id: "marco-alvarez", displayName: "Marco Alvarez", active: true };
+const priya = { id: "priya-shah", displayName: "Priya Shah", active: true };
+const DIGEST = `sha256:${"a".repeat(64)}`;
+const REDACTED_DIGEST = `sha256:${"b".repeat(64)}`;
+const CHECKED_AT = "2026-12-10T10:00:00Z";
+const emptyGroup: WorkGroup = { total: 0, items: [], nextCursor: null };
+
+async function routeBase(page: Page, checks: Check[]) {
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/workspace/members*", (route) => route.fulfill({
+    json: {
+      access: operator,
+      members: [
+        { memberId: priya.id, displayName: priya.displayName, role: "operator", active: true, presets: [] },
+        { memberId: secondOperator.id, displayName: secondOperator.displayName, role: "operator", active: true, presets: [] },
+      ],
+      nextAfter: null,
+    },
+  }));
+  await page.route("**/api/workspace/assignment-members*", (route) => route.fulfill({
+    json: {
+      access: operator,
+      members: [
+        { memberId: priya.id, displayName: priya.displayName, role: "operator" },
+        { memberId: secondOperator.id, displayName: secondOperator.displayName, role: "operator" },
+      ],
+    },
+  }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks } }));
+  await page.route("**/api/evidence-retention/record-status*", (route) => route.fulfill({
+    json: {
+      access: operator,
+      evidenceClass: "connector_receipts",
+      recordId: checks[0]?.id ?? "",
+      retentionDueAt: null,
+      blockers: [],
+    },
+  }));
+  await page.route("**/api/checks/*/review*", (route) => {
+    const checkId = decodeURIComponent(new URL(route.request().url()).pathname.split("/")[3] ?? "");
+    const check = checks.find((item) => item.id === checkId) ?? checks[0]!;
+    return route.fulfill({
+      json: {
+        access: operator,
+        checkId: check.id,
+        evidenceRevisionDigest: DIGEST,
+        evidence: check,
+        disposition: "pending_review",
+        dispositionHistory: [],
+        followUps: [],
+      },
+    });
+  });
+  await page.route("**/api/checks/*/revisions/*/redactions*", (route) => route.fulfill({
+    json: { access: operator, originalDigest: DIGEST, redactions: [], nextBefore: null },
+  }));
+  await page.route("**/api/checks/*/exceptions*", (route) => route.fulfill({
+    json: {
+      access: operator,
+      checkId: checks[0]?.id ?? "",
+      evidenceRevisionDigest: DIGEST,
+      eligible: true,
+      exception: null,
+      earlier: [],
+      earlierNextBefore: null,
+      latestExpiresAt: "2027-06-10T00:00:00Z",
+      maximumMonths: 6,
+      coveredBy: null,
+      proposalWaitsFor: null,
+    },
+  }));
+}
+
+test("failed GitHub check gets an owner on the shared path, opens in My work side panel, and links to GitHub", async ({ page }) => {
+  const githubCheck: Check = {
+    id: "gh-102",
+    title: "Pull request #102 change approval",
+    description: "Pull request #102 was merged at commit aaaaaaa, but approval from octocat was for an earlier commit bbbbbbb.",
+    repository: "example/approval-demo",
+    checkedAt: CHECKED_AT,
+    status: "failed",
+    rule: "An independent reviewer approves the final pull request head commit.",
+    observations: [
+      {
+        id: "obs-1",
+        label: "Pull request head",
+        detail: "Merged commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        recordedAt: CHECKED_AT,
+        source: "https://github.com/example/approval-demo/pull/102",
+      },
+    ],
+    source: {
+      provider: "github",
+      ruleId: "github.change-approval",
+      targetName: "example/approval-demo",
+      coverage: "complete",
+      coverageReasons: [],
+      health: "verified",
+    },
+  };
+
+  await routeBase(page, [githubCheck]);
+
+  let currentTask: Record<string, unknown> | null = null;
+  const assignRequests: Array<Record<string, unknown>> = [];
+
+  await page.route("**/api/remediations/due-dates*", (route) => route.fulfill({
+    json: {
+      discoveredOn: "2026-12-10",
+      today: "2026-12-12",
+      defaults: [
+        { severity: "critical", dueOn: "2026-12-19" },
+        { severity: "high", dueOn: "2027-01-09" },
+        { severity: "medium", dueOn: "2027-03-10" },
+        { severity: "low", dueOn: "2027-06-08" },
+      ],
+    },
+  }));
+
+  await page.route("**/api/remediations", async (route) => {
+    const req = route.request();
+    if (req.method() === "GET") {
+      return route.fulfill({
+        json: {
+          workspaceId: operator.workspaceId,
+          memberId: operator.memberId,
+          tasks: currentTask ? [currentTask] : [],
+          nextBefore: null,
+        },
+      });
+    }
+    const body = req.postDataJSON() as Record<string, unknown>;
+    assignRequests.push(body);
+    const chosenOwner = body.ownerMemberId === secondOperator.id ? secondOperator : priya;
+    currentTask = {
+      id: "301",
+      sourceKind: "connector_check",
+      sourceId: githubCheck.id,
+      checkId: githubCheck.id,
+      title: githubCheck.title,
+      provider: "github",
+      failedAt: CHECKED_AT,
+      owner: chosenOwner,
+      unowned: false,
+      severity: body.severity ?? "high",
+      defaultDueOn: "2027-01-09",
+      dueOn: body.dueOn ?? "2027-01-09",
+      dueReason: null,
+      overdue: false,
+      status: "open",
+      closedBy: null,
+      fixDocument: null,
+      fixedAt: null,
+      fixedBy: null,
+      selfVerified: false,
+      fixerMayVerify: false,
+      verifiedAt: null,
+      verifiedBy: null,
+      checkDetail: {
+        result: "failed",
+        description: githubCheck.description,
+        observations: githubCheck.observations.map(({ label, detail, recordedAt }) => ({ label, detail, recordedAt })),
+      },
+      history: [
+        {
+          kind: "assigned",
+          actor: priya,
+          owner: chosenOwner,
+          recordedAt: "2026-12-12T09:00:00Z",
+          severity: body.severity ?? "high",
+          dueOn: body.dueOn ?? "2027-01-09",
+          note: null,
+          fixDocument: null,
+        },
+      ],
+    };
+    return route.fulfill({ status: 201, json: currentTask });
+  });
+
+  await page.route("**/api/remediations?*", (route) => route.fulfill({
+    json: {
+      workspaceId: operator.workspaceId,
+      memberId: operator.memberId,
+      tasks: currentTask ? [currentTask] : [],
+      nextBefore: null,
+    },
+  }));
+
+  await page.route("**/api/remediations/301", (route) => {
+    if (!currentTask) return route.fulfill({ status: 404, json: { error: "not_found" } });
+    return route.fulfill({ json: currentTask });
+  });
+
+  await page.route("**/api/my-work*", (route) => {
+    const queue: MyWork = {
+      access: operator,
+      asOf: "2026-12-12T09:00:00Z",
+      dueSoonDays: 7,
+      asked: ["remediation_task"],
+      groups: {
+        overdue: emptyGroup,
+        waiting: emptyGroup,
+        dueSoon: emptyGroup,
+        upcoming: {
+          total: currentTask ? 1 : 0,
+          items: currentTask ? [{
+            kind: "remediation_task",
+            primaryAction: "open_check",
+            id: "301",
+            parentId: null,
+            revision: null,
+            checkId: githubCheck.id,
+            evidenceRevisionDigest: null,
+            title: githubCheck.title,
+            detail: "example/approval-demo",
+            dueOn: "2027-01-09",
+            waitingSince: null,
+            count: 1,
+            owner: person(priya.id, priya.displayName),
+          }] : [],
+          nextCursor: null,
+        },
+        noDate: emptyGroup,
+      },
+    };
+    return route.fulfill({ json: queue });
+  });
+
+  await page.route("**/api/github/connection", (route) => route.fulfill({
+    json: {
+      access: operator,
+      configured: false,
+      connected: false,
+      appCreation: { available: true, callbackUrl: "http://127.0.0.1/callback" },
+    },
+  }));
+
+  await page.goto("/evidence?check=gh-102");
+  const remediation = page.getByRole("region", { name: "Remediation", exact: true });
+  await expect(remediation).toBeVisible();
+  await expect(remediation.getByRole("button", { name: "Assign owner", exact: true })).toBeVisible();
+
+  await remediation.getByRole("button", { name: "Assign owner", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Assign owner", exact: true });
+  await drawer.getByRole("combobox", { name: /^Owner/ }).click();
+  await page.getByRole("option", { name: /Priya Shah/ }).click();
+  await drawer.getByRole("radio", { name: /High/ }).check();
+  await drawer.getByRole("button", { name: "Assign owner", exact: true }).click();
+
+  await expect(drawer).toBeHidden();
+  expect(assignRequests).toHaveLength(1);
+  expect(assignRequests[0]).toMatchObject({
+    sourceKind: "connector_check",
+    sourceId: "gh-102",
+    ownerMemberId: "priya-shah",
+    severity: "high",
+  });
+
+  // Open task uses inline OwnerField rather than a separate Change owner drawer button.
+  await expect(remediation.getByRole("button", { name: "Change owner", exact: true })).toHaveCount(0);
+  await expect(remediation.getByRole("combobox", { name: /Owner: Priya Shah/ })).toBeVisible();
+
+  // Navigate to My work and open the remediation task in a non-modal side panel with a connector link.
+  await page.goto("/my-work");
+  await page.getByRole("link", { name: githubCheck.title }).click();
+  const sidePanel = page.getByRole("dialog", { name: githubCheck.title });
+  await expect(sidePanel).toBeVisible();
+  await expect(sidePanel).not.toHaveAttribute("aria-modal", "true");
+  await expect(sidePanel.getByRole("button", { name: "Close", exact: true })).toHaveCount(1);
+
+  const connectorLink = sidePanel.getByRole("link", { name: "Open GitHub", exact: true });
+  await expect(connectorLink).toHaveAttribute("href", "/github");
+  await connectorLink.click();
+  await expect(page).toHaveURL(/\/github$/);
+});
+
+test("proposer withdraws a pending check exception and can propose again", async ({ page }) => {
+  const failedCheck: Check = {
+    id: "chk-exc-1",
+    title: "DMARC failure report address",
+    description: "Inherited DMARC record from example.com has no failure report (ruf) address.",
+    repository: "sub.example.com",
+    checkedAt: CHECKED_AT,
+    status: "failed",
+    rule: "DMARC records should specify a failure report address.",
+    observations: [],
+    source: {
+      provider: "email_domain",
+      ruleId: "email-domain-dmarc-failure-address",
+      targetName: "sub.example.com",
+      coverage: "complete",
+      coverageReasons: [],
+      health: "verified",
+    },
+  };
+
+  await routeBase(page, [failedCheck]);
+
+  let currentException: Record<string, unknown> = {
+    id: "501",
+    checkId: failedCheck.id,
+    ownerMemberId: priya.id,
+    owner: priya,
+    proposedByMemberId: priya.id,
+    proposedBy: priya,
+    proposedAt: "2026-12-11T10:00:00Z",
+    reasonCode: "RESIDUAL_RISK_WITHIN_APPETITE",
+    reason: "Wrong expiry entered by mistake.",
+    expiresAt: "2027-01-10T00:00:00Z",
+    state: "pending",
+    decision: null,
+    withdrawal: null,
+  };
+  const withdrawRequests: Array<Record<string, unknown>> = [];
+
+  await page.route("**/api/remediations*", (route) => route.fulfill({
+    json: { workspaceId: operator.workspaceId, memberId: operator.memberId, tasks: [], nextBefore: null },
+  }));
+
+  await page.route("**/api/checks/chk-exc-1/exceptions/501/withdraw", (route) => {
+    withdrawRequests.push(route.request().postDataJSON() as Record<string, unknown>);
+    currentException = {
+      ...currentException,
+      state: "withdrawn",
+      withdrawal: {
+        withdrawnByMemberId: priya.id,
+        withdrawnBy: priya,
+        withdrawnAt: "2026-12-12T09:05:00Z",
+      },
+    };
+    return route.fulfill({
+      status: 200,
+      json: {
+        access: operator,
+        checkId: failedCheck.id,
+        evidenceRevisionDigest: DIGEST,
+        eligible: true,
+        exception: currentException,
+        earlier: [],
+        earlierNextBefore: null,
+        latestExpiresAt: "2027-06-10T00:00:00Z",
+        maximumMonths: 6,
+        coveredBy: null,
+        proposalWaitsFor: null,
+      },
+    });
+  });
+
+  await page.route("**/api/checks/chk-exc-1/exceptions?*", (route) => route.fulfill({
+    json: {
+      access: operator,
+      checkId: failedCheck.id,
+      evidenceRevisionDigest: DIGEST,
+      eligible: true,
+      exception: currentException,
+      earlier: [],
+      earlierNextBefore: null,
+      latestExpiresAt: "2027-06-10T00:00:00Z",
+      maximumMonths: 6,
+      coveredBy: null,
+      proposalWaitsFor: null,
+    },
+  }));
+
+  await page.goto("/evidence?check=chk-exc-1");
+  const governance = page.getByRole("region", { name: "Exception governance", exact: true });
+  await expect(governance).toBeVisible();
+
+  const withdrawBtn = governance.getByRole("button", { name: "Withdraw proposal", exact: true });
+  await expect(withdrawBtn).toBeVisible();
+  await withdrawBtn.click();
+
+  const confirm = page.getByRole("alertdialog", { name: "Withdraw exception proposal?" });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "Withdraw proposal", exact: true }).click();
+  await expect(confirm).toBeHidden();
+
+  expect(withdrawRequests).toHaveLength(1);
+  expect(withdrawRequests[0]).toMatchObject({
+    workspaceId: operator.workspaceId,
+    memberId: operator.memberId,
+    evidenceRevisionDigest: DIGEST,
+  });
+
+  await expect(governance.getByText("Withdrawn", { exact: true })).toBeVisible();
+  await expect(governance.getByRole("button", { name: "Withdraw proposal", exact: true })).toHaveCount(0);
+  await expect(governance.getByRole("button", { name: "Propose exception", exact: true })).toBeVisible();
+});
+
+test("created redacted copy can be viewed in side panel, downloaded, and its fingerprint copied", async ({ page }) => {
+  const failedCheck: Check = {
+    id: "chk-red-1",
+    title: "SPF record published",
+    description: "No SPF record is published at sub.example.com.",
+    repository: "sub.example.com",
+    checkedAt: CHECKED_AT,
+    status: "failed",
+    rule: "Sending domains must publish one SPF TXT record.",
+    observations: [
+      {
+        id: "obs-spf-1",
+        label: "SPF record",
+        detail: "internal-host@sub.example.com",
+        recordedAt: CHECKED_AT,
+        source: "DNS TXT sub.example.com",
+      },
+    ],
+    source: {
+      provider: "email_domain",
+      ruleId: "email-domain-spf-record-published",
+      targetName: "sub.example.com",
+      coverage: "complete",
+      coverageReasons: [],
+      health: "verified",
+    },
+  };
+
+  await routeBase(page, [failedCheck]);
+  await page.route("**/api/remediations*", (route) => route.fulfill({
+    json: { workspaceId: operator.workspaceId, memberId: operator.memberId, tasks: [], nextBefore: null },
+  }));
+
+  let createdRedaction: Record<string, unknown> | null = null;
+  let downloadCalls = 0;
+
+  await page.route("**/api/checks/chk-red-1/revisions/*/redactions*", (route) => {
+    const req = route.request();
+    if (req.method() === "POST") {
+      const body = req.postDataJSON() as { redactedFields: string[]; reason: string };
+      createdRedaction = {
+        id: "77",
+        targetKind: "check_receipt",
+        checkId: failedCheck.id,
+        evidenceRevisionDigest: DIGEST,
+        originalDigest: DIGEST,
+        redactedDigest: REDACTED_DIGEST,
+        redactedFields: body.redactedFields,
+        reason: body.reason,
+        createdAt: "2026-12-12T09:10:00Z",
+        createdBy: priya,
+      };
+      return route.fulfill({ status: 201, json: { access: operator, redaction: createdRedaction } });
+    }
+    return route.fulfill({
+      json: {
+        access: operator,
+        originalDigest: DIGEST,
+        redactions: createdRedaction ? [createdRedaction] : [],
+        nextBefore: null,
+      },
+    });
+  });
+
+  await page.route("**/api/checks/chk-red-1/revisions/*/redactions/77/download", (route) => {
+    downloadCalls += 1;
+    return route.fulfill({
+      status: 200,
+      headers: {
+        "content-type": "application/json",
+        "content-disposition": 'attachment; filename="check-chk-red-1-redacted-77.json"',
+        "x-content-redacted": "true",
+        "x-original-digest": DIGEST,
+        "x-redacted-digest": REDACTED_DIGEST,
+      },
+      body: JSON.stringify({
+        id: failedCheck.id,
+        title: failedCheck.title,
+        repository: failedCheck.repository,
+        description: failedCheck.description,
+        rule: failedCheck.rule,
+        status: "failed",
+        observations: [
+          {
+            id: "obs-spf-1",
+            label: "SPF record",
+            detail: "[REDACTED]",
+            recordedAt: CHECKED_AT,
+            source: "DNS TXT sub.example.com",
+          },
+        ],
+      }, null, 2),
+    });
+  });
+
+  await page.goto("/evidence?check=chk-red-1");
+  const region = page.getByRole("region", { name: "Redacted copies", exact: true });
+  await expect(region).toBeVisible();
+
+  await region.getByRole("button", { name: "Create redacted copy", exact: true }).click();
+  const createDrawer = page.getByRole("dialog", { name: "Create redacted copy", exact: true });
+  await createDrawer.getByLabel("Reason").fill("Mask internal observation details for external share");
+  await createDrawer.getByRole("button", { name: "Create redacted copy", exact: true }).click();
+  await expect(createDrawer).toBeHidden();
+
+  await expect(region.getByRole("button", { name: /Copy redacted copy fingerprint/ })).toBeVisible();
+  await expect(region.getByRole("button", { name: "View redacted copy 77" })).toBeVisible();
+  await expect(region.getByRole("button", { name: "Download redacted copy 77" })).toBeVisible();
+
+  // View redacted copy in non-modal side panel.
+  await region.getByRole("button", { name: "View redacted copy 77" }).click();
+  const viewPanel = page.getByRole("dialog", { name: "Redacted copy", exact: true });
+  await expect(viewPanel).toBeVisible();
+  await expect(viewPanel).not.toHaveAttribute("aria-modal", "true");
+  await expect(viewPanel.getByText("[REDACTED]")).toBeVisible();
+
+  // Download redacted copy from the panel.
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    viewPanel.getByRole("button", { name: "Download", exact: true }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("check-chk-red-1-redacted-77.json");
+  expect(downloadCalls).toBeGreaterThanOrEqual(2);
+});

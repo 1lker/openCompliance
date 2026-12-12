@@ -111,7 +111,7 @@ test("an operator assigns an owner, a severity and a different due date with a r
   await drawer.getByRole("button", { name: "Assign owner", exact: true }).click();
 
   await expect(drawer).toHaveCount(0);
-  await expect(remediation.getByRole("button", { name: "Change owner", exact: true })).toBeFocused();
+  await expect(remediation.getByRole("heading", { name: "Remediation" })).toBeFocused();
   expect(writes).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.any(String),
     sourceKind: "connector_check", sourceId: check.id, ownerMemberId: owner.id, severity: "high", dueOn: "2037-01-15",
     dueReason: task.dueReason }]);
@@ -174,16 +174,12 @@ test("a later failing run of the same subject shows the open task, and changing 
   await expect(remediation.locator(`time[datetime='${subjectTask.failedAt}']`)).toBeVisible();
   await expect(remediation.getByRole("listitem")).toHaveCount(subjectTask.history.length);
 
-  await remediation.getByRole("button", { name: "Change owner", exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: "Change owner" });
-  await expect(drawer.getByRole("combobox", { name: /^Due date/ })).toHaveCount(0);
-  await expect(drawer.getByRole("radio")).toHaveCount(0);
-  await expect(drawer.getByText(/^High · fixed when the task was recorded/)).toBeVisible();
-  await expect(chosenPerson(drawer, "Owner")).toHaveText(owner.displayName);
-  await drawer.getByRole("button", { name: "Change owner", exact: true }).click();
-  await expect(drawer).toHaveCount(0);
+  await expect(remediation.getByRole("button", { name: "Change owner", exact: true })).toHaveCount(0);
+  await remediation.getByRole("combobox", { name: `Owner: ${owner.displayName}` }).click();
+  await page.getByRole("option", { name: new RegExp(`^${assigner.displayName}`) }).click();
+  await expect.poll(() => writes.length).toBe(1);
   expect(writes).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.any(String),
-    sourceKind: "connector_check", sourceId: check.id, ownerMemberId: owner.id, severity: "high" }]);
+    sourceKind: "connector_check", sourceId: check.id, ownerMemberId: assigner.id, severity: "high" }]);
 });
 
 test("a task fixed by a later complete passing run reads as verified, linked to that run, with no action", async ({ page }) => {
@@ -215,7 +211,7 @@ test("a task whose owner left has no owner and an overdue task says so", async (
   await expect(ownerSlot).not.toContainText(owner.displayName);
   await expect(remediation.getByRole("list", { name: "Task history" })).toContainText(owner.displayName);
   await expect(remediation.locator("time[datetime='2026-11-20']").first()).toBeVisible();
-  await expect(remediation.getByRole("button", { name: "Change owner", exact: true })).toBeVisible();
+  await expect(remediation.getByRole("combobox", { name: "Owner: No owner" })).toBeVisible();
 });
 
 test("an open connector task with no owner reads No owner in the owner slot and keeps the former owner in history", async ({ page }) => {

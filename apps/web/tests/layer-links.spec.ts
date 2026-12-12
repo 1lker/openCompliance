@@ -15,7 +15,6 @@ import { person } from "./support/people";
 import { notifications, PROMPT_TOAST_DISMISS_MS } from "./support/toast";
 
 type Pack = components["schemas"]["PackSummary"];
-type EmailDomainsState = components["schemas"]["EmailDomains"];
 type SetupCheck = components["schemas"]["SetupCheck"];
 
 const operator: WorkspaceAccess = {
@@ -623,14 +622,6 @@ test("remediation task drawer omits Open request on that request's detail page a
 
 test("menu links navigate inside the app at desktop and narrow viewports", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
-  const emailDomains: EmailDomainsState = {
-    access: operator,
-    resolver: "the system resolver",
-    domains: [],
-    schedule: null,
-    running: false,
-    lastRun: null,
-  };
   const setupCheck: SetupCheck = {
     access: operator,
     checkedAt: "2026-12-03T09:30:00Z",
@@ -638,13 +629,23 @@ test("menu links navigate inside the app at desktop and narrow viewports", { tag
     probes: [{ id: "active_operator", status: "ok", code: "operator_present" }],
     nextStep: "open_evidence",
   };
-  await page.route(/\/api\/email-domains(?:\?|$)/, (route) => route.fulfill({ json: emailDomains }));
+  await page.route("**/api/connectors/slack", (route) => route.fulfill({
+    json: {
+      access: operator,
+      configured: false,
+      connected: false,
+      running: false,
+      schedule: null,
+      lastRun: null,
+      workspaces: [],
+    },
+  }));
   await page.route(/\/api\/workspace\/setup-check(?:\?|$)/, (route) => route.fulfill({ json: setupCheck }));
   await page.route("**/api/handoff-signing-keys", (route) =>
     route.fulfill({ json: { access: operator, configured: true, keys: [], nextAfter: null } }));
 
-  await page.goto("/email-domains");
-  const actionsButton = page.getByRole("button", { name: "Email domains actions", exact: true });
+  await page.goto("/slack");
+  const actionsButton = page.getByRole("button", { name: "Slack connection actions", exact: true });
   await expect(actionsButton).toBeVisible();
 
   await setWindowMarker(page, "menu-link");

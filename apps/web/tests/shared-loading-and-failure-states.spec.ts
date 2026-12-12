@@ -232,10 +232,11 @@ test("AssignedPolicies hides duplicate Retry on older-page failure and recovers 
   expect(olderAttempts).toBe(2);
 });
 
-test("OverviewRemediationSection renders PageFailure with Retry on scheduled-runs load failure and recovers on Retry", async ({ page }) => {
-  let failSchedule = true;
-  let scheduleReadsAfterFlip = 0;
+test("Fixes in progress on Home uses Home's shared PageFailure banner on load failure and recovers on Retry", async ({ page }) => {
+  let failTasks = true;
+  let readsAfterFlip = 0;
 
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/overview", (route) => route.fulfill({
@@ -259,181 +260,60 @@ test("OverviewRemediationSection renders PageFailure with Retry on scheduled-run
       ],
     },
   }));
-  await page.route(/\/api\/remediations\/github(?:\?|$)/, (route) => route.fulfill({
-    json: {
-      workspaceId: operator.workspaceId,
-      memberId: operator.memberId,
-      tasks: [],
-      nextBefore: null,
-    },
-  }));
-  await page.route(/\/api\/connectors\/github\/schedule(?:\?|$)/, (route) => {
-    if (failSchedule) {
+  await page.route("**/api/remediations", (route) => {
+    if (failTasks) {
       return route.fulfill({ status: 500, json: { error: "internal_error" } });
     }
-    scheduleReadsAfterFlip += 1;
+    readsAfterFlip += 1;
     return route.fulfill({
       json: {
-        configured: true,
-        requiresScopeRefresh: false,
         workspaceId: operator.workspaceId,
         memberId: operator.memberId,
+        tasks: [{
+          id: "45",
+          sourceKind: "connector_check",
+          sourceId: "check-45",
+          checkId: "check-45",
+          title: "Service change approval",
+          provider: "github",
+          failedAt: "2026-12-07T14:05:00Z",
+          owner: { id: operator.memberId, displayName: "Ilker Yoru", active: true },
+          unowned: false,
+          severity: "high",
+          defaultDueOn: "2027-01-06",
+          dueOn: "2027-01-06",
+          dueReason: null,
+          overdue: false,
+          status: "open",
+          closedBy: null,
+          fixDocument: null,
+          fixedAt: null,
+          fixedBy: null,
+          selfVerified: false,
+          fixerMayVerify: false,
+          verifiedAt: null,
+          verifiedBy: null,
+          checkDetail: null,
+          history: [],
+        }],
         nextBefore: null,
-        runs: [
-          {
-            id: "run-902",
-            dueAt: "2026-12-07T14:00:00Z",
-            observedAt: "2026-12-07T14:05:00Z",
-            windowFrom: "2026-12-06T14:00:00Z",
-            windowUntil: "2026-12-07T14:00:00Z",
-            ruleVersion: "github.change-approval@1",
-            complete: true,
-            result: "failed",
-            reason: null,
-            sourceScope: { installationId: "inst-1", repositoryId: "repo-1" },
-            checkIds: ["check-45"],
-            checks: [
-              {
-                id: "check-45",
-                title: "Service change approval",
-                repository: "northwind/billing-api",
-                checkedAt: "2026-12-07T14:05:00Z",
-                status: "failed",
-              },
-            ],
-          },
-        ],
       },
     });
   });
-  await page.route("**/api/workspace/members?*", (route) => route.fulfill({
-    json: memberPage(operator, [[operator.memberId, "Ilker Yoru"]]),
-  }));
 
   await page.goto("/");
-  const region = page.getByRole("region", { name: "GitHub remediations" });
-  await expect(region).toBeVisible();
-  await region.getByRole("button", { name: "Assign failed run" }).click();
-
-  const alert = region.getByRole("alert").filter({ hasText: /Could not load scheduled runs/i });
+  const alert = page.getByRole("alert").filter({ hasText: /fixes in progress/i });
   await expect(alert).toBeVisible();
-  const retry = region.getByRole("button", { name: "Retry" });
+  const retry = page.getByRole("button", { name: "Retry", exact: true });
   await expect(retry).toBeVisible();
 
-  failSchedule = false;
+  failTasks = false;
   await retry.click();
 
   await expect(alert).toHaveCount(0);
-  await expect(region.getByRole("form", { name: "Assign failed scheduled run" })).toBeVisible();
-  expect(scheduleReadsAfterFlip).toBeGreaterThanOrEqual(1);
-});
-
-test("OverviewAssignPanel shows one PageFailure refresh banner without stacking when refreshing cached runs fails, and Retry recovers", async ({ page }) => {
-  let failSchedule = false;
-  let remediationReads = 0;
-  let scheduleReads = 0;
-
-  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
-  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route("**/api/overview", (route) => route.fulfill({
-    json: {
-      access: operator,
-      total: 1,
-      passed: 0,
-      failed: 1,
-      insufficientEvidence: 0,
-      tenantCount: 0,
-      repositoryCount: 1,
-      latestCheckedAt: "2026-12-07T14:05:00Z",
-      recentChecks: [
-        {
-          id: "check-45",
-          title: "Service change approval",
-          repository: "northwind/billing-api",
-          checkedAt: "2026-12-07T14:05:00Z",
-          status: "failed",
-        },
-      ],
-    },
-  }));
-  await page.route(/\/api\/remediations\/github(?:\?|$)/, (route) => {
-    remediationReads += 1;
-    return route.fulfill({
-      json: {
-        workspaceId: operator.workspaceId,
-        memberId: operator.memberId,
-        tasks: [],
-        nextBefore: null,
-      },
-    });
-  });
-  await page.route(/\/api\/connectors\/github\/schedule(?:\?|$)/, (route) => {
-    scheduleReads += 1;
-    if (failSchedule) {
-      return route.fulfill({ status: 503, json: { error: "unavailable" } });
-    }
-    return route.fulfill({
-      json: {
-        configured: true,
-        requiresScopeRefresh: false,
-        workspaceId: operator.workspaceId,
-        memberId: operator.memberId,
-        nextBefore: null,
-        runs: [
-          {
-            id: "run-902",
-            dueAt: "2026-12-07T14:00:00Z",
-            observedAt: "2026-12-07T14:05:00Z",
-            windowFrom: "2026-12-06T14:00:00Z",
-            windowUntil: "2026-12-07T14:00:00Z",
-            ruleVersion: "github.change-approval@1",
-            complete: true,
-            result: "failed",
-            reason: null,
-            sourceScope: { installationId: "inst-1", repositoryId: "repo-1" },
-            checkIds: ["check-45"],
-            checks: [
-              {
-                id: "check-45",
-                title: "Service change approval",
-                repository: "northwind/billing-api",
-                checkedAt: "2026-12-07T14:05:00Z",
-                status: "failed",
-              },
-            ],
-          },
-        ],
-      },
-    });
-  });
-  await page.route("**/api/workspace/members?*", (route) => route.fulfill({
-    json: memberPage(operator, [[operator.memberId, "Ilker Yoru"]]),
-  }));
-
-  await page.goto("/");
-  const region = page.getByRole("region", { name: "GitHub remediations" });
-  await region.getByRole("button", { name: "Assign failed run" }).click();
-  await expect(region.getByRole("form", { name: "Assign failed scheduled run" })).toBeVisible();
-
-  // Fail a refresh while cached assignable failures exist: only ONE failure banner appears, with Retry.
-  failSchedule = true;
-  await region.getByRole("button", { name: "Refresh", exact: true }).click();
-  await expect(region.getByRole("alert")).toHaveCount(1);
-  await expect(region.locator(".astryx-banner")).toHaveCount(1);
-  await expect(region.getByRole("alert")).toContainText(/Scheduled run list not refreshed/i);
-  await expect(region.getByRole("form", { name: "Assign failed scheduled run" })).toBeVisible();
-  const retry = region.getByRole("button", { name: "Retry", exact: true });
-  await expect(retry).toHaveCount(1);
-
-  const remediationReadsBeforeRetry = remediationReads;
-  const scheduleReadsBeforeRetry = scheduleReads;
-  failSchedule = false;
-  await retry.click();
-
-  await expect(region.getByRole("alert")).toHaveCount(0);
-  await expect(region.locator(".astryx-banner")).toHaveCount(0);
-  expect(scheduleReads).toBe(scheduleReadsBeforeRetry + 1);
-  expect(remediationReads).toBe(remediationReadsBeforeRetry);
+  const region = page.getByRole("region", { name: "Fixes in progress", exact: true });
+  await expect(region.getByText("Service change approval")).toBeVisible();
+  expect(readsAfterFlip).toBeGreaterThanOrEqual(1);
 });
 
 test("ProcessingActivityLinksPicker renders PageFailure kind denied when linked register choices are out of scope", async ({ page }) => {

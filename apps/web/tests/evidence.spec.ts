@@ -209,12 +209,12 @@ test("a review is named by its reviewer's login, and one recorded before logins 
   const namedDetails = page.getByRole("article", { name: named.title, exact: true });
   await expect(namedDetails).toContainText("GitHub records a review by octocat as approved.");
   // The account and the review number are kept under Details, as identifiers, and not in the sentence.
-  const namedFacts = namedDetails.getByRole("region", { name: "Details", exact: true });
-  await expect(namedFacts).toContainText("GitHub account");
-  await expect(namedFacts.locator(".oc-identifier", { hasText: /^2$/ })).toBeVisible();
-  await expect(namedFacts.locator(".oc-identifier", { hasText: /^3$/ })).toBeVisible();
-  await expect(namedFacts.getByRole("button", { name: "Copy GitHub account", exact: true })).toBeVisible();
-  await expect(namedFacts.getByRole("button", { name: "Copy review", exact: true })).toBeVisible();
+  await namedDetails.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(namedDetails).toContainText("GitHub account");
+  await expect(namedDetails.locator(".oc-identifier", { hasText: /^2$/ })).toBeVisible();
+  await expect(namedDetails.locator(".oc-identifier", { hasText: /^3$/ })).toBeVisible();
+  await expect(namedDetails.getByRole("button", { name: "Copy GitHub account", exact: true })).toBeVisible();
+  await expect(namedDetails.getByRole("button", { name: "Copy review", exact: true })).toBeVisible();
   await page.getByRole("table", { name: "Checks", exact: true })
     .getByRole("link", { name: `${older.title} ${older.repository}`, exact: true }).click();
   const olderDetails = page.getByRole("article", { name: older.title, exact: true });
@@ -222,7 +222,7 @@ test("a review is named by its reviewer's login, and one recorded before logins 
   await expect(olderDetails).toContainText(`Reviewed commit ${commit}.`);
   await expect(olderDetails).not.toContainText("actor #");
   await expect(olderDetails).not.toContainText("review #3");
-  await expect(olderDetails.getByRole("region", { name: "Details", exact: true })).not.toContainText("GitHub account");
+  await expect(olderDetails).not.toContainText("GitHub account");
 });
 
 test("opens a different check using the keyboard with visible focus", async ({ page }) => {
@@ -297,6 +297,7 @@ test("opens a connector check and copies its full check ID", async ({ page }) =>
   await expect(details.getByText(connectorCheck.id, { exact: true })).toHaveCount(0);
   await expect(details.locator('[data-status-tone="warning"]', { hasText: "Needs attention" })).toBeVisible();
   await expect(details.locator("code", { hasText: connectorCheck.repository })).toHaveCount(0);
+  await details.getByRole("button", { name: "Details", exact: true }).click();
   await details.getByRole("button", { name: "Copy check", exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { copied?: string }).copied)).toBe(connectorCheck.id);
 });

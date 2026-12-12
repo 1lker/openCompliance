@@ -66,6 +66,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
   const [sendBackOpen, setSendBackOpen] = useState(false);
   const [sendBackError, setSendBackError] = useState("");
   const opener = useRef<HTMLButtonElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const wasDrawerOpen = useRef(false);
 
   useEffect(() => {
@@ -77,7 +78,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
     const hadDrawer = wasDrawerOpen.current;
     wasDrawerOpen.current = drawerOpen;
     if (hadDrawer && !drawerOpen) {
-      return focusAfterClosingModals(() => opener.current);
+      return focusAfterClosingModals(() => opener.current ?? headingRef.current);
     }
   }, [drawerOpen]);
 
@@ -103,7 +104,6 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
     || (task?.status === "closed_without_proof" && task.verifiedAt !== null
       && task.checkId !== check.id
       && Date.parse(check.checkedAt) > Date.parse(task.verifiedAt));
-  const assignable = task === null || open || failedAgain;
   const history = open || !failedAgain ? task?.history ?? [] : [];
 
   function close() {
@@ -153,7 +153,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
     <ContentStack as="section" aria-labelledby="connector-remediation-heading">
       <Divider />
       <InlineRow justify="between">
-        <Heading level={3} id="connector-remediation-heading">Remediation</Heading>
+        <Heading level={3} id="connector-remediation-heading" tabIndex={-1} ref={headingRef}>Remediation</Heading>
         {hasActions && (
           <Actions align="end" stretchBelow="narrow">
             {actionControls}

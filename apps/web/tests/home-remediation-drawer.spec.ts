@@ -935,7 +935,7 @@ test("data subject request remediation task opens in the drawer with pseudonymis
   await expect(unownedRow.getByText("No owner", { exact: true })).toBeVisible();
   await expect(unownedRow.getByRole("link", { name: unownedDsrQueueItem.title, exact: true }))
     .toHaveAttribute("href", "/privacy/requests?request=201");
-  await expect(unownedRow.getByRole("link", { name: "Open item", exact: true }))
+  await expect(unownedRow.getByRole("link", { name: "Open task", exact: true }))
     .toHaveAttribute("href", "/privacy/requests?request=201");
   await expect(unownedRow.getByRole("button", { name: "Open task", exact: true })).toHaveCount(0);
 
@@ -984,7 +984,7 @@ test("data subject request remediation task opens in the drawer with pseudonymis
   await routeHome(page, controlOwner, () => [unownedDsrQueueItem]);
   await page.goto("/my-work");
   const controlOwnerUnownedRow = page.getByRole("row").filter({ hasText: unownedDsrQueueItem.title });
-  await expect(controlOwnerUnownedRow.getByRole("link", { name: "Open item", exact: true }))
+  await expect(controlOwnerUnownedRow.getByRole("link", { name: "Open task", exact: true }))
     .toHaveAttribute("href", "/privacy/requests?request=201");
   await expect(controlOwnerUnownedRow.getByRole("button", { name: "Open task", exact: true })).toHaveCount(0);
 

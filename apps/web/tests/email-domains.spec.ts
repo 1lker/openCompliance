@@ -102,11 +102,9 @@ test("shows the facts strip, tests table, domains table with Add domain, and Run
   await expect(header.getByRole("button", { name: "Run again", exact: true })).toBeVisible();
   await expect(header.getByRole("button", { name: "Add domain" })).toHaveCount(0);
 
-  await expect(fact(page, "Domains")).toHaveText("1 domain");
   await expect(fact(page, "Schedule")).toHaveText("Every 24 hours");
   await expect(fact(page, "Latest run").locator(`time[datetime="${checkedAt}"]`)).toBeVisible();
   await expect(fact(page, "Next run").locator('time[datetime="2026-12-05T10:00:00Z"]')).toBeVisible();
-  await expect(fact(page, "Resolver")).toHaveText("System resolver");
 
   const testsTable = page.getByRole("table", { name: "Email domain tests" });
   const testRows = testsTable.getByRole("row");
@@ -114,7 +112,7 @@ test("shows the facts strip, tests table, domains table with Add domain, and Run
   await expect(testRows.nth(1).getByRole("link", { name: "SPF record published" }))
     .toHaveAttribute("href", /\/tests\?rule=email-domain-spf-record-published/);
   await expect(testRows.nth(1)).toContainText("Passed");
-  await expect(testRows.nth(1)).toContainText("v=spf1 include:_spf.google.com ~all");
+  await expect(testRows.nth(1)).toContainText("SPF record published at northwind.example.");
   await expect(testRows.nth(2)).toContainText("Failed");
   await expect(testRows.nth(3)).toContainText("Insufficient evidence");
 
@@ -141,16 +139,15 @@ test("opens a result to show where its records were read and how to fix it", asy
   await expectAccessible(page);
 });
 
-test("an empty list places Add domain in the page header and lists the domain as entered", async ({ page }) => {
+test("an empty list places Add domain in the empty state and lists the domain as entered", async ({ page }) => {
   const writes: Array<{ method: string; path: string; body: unknown }> = [];
   await open(page, empty, writes);
-  const header = pageHeader(page);
-  await expect(header.getByRole("button", { name: "Add domain" })).toHaveCount(1);
   const domainsRegion = page.getByRole("region", { name: "Domains", exact: true });
   await expect(domainsRegion.getByRole("heading", { name: "No email domains yet" })).toBeVisible();
+  await expect(domainsRegion.getByRole("button", { name: "Add domain" })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Add domain" })).toHaveCount(1);
   await expectAccessible(page);
-  await header.getByRole("button", { name: "Add domain" }).click();
+  await domainsRegion.getByRole("button", { name: "Add domain" }).click();
   const drawer = page.getByRole("dialog", { name: "Add domain" });
   const domainField = drawer.getByRole("textbox", { name: "Domain" });
   await domainField.fill("not a domain");
@@ -171,9 +168,8 @@ test("runs again, edits the schedule from the header menu and removes a domain",
   const writes: Array<{ method: string; path: string; body: unknown }> = [];
   await open(page, listed, writes);
   await pageHeader(page).getByRole("button", { name: "Run again", exact: true }).click();
-  await expect(page.getByText("A run is in progress. Results update here when it ends.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Tests", exact: true }).getByText("Run in progress")).toBeVisible();
   await pageHeader(page).getByRole("button", { name: "Email domains actions" }).click();
-  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace");
   await page.getByRole("menuitem", { name: "Edit schedule" }).click();
   const dialog = page.getByRole("dialog", { name: "Edit schedule" });
   await dialog.getByLabel("Interval (hours)").fill("0");
@@ -222,10 +218,7 @@ test("starts no schedule until the operator enables it from the header, and show
   const header = pageHeader(page);
   await expect(header.getByRole("button", { name: "Run now", exact: true })).toBeVisible();
   await expect(header.getByRole("button", { name: "Enable schedule", exact: true })).toBeVisible();
-  await header.getByRole("button", { name: "Email domains actions" }).click();
-  await expect(page.getByRole("menuitem", { name: "Edit schedule" })).toHaveCount(0);
-  await expect(page.getByRole("menuitem", { name: "Disable schedule" })).toHaveCount(0);
-  await page.keyboard.press("Escape");
+  await expect(header.getByRole("button", { name: "Email domains actions" })).toHaveCount(0);
 
   await header.getByRole("button", { name: "Enable schedule", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Enable schedule" });
@@ -439,7 +432,7 @@ test("reads a run in progress again at the connector screens' interval", async (
   });
   await open(page, listed);
   await pageHeader(page).getByRole("button", { name: "Run again", exact: true }).click();
-  await expect(page.getByText("A run is in progress. Results update here when it ends.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Tests", exact: true }).getByText("Run in progress")).toBeVisible();
   const before = reads.length;
   await page.clock.runFor(interval - 1_000);
   expect(reads.length).toBe(before);

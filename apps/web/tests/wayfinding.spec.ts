@@ -521,7 +521,7 @@ test("Home Needs attention titles open record peeks with Open full record while 
     taskDrawerReads += 1;
     return route.fulfill({ status: 404, json: { error: "not_found" } });
   });
-  await page.getByRole("link", { name: "Open item", exact: true }).click();
+  await page.getByRole("link", { name: "Open task", exact: true }).click();
   await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/controls/);
   expect(new URL(page.url()).searchParams.get("revision")).toBe(String(reviewControl.revision));
   expect(taskDrawerReads).toBe(0);
@@ -780,7 +780,7 @@ test("arrival back link stays on the arrival page only and clears on the next in
   // 3. Home -> Open item (/controls/16) keeps arrival across same-record tab switch, clears on Controls breadcrumb.
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Open item", exact: true }).click();
+  await page.getByRole("link", { name: "Open task", exact: true }).click();
   await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/controls/);
   await expect(page.getByRole("heading", { level: 1, name: reviewControl.title, exact: true })).toBeVisible();
   await expect(arrivalNav).toBeVisible();

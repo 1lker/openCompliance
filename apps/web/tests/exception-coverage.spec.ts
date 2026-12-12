@@ -222,7 +222,7 @@ test("a proposal whose evidence changed reads as no longer decidable and a new p
   await form.getByRole("radio", { name: exceptionReasons.RESIDUAL_RISK_WITHIN_APPETITE.label }).check();
   await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill("The evidence moved; the gap is the same.");
   await form.getByLabel("Expires at (UTC)").fill("2027-01-05T09:00");
-  await form.getByRole("button", { name: "Submit exception proposal", exact: true }).click();
+  await form.getByRole("button", { name: "Propose exception", exact: true }).click();
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0]).toMatchObject({ reasonCode: "RESIDUAL_RISK_WITHIN_APPETITE" });
   expect(writes[0]).not.toHaveProperty("renewsExceptionId");
@@ -343,11 +343,11 @@ test("the expiry picker stops at the server's limit and a renewal from a later r
     await form.getByRole("radio", { name: exceptionReasons.PROPORTIONALITY_COST_VS_IMPACT.label }).check();
     await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill("The rule changed; the gap is the same.");
     await expiry.fill("2027-09-05T09:00");
-    await form.getByRole("button", { name: "Submit renewal proposal", exact: true }).click();
+    await form.getByRole("button", { name: "Renew exception", exact: true }).click();
     await expect(fieldError(form, "Choose an expiry within 9 months. Renew with a new decision after that.")).toBeVisible();
     expect(writes).toEqual([]);
     await expiry.fill("2027-09-04T09:00");
-    await form.getByRole("button", { name: "Submit renewal proposal", exact: true }).click();
+    await form.getByRole("button", { name: "Renew exception", exact: true }).click();
     await expect.poll(() => writes.length).toBe(1);
     expect(writes[0]).toMatchObject({
       reasonCode: "PROPORTIONALITY_COST_VS_IMPACT", renewsExceptionId: exception.id, expiresAt: "2027-09-04T09:00:00.000Z",
