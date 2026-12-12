@@ -1,39 +1,48 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import type { WorkspaceAccess } from "../api";
-import { requestControlResponse } from "../controls/transport";
+import { ControlScopeError, requestControlResponse } from "../controls/transport";
+import type { components } from "../generated/schema";
 import { personOf } from "../people/personRecord";
+import { isRecord } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
 import type { PersonRecord } from "../ui/Person";
 import { invalidatePolicyData } from "./queries";
-import type { Policy } from "./transport";
+
+type ChangePolicyOwnerBody = components["schemas"]["ChangePolicyOwner"];
 
 /**
- * A policy owner save: `POST /api/program/policies/{id}/governance`. The endpoint writes the review interval
- * too, so the policy's own interval is sent back unchanged. It records no history entry, and takes no request
- * ID, so a retried save is sent again. Resolves with the owner the reply names, or `null` when it names nobody
- * the record can show.
+ * A policy owner save: `POST /api/program/policies/{id}/owner`. It saves only the owner, records a
+ * governance revision and Activity entry, and never sends back the review interval. A retry of the same
+ * choice passes the same request ID and is replayed. Resolves with the owner the reply names, or `null`
+ * when it names nobody the record can show.
  */
 export function usePolicyOwnerSave(access: WorkspaceAccess) {
   const queryClient = useQueryClient();
-  return useCallback(async (policy: Policy, ownerMemberId: string): Promise<PersonRecord | null> => {
-    const { payload } = await requestControlResponse(
-      `/api/program/policies/${encodeURIComponent(policy.id)}/governance`,
+  return useCallback(async (
+    policyId: string,
+    ownerMemberId: string,
+    requestId: string,
+  ): Promise<PersonRecord | null> => {
+    const body: ChangePolicyOwnerBody = {
+      workspaceId: access.workspaceId,
+      memberId: access.memberId,
+      requestId,
+      ownerMemberId,
+    };
+    const { payload, status } = await requestControlResponse(
+      `/api/program/policies/${encodeURIComponent(policyId)}/owner`,
       access,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          workspaceId: access.workspaceId,
-          memberId: access.memberId,
-          ownerMemberId,
-          reviewIntervalMonths: policy.reviewIntervalMonths,
-        }),
+        body: JSON.stringify(body),
         signal: withRequestTimeout(),
       },
     );
+    if (status !== 200 && status !== 201) throw new ControlScopeError();
     invalidatePolicyData(queryClient, access, { keepMountedList: true });
-    const saved = payload.policy as { owner?: unknown } | undefined;
+    const saved = isRecord(payload.policy) ? payload.policy : undefined;
     return personOf(saved?.owner, ownerMemberId) ?? null;
   }, [access, queryClient]);
 }

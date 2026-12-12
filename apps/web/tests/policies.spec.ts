@@ -231,7 +231,7 @@ test("a record shows its facts strip, comparison diff, expandable history links,
   await expect(strip).toContainText("1 Oct 2025");
 });
 
-test("changing a policy's owner sends back its review interval, shows the owner the reply names and keeps focus on the owner", async ({ page }) => {
+test("changing a policy's owner posts only the owner to its owner endpoint, shows the owner the reply names and keeps focus on the owner", async ({ page }) => {
   const priya = person("priya-shah", "Priya Shah");
   const omar = person("omar-haddad", "Omar Haddad");
   const writes: unknown[] = [];
@@ -240,9 +240,9 @@ test("changing a policy's owner sends back its review interval, shows the owner 
     const found = [priya, omar].filter((one) => one.displayName.toLowerCase().startsWith(prefix));
     return route.fulfill({ json: memberPage(actor, found.map((one) => [one.id, one.displayName] as const)) });
   });
-  await page.route("**/api/program/policies/49/governance", (route) => {
+  await page.route("**/api/program/policies/49/owner", (route) => {
     writes.push(route.request().postDataJSON());
-    return route.fulfill({ json: { access: actor, policy: { ...summary, ownerMemberId: omar.id, owner: omar } } });
+    return route.fulfill({ status: 201, json: { access: actor, policy: { ...summary, ownerMemberId: omar.id, owner: omar } } });
   });
   await fixture(page);
   await open(page);
@@ -251,15 +251,16 @@ test("changing a policy's owner sends back its review interval, shows the owner 
   await owner.focus();
   await page.keyboard.press("Enter");
   await page.keyboard.type("Omar");
+  await expect(page.getByRole("option", { name: /Priya Shah/ })).toHaveCount(0);
   await expect(page.getByRole("option", { name: /Omar Haddad/ })).toBeVisible();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
 
-  // The endpoint writes the review interval from the request, so the interval loaded with the page goes back.
+  // The owner endpoint saves only the owner with a request ID and never sends back reviewIntervalMonths.
   const changed = page.getByRole("combobox", { name: "Owner: Omar Haddad" });
   await expect(changed).toBeVisible();
   expect(writes).toEqual([
-    { workspaceId: actor.workspaceId, memberId: actor.memberId, ownerMemberId: omar.id, reviewIntervalMonths: summary.reviewIntervalMonths },
+    { workspaceId: actor.workspaceId, memberId: actor.memberId, requestId: expect.any(String), ownerMemberId: omar.id },
   ]);
   // The save is a change to the record on screen, not a new record: focus stays where the person was.
   await expect(changed).toBeFocused();
