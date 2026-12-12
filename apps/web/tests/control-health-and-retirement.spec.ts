@@ -549,6 +549,13 @@ test("failing control shows Check failed across register, peek, header and item 
   await page.getByRole("navigation", { name: "Control navigation" }).getByRole("link", { name: "Controls", exact: true }).click();
   await expect(page.getByRole("row", { name: /Production change approval/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /Quarterly access review/ })).toHaveCount(0);
+
+  // A retired control's peek offers no way to change it: no Edit control, no Request evidence, so no ⋯ at all.
+  await page.goto("/controls?peek=control:16");
+  const retiredPeek = page.getByRole("dialog", { name: overdueNeedsWorkControl.title, exact: true });
+  await expect(retiredPeek).toBeVisible();
+  await expect(retiredPeek.getByRole("button", { name: `Actions for ${overdueNeedsWorkControl.title}`, exact: true })).toHaveCount(0);
+  await expect(retiredPeek.getByRole("button", { name: "Edit control", exact: true })).toHaveCount(0);
 });
 
 test("non-admin never sees connector setup links (595-6), and manual evidence receipt drawer shows stored-file custody metadata (595-12)", async ({ page }) => {
@@ -750,10 +757,10 @@ test("the control header menu keeps Retire last behind a divider and fully on sc
   await expect(page.getByRole("heading", { level: 1, name: failingControl.title })).toBeVisible();
   await page.getByRole("button", { name: "More control actions", exact: true }).click();
   const retire = page.getByRole("menuitem", { name: "Retire control", exact: true });
-  await expect(retire).toBeVisible();
-  // Retire is reachable without scrolling the menu, at 360 as at 1440 (595-33).
-  await expect(retire).toBeInViewport({ ratio: 1 });
   expect((await menuOrder(page)).slice(-2)).toEqual(["—", "Retire control"]);
+  // Retire is reachable in full at 360, inside the menu's own scroll if the rows outgrow it (595-33).
+  await retire.scrollIntoViewIfNeeded();
+  await expect(retire).toBeInViewport({ ratio: 1 });
   await page.keyboard.press("Escape");
 
   // On one line, Next review joins its date and interval with a dot, as the other facts do (595-36).
@@ -785,4 +792,20 @@ test("a member who only reads a control reads an evidence item's description and
   await expect(history).toBeVisible();
   await expect(history).toContainText(conditionalItem.description);
   await expect(history).toContainText(`Required when ${conditionalItem.requiredWhen}`);
+});
+
+test("on a phone the control header menu opens as a sheet that shows Retire in full without scrolling", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, viewport: { width: 360, height: 800 }, hasTouch: true });
+  const page = await context.newPage();
+  try {
+    await routeControlRecord(page, operator, failingControl, [conditionalItem]);
+    await page.goto("/controls/21");
+    expect(await page.evaluate(() => window.matchMedia("(pointer: coarse)").matches)).toBe(true);
+    await page.getByRole("button", { name: "More control actions", exact: true }).click();
+    const retire = page.getByText("Retire control", { exact: true });
+    await expect(retire).toBeVisible();
+    await expect(retire).toBeInViewport({ ratio: 1 });
+  } finally {
+    await context.close();
+  }
 });
