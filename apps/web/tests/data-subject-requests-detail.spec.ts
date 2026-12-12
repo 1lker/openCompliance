@@ -2168,7 +2168,7 @@ test(
         json: { access: privacyOperator, events: matched, nextBefore: null },
       });
     });
-    await page.route("**/api/data-subject-requests/215/erasure", (route) => {
+    await page.route("**/api/data-subject-requests/215/erasure/execute", (route) => {
       const body = route.request().postDataJSON() as {
         requestId: string;
         targets: Array<{ evidenceClass: string; recordId: string }>;
@@ -2185,7 +2185,7 @@ test(
               {
                 evidenceClass: "connector_receipts",
                 recordId: target.recordId,
-                blockers: [{ kind: "legal_hold", label: "Matter 2026-12", reason: "Litigation hold" }],
+                blockers: [{ id: "hold-1", kind: "legal_hold", label: "Matter 2026-12", reason: "Litigation hold" }],
               },
             ],
           },
@@ -2198,7 +2198,7 @@ test(
           recordId: target.recordId,
           originalDigest: DIGEST_CHECK,
           legalBasis: body.retainedLegalBases[0]!.legalBasis,
-          holdBlockers: [{ kind: "legal_hold" as const, label: "Matter 2026-12", reason: "Litigation hold" }],
+          holdBlockers: [{ id: "hold-1", kind: "legal_hold" as const, label: "Matter 2026-12", reason: "Litigation hold" }],
           recordedBy: priya,
           recordedAt: "2026-12-10T10:05:00Z",
         };
@@ -2215,9 +2215,13 @@ test(
         evidenceClass: target.evidenceClass as "uploaded_documents" | "activity_log",
         recordId: target.recordId,
         originalDigest: target.evidenceClass === "uploaded_documents" ? DIGEST_DOC : DIGEST_EVENT,
+        retentionDueAt: null,
         deletedBy: priya,
         deletedAt: "2026-12-10T10:00:00Z",
+        recordedAt: "2026-12-10T10:00:00Z",
         deletionReason: "DSR #215 erasure",
+        dsrRequestId: "215",
+        deletionTrigger: "dsr_erasure" as const,
       };
       current = {
         ...current,
