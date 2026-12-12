@@ -48,13 +48,13 @@ export function EngagementFeedbackSection({
 }) {
   return (
     <Region
-      title="Feedback ledger"
+      title="Reviewer feedback"
       headingId="feedback-ledger-heading"
       level={headingLevel}
       meta={entries.length > 0 ? (entries.length === 1 ? "1 entry" : `${entries.length} entries`) : undefined}
     >
       <ContentStack>
-        {loading && entries.length === 0 && <RegionSkeleton label="Loading feedback ledger" rows={3} />}
+        {loading && entries.length === 0 && <RegionSkeleton label="Loading reviewer feedback" rows={3} />}
         {error && (
           <PageFailure
             kind="load"
