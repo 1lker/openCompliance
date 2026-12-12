@@ -56,6 +56,11 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
+            "/checks/{id}/exceptions/{exception_id}/withdraw",
+            route_guard::post(Members(MANAGE_PROGRAM), check_review::exceptions::withdraw)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
             "/checks/{id}/exceptions/{exception_id}/retest",
             route_guard::post(
                 Members(MANAGE_PROGRAM),

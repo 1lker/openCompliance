@@ -1346,6 +1346,129 @@ async fn earlier_github_tasks_and_exceptions_keep_their_records_in_the_shared_mo
     assert_eq!(status, StatusCode::CONFLICT);
 }
 
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn failed_github_change_approval_check_assigns_on_shared_remediation_path_with_meaningful_holder() {
+    use std::num::NonZeroU64;
+
+    let f = fixture().await;
+    let w = f.workspace.clone();
+    let operator = f.login(&w, "operator", Role::Operator, None).await;
+    f.login(&w, "owner", Role::Operator, None).await;
+
+    let snapshot: crate::github_approval::ApprovalSnapshot = serde_json::from_value(json!({
+        "authorId": 1,
+        "mergedAt": "2026-01-15T13:00:00Z",
+        "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "reviewsComplete": true,
+        "dismissalHistoryComplete": true,
+        "reviews": [{
+            "id": 12,
+            "reviewerId": 2,
+            "reviewerLogin": "octocat",
+            "submittedAt": "2026-01-15T12:30:00Z",
+            "state": "approved",
+            "commitSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }],
+        "dismissals": []
+    }))
+    .unwrap();
+
+    let mut tx = f.pool.begin().await.unwrap();
+    let stored = crate::github_store::store_capture(
+        &mut tx,
+        None,
+        &w,
+        &crate::github_transport::Repository {
+            owner: "example",
+            name: "approval-demo",
+        },
+        NonZeroU64::new(102).unwrap(),
+        crate::github_store::Capture {
+            repository_id: NonZeroU64::new(42),
+            snapshot,
+            review_failure: None,
+            dismissal_failure: None,
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    // Stored GitHub check description explains the exact commit mismatch.
+    let (status, detail) = f
+        .call(&format!("/api/checks/{}", stored.check_id), &operator, None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let desc = detail["check"]["description"].as_str().unwrap();
+    assert!(
+        desc.contains("aaaaaaa") && desc.contains("bbbbbbb") && desc.contains("octocat"),
+        "expected plain GitHub failure reason, got: {desc}"
+    );
+
+    // Due-date defaults and assignment work through the shared connector_check path.
+    let (status, due_defaults) = f
+        .call(
+            &format!(
+                "/api/remediations/due-dates?sourceKind=connector_check&sourceId={}",
+                stored.check_id
+            ),
+            &operator,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{due_defaults}");
+
+    let due = due_in(14);
+    let (status, task) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(assignment(&w, "assign-gh-102", &stored.check_id, "owner", &due)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{task}");
+    assert_eq!(task["provider"], "github");
+    assert_eq!(task["checkId"], stored.check_id.as_str());
+    assert_eq!(task["status"], "open");
+    assert_eq!(task["owner"]["id"], "owner");
+
+    // Shared list and check filter both return the task.
+    let (status, by_check) = f
+        .call(
+            &format!("/api/remediations?checkId={}", stored.check_id),
+            &operator,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{by_check}");
+    assert_eq!(by_check["tasks"][0]["id"], task["id"]);
+
+    // Active retention holder names the check title rather than raw "Remediation task #N".
+    let (status, retention) = f
+        .call(
+            &format!(
+                "/api/retention/records/connector_receipts/{}/status",
+                stored.check_id
+            ),
+            &operator,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{retention}");
+    let blocker = retention["blockers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["kind"] == "open_remediation")
+        .expect("open_remediation blocker");
+    let label = blocker["label"].as_str().unwrap();
+    assert!(
+        label.contains("Change approval") && !label.starts_with("Remediation task #"),
+        "expected meaningful holder label, got: {label}"
+    );
+}
+
 mod assignee_check;
 mod disconnected_connector;
 mod exception_coverage;

@@ -3145,3 +3145,93 @@ async fn updating_a_domain_validates_input_and_isolates_workspaces() {
     let other_bytes = to_bytes(other_resp.into_body(), 1024 * 1024).await.unwrap();
     assert_eq!(missing_bytes, other_bytes);
 }
+
+#[tokio::test]
+async fn failed_spf_inherited_dmarc_and_dnssec_source_report_plain_reasons() {
+    let mut resolver = Recorded::new(&[("_dmarc.example.com", &["v=DMARC1; p=reject; sp=reject;"])])
+        .signed(Dnssec::NotSigned);
+    resolver.answers.insert(
+        "sub.example.com".to_owned(),
+        Ok(Answer {
+            texts: Vec::new(),
+            nonexistent: true,
+            alias: None,
+        }),
+    );
+    resolver.answers.insert(
+        "_dmarc.sub.example.com".to_owned(),
+        Ok(Answer {
+            texts: Vec::new(),
+            nonexistent: true,
+            alias: None,
+        }),
+    );
+    let domain = Domain {
+        name: "sub.example.com".to_owned(),
+        sends_mail: true,
+        selectors: Vec::new(),
+    };
+    let report = run_domain(&resolver, &domain, deadline()).await;
+
+    let find = |rule: Rule| {
+        report
+            .results
+            .iter()
+            .find(|result| result.collection.rule.id == rule.identity().id)
+            .expect("rule result present")
+    };
+
+    // Failed SPF must state why it failed, never a passing claim.
+    let spf = find(Rule::SpfPublished);
+    assert_eq!(spf.outcome, Outcome::Failed);
+    assert!(
+        spf.summary.contains("No SPF record is published at sub.example.com"),
+        "unexpected SPF failure summary: {}",
+        spf.summary
+    );
+    assert!(
+        !spf.summary.starts_with("SPF record published"),
+        "failed SPF printed passing claim: {}",
+        spf.summary
+    );
+    let dnssec = spf
+        .observations
+        .iter()
+        .find(|obs| obs.label == "DNSSEC")
+        .expect("DNSSEC observation");
+    assert_ne!(
+        dnssec.source, "Open Compliance domain settings",
+        "DNSSEC must be attributed to the DNS resolver"
+    );
+    assert!(
+        dnssec.source.contains("recorded answers"),
+        "unexpected DNSSEC source: {}",
+        dnssec.source
+    );
+
+    // Inherited DMARC passes with an explicit parent-domain explanation, not NXDOMAIN.
+    let dmarc = find(Rule::DmarcPublished);
+    assert_eq!(dmarc.outcome, Outcome::Passed);
+    assert!(
+        dmarc
+            .summary
+            .contains("Inherited DMARC record from example.com"),
+        "unexpected inherited DMARC summary: {}",
+        dmarc.summary
+    );
+    assert!(
+        !dmarc.summary.contains("NXDOMAIN"),
+        "passed DMARC summary must not print NXDOMAIN: {}",
+        dmarc.summary
+    );
+
+    // Missing rua on inherited DMARC states the exact failing reason.
+    let rua = find(Rule::DmarcAggregateAddress);
+    assert_eq!(rua.outcome, Outcome::Failed);
+    assert!(
+        rua.summary.contains("Inherited DMARC record from example.com")
+            && rua.summary.contains("no aggregate report (rua)"),
+        "unexpected rua failure summary: {}",
+        rua.summary
+    );
+}

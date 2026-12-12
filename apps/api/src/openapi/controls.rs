@@ -130,6 +130,7 @@ define_openapi! {
         check_review::exceptions::readiness::list,
         check_review::exceptions::propose,
         check_review::exceptions::decide,
+        check_review::exceptions::withdraw,
         check_review::exceptions::retest::link,
         check_review::exceptions::coverage::list,
         check_review::read_revision,

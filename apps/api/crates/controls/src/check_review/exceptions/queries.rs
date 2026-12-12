@@ -307,7 +307,8 @@ pub(super) async fn awaits_decision(
     }
 }
 
-/// The newest exception of the subject of the check `id`, whichever run it was recorded on.
+/// The newest non-withdrawn exception of the subject of the check `id`, whichever run it was
+/// recorded on.
 pub(super) async fn newest_of_subject(
     connection: &mut PgConnection,
     member: &Member,
@@ -317,7 +318,7 @@ pub(super) async fn newest_of_subject(
         "SELECT p.check_id,p.id,p.evidence_revision_digest,{EXCEPTION_STATE}
          FROM check_exception_proposals p
          LEFT JOIN check_exception_decisions d ON (d.workspace_id,d.check_id,d.exception_id)=(p.workspace_id,p.check_id,p.id)
-         WHERE p.workspace_id=$1 AND {}
+         WHERE p.workspace_id=$1 AND p.withdrawn_at IS NULL AND {}
          ORDER BY p.id DESC LIMIT 1",
         of_subject("$2")
     ))

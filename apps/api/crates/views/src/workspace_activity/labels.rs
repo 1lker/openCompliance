@@ -72,6 +72,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("check_exception_proposed", "Check exception proposed"),
     ("check_exception_approved", "Check exception approved"),
     ("check_exception_rejected", "Check exception rejected"),
+    ("check_exception_withdrawn", "Check exception withdrawn"),
     (
         "check_exception_retest_linked",
         "Verified exception retest linked",
@@ -785,7 +786,8 @@ mod tests {
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration = include_str!("../../../../migrations/0204_notifications_foundation.sql");
+        let migration =
+            include_str!("../../../../migrations/0216_check_exception_withdrawal.sql");
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");

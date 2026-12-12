@@ -275,8 +275,16 @@ pub async fn evaluate_blockers(
 
                 let open_tasks: Vec<IdLabelRow> = sqlx::query_as(&format!(
                     "SELECT task.id::text AS id,
-                            ('Remediation task #' || task.id::text) AS label
+                            COALESCE(
+                                'Remediation: ' || NULLIF(btrim(c.title), ''),
+                                'Remediation task #' || task.id::text
+                            ) AS label
                      FROM remediation_tasks task
+                     LEFT JOIN checks c
+                       ON (c.workspace_id, c.id) = (
+                           task.workspace_id,
+                           COALESCE(task.failure_check_id, task.first_failure_check_id, $2)
+                       )
                      WHERE task.workspace_id = $1
                        AND {task_open}
                        AND (

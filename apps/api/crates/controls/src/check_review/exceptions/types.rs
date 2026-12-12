@@ -32,10 +32,20 @@ pub(crate) enum ExceptionState {
     Expired,
     /// Proposed, never decided, and past its date: it was never in force.
     Lapsed,
+    /// Proposed, never decided, and withdrawn by its proposer before a decision was recorded.
+    Withdrawn,
     /// A proposal nobody decided, on a run whose evidence has changed since: a decision is
     /// refused, and a new proposal is the way forward. Never stored: a listing sets it on a
     /// pending exception (`undecidable`).
     Undecidable,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct ExceptionWithdrawal {
+    pub(super) withdrawn_by_member_id: String,
+    pub(super) withdrawn_by: PersonRef,
+    pub(super) withdrawn_at: DateTime<Utc>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -113,6 +123,9 @@ pub struct CheckException {
     pub(super) decision: Option<ExceptionDecision>,
     #[sqlx(json)]
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) withdrawal: Option<ExceptionWithdrawal>,
+    #[sqlx(json)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) compensating_control: Option<CompensatingControl>,
     #[sqlx(json)]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -147,6 +160,11 @@ impl NamesPeople for CheckException {
                 .as_mut()
                 .map(|decision| &mut decision.decided_by),
         );
+        people.extend(
+            self.withdrawal
+                .as_mut()
+                .map(|withdrawal| &mut withdrawal.withdrawn_by),
+        );
         if let Some(retest) = self.verified_retest.as_mut() {
             people.extend([&mut retest.verified_by, &mut retest.linked_by]);
         }
@@ -156,7 +174,8 @@ impl NamesPeople for CheckException {
 
 macro_rules! exception_state_sql {
     () => {
-        "CASE WHEN d.decision='rejected' THEN 'rejected'
+        "CASE WHEN p.withdrawn_at IS NOT NULL THEN 'withdrawn'
+            WHEN d.decision='rejected' THEN 'rejected'
             WHEN p.expires_at <= statement_timestamp() AND d.decision IS NULL THEN 'lapsed'
             WHEN p.expires_at <= statement_timestamp() THEN 'expired'
             WHEN d.decision='approved' THEN 'approved' ELSE 'pending' END::check_exception_state"
@@ -189,6 +208,11 @@ macro_rules! exception_select_from {
     person_sql!("d.workspace_id", "d.decided_by_member_id"),
     ",'decidedAt',d.decided_at,'decidedAs',d.decided_as,'singleOperator',d.single_operator
        ) END AS decision,
+       CASE WHEN p.withdrawn_at IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
+            'withdrawnByMemberId',p.withdrawn_by_member_id,'withdrawnBy',",
+    person_sql!("p.workspace_id", "p.withdrawn_by_member_id"),
+    ",'withdrawnAt',p.withdrawn_at
+       ) END AS withdrawal,
        CASE WHEN p.compensating_control_id IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
             'controlId',p.compensating_control_id::text,'controlRevision',p.compensating_control_revision,
             'controlTitle',CASE WHEN p.compensating_control_revision=1 THEN control.title ELSE revision.definition->>'title' END
@@ -278,6 +302,15 @@ pub struct DecideException {
     /// evidence for, without an independent approver. The decision keeps this mark.
     #[serde(default)]
     pub(super) single_operator: bool,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WithdrawException {
+    pub(super) workspace_id: String,
+    pub(super) member_id: String,
+    pub(super) request_id: String,
+    pub(super) evidence_revision_digest: String,
 }
 
 #[derive(Serialize, ToSchema)]

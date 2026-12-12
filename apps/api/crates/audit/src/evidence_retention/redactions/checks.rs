@@ -5,13 +5,15 @@ use axum::{
         rejection::{JsonRejection, QueryRejection},
     },
     http::{HeaderMap, StatusCode},
+    response::Response,
 };
 use chrono::{DateTime, Utc};
-use serde_json::json;
+use serde_json::{Value, json};
+use sqlx::FromRow;
 
 use super::{
     masking::{normalize_redacted_fields, redact_check_payload},
-    store::load_redaction_by_request,
+    store::{load_redaction_by_request, redacted_attachment},
     types::{
         CheckRedactionListResponse, CreateCheckRedactionRequest, REDACTION_COLUMNS,
         RedactionListQuery, RedactionRecord, RedactionResponse, RedactionRow,
@@ -346,5 +348,102 @@ pub async fn create_check_redaction(
             access: member,
             redaction,
         }),
+    ))
+}
+
+#[derive(FromRow)]
+struct DownloadCheckRedactionRow {
+    original_digest: String,
+    redacted_digest: String,
+    #[sqlx(json)]
+    redacted_payload: Value,
+    tombstoned_at: Option<DateTime<Utc>>,
+}
+
+fn check_redaction_filename(check_id: &str, redaction_id: i64) -> String {
+    let safe: String = check_id
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
+                ch
+            } else {
+                '-'
+            }
+        })
+        .take(48)
+        .collect();
+    let stem = safe.trim_matches('-');
+    if stem.is_empty() {
+        format!("check-redacted-{redaction_id}.json")
+    } else {
+        format!("{stem}-redacted-{redaction_id}.json")
+    }
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/checks/{id}/revisions/{digest}/redactions/{redaction_id}/download",
+    operation_id = "downloadCheckRevisionRedaction",
+    params(
+        ("id" = String, Path, description = "Check ID"),
+        ("digest" = String, Path, description = "Original evidence revision digest (sha256:...)"),
+        ("redaction_id" = String, Path, description = "Redacted copy ID")
+    ),
+    responses(
+        (status = 200, description = "Redacted check receipt JSON with redaction provenance headers", content_type = "application/json", body = serde_json::Value),
+        (status = 400, description = "Invalid check ID, digest, or redaction ID", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Role cannot read check redactions", body = ApiError),
+        (status = 404, description = "Redacted copy not found in this workspace", body = ApiError),
+        (status = 409, description = "Redacted copy was tombstoned under retention or DSR erasure", body = ApiError),
+        (status = 500, description = "Redacted copy could not be read", body = ApiError)
+    )
+)]
+pub async fn download_check_redaction(
+    State(state): State<AppState>,
+    Path((id, digest, redaction_id)): Path<(String, String, String)>,
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
+    if !check_review::valid_revision(&digest) || id.is_empty() || id.contains('\0') {
+        return Err(invalid());
+    }
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let redaction_id = positive_id(&redaction_id)?;
+
+    let row: DownloadCheckRedactionRow = sqlx::query_as(
+        "SELECT original_digest, redacted_digest, redacted_payload, tombstoned_at
+         FROM evidence_redactions
+         WHERE workspace_id = $1
+           AND id = $2
+           AND target_kind = 'check_receipt'
+           AND check_id = $3
+           AND evidence_revision_digest = $4",
+    )
+    .bind(&member.workspace_id)
+    .bind(redaction_id)
+    .bind(&id)
+    .bind(&digest)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(database_unavailable)?
+    .ok_or_else(not_found)?;
+
+    if row.tombstoned_at.is_some() {
+        return Err(conflict(ErrorCode::EvidenceTombstoned));
+    }
+
+    let mut payload = row.redacted_payload;
+    payload.sort_all_objects();
+    let bytes = serde_json::to_vec_pretty(&payload)
+        .map_err(|_| AppError::internal(ErrorCode::EvidenceUnavailable))?;
+    tx.commit().await.map_err(database_unavailable)?;
+
+    let file_name = check_redaction_filename(&id, redaction_id);
+    Ok(redacted_attachment(
+        "application/json",
+        &file_name,
+        bytes,
+        &row.original_digest,
+        &row.redacted_digest,
     ))
 }

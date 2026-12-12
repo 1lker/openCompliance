@@ -438,6 +438,236 @@ async fn bundled_failed_example_requires_explicit_example_mode_for_exception_act
     assert_eq!(denied["exception"], undecidable);
 }
 
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn proposer_withdraws_pending_exception_records_activity_and_can_propose_again() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let mut state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    state.access.approval_example = true;
+    let app = crate::app(state, Path::new("unused"));
+    let proposer = login(&pool, &app, &workspace, "proposer", Role::Operator, None).await;
+    let other_op = login(&pool, &app, &workspace, "other-op", Role::Operator, None).await;
+    let reviewer = login(&pool, &app, &workspace, "reviewer", Role::Reviewer, None).await;
+    let foreign = login(
+        &pool,
+        &app,
+        &other_workspace,
+        "foreign-op",
+        Role::Operator,
+        None,
+    )
+    .await;
+
+    let failed = crate::remediation_tasks::tests::record_google_run(
+        &pool,
+        &workspace,
+        "C03northwind",
+        Utc::now() - Duration::hours(1),
+        &[false],
+        None,
+    )
+    .await;
+    let digest = digest(&app, &proposer, &failed).await;
+    let route = format!("/api/checks/{failed}/exceptions");
+    let expires = (Utc::now() + Duration::days(30)).to_rfc3339();
+    let (status, proposed) = call(
+        &app,
+        &route,
+        &proposer,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "proposer",
+            "requestId": "withdraw-prop-1",
+            "evidenceRevisionDigest": digest,
+            "ownerMemberId": "proposer",
+            "reasonCode": "RESIDUAL_RISK_WITHIN_APPETITE",
+            "reason": "Initial proposal with wrong expiry.",
+            "expiresAt": expires,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{proposed}");
+    let ex_id = proposed["exception"]["id"].as_str().unwrap().to_owned();
+    let withdraw_route = format!("{route}/{ex_id}/withdraw");
+
+    // Non-proposer operator gets 403 not_exception_proposer; reviewer gets 403 role_not_allowed; foreign workspace gets 404.
+    let (status, refused) = call(
+        &app,
+        &withdraw_route,
+        &other_op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "other-op",
+            "requestId": "withdraw-other",
+            "evidenceRevisionDigest": digest,
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, refused["error"].as_str()),
+        (StatusCode::FORBIDDEN, Some("not_exception_proposer"))
+    );
+
+    let (status, rev_refused) = call(
+        &app,
+        &withdraw_route,
+        &reviewer,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "reviewer",
+            "requestId": "withdraw-rev",
+            "evidenceRevisionDigest": digest,
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, rev_refused["error"].as_str()),
+        (StatusCode::FORBIDDEN, Some("role_not_allowed"))
+    );
+
+    let (status, foreign_refused) = call(
+        &app,
+        &withdraw_route,
+        &foreign,
+        Some(json!({
+            "workspaceId": other_workspace,
+            "memberId": "foreign-op",
+            "requestId": "withdraw-foreign",
+            "evidenceRevisionDigest": digest,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{foreign_refused}");
+
+    // Proposer withdraws cleanly.
+    let withdraw_body = json!({
+        "workspaceId": workspace,
+        "memberId": "proposer",
+        "requestId": "withdraw-ok-1",
+        "evidenceRevisionDigest": digest,
+    });
+    let (status, withdrawn) =
+        call(&app, &withdraw_route, &proposer, Some(withdraw_body.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{withdrawn}");
+    assert_eq!(withdrawn["exception"]["state"], "withdrawn");
+    assert_eq!(
+        withdrawn["exception"]["withdrawal"]["withdrawnByMemberId"],
+        "proposer"
+    );
+
+    // Exact retry replays 200; a fresh requestId returns 409 exception_withdrawn.
+    let (status, replay) = call(&app, &withdraw_route, &proposer, Some(withdraw_body)).await;
+    assert_eq!(status, StatusCode::OK, "{replay}");
+    assert_eq!(replay["exception"]["state"], "withdrawn");
+
+    let (status, again) = call(
+        &app,
+        &withdraw_route,
+        &proposer,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "proposer",
+            "requestId": "withdraw-again",
+            "evidenceRevisionDigest": digest,
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, again["error"].as_str()),
+        (StatusCode::CONFLICT, Some("exception_withdrawn"))
+    );
+
+    // Deciding a withdrawn proposal is refused with 409 exception_withdrawn.
+    let (status, decide_err) = call(
+        &app,
+        &format!("{route}/{ex_id}/decision"),
+        &other_op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "other-op",
+            "requestId": "decide-after-withdraw",
+            "evidenceRevisionDigest": digest,
+            "decision": "approved",
+            "reason": "Too late.",
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, decide_err["error"].as_str()),
+        (StatusCode::CONFLICT, Some("exception_withdrawn"))
+    );
+
+    // Workspace activity records check_exception_withdrawn with plain label.
+    let event_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events
+         WHERE workspace_id = $1 AND check_id = $2 AND kind = 'check_exception_withdrawn' AND audit_item_id = $3",
+    )
+    .bind(&workspace)
+    .bind(&failed)
+    .bind(&ex_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(event_count, 1);
+
+    // Exception readiness counts it as closed/withdrawn, not open/pending.
+    let (status, readiness) = call(
+        &app,
+        "/api/workspace/readiness/exceptions?scope=closed",
+        &proposer,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{readiness}");
+    assert_eq!(readiness["counts"]["pending"], 0);
+    assert_eq!(readiness["counts"]["withdrawn"], 1);
+
+    // Proposer can submit a fresh proposal on the same evidence revision after withdrawing.
+    let (status, second) = call(
+        &app,
+        &route,
+        &proposer,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "proposer",
+            "requestId": "withdraw-prop-2",
+            "evidenceRevisionDigest": digest,
+            "ownerMemberId": "other-op",
+            "reasonCode": "RESIDUAL_RISK_WITHIN_APPETITE",
+            "reason": "Corrected proposal with independent owner.",
+            "expiresAt": expires,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{second}");
+    assert_eq!(second["exception"]["state"], "pending");
+    assert_ne!(second["exception"]["id"], proposed["exception"]["id"]);
+
+    // Reading the check keeps the withdrawn proposal in earlier history.
+    let (status, read) = call(
+        &app,
+        &format!("{route}?evidenceRevisionDigest={digest}"),
+        &proposer,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    assert_eq!(read["exception"]["id"], second["exception"]["id"]);
+    assert_eq!(read["earlier"][0]["id"], ex_id);
+    assert_eq!(read["earlier"][0]["state"], "withdrawn");
+}
+
 mod compensating_control;
 mod internal_approval;
 mod readiness;

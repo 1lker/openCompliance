@@ -157,6 +157,143 @@ pub fn evaluate(snapshot: &ApprovalSnapshot) -> Evaluation {
     }
 }
 
+fn short_sha(sha: &CommitSha) -> &str {
+    &sha.as_str()[..7]
+}
+
+fn reviewer_label(review: &Review) -> String {
+    if let Some(login) = review.reviewer_login.as_deref().filter(|s| !s.is_empty()) {
+        login.to_owned()
+    } else if let Some(id) = review.reviewer_id {
+        format!("reviewer #{id}")
+    } else {
+        "an independent reviewer".to_owned()
+    }
+}
+
+/// Plain-English deciding reason for a GitHub change-approval capture, suitable for check
+/// descriptions without changing the stored `Record` or `Evaluation` structure.
+pub fn explain(snapshot: &ApprovalSnapshot, number: NonZeroU64) -> String {
+    let outcome = evaluate(snapshot).outcome;
+    let head = snapshot.head_sha.as_ref().map(short_sha);
+    match outcome {
+        Outcome::Passed => {
+            let approver = snapshot
+                .reviews
+                .as_deref()
+                .unwrap_or(&[])
+                .iter()
+                .rev()
+                .find(|review| {
+                    review.reviewer_id != snapshot.author_id
+                        && review.state == Some(ReviewState::Approved)
+                        && review.commit_sha.as_ref() == snapshot.head_sha.as_ref()
+                        && review.submitted_at < snapshot.merged_at
+                })
+                .map(reviewer_label);
+            match (head, approver) {
+                (Some(sha), Some(who)) => format!(
+                    "Pull request #{number} head commit {sha} was approved before merge by independent reviewer {who}."
+                ),
+                (Some(sha), None) => format!(
+                    "Pull request #{number} head commit {sha} was approved before merge by an independent reviewer."
+                ),
+                _ => format!(
+                    "Pull request #{number} was approved before merge by an independent reviewer."
+                ),
+            }
+        }
+        Outcome::InsufficientEvidence => {
+            if !snapshot.reviews_complete && !snapshot.dismissal_history_complete {
+                format!(
+                    "Review history and dismissal history for pull request #{number} could not be read completely."
+                )
+            } else if !snapshot.reviews_complete {
+                format!(
+                    "Review history for pull request #{number} could not be read completely."
+                )
+            } else if !snapshot.dismissal_history_complete {
+                format!(
+                    "Review dismissal history for pull request #{number} could not be read completely, so approval validity before merge cannot be verified."
+                )
+            } else {
+                format!(
+                    "Approval evidence for pull request #{number} is incomplete or ambiguous, so independent pre-merge approval cannot be verified."
+                )
+            }
+        }
+        Outcome::Failed => {
+            let reviews = snapshot.reviews.as_deref().unwrap_or(&[]);
+            let dismissals = snapshot.dismissals.as_deref().unwrap_or(&[]);
+            let head_label = head.unwrap_or("merged head");
+            // 1. An independent reviewer approved an earlier commit rather than the merged head.
+            if let Some((who, approved_sha)) = reviews.iter().rev().find_map(|review| {
+                let is_independent = review.reviewer_id != snapshot.author_id;
+                let before_merge = review.submitted_at < snapshot.merged_at;
+                let approved_other = review.state == Some(ReviewState::Approved)
+                    && review.commit_sha.as_ref().is_some()
+                    && review.commit_sha.as_ref() != snapshot.head_sha.as_ref();
+                (is_independent && before_merge && approved_other)
+                    .then(|| (reviewer_label(review), short_sha(review.commit_sha.as_ref().unwrap())))
+            }) {
+                return format!(
+                    "Pull request #{number} merged commit {head_label} without approval of that commit; independent reviewer {who} approved earlier commit {approved_sha}."
+                );
+            }
+            // 2. An independent reviewer requested changes before merge.
+            if let Some(who) = reviews.iter().rev().find_map(|review| {
+                (review.reviewer_id != snapshot.author_id
+                    && review.submitted_at < snapshot.merged_at
+                    && review.state == Some(ReviewState::ChangesRequested))
+                .then(|| reviewer_label(review))
+            }) {
+                return format!(
+                    "Pull request #{number} merged commit {head_label} while independent reviewer {who} had requested changes."
+                );
+            }
+            // 3. An independent approval was dismissed before merge.
+            let has_dismissed_approval = reviews.iter().any(|review| {
+                review.reviewer_id != snapshot.author_id
+                    && review.state == Some(ReviewState::Dismissed)
+                    && review.id.is_some_and(|rid| {
+                        dismissals.iter().any(|d| {
+                            d.review_id == Some(rid)
+                                && d.prior_state == Some(ReviewDecision::Approved)
+                                && d.dismissed_at < snapshot.merged_at
+                        })
+                    })
+            });
+            if has_dismissed_approval {
+                return format!(
+                    "Pull request #{number} had its independent approval dismissed before commit {head_label} was merged."
+                );
+            }
+            // 4. An independent approval arrived only after merge.
+            if reviews.iter().any(|review| {
+                review.reviewer_id != snapshot.author_id
+                    && review.state == Some(ReviewState::Approved)
+                    && review.submitted_at > snapshot.merged_at
+            }) {
+                return format!(
+                    "Pull request #{number} merged commit {head_label} before any independent approval was submitted."
+                );
+            }
+            // 5. Only the pull request author approved.
+            if reviews.iter().any(|review| {
+                review.reviewer_id == snapshot.author_id
+                    && review.state == Some(ReviewState::Approved)
+            }) {
+                return format!(
+                    "Pull request #{number} had only author self-approval; an independent reviewer must approve commit {head_label} before merge."
+                );
+            }
+            format!(
+                "Pull request #{number} merged commit {head_label} with no independent approval before merge."
+            )
+        }
+    }
+}
+
 fn evaluate_history(snapshot: &ApprovalSnapshot) -> Option<Outcome> {
     if !snapshot.reviews_complete || !snapshot.dismissal_history_complete {
         return None;
@@ -627,5 +764,37 @@ mod tests {
             change(&mut record);
             assert_eq!(evaluate(&record).outcome, Outcome::InsufficientEvidence);
         }
+    }
+
+    #[test]
+    fn explain_states_deciding_reason_for_passed_failed_and_insufficient_snapshots() {
+        let pr = |n: u64| NonZeroU64::new(n).unwrap();
+
+        let mut passed = snapshot(vec![review(11, 2, 10)]);
+        passed.reviews.as_mut().unwrap()[0].reviewer_login = Some("octocat".to_owned());
+        let passed_text = explain(&passed, pr(101));
+        assert!(passed_text.contains("aaaaaaa"), "{passed_text}");
+        assert!(passed_text.contains("octocat"), "{passed_text}");
+
+        let mut stale_commit = snapshot(vec![review(12, 2, 10)]);
+        stale_commit.reviews.as_mut().unwrap()[0].reviewer_login = Some("octocat".to_owned());
+        stale_commit.reviews.as_mut().unwrap()[0].commit_sha = sha(OLDER);
+        let stale_text = explain(&stale_commit, pr(102));
+        assert!(stale_text.contains("aaaaaaa"), "{stale_text}");
+        assert!(stale_text.contains("bbbbbbb"), "{stale_text}");
+        assert!(stale_text.contains("octocat"), "{stale_text}");
+
+        let mut missing_dismissals = snapshot(vec![review(13, 2, 10)]);
+        missing_dismissals.dismissal_history_complete = false;
+        missing_dismissals.dismissals = None;
+        let insufficient_text = explain(&missing_dismissals, pr(103));
+        assert!(
+            insufficient_text.contains("dismissal history"),
+            "{insufficient_text}"
+        );
+
+        let self_only = snapshot(vec![review(14, 1, 10)]);
+        let self_text = explain(&self_only, pr(104));
+        assert!(self_text.contains("self-approval"), "{self_text}");
     }
 }
