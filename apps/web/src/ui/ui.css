@@ -1036,16 +1036,16 @@ a:has(.oc-break-at-separators) {
     flex: none;
   }
 
-  /* A region with a description keeps its first row as tall as a button, so an action that arrives after the data
-   * does not push the description down. */
-  .oc-region-title-row:has(> .oc-region-heading > .oc-region-description) {
-    grid-template-rows: minmax(var(--spacing-11), auto) auto;
-  }
-
-  .oc-region-title-row:has(> .oc-region-heading > .oc-region-description):has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-heading > .oc-region-title {
+  /* A region with a description keeps its title line as tall as a button, with or without an action, so an action that
+   * arrives after the data moves nothing, and the description keeps its gap to the title line above it. */
+  .oc-region-title-row:has(> .oc-region-heading > .oc-region-description) > .oc-region-heading > .oc-region-title {
     display: grid;
     align-content: center;
     min-block-size: var(--spacing-11);
+  }
+
+  .oc-region-title-row:has(> .oc-region-heading > .oc-region-description):has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) {
+    row-gap: var(--spacing-1);
   }
 
   .oc-region-title > .oc-region-title-group {
