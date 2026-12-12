@@ -458,7 +458,7 @@ test("Decide on an exception waiting in My Work opens the live check, where the 
   await page.goto("/?view=my-work");
   const waiting = page.getByRole("region", { name: "Waiting for you" });
   await waiting.getByRole("link", { name: "Production change approval exception", exact: true }).click();
-  await page.getByRole("dialog", { name: "Production change approval exception" })
+  await page.getByRole("dialog", { name: check.title })
     .getByRole("link", { name: "Open full record", exact: true })
     .click();
   const form = await enterDecision(page);

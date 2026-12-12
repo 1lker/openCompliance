@@ -10,6 +10,16 @@ async function openOverflowFilters(scope: Page | Locator) {
   }
 }
 
+export async function closeOverflowFilters(scope: Page | Locator) {
+  const trigger = scope.getByRole("search").getByRole("button", { name: /^Filters(?:\s+\(\d+\))?$/ }).first();
+  if (await trigger.isVisible().catch(() => false)) {
+    const expanded = await trigger.getAttribute("aria-expanded");
+    if (expanded === "true") {
+      await trigger.click();
+    }
+  }
+}
+
 /**
  * Returns the filter combobox with the given accessible name, opening the register toolbar's
  * overflow "Filters" popover first if the filter collapsed into it at the current viewport width.

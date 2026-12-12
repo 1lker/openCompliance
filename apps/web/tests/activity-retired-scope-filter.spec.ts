@@ -10,7 +10,7 @@ import {
   operator,
   priya,
 } from "./support/activityMocks";
-import { revealFilterCombobox } from "./support/filterBar";
+import { closeOverflowFilters, revealFilterCombobox } from "./support/filterBar";
 
 const scopePath = /\/api\/program\/scope(?:\?|$)/;
 
@@ -378,6 +378,7 @@ test.describe("scope entry record filter bounds, validation, abort, and security
 
     // Exceeding PAGE_WALK_BATCH_PAGES stops at the bound and fails closed without committing partial results.
     mode = "oversized";
+    await closeOverflowFilters(page);
     await retry.click();
     await expect.poll(() => scopeRequests.length).toBe(2 + PAGE_WALK_BATCH_PAGES);
     await expect(retry).toBeVisible();
@@ -391,6 +392,7 @@ test.describe("scope entry record filter bounds, validation, abort, and security
 
     // Clicking Retry once the scope catalog fits reloads both scope pages and restores every active and retired entry.
     mode = "healthy";
+    await closeOverflowFilters(page);
     await retry.click();
     await expect(retry).toHaveCount(0);
     const healthyRecordPicker = await recordCombobox(page);
@@ -510,6 +512,7 @@ test.describe("scope entry record filter bounds, validation, abort, and security
     const loopResponse = page.waitForResponse(
       (response) => scopePath.test(response.url()) && new URL(response.url()).searchParams.get("before") === PAGE_ONE_CURSOR,
     );
+    await closeOverflowFilters(page);
     await retry.click();
     await loopResponse;
     await expect.poll(() => scopeRequests.length).toBe(3);
@@ -522,6 +525,7 @@ test.describe("scope entry record filter bounds, validation, abort, and security
     const nonDecreasingResponse = page.waitForResponse(
       (response) => scopePath.test(response.url()) && new URL(response.url()).searchParams.get("before") === PAGE_ONE_CURSOR,
     );
+    await closeOverflowFilters(page);
     await retry.click();
     await nonDecreasingResponse;
     await expect.poll(() => scopeRequests.length).toBe(5);
@@ -534,6 +538,7 @@ test.describe("scope entry record filter bounds, validation, abort, and security
     const shortPageResponse = page.waitForResponse(
       (response) => scopePath.test(response.url()) && new URL(response.url()).searchParams.get("before") === null,
     );
+    await closeOverflowFilters(page);
     await retry.click();
     await shortPageResponse;
     await expect(retry).toBeVisible();
@@ -552,6 +557,7 @@ test.describe("scope entry record filter bounds, validation, abort, and security
     const invalidStatusResponse = page.waitForResponse(
       (response) => scopePath.test(response.url()) && new URL(response.url()).searchParams.get("before") === null,
     );
+    await closeOverflowFilters(page);
     await retry.click();
     await invalidStatusResponse;
     await expect(retry).toBeVisible();
@@ -566,6 +572,7 @@ test.describe("scope entry record filter bounds, validation, abort, and security
     // 6. Retry succeeds once the server returns valid pages with known ScopeStatus values.
     mode = "healthy";
     hitsInMode = 0;
+    await closeOverflowFilters(page);
     await retry.click();
     await expect(retry).toHaveCount(0);
     const recoveredPicker = await recordCombobox(page);
