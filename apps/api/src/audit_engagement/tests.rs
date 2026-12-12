@@ -1311,7 +1311,7 @@ async fn audit_feedback_pins_manual_evidence_with_or_without_checksum() {
     .await;
     let artifact_dir = tempfile::tempdir().unwrap();
     let workspace = access::random_token().unwrap();
-    let app = crate::app(
+    let app = crate::handoff_package::signed_app(
         AppState {
             pool: pool.clone(),
             evidence_store: None,
@@ -1534,7 +1534,7 @@ async fn audit_feedback_pins_manual_evidence_with_or_without_checksum() {
 
     let export_result = send(
         &app,
-        &format!("/api/audit-engagements/{eng_id}/handoff"),
+        &format!("/api/audit-engagements/{eng_id}/export"),
         Some(&auditor),
         Some(json!({"workspaceId": workspace, "memberId": "auditor"})),
     )
