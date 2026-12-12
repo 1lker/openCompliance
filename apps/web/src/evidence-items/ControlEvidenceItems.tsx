@@ -26,7 +26,6 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   Actions,
-  IndentedRow,
   InlineRow,
   ListRow,
   PageFailure,
@@ -226,51 +225,45 @@ function ItemRow({ item, controlInterval, busy, canChange, linkedPolicies, canOp
             </Text>
           ) : null}
           {item.latestCheck && (
-            <IndentedRow>
-              <InlineRow>
-                <Text type="supporting" dir="auto">{item.latestCheck.checkTitle}</Text>
-                <CheckResultBadge result={item.latestCheck.result} size="supporting" />
-                <Text type="supporting" color="secondary">
-                  Checked <DateText value={item.latestCheck.checkedAt} withTime />
-                  {item.latestCheck.selfReported ? ` · ${SELF_REPORTED}` : ""}
-                  {(item.failedCheckCount ?? 0) > 0 && item.latestCheck.result !== "failed"
-                    ? ` · ${item.failedCheckCount} failed`
-                    : ""}
-                  {item.checkCount > 1 ? ` · ${item.checkCount - 1} earlier` : ""}
-                </Text>
-              </InlineRow>
-            </IndentedRow>
+            <InlineRow>
+              <Text type="supporting" dir="auto">{item.latestCheck.checkTitle}</Text>
+              <CheckResultBadge result={item.latestCheck.result} size="supporting" />
+              <Text type="supporting" color="secondary">
+                Checked <DateText value={item.latestCheck.checkedAt} withTime />
+                {item.latestCheck.selfReported ? ` · ${SELF_REPORTED}` : ""}
+                {(item.failedCheckCount ?? 0) > 0 && item.latestCheck.result !== "failed"
+                  ? ` · ${item.failedCheckCount} failed`
+                  : ""}
+                {item.checkCount > 1 ? ` · ${item.checkCount - 1} earlier` : ""}
+              </Text>
+            </InlineRow>
           )}
           {item.latestDocument && (
-            <IndentedRow>
-              <Text type="supporting" color="secondary" dir="auto">
-                {item.latestDocument.title}, version {item.latestDocument.version}
-                {item.latestDocument.uploadedThrough && (
-                  <> · Uploaded<ThroughApiToken name={item.latestDocument.uploadedThrough} /></>
-                )}
-                {item.documentCount > 1 ? ` · ${item.documentCount - 1} earlier` : ""}
-              </Text>
-            </IndentedRow>
+            <Text type="supporting" color="secondary" dir="auto">
+              {item.latestDocument.title}, version {item.latestDocument.version}
+              {item.latestDocument.uploadedThrough && (
+                <> · Uploaded<ThroughApiToken name={item.latestDocument.uploadedThrough} /></>
+              )}
+              {item.documentCount > 1 ? ` · ${item.documentCount - 1} earlier` : ""}
+            </Text>
           )}
           {linkedPolicies.length > 0 && (
             <TightStack>
               {linkedPolicies.map((link) => (
-                <IndentedRow key={link.id}>
-                  <InlineRow>
-                    {canOpenPolicies ? (
-                      <Link href={policyRecordHref(link.policy.policyId)} color="inherit">
-                        {link.policy.title}
-                      </Link>
-                    ) : (
-                      <Text type="supporting" dir="auto">{link.policy.title}</Text>
-                    )}
-                    <PolicyStatus
-                      state={link.policy.inForceRevision !== null && link.policy.state !== "in_force" ? "in_force" : link.policy.state}
-                      revision={link.policy.inForceRevision ?? undefined}
-                      size="supporting"
-                    />
-                  </InlineRow>
-                </IndentedRow>
+                <InlineRow key={link.id}>
+                  {canOpenPolicies ? (
+                    <Link href={policyRecordHref(link.policy.policyId)} color="inherit">
+                      {link.policy.title}
+                    </Link>
+                  ) : (
+                    <Text type="supporting" dir="auto">{link.policy.title}</Text>
+                  )}
+                  <PolicyStatus
+                    state={link.policy.inForceRevision !== null && link.policy.state !== "in_force" ? "in_force" : link.policy.state}
+                    revision={link.policy.inForceRevision ?? undefined}
+                    size="supporting"
+                  />
+                </InlineRow>
               ))}
             </TightStack>
           )}

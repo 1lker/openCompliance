@@ -581,7 +581,9 @@ export default function ControlEvidenceRequests({
               isCompact
               headingLevel={subsectionLevel}
               title="No evidence requests for this control."
-              description="Request evidence from an operator or participant with a due date."
+              description={control.retirement
+                ? "No evidence requests were recorded before retirement."
+                : "Request evidence from an operator or participant with a due date."}
             />
           )}
           <ScopePageActions label="evidence requests" status={records.status} hasOlder={!requiresRefresh && cursor !== null}
