@@ -324,9 +324,8 @@ impl OidcIdpFixture {
             standard = standard.set_name(Some(localized));
         }
         if let Some(username) = person.username {
-            standard = standard.set_preferred_username(Some(EndUserUsername::new(
-                username.to_owned(),
-            )));
+            standard =
+                standard.set_preferred_username(Some(EndUserUsername::new(username.to_owned())));
         }
         if let Some(email) = person.email {
             standard = standard.set_email(Some(EndUserEmail::new(email.to_owned())));
@@ -878,8 +877,7 @@ async fn oidc_sign_in_names_people_across_records_falling_back_to_username_then_
         .await;
     assert_eq!(status, StatusCode::OK, "{scope_detail}");
     assert_eq!(
-        scope_detail["periods"][0]["enteredBy"]["displayName"],
-        "ilker",
+        scope_detail["periods"][0]["enteredBy"]["displayName"], "ilker",
         "scope entry history must name the sign-in username: {scope_detail}"
     );
 
@@ -909,8 +907,7 @@ async fn oidc_sign_in_names_people_across_records_falling_back_to_username_then_
         .await;
     assert_eq!(status, StatusCode::OK, "{email_scope_detail}");
     assert_eq!(
-        email_scope_detail["periods"][0]["enteredBy"]["displayName"],
-        "email-only@example.invalid",
+        email_scope_detail["periods"][0]["enteredBy"]["displayName"], "email-only@example.invalid",
         "scope entry history must fall back to email when name and username are absent: {email_scope_detail}"
     );
 
@@ -938,8 +935,7 @@ async fn oidc_sign_in_names_people_across_records_falling_back_to_username_then_
     let repo_json = serde_json::to_value(&repo_report).unwrap();
     assert_eq!(repo_json["repositories"].as_array().unwrap().len(), 1);
     assert_eq!(
-        repo_json["repositories"][0]["decidedBy"]["displayName"],
-        "ilker",
+        repo_json["repositories"][0]["decidedBy"]["displayName"], "ilker",
         "repository decision must name the sign-in username: {repo_json}"
     );
 
@@ -975,7 +971,10 @@ async fn oidc_sign_in_names_people_across_records_falling_back_to_username_then_
     );
     assert_eq!(
         by_id.get("op-email"),
-        Some(&("email-only@example.invalid", Some("email-only@example.invalid")))
+        Some(&(
+            "email-only@example.invalid",
+            Some("email-only@example.invalid")
+        ))
     );
     assert_eq!(
         by_id.get("op-named"),
@@ -994,7 +993,12 @@ async fn oidc_sign_in_names_people_across_records_falling_back_to_username_then_
         .as_array()
         .unwrap()
         .iter()
-        .map(|entry| (entry["memberId"].as_str().unwrap(), entry["displayName"].as_str()))
+        .map(|entry| {
+            (
+                entry["memberId"].as_str().unwrap(),
+                entry["displayName"].as_str(),
+            )
+        })
         .collect();
     assert_eq!(dir_names.get("op-username"), Some(&Some("ilker")));
     assert_eq!(

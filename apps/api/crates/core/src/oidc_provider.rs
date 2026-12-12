@@ -316,7 +316,7 @@ impl PersonClaims {
         }
     }
 
-    fn fallback(self, other: Self) -> Self {
+    fn fill_missing(self, other: Self) -> Self {
         Self {
             full_name: self.full_name.or(other.full_name),
             username: self.username.or(other.username),
@@ -500,28 +500,27 @@ impl Provider {
             return Err(Error::InvalidIdentity);
         }
         let id_claims = PersonClaims::from_id_token(claims);
-        let user_info_claims = if id_claims.full_name.is_none()
-            && self
-                .client
-                .user_info_url()
-                .is_some_and(|url| self.http.allows(url.url()))
-        {
-            match self
-                .client
-                .user_info(token.access_token().clone(), Some(claims.subject().clone()))
+        let user_info_claims =
+            if id_claims.full_name.is_none()
+                && self
+                    .client
+                    .user_info_url()
+                    .is_some_and(|url| self.http.allows(url.url()))
             {
-                Ok(request) => request
-                    .request_async(&self.http)
-                    .await
-                    .ok()
-                    .map(|user_info: CoreUserInfoClaims| PersonClaims::from_user_info(&user_info)),
-                Err(_) => None,
-            }
-        } else {
-            None
-        };
+                match self
+                    .client
+                    .user_info(token.access_token().clone(), Some(claims.subject().clone()))
+                {
+                    Ok(request) => request.request_async(&self.http).await.ok().map(
+                        |user_info: CoreUserInfoClaims| PersonClaims::from_user_info(&user_info),
+                    ),
+                    Err(_) => None,
+                }
+            } else {
+                None
+            };
         let (display_name, email) = match user_info_claims {
-            Some(user_info) => id_claims.fallback(user_info),
+            Some(user_info) => id_claims.fill_missing(user_info),
             None => id_claims,
         }
         .into_display_name_and_email();
@@ -732,14 +731,12 @@ mod tests {
                                     } else {
                                         format!("{discovery_issuer}/authorization")
                                     };
-                                let userinfo_field =
-                                    if matches!(mode, Discovery::ValidWithUserInfo) {
-                                        format!(
-                                            r#","userinfo_endpoint":"{discovery_issuer}/userinfo""#
-                                        )
-                                    } else {
-                                        String::new()
-                                    };
+                                let userinfo_field = if matches!(mode, Discovery::ValidWithUserInfo)
+                                {
+                                    format!(r#","userinfo_endpoint":"{discovery_issuer}/userinfo""#)
+                                } else {
+                                    String::new()
+                                };
                                 json(format!(
                                     r#"{{
                                 "issuer":"{claimed_issuer}",
@@ -1175,7 +1172,10 @@ mod tests {
             .complete("fixture-code".to_owned(), &state, attempt.pending)
             .await
             .unwrap();
-        assert_eq!(identity.display_name.as_deref(), Some("only@example.invalid"));
+        assert_eq!(
+            identity.display_name.as_deref(),
+            Some("only@example.invalid")
+        );
         assert_eq!(identity.email.as_deref(), Some("only@example.invalid"));
 
         // 4. Localized given_name + family_name compose when name is absent.
