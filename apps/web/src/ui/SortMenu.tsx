@@ -5,8 +5,8 @@ export type SortMenuOption<V extends string> = { value: V; label: string };
 
 /**
  * A list's order (toolbar spec, "Sort"): a quiet button with the sort icon and the current order's short
- * name, so the order reads without hovering, opening a menu of radio items. Its accessible name says
- * that it sorts ("Sort: Due first"). Placed in `FilterBar`'s `endContent`.
+ * name, so the order reads without hovering, opening a menu of radio items. No chevron: the icon says
+ * it opens. Its accessible name says that it sorts ("Sort: Due first"). Placed in `FilterBar`'s `endContent`.
  */
 export function SortMenu<V extends string>({
   options,
@@ -28,6 +28,7 @@ export function SortMenu<V extends string>({
         icon: <Icon icon="arrowsUpDown" size="sm" />,
       }}
       alignment="end"
+      hasChevron={false}
     >
       <DropdownMenuRadioGroup
         label="Sort"

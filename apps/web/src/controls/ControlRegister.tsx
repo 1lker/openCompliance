@@ -130,6 +130,7 @@ function ReviewFact({ control }: { control: Control }) {
 
 /** The row's one status: the server's health, or "Excluded" when the statement of applicability excludes it. */
 function RowStatus({ control }: { control: Control }) {
+  if (!control.health && !control.freshness && control.applicability !== "excluded") return null;
   const state = control.health?.state;
   if (control.applicability === "excluded" && state !== "excluded" && state !== "retired") {
     return <StatusMark form="plain" label="Excluded" />;
