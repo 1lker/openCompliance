@@ -437,7 +437,7 @@ export function CheckDetail({
 
         {showConnectorRemediation && access && onAccessChange && (
           <ConnectorRemediation
-            key={`${access.workspaceId}:${access.memberId}:${check.id}`}
+            key={`connector-remediation:${access.workspaceId}:${access.memberId}:${check.id}`}
             check={check}
             access={access}
             controller={connectorRemediation}
@@ -447,7 +447,7 @@ export function CheckDetail({
 
         {showGithubRemediation && access && onAccessChange && (
           <EvidenceRemediationWorkflow
-            key={JSON.stringify([...sessionScopeKey(access), check.id])}
+            key={`github-remediation:${JSON.stringify([...sessionScopeKey(access), check.id])}`}
             check={check}
             checks={checks}
             access={access}
@@ -458,7 +458,7 @@ export function CheckDetail({
 
         {showPromotedException && access && onAccessChange && review.state.kind === "ready" && (
           <ExceptionGovernance
-            key={JSON.stringify([...sessionScopeKey(access), check.id, review.state.review.evidenceRevisionDigest])}
+            key={`exception:${JSON.stringify([...sessionScopeKey(access), check.id, review.state.review.evidenceRevisionDigest])}`}
             access={access}
             checkId={check.id}
             checkTitle={check.title}
@@ -528,7 +528,7 @@ export function CheckDetail({
 
         {showFollowUpDraft && !hideUnconfiguredDraft && access && onAccessChange && (
           <FollowUpDraft
-            key={`${access.workspaceId}:${access.memberId}:${check.id}`}
+            key={`follow-up:${access.workspaceId}:${access.memberId}:${check.id}`}
             access={access}
             checkId={check.id}
             evidenceRevisionDigest={revisionDigest}
@@ -539,7 +539,7 @@ export function CheckDetail({
 
         {showAuditorReview && !hideEmptyOperatorReview && access && onAccessChange && onEvidenceSynced && onReviewNotFound && (
           <AuditorReview
-            key={JSON.stringify([...sessionScopeKey(access), check.id])}
+            key={`auditor-review:${JSON.stringify([...sessionScopeKey(access), check.id])}`}
             checkId={check.id}
             access={access}
             followUpId={followUpId}
