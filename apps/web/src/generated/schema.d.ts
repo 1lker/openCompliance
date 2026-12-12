@@ -12737,6 +12737,11 @@ export interface components {
             owner: components["schemas"]["PersonRef"];
             /** @description Whether the owner may still own controls: an operator of this workspace. */
             ownerActive: boolean;
+            /**
+             * @description Identifiers of the active framework requirements mapped to the current revision, ordered by
+             *     framework then requirement position (`CC6.1`); empty on older revisions.
+             */
+            requirementRefs?: string[];
             retirement?: null | components["schemas"]["ControlRetirement"];
             /**
              * Format: date
