@@ -403,7 +403,7 @@ export function IncidentSettingsDrawer({
                         if (next) setProblem((current) => current ?? next);
                       }
                     }}
-                    rows={3}
+                    rows={4}
                     maxLength={MAX_TEXT_CHARS}
                     isDisabled={write.busy}
                     status={fieldStatus(problem, criteriaField)}

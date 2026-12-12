@@ -846,6 +846,12 @@ test("records an exercise separately so real incident totals stay excluded", asy
   await page.getByRole("radio", { name: /^Incidents/ }).click();
   const incidentsTotal = page.getByRole("term").filter({ hasText: /^Incidents$/ }).locator("+ dd");
   await expect(incidentsTotal).toHaveText("1");
+
+  // Exercise record header menu labels the edit action as "Edit exercise" and opens the Edit exercise drawer.
+  await page.goto("/incidents/305");
+  await page.getByRole("button", { name: "More actions for Q4 ransomware tabletop drill" }).click();
+  await page.getByRole("menuitem", { name: "Edit exercise", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Edit exercise", exact: true })).toBeVisible();
 });
 
 test("single-fact dialogs change severity, status, owner, and pin to engagement with redaction enabled by default", async ({ page }) => {
@@ -1184,8 +1190,32 @@ test("incident settings drawer configures breach due-soon window and severity ti
 test("IAN-847: linked record pickers search server-side without Escape traps, Details opens record peeks in place, and Edit links saves", async ({ page }) => {
   await routeBaseSession(page);
   let current = makeSecurityDetail({
+    reporterMemberId: "omar-haddad",
+    reporter: { ...omar, active: false },
     linkedControls: [{ id: "12", title: "Restrict public storage access" }],
+    openFollowUpCount: 1,
+    followUpItems: [
+      {
+        id: "fu-9",
+        incidentId: "201",
+        incidentReference: "INC-0010",
+        incidentTitle: "Compromised build token",
+        title: "Audit bucket ACLs",
+        ownerMemberId: "priya-shah",
+        owner: priya,
+        ownerActive: true,
+        dueOn: "2026-12-20",
+        overdue: false,
+        status: "open",
+        completedAt: null,
+        completedBy: null,
+        completionNote: null,
+        createdAt: "2026-12-06T12:00:00Z",
+        createdBy: priya,
+      },
+    ],
   });
+  let detailGets = 0;
   const controlQueries: string[] = [];
   const riskQueries: string[] = [];
   const putBodies: Record<string, unknown>[] = [];
@@ -1198,6 +1228,7 @@ test("IAN-847: linked record pickers search server-side without Escape traps, De
   await page.route(/\/api\/incidents\/201$/, (route) => {
     const req = route.request();
     if (req.method() === "GET") {
+      detailGets += 1;
       return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } });
     }
     if (req.method() === "PUT") {
@@ -1364,30 +1395,175 @@ test("IAN-847: linked record pickers search server-side without Escape traps, De
   await page.keyboard.press("Escape");
   await expect(createDrawer).toBeHidden();
 
-  // 2. Details tab linked control opens ControlPeek in place without navigating away from /incidents/201?tab=details.
+  // 2. Details tab linked control opens ControlPeek in place, and opening Complete follow-up closes the peek.
   await page.goto("/incidents/201?tab=details");
   await page.getByRole("link", { name: "Restrict public storage access" }).click();
   const controlPeek = page.getByRole("dialog", { name: "Restrict public storage access" });
   await expect(controlPeek).toBeVisible();
   await expect(page).toHaveURL(/\/incidents\/201\?tab=details$/);
-  await page.keyboard.press("Escape");
+  const followUpMenu = page.getByRole("button", { name: "More actions for Audit bucket ACLs" });
+  await followUpMenu.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "Mark completed", exact: true }).click();
+  const completeFollowUpDialog = page.getByRole("dialog", { name: "Complete follow-up item", exact: true });
+  await expect(completeFollowUpDialog).toBeVisible();
   await expect(controlPeek).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(completeFollowUpDialog).toHaveCount(0);
 
-  // 3. Edit links opens focused drawer, searches risks on the server, and saves the new link.
+  // 3. Edit links omits Reporter, preserves unsaved selections across background refetch, and saves with historical reporter.
   await page.getByRole("button", { name: "Edit links", exact: true }).click();
   const linksDrawer = page.getByRole("dialog", { name: "Edit linked records", exact: true });
   await expect(linksDrawer).toBeVisible();
+  await expect(linksDrawer.getByRole("combobox", { name: /^Reporter/ })).toHaveCount(0);
   await linksDrawer.getByRole("button", { name: "Choose risks", exact: true }).click();
   const riskSearch = linksDrawer.getByRole("searchbox", { name: "Search risks" });
   await expect(riskSearch).toBeVisible();
   await riskSearch.fill("bucket");
   await riskSearch.press("Enter");
   await expect.poll(() => riskQueries.at(-1)).toBe("bucket");
-  await linksDrawer.getByRole("checkbox", { name: /Misconfigured cloud storage bucket/ }).check();
+  const riskCheckbox = linksDrawer.getByRole("checkbox", { name: /Misconfigured cloud storage bucket/ });
+  await riskCheckbox.check();
+  await expect(riskCheckbox).toBeChecked();
+
+  // Trigger a background refetch of the incident while the drawer is open; unsaved selection must stay checked.
+  const getsBeforeRefetch = detailGets;
+  current = { ...current, timelineCount: current.timelineCount + 1 };
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect.poll(() => detailGets).toBeGreaterThan(getsBeforeRefetch);
+  await expect(riskCheckbox).toBeChecked();
+
   await linksDrawer.getByRole("button", { name: "Save links", exact: true }).click();
 
   await expect(toast(page, "Linked records updated.")).toBeVisible();
   expect(putBodies).toHaveLength(1);
-  expect(putBodies[0]?.linkedRiskIds).toEqual(["41"]);
+  expect(putBodies[0]).toMatchObject({
+    linkedRiskIds: ["41"],
+    reporterMemberId: "omar-haddad",
+  });
   await expect(page.getByRole("link", { name: "Misconfigured cloud storage bucket" })).toBeVisible();
+});
+
+test("keeps required empty breach facts visible while hiding unset optional fields", async ({ page }) => {
+  await routeBaseSession(page);
+  const processorNotifyBreach = makeBreachDetail({
+    processingRole: "processor",
+    processorControllerInformedAt: null,
+    authorityNotificationDecision: "notify",
+    authorityDecisionReasoning: "Personal data exposed externally.",
+    authorityNotifiedAt: null,
+    authorityNotificationRef: null,
+    phasedUpdateRefs: [],
+    dataSubjectsNotificationDecision: "notify",
+    dataSubjectsDecisionReasoning: "High risk to affected customers.",
+    dataSubjectsNotifiedAt: null,
+    dataSubjectsExemptionBasis: null,
+    dataSubjectCategories: [],
+    approximateDataSubjects: null,
+    personalDataCategories: [],
+    approximateRecords: null,
+    dpoContact: "dpo@northwind.example",
+    likelyConsequences: null,
+    measuresTaken: null,
+  });
+  const controllerNotRequiredBreach = makeBreachDetail({
+    processingRole: "controller",
+    processorControllerInformedAt: null,
+    authorityNotificationDecision: "not_required",
+    authorityDecisionReasoning: "Encrypted data with no key compromise.",
+    authorityNotifiedAt: null,
+    dataSubjectsNotificationDecision: "pending",
+    dataSubjectsNotifiedAt: null,
+    dpoContact: null,
+  }, { id: "203", reference: "INC-0012" });
+
+  await page.route(/\/api\/incidents\/202$/, (route) =>
+    route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: processorNotifyBreach } }),
+  );
+  await page.route(/\/api\/incidents\/203$/, (route) =>
+    route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: controllerNotRequiredBreach } }),
+  );
+
+  await page.goto("/incidents/202?tab=breach");
+  const scopeRegion = page.getByRole("region", { name: "Notification clock and scope" });
+  await expect(scopeRegion.getByRole("term").filter({ hasText: /^Controller informed$/ })).toBeVisible();
+
+  const authorityRegion = page.getByRole("region", { name: "Supervisory authority notification" });
+  await expect(authorityRegion.getByRole("term").filter({ hasText: /^Notified at$/ })).toBeVisible();
+  await expect(authorityRegion.getByRole("term").filter({ hasText: /^Notification reference$/ })).toHaveCount(0);
+  await expect(authorityRegion.getByRole("term").filter({ hasText: /^Phased update references$/ })).toHaveCount(0);
+
+  const dataSubjectsRegion = page.getByRole("region", { name: "Data subject notification" });
+  await expect(dataSubjectsRegion.getByRole("term").filter({ hasText: /^Notified at$/ })).toBeVisible();
+  await expect(dataSubjectsRegion.getByRole("term").filter({ hasText: /^Notification exemption$/ })).toHaveCount(0);
+
+  const impactRegion = page.getByRole("region", { name: "Affected people, data, and impact" });
+  await expect(impactRegion.getByRole("term").filter({ hasText: /^Data subjects$/ })).toBeVisible();
+  await expect(impactRegion.getByRole("term").filter({ hasText: /^Personal data records$/ })).toBeVisible();
+  await expect(impactRegion.getByRole("term").filter({ hasText: /^DPO or contact point$/ })).toBeVisible();
+  await expect(impactRegion.getByRole("term").filter({ hasText: /^Likely consequences$/ })).toHaveCount(0);
+  await expect(impactRegion.getByRole("term").filter({ hasText: /^Measures taken$/ })).toHaveCount(0);
+
+  // Pure controller with not_required / pending omits Controller informed and Notified at.
+  await page.goto("/incidents/203?tab=breach");
+  await expect(scopeRegion.getByRole("term").filter({ hasText: /^Controller informed$/ })).toHaveCount(0);
+  await expect(authorityRegion.getByRole("term").filter({ hasText: /^Notified at$/ })).toHaveCount(0);
+  await expect(dataSubjectsRegion.getByRole("term").filter({ hasText: /^Notified at$/ })).toHaveCount(0);
+});
+
+test("preserves saved custom or cleared response phase when changing status or reopening", async ({ page }) => {
+  await routeBaseSession(page);
+  let current = makeSecurityDetail({ state: "open", csfFunction: "protect" });
+  const stateBodies: Record<string, unknown>[] = [];
+
+  await page.route(/\/api\/incidents\/201$/, (route) =>
+    route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } }),
+  );
+  await page.route(/\/api\/incidents\/201\/state$/, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    stateBodies.push(body);
+    current = {
+      ...current,
+      state: body.state as IncidentDetail["state"],
+      csfFunction: (body.csfFunction as IncidentDetail["csfFunction"]) ?? null,
+    };
+    return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:01:00Z", settings, incident: current } });
+  });
+
+  // 1. Saved custom phase ("protect") is not overwritten when Status changes to Investigating.
+  await page.goto("/incidents/201");
+  await page.getByRole("button", { name: "More actions for Compromised build token" }).click();
+  await page.getByRole("menuitem", { name: "Change status", exact: true }).click();
+  const statusDialog = page.getByRole("dialog", { name: "Change status", exact: true });
+  await statusDialog.getByRole("combobox", { name: /^Status/ }).click();
+  await page.getByRole("option", { name: "Investigating", exact: true }).click();
+  await statusDialog.getByRole("button", { name: "Save status", exact: true }).click();
+  await expect(toast(page, "Status updated.")).toBeVisible();
+  expect(stateBodies[0]).toMatchObject({ state: "investigating", csfFunction: "protect" });
+
+  // 2. Saved cleared phase (null) is not overwritten when Status changes to Contained.
+  current = makeSecurityDetail({ state: "open", csfFunction: null });
+  await page.goto("/incidents/201?tab=details");
+  await page.getByRole("button", { name: "More actions for Compromised build token" }).click();
+  await page.getByRole("menuitem", { name: "Change status", exact: true }).click();
+  const clearedDialog = page.getByRole("dialog", { name: "Change status", exact: true });
+  await clearedDialog.getByRole("combobox", { name: /^Status/ }).click();
+  await page.getByRole("option", { name: "Contained", exact: true }).click();
+  await clearedDialog.getByRole("button", { name: "Save status", exact: true }).click();
+  await expect(toast(page, "Status updated.")).toBeVisible();
+  expect(stateBodies[1]).toMatchObject({ state: "contained", csfFunction: null });
+
+  // 3. Reopening a closed incident preserves its saved custom phase ("protect").
+  current = makeSecurityDetail({
+    state: "closed",
+    closedAt: "2026-12-06T11:00:00Z",
+    csfFunction: "protect",
+  });
+  await page.goto("/incidents/201");
+  await page.getByRole("button", { name: "Reopen incident", exact: true }).click();
+  const reopenDialog = page.getByRole("dialog", { name: "Reopen incident", exact: true });
+  await reopenDialog.getByRole("textbox", { name: /^Reason/ }).fill("New forensic evidence found.");
+  await reopenDialog.getByRole("button", { name: "Reopen incident", exact: true }).click();
+  await expect(toast(page, "INC-0010 reopened.")).toBeVisible();
+  expect(stateBodies[2]).toMatchObject({ state: "investigating", csfFunction: "protect" });
 });

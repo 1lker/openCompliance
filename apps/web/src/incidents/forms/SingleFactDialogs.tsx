@@ -263,13 +263,14 @@ function ChangeStateDialog({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const reopening = incident.state === "closed";
+  const initialPhaseMatchesState =
+    incident.state !== "closed"
+    && incident.csfFunction === defaultCsfFunctionForState(incident.state);
   const [state, setState] = useState<Exclude<IncidentState, "closed">>(
     incident.state === "closed" ? "investigating" : incident.state,
   );
-  const [csfFunction, setCsfFunction] = useState<CsfFunction | null>(
-    reopening ? defaultCsfFunctionForState("investigating") : incident.csfFunction,
-  );
-  const [phaseManuallyChosen, setPhaseManuallyChosen] = useState(false);
+  const [csfFunction, setCsfFunction] = useState<CsfFunction | null>(incident.csfFunction);
+  const [phaseManuallyChosen, setPhaseManuallyChosen] = useState(!initialPhaseMatchesState);
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<FieldProblem<"reason"> | null>(null);
   const [focusCount, setFocusCount] = useState(0);

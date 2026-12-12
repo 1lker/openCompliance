@@ -296,7 +296,7 @@ function LinkedDocumentPeek({
   return (
     <PeekPanel
       title={detail?.document.title ?? fallbackTitle}
-      subtitle={detail ? classificationLabels[detail.document.classification] : undefined}
+      subtitle={detail ? "Evidence document" : undefined}
       isOpen
       wholeTimes
       focusKey={`document:${documentId}`}

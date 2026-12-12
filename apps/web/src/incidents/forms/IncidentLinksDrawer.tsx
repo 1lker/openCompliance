@@ -93,14 +93,17 @@ function IncidentLinksDrawerBody({
   const write = useIncidentWrite(onAccessChange);
   const { syncSavedIncident } = useIncidentCacheSync(access);
 
+  const latestIncidentRef = useRef(incident);
+  latestIncidentRef.current = incident;
+
   useEffect(() => {
     if (!effectiveOpen) return;
-    const next = snapshotFromIncident(incident);
+    const next = snapshotFromIncident(latestIncidentRef.current);
     setOpened(next);
     setDraft(next);
     setProblem(null);
     write.clearError();
-  }, [effectiveOpen, incident]);
+  }, [effectiveOpen, incident.id]);
 
   useEffect(() => {
     if (focusCount > 0) focusFirstInvalid(formRef);

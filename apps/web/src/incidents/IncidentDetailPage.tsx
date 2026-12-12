@@ -360,9 +360,11 @@ function BreachAssessmentTab({
       label: "Risk to people",
       value: <Text>{BREACH_RISK_LABELS[assessment.riskToIndividuals]}</Text>,
     }] : []),
-    ...(showProcessorField && assessment.processorControllerInformedAt ? [{
+    ...(showProcessorField ? [{
       label: "Controller informed",
-      value: <DateText value={assessment.processorControllerInformedAt} withTime />,
+      value: assessment.processorControllerInformedAt
+        ? <DateText value={assessment.processorControllerInformedAt} withTime />
+        : <Text color="secondary">Not notified yet</Text>,
     }] : []),
   ];
 
@@ -386,9 +388,11 @@ function BreachAssessmentTab({
         </ItemLines>
       ),
     },
-    ...(assessment.authorityNotifiedAt ? [{
+    ...(assessment.authorityNotifiedAt || assessment.authorityNotificationDecision === "notify" ? [{
       label: "Notified at",
-      value: <DateText value={assessment.authorityNotifiedAt} withTime />,
+      value: assessment.authorityNotifiedAt
+        ? <DateText value={assessment.authorityNotifiedAt} withTime />
+        : <Text color="secondary">Not notified yet</Text>,
     }] : []),
     ...(!redacted && assessment.authorityNotificationRef ? [{
       label: "Notification reference",
@@ -435,9 +439,11 @@ function BreachAssessmentTab({
         </ItemLines>
       ),
     },
-    ...(assessment.dataSubjectsNotifiedAt ? [{
+    ...(assessment.dataSubjectsNotifiedAt || assessment.dataSubjectsNotificationDecision === "notify" ? [{
       label: "Notified at",
-      value: <DateText value={assessment.dataSubjectsNotifiedAt} withTime />,
+      value: assessment.dataSubjectsNotifiedAt
+        ? <DateText value={assessment.dataSubjectsNotifiedAt} withTime />
+        : <Text color="secondary">Not notified yet</Text>,
     }] : []),
     ...(assessment.dataSubjectsExemptionBasis ? [{
       label: "Notification exemption",
@@ -449,14 +455,6 @@ function BreachAssessmentTab({
     ? [{ label: "Reasoning", value: <WrittenText>{assessment.dataSubjectsDecisionReasoning}</WrittenText> }]
     : [];
 
-  const impactShortItems: FactItem[] = redacted
-    ? []
-    : [
-      ...(subjectsSummary ? [{ label: "Data subjects", value: <Text>{subjectsSummary}</Text> }] : []),
-      ...(recordsSummary ? [{ label: "Personal data records", value: <Text>{recordsSummary}</Text> }] : []),
-      ...(assessment.dpoContact ? [{ label: "DPO or contact point", value: <Text>{assessment.dpoContact}</Text> }] : []),
-    ];
-
   const impactProseItems: FactItem[] = redacted
     ? []
     : [
@@ -464,7 +462,30 @@ function BreachAssessmentTab({
       ...(assessment.measuresTaken ? [{ label: "Measures taken", value: <WrittenText>{assessment.measuresTaken}</WrittenText> }] : []),
     ];
 
-  const hasImpactDetails = impactShortItems.length > 0 || impactProseItems.length > 0;
+  const hasImpactDetails = !redacted && Boolean(
+    subjectsSummary
+    || recordsSummary
+    || assessment.dpoContact
+    || impactProseItems.length > 0,
+  );
+
+  const impactShortItems: FactItem[] = hasImpactDetails
+    ? [
+      {
+        label: "Data subjects",
+        value: subjectsSummary
+          ? <Text>{subjectsSummary}</Text>
+          : <Text color="secondary">Not set</Text>,
+      },
+      {
+        label: "Personal data records",
+        value: recordsSummary
+          ? <Text>{recordsSummary}</Text>
+          : <Text color="secondary">Not set</Text>,
+      },
+      ...(assessment.dpoContact ? [{ label: "DPO or contact point", value: <Text>{assessment.dpoContact}</Text> }] : []),
+    ]
+    : [];
 
   return (
     <>
@@ -681,8 +702,9 @@ function DetailsTab({
     ...(incident.closedAt ? [{ label: "Closed", value: <DateText value={incident.closedAt} withTime /> }] : []),
   ];
 
+  const hasClosingReview = incident.state === "closed" || Boolean(incident.correctiveActions);
   const closingProseItems: FactItem[] = [
-    ...(redacted && incident.state === "closed"
+    ...(redacted && hasClosingReview
       ? [{ label: "Root cause", value: <Text color="secondary">Redacted for audit review.</Text> }]
       : incident.rootCause
         ? [{ label: "Root cause", value: <WrittenText>{incident.rootCause}</WrittenText> }]
@@ -690,7 +712,7 @@ function DetailsTab({
     ...(incident.correctiveActions
       ? [{ label: "Corrective actions", value: <WrittenText>{incident.correctiveActions}</WrittenText> }]
       : []),
-    ...(redacted && incident.state === "closed"
+    ...(redacted && hasClosingReview
       ? [{ label: "Lessons learned", value: <Text color="secondary">Redacted for audit review.</Text> }]
       : incident.lessonsLearned
         ? [{ label: "Lessons learned", value: <WrittenText>{incident.lessonsLearned}</WrittenText> }]
@@ -1008,6 +1030,11 @@ export default function IncidentDetailPage({
     setSingleFact(next);
   }
 
+  function openCompleteFollowUp(followUp: IncidentFollowUp) {
+    setLinkedPeek(null);
+    setCompletingFollowUp(followUp);
+  }
+
   useRecordTitle(incident ? `${incident.reference} · ${incident.title}` : undefined);
 
   const loadedId = incident?.id;
@@ -1113,7 +1140,7 @@ export default function IncidentDetailPage({
     ? [
       ...(incident.state !== "closed"
         ? [
-          { id: "edit", label: "Edit incident", onClick: () => openDrawer("edit") },
+          { id: "edit", label: incident.isExercise ? "Edit exercise" : "Edit incident", onClick: () => openDrawer("edit") },
           { id: "state", label: "Change status", onClick: () => openSingleFact("state") },
           { id: "owner", label: "Change owner", onClick: () => openSingleFact("owner") },
           { id: "severity", label: "Change severity", onClick: () => openSingleFact("severity") },
@@ -1223,7 +1250,7 @@ export default function IncidentDetailPage({
       {canManage && (
         <IncidentLinkedPeek
           access={access}
-          target={drawer === null && singleFact === null ? linkedPeek : null}
+          target={drawer === null && singleFact === null && completingFollowUp === null ? linkedPeek : null}
           onClose={() => setLinkedPeek(null)}
           onAccessChange={onAccessChange}
         />
@@ -1368,7 +1395,7 @@ export default function IncidentDetailPage({
             onEditLinks={() => openDrawer("links")}
             onOpenLinkedPeek={setLinkedPeek}
             onUnpinEngagement={(engagementId) => unpinMutation.mutate(engagementId)}
-            onCompleteFollowUp={setCompletingFollowUp}
+            onCompleteFollowUp={openCompleteFollowUp}
           />
         </TabPanel>
       )}
