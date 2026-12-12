@@ -58,10 +58,19 @@ export function IncidentStateText({ state }: { state: IncidentState }) {
 /**
  * Severity uses plain text for Low/Medium/High and an attention status mark for Critical (DESIGN.md §2.3).
  */
-export function IncidentSeverityText({ severity, settings }: { severity: IncidentSeverity; settings?: IncidentSettings }) {
+export function IncidentSeverityText({
+  severity,
+  settings,
+  type,
+}: {
+  severity: IncidentSeverity;
+  settings?: IncidentSettings;
+  /** `"supporting"` keeps the text at the size of a muted metadata line it sits in. */
+  type?: "supporting";
+}) {
   const label = severityLabel(severity, settings);
   if (severity === "critical") return <StatusMark form="attention" label={label} />;
-  return <Text color={severity === "low" ? "secondary" : "primary"}>{label}</Text>;
+  return <Text type={type} color={severity === "low" ? "secondary" : "primary"}>{label}</Text>;
 }
 
 /**

@@ -536,7 +536,7 @@ test("start-use drawer surfaces write errors, retries with the same requestId, a
   await expect(factValue(summary, "Status")).toHaveText("Approved");
 
   await page.getByRole("button", { name: "Mark in use", exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: "Mark in use", exact: true });
+  const drawer = page.getByRole("alertdialog", { name: "Mark Approved Cloud in use?", exact: true });
   await expect(drawer).toBeVisible();
   const submit = drawer.getByRole("button", { name: "Mark in use", exact: true });
   await expect(submit).toBeEnabled();
