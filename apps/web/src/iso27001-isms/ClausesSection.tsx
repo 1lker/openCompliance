@@ -12,6 +12,7 @@ import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
+  ContentStack,
   InlineFact,
   InlineFacts,
   ItemLines,
@@ -362,7 +363,7 @@ export default function ClausesSection({
 
   return (
     <>
-      <section aria-label="Clauses 4 to 10">
+      <ContentStack as="section" aria-label="Clauses 4 to 10">
         <RegisterTable<IsmsClauseStatus>
           kind="records"
           aria-label="ISO 27001 Clauses 4 to 10"
@@ -373,7 +374,7 @@ export default function ClausesSection({
           verticalAlign="top"
           hasHover={false}
         />
-      </section>
+      </ContentStack>
 
       <Region
         title="Clause 6.2 information security objectives"

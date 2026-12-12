@@ -183,7 +183,7 @@ export default function GapsSection({
 
   if (needsSoaSetup) {
     return (
-      <section aria-label="ISO 27001 ISMS gaps">
+      <ContentStack as="section" aria-label="ISO 27001 ISMS gaps">
         <EmptyState
           isCompact
           headingLevel={2}
@@ -197,7 +197,7 @@ export default function GapsSection({
             />
           )}
         />
-      </section>
+      </ContentStack>
     );
   }
 

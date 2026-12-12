@@ -222,13 +222,13 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
           <Text weight="semibold" hasTabularNumbers>{readinessWords(figure, "long")}</Text>
           {(unmet > 0 || figure.notApplicable > 0) && (
             <Text type="supporting" color="secondary" hasTabularNumbers>
+              {figure.notApplicable > 0 && `${figure.notApplicable} not applicable`}
+              {figure.notApplicable > 0 && unmet > 0 && " · "}
               {unmet > 0 && (
                 <MissingLink pack={pack} period={period} part="requirements" active={active} type="inherit">
                   Requirements not met ({unmet})
                 </MissingLink>
               )}
-              {unmet > 0 && figure.notApplicable > 0 && " · "}
-              {figure.notApplicable > 0 && `${figure.notApplicable} not applicable`}
             </Text>
           )}
         </TightStack>

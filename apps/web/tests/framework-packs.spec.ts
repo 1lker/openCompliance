@@ -2688,11 +2688,11 @@ test("previews an inactive framework's requirements without activating it", asyn
   await mockPackRoutes(page, state);
   const activationWrites: string[] = [];
   const previewReads: string[] = [];
-  await page.route("**/api/framework-packs/shipped/eu-gdpr/2016-679/activation", (route) => {
+  await page.route("**/api/framework-packs/shipped/aicpa-soc2-security/2017/activation", (route) => {
     activationWrites.push(route.request().url());
-    return route.fulfill({ json: { access: operator, pack: { ...gdpr, active: true } } });
+    return route.fulfill({ json: { access: operator, pack: { ...soc2, active: true } } });
   });
-  await page.route("**/api/framework-packs/shipped/eu-gdpr/2016-679/requirements*", (route) => {
+  await page.route("**/api/framework-packs/shipped/aicpa-soc2-security/2017/requirements*", (route) => {
     const url = new URL(route.request().url());
     previewReads.push(url.search);
     if (url.searchParams.get("preview") !== "true") {
@@ -2701,12 +2701,12 @@ test("previews an inactive framework's requirements without activating it", asyn
     return route.fulfill({
       json: {
         access: operator,
-        pack: gdpr,
+        pack: soc2,
         counts: { noControl: 2, mapped: 0 },
         requirements: [
-          requirement("CH2", "Principles", null, "section"),
-          requirement("ART-5", "Principles relating to processing of personal data", "CH2", "no_control"),
-          requirement("ART-32", "Security of processing", "CH2", "no_control"),
+          requirement("CC6", "Logical and physical access controls", null, "section"),
+          requirement("CC6.1", "Logical access security software and infrastructure", "CC6", "no_control"),
+          requirement("CC6.2", "Register and authorise new users", "CC6", "no_control"),
         ],
         unmappedCitations: [],
       },
@@ -2715,29 +2715,29 @@ test("previews an inactive framework's requirements without activating it", asyn
 
   await page.goto("/frameworks");
   const table = page.getByRole("region", { name: "All frameworks" }).getByRole("table");
-  const gdprRow = table.getByRole("row").filter({ hasText: gdpr.name });
-  await expect(gdprRow).toContainText("Not active");
-  await gdprRow.getByRole("link", { name: gdpr.name, exact: true }).click();
+  const soc2Row = table.getByRole("row").filter({ hasText: soc2.name });
+  await expect(soc2Row).toContainText("Not active");
+  await soc2Row.getByRole("link", { name: soc2.name, exact: true }).click();
 
-  const peek = page.getByRole("dialog", { name: gdpr.name, exact: true });
-  await expect(peek.or(page.getByRole("heading", { level: 1, name: gdpr.name, exact: true }))).toBeVisible();
+  const peek = page.getByRole("dialog", { name: soc2.name, exact: true });
+  await expect(peek.or(page.getByRole("heading", { level: 1, name: soc2.name, exact: true }))).toBeVisible();
   expect(new URL(page.url()).searchParams.get("pack")).toBeNull();
-  expect(new URL(page.url()).searchParams.get("peek")).toBe("pack:shipped/eu-gdpr/2016-679");
+  expect(new URL(page.url()).searchParams.get("peek")).toBe("pack:shipped/aicpa-soc2-security/2017");
   await expect(peek).toBeVisible();
   expect(previewReads).toContain("?preview=true");
 
-  await expect(peek.getByRole("treeitem", { name: /ART-5 Principles relating to processing of personal data/ })).toBeVisible();
-  await expect(peek.getByRole("treeitem", { name: /ART-32 Security of processing/ })).toBeVisible();
-  await expect(peek.getByRole("button", { name: `Activate ${gdpr.name}`, exact: true })).toBeVisible();
+  await expect(peek.getByRole("treeitem", { name: /CC6\.1 Logical access security software and infrastructure/ })).toBeVisible();
+  await expect(peek.getByRole("treeitem", { name: /CC6\.2 Register and authorise new users/ })).toBeVisible();
+  await expect(peek.getByRole("button", { name: `Activate ${soc2.name}`, exact: true })).toBeVisible();
 
-  await peek.getByRole("textbox", { name: "Search requirements preview" }).fill("Security");
-  await expect(peek.getByRole("treeitem", { name: /ART-32 Security of processing/ })).toBeVisible();
-  await expect(peek.getByRole("treeitem", { name: /ART-5 / })).toHaveCount(0);
+  await peek.getByRole("textbox", { name: "Search requirements preview" }).fill("authorise");
+  await expect(peek.getByRole("treeitem", { name: /CC6\.2 Register and authorise new users/ })).toBeVisible();
+  await expect(peek.getByRole("treeitem", { name: /CC6\.1 / })).toHaveCount(0);
 
   await page.keyboard.press("Escape");
   await expect(peek).toBeHidden();
   expect(new URL(page.url()).searchParams.get("peek")).toBeNull();
   expect(activationWrites).toEqual([]);
   expect(state.writes).toEqual([]);
-  await expect(gdprRow).toContainText("Not active");
+  await expect(soc2Row).toContainText("Not active");
 });

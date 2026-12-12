@@ -33,7 +33,7 @@ import { useIsCompact } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { AreaNav, FilterBar, InlineFacts, Page, PageFailure, RegisterTable, TightStack } from "../ui/layout";
+import { AreaNav, ContentStack, FilterBar, InlineFacts, Page, PageFailure, RegisterTable, TightStack } from "../ui/layout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { Mark } from "../ui/marks/Mark";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -510,7 +510,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange }: Pic
       notice={notice}
       overlays={overlays}
     >
-      <section aria-label="All frameworks">
+      <ContentStack as="section" aria-label="All frameworks">
         <RegisterTable
           aria-label="Frameworks"
           data={rows}
@@ -521,7 +521,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange }: Pic
             description="Change or clear the search and filters to see more frameworks."
             actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />} />}
         />
-      </section>
+      </ContentStack>
     </Page>
   );
 }
