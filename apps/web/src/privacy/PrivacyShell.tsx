@@ -14,12 +14,6 @@ const PRIVACY_TABS: readonly { view: PrivacyView; label: string }[] = [
   { view: "processing-activities", label: "Processing activities" },
 ];
 
-const PRIVACY_LABELS: Record<PrivacyView, string> = {
-  "data-subject-requests": "Data subject requests",
-  "processing-activities": "Processing activities",
-};
-
-const REVIEWER_DSR_DESCRIPTION = "Pseudonymized data subject requests selected for your open audit engagements.";
 const DETAIL_BREADCRUMBS: readonly BreadcrumbSegment[] = [{ label: "Privacy" }];
 
 export function isPrivacyView(view: WorkspaceView | undefined): view is PrivacyView {
@@ -61,11 +55,9 @@ function PrivacyTabs({
 
 /**
  * Area host for Privacy views (`Data subject requests` and `Processing activities`).
- * On multi-tab list views, uses `"Privacy"` with each active tab's own plain description,
- * `Privacy / <List>` linkless ancestor breadcrumbs, and plain `AreaNav` section links. Single-tab
- * roles keep their list title (with a read-only description for Reviewer) and linkless
- * `Privacy / <List>` breadcrumbs; record details keep their own title with a linkless `Privacy`
- * ancestor breadcrumb.
+ * Multi-tab list views use the title `"Privacy"` over plain `AreaNav` section links, with no
+ * breadcrumb or description. Single-tab roles keep their list title. Record details keep their
+ * own title with a linkless `Privacy` ancestor breadcrumb.
  */
 export default function PrivacyShell({
   view,
@@ -95,24 +87,11 @@ export default function PrivacyShell({
     ? <PrivacyTabs current={view} tabs={allowedTabs} />
     : undefined;
 
-  const areaBreadcrumbs = useMemo<readonly BreadcrumbSegment[]>(
-    () => (isDetail
-      ? DETAIL_BREADCRUMBS
-      : [{ label: "Privacy" }, { label: PRIVACY_LABELS[view] }]),
-    [isDetail, view],
-  );
-
-  const descriptionOverride =
-    !isDetail && access?.role === "reviewer" && view === "data-subject-requests"
-      ? REVIEWER_DSR_DESCRIPTION
-      : undefined;
-
   return (
     <PageHostProvider
       title={isMultiTabList ? "Privacy" : undefined}
-      description={descriptionOverride}
       areaTabs={areaTabs}
-      areaBreadcrumbs={areaBreadcrumbs}
+      areaBreadcrumbs={isDetail ? DETAIL_BREADCRUMBS : undefined}
     >
       {children}
     </PageHostProvider>

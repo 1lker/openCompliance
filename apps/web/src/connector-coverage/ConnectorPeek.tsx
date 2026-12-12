@@ -1,3 +1,4 @@
+import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -61,20 +62,33 @@ function TestRequirements({ test, hasFrameworks }: { test: CoverageTest; hasFram
 }
 
 /**
+ * Why none of a connector's tests counts, when the connector's own state says so and every test shares it
+ * (a connector that is not set up, or that needs attention). The panel says it once above the tests.
+ */
+function reasonForAllTests(connector: CoverageConnector): string | undefined {
+  if (connector.tests.length < 2 || !CONNECTOR_STATES[connector.state].notCounted) return undefined;
+  const reasons = new Set(connector.tests.map((test) => notCountedReason(connector, test)));
+  const [only] = reasons;
+  return reasons.size === 1 ? only : undefined;
+}
+
+/**
  * One test summary in three ItemLines layers: lead title link, supporting coverage (with unread
  * scopes directly under partial coverage), and body mapping (controls and supported requirements).
  */
-function Test({ connector, test, hasFrameworks }: {
+function Test({ connector, test, hasFrameworks, reasonShownAbove }: {
   connector: CoverageConnector;
   test: CoverageTest;
   hasFrameworks: boolean;
+  /** The panel already says, once, why none of the connector's tests counts, so the row does not repeat it. */
+  reasonShownAbove: boolean;
 }) {
   const showUnreadScopes = !test.covers
     && !CONNECTOR_STATES[connector.state].notCounted
     && test.unreadScopes.length > 0;
   return (
     <ItemLines
-      lead={<Link href={testHref(test.ruleId)} hasUnderline>{test.title}</Link>}
+      lead={<Link href={testHref(test.ruleId)}>{test.title}</Link>}
       supporting={showUnreadScopes ? (
         <TightStack>
           <Text type="supporting" color="secondary">
@@ -84,10 +98,9 @@ function Test({ connector, test, hasFrameworks }: {
         </TightStack>
       ) : (
         <InlineFacts
-          items={[
-            <TestCoverage connector={connector} test={test} />,
-            <TestControls test={test} />,
-          ]}
+          items={reasonShownAbove
+            ? [<TestControls test={test} />]
+            : [<TestCoverage connector={connector} test={test} />, <TestControls test={test} />]}
         />
       )}
       body={showUnreadScopes ? (
@@ -106,7 +119,7 @@ function Test({ connector, test, hasFrameworks }: {
 
 /**
  * Non-modal peek for one connector: its health, what it reads, its setup links, its tests in three
- * layers each, and the requirements that stay manual without it. Footer link opens its connection page.
+ * layers each, and the requirements that stay manual without it. The footer button opens its connection page.
  */
 export default function ConnectorPeek({ access, connector, hasFrameworks, onClose, onPrevious, onNext, hasNavigation }: {
   access: WorkspaceAccess;
@@ -122,6 +135,7 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
   // Program management reads coverage too; only workspace administration opens a connector's
   // screen and Workspace settings, so only it is offered them.
   const administers = !lacksViewCapability(access, "connectors");
+  const sharedReason = reasonForAllTests(connector);
   return (
     <PeekPanel
       title={label}
@@ -133,7 +147,7 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
       onNext={onNext}
       hasNavigation={hasNavigation}
       focusKey={connector.provider}
-      footer={administers && setup.href !== null ? <Link href={setup.href} hasUnderline>Open connection</Link> : undefined}
+      footer={administers && setup.href !== null ? <Button label="Open connection" variant="secondary" href={setup.href} /> : undefined}
     >
       <Facts placement="peek">
         <MetadataListItem label="Connection">
@@ -149,9 +163,9 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
         </MetadataListItem>
         <MetadataListItem label="Setup">
           <InlineRow>
-            <Link href={setupGuideHref(connector.provider)} isExternalLink hasUnderline>Setup guide</Link>
+            <Link href={setupGuideHref(connector.provider)} isExternalLink>Setup guide</Link>
             {!lacksViewCapability(access, "setup-check") && (
-              <Link href={workspaceHref("setup-check")} hasUnderline>Open Workspace settings</Link>
+              <Link href={workspaceHref("setup-check")}>Open Workspace settings</Link>
             )}
           </InlineRow>
         </MetadataListItem>
@@ -164,17 +178,21 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
           </Text>
         )}
       >
+        {sharedReason && <Text color="secondary">{sharedReason}</Text>}
         <DividerRows>
           {connector.tests.map((test) => (
-            <Test key={test.ruleId} connector={connector} test={test} hasFrameworks={hasFrameworks} />
+            <Test
+              key={test.ruleId}
+              connector={connector}
+              test={test}
+              hasFrameworks={hasFrameworks}
+              reasonShownAbove={sharedReason !== undefined}
+            />
           ))}
         </DividerRows>
       </PeekBlock>
       {hasFrameworks && (
         <PeekBlock title="Stays manual without this connector">
-          <Text color="secondary">
-            Requirements of your active frameworks that only this connector's tests could cover.
-          </Text>
           {connector.manualWithout.length > 0
             ? <RequirementCodes requirements={connector.manualWithout} />
             : <Text color="secondary">No requirement depends on this connector alone.</Text>}

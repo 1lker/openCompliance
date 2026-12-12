@@ -11,7 +11,6 @@ import { ContentStack, Facts, Region, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { WrittenText } from "../ui/WrittenText";
-import { reachesSection } from "../workspace-session/capabilities";
 import AcceptanceDecisionForm from "./AcceptanceDecisionForm";
 import AcceptanceProposalForm from "./AcceptanceProposalForm";
 import {
@@ -59,12 +58,12 @@ function AcceptanceRecord({ acceptance }: { acceptance: RiskAcceptance }) {
         )}
       </Facts>
       <TightStack>
-        <Text type="label">Proposal rationale</Text>
+        <Text color="secondary">Proposal rationale</Text>
         <WrittenText as="p">{acceptance.reason}</WrittenText>
       </TightStack>
       {decision && (
         <TightStack>
-          <Text type="label">Decision rationale</Text>
+          <Text color="secondary">Decision rationale</Text>
           <WrittenText as="p">{decision.reason}</WrittenText>
         </TightStack>
       )}
@@ -102,21 +101,9 @@ export default function RiskAcceptanceSection({ access, risk, host, disabled }: 
   disabled: boolean;
 }) {
   const vm = useRiskAcceptance(access, risk, host);
-  const isClosed = Boolean(risk.closure);
-  const canManage = reachesSection(access, "manageRisks") && !isClosed;
   const { acceptance } = risk;
-  if (risk.treatment?.strategy !== "accept") {
-    return (
-      <Region title="Acceptance">
-        <EmptyState isCompact headingLevel={3} title="Acceptance applies to accepted risks"
-          description={isClosed
-            ? "This risk is closed and does not use an Accept treatment strategy."
-            : canManage
-              ? "Reassess this risk with an Accept treatment strategy to record acceptance."
-              : "This risk is not currently using an Accept treatment strategy."} />
-      </Region>
-    );
-  }
+  // The Acceptance tab exists only for an Accept treatment (RiskRecordPage), so this guard narrows the type.
+  if (risk.treatment?.strategy !== "accept") return null;
 
   const controlsDisabled = disabled || vm.drawer !== undefined || vm.ownerBusy || vm.withdrawBusy;
   const combinedOwnerAndProposal = vm.canAcceptResidual && vm.canPropose;
@@ -151,7 +138,7 @@ export default function RiskAcceptanceSection({ access, risk, host, disabled }: 
       >
         <ContentStack>
           <TightStack>
-            <Text type="label">Treatment rationale</Text>
+            <Text color="secondary">Treatment rationale</Text>
             <WrittenText as="p">{risk.treatment.rationale}</WrittenText>
           </TightStack>
           {vm.ownerAcceptance ? (

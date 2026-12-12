@@ -128,7 +128,7 @@ export default function RiskClosureDialog({
       title={mode === "close" ? "Close risk" : "Reopen risk"}
       subtitle={risk.title}
       consequence={mode === "close"
-        ? "Closing this risk marks it closed across the register and removes it from active work queues. Reassessments, treatment updates and acceptances stay locked until it is reopened. All revisions stay recorded."
+        ? "Closing this risk removes it from active work queues and locks reassessments, treatment updates and acceptances until it is reopened. All revisions stay recorded."
         : "Reopening this risk returns it to active tracking so it can be reassessed and treated again. The prior closure stays recorded in history."}
       reasonLabel={mode === "close" ? "Closure reason" : "Reason for reopening"}
       reasonPlaceholder={mode === "close"

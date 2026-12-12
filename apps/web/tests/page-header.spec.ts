@@ -337,7 +337,7 @@ const operatorViews: ViewCase[] = [
     name: "Vulnerabilities",
     path: viewPaths.vulnerabilities,
     primary: "Add vulnerability",
-    actions: ["Import CSV", "Add vulnerability", "More vulnerability register actions"],
+    actions: ["Add vulnerability", "More vulnerability register actions"],
   },
   {
     name: "Prowler scans",

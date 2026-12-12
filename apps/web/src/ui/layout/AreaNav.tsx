@@ -20,8 +20,9 @@ export type AreaNavProps = {
  * and non-ISO framework packs).
  *
  * Uses plain `<a>` links inside `<nav>` with `aria-current="page"` so every sibling link stays
- * directly reachable with `Tab`, wraps across lines on narrow viewports without overlapping scroll
- * controls, and inherits SPA routing from `<NavigationRoot>`.
+ * directly reachable with `Tab`, scrolls sideways inside its own row on narrow viewports instead of
+ * wrapping, and inherits SPA routing from `<NavigationRoot>`. Each link carries `data-tab-value` so `Page`
+ * scrolls the current one into view the way it does for record tabs.
  */
 export function AreaNav({
   label,
@@ -44,6 +45,7 @@ export function AreaNav({
               <a
                 href={item.href}
                 className="oc-area-nav-link"
+                data-tab-value={item.id}
                 aria-current={isCurrent ? "page" : undefined}
               >
                 {item.label}
