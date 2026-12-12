@@ -380,6 +380,7 @@ for (const reason of ["setting_not_set", "overlapping_settings"] as const) {
           ruleId: "github.default-code-security-configuration",
           title: "Default code security configuration",
           outcome: "insufficient_evidence",
+          coverage: "partial",
           coverageReasons: [reason],
           missingPermissions: [],
           checkId: "gh-code-sec-1",

@@ -230,6 +230,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "Trust Center document published",
     ),
     (
+        "trust_center_document_updated",
+        "Trust Center document updated",
+    ),
+    (
         "trust_center_document_withdrawn",
         "Trust Center document withdrawn",
     ),

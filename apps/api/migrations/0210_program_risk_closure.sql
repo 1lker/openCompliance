@@ -59,7 +59,7 @@ ALTER TABLE access_events
         REFERENCES program_risk_lifecycle_events (workspace_id, risk_id, id);
 
 -- Restate access_events_kind_check with the exact union of every kind on main
--- (0204_notifications_foundation.sql) plus 'risk_closed', 'risk_reopened',
+-- (0209_trust_center_document_updates.sql) plus 'risk_closed', 'risk_reopened',
 -- and 'risk_treatment_item_cancelled'.
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
@@ -104,7 +104,8 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'dsr_created', 'dsr_updated', 'dsr_identity_updated', 'dsr_clock_paused',
     'dsr_clock_resumed', 'dsr_deadline_extended', 'dsr_closed', 'dsr_anonymised',
     'dsr_retention_run', 'dsr_exported', 'dsr_settings_updated', 'audit_dsr_read',
-    'trust_center_document_published', 'trust_center_document_withdrawn',
+    'trust_center_document_published', 'trust_center_document_updated',
+    'trust_center_document_withdrawn',
     'trust_center_settings_updated',
     'audit_incident_read', 'incident_breach_updated', 'incident_closed',
     'incident_created', 'incident_engagement_pinned', 'incident_engagement_unpinned',

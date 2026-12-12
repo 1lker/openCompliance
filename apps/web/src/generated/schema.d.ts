@@ -8347,6 +8347,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/trust-center/documents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateTrustCenterDocument"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/trust-center/documents/{id}/withdraw": {
         parameters: {
             query?: never;
@@ -9338,6 +9354,7 @@ export interface components {
             testSettingLabel?: string | null;
             /** @description The test's title, from the catalog. */
             testTitle?: string | null;
+            trustCenterDocumentUpdate?: null | components["schemas"]["ActivityTrustCenterDocumentUpdate"];
             /** @description Name of the vendor an audit reviewer's vendor read is about. */
             vendorName?: string | null;
             /** @description Vulnerability ID and title when the event concerns a vulnerability. */
@@ -9385,6 +9402,15 @@ export interface components {
             source?: string | null;
             /** Format: int32 */
             windowSeconds: number;
+        };
+        ActivityTrustCenterDocumentUpdate: {
+            /** @description Which fields changed in the in-place update (`title`, `summary`, or `version`). */
+            changedFields: components["schemas"]["TrustCenterDocumentChangedField"][];
+            /**
+             * Format: int32
+             * @description The previously published evidence document version when `version` changed.
+             */
+            previousDocumentVersion?: number | null;
         };
         AddEmailDomain: {
             /** @description The domain, such as example.com. */
@@ -11449,7 +11475,7 @@ export interface components {
             version: number;
         };
         /** @enum {string} */
-        ChangeHistoryAction: "created" | "edited" | "submitted" | "returned_to_draft" | "approved" | "rejected" | "implemented" | "implemented_without_approval" | "closed" | "imported" | "api_recorded";
+        ChangeHistoryAction: "created" | "edited" | "submitted" | "returned_to_draft" | "approved" | "rejected" | "implemented" | "implemented_without_approval" | "closed" | "closed_without_approval" | "imported" | "api_recorded";
         ChangeHistoryEvent: {
             action: components["schemas"]["ChangeHistoryAction"];
             actor: components["schemas"]["PersonRef"];
@@ -18975,6 +19001,7 @@ export interface components {
             areasCovered: string | null;
             /** Format: date */
             auditDate: string | null;
+            auditedControlIds: string[];
             auditor: null | components["schemas"]["PersonRef"];
             auditorAffiliation: string | null;
             auditorMemberId: string | null;
@@ -19007,6 +19034,7 @@ export interface components {
             /** Format: int32 */
             revision: number;
             scope: string;
+            scopeEntryIds: string[];
             status: components["schemas"]["InternalAuditStatus"];
             summary: string | null;
             testingGuardrails: string | null;
@@ -21200,6 +21228,8 @@ export interface components {
             decisions: components["schemas"]["ManagementReviewDecision"][];
             id: string;
             inputs: components["schemas"]["ReviewInputItem"][];
+            internalAuditIds: string[];
+            nonconformityIds: string[];
             /** Format: int32 */
             notApplicableCount: number;
             /** Format: int64 */
@@ -30239,9 +30269,14 @@ export interface components {
             sizeBytes: number;
             status: components["schemas"]["TrustCenterDocumentStatus"];
             /** Format: date-time */
+            updatedAt?: string | null;
+            updatedBy?: null | components["schemas"]["PersonRef"];
+            /** Format: date-time */
             withdrawnAt: string | null;
             withdrawnBy: null | components["schemas"]["PersonRef"];
         };
+        /** @enum {string} */
+        TrustCenterDocumentChangedField: "title" | "summary" | "version";
         /** @description Response after publishing or withdrawing a Trust Center document. */
         TrustCenterDocumentResponse: {
             access: components["schemas"]["Member"];
@@ -30534,6 +30569,28 @@ export interface components {
             initialResponseSlaMinutes?: number | null;
             label: string;
             severity: components["schemas"]["IncidentSeverity"];
+        };
+        /**
+         * @description Request body to update a published Trust Center document's display metadata or publish a newer
+         *     version of the same evidence document in place without withdrawing it.
+         */
+        UpdateTrustCenterDocument: {
+            /**
+             * @description Explicit operator acknowledgement required before switching to a different version of an
+             *     `internal`, `confidential`, or `restricted` evidence document.
+             */
+            confirmNonPublicDisclosure?: boolean;
+            memberId: string;
+            /** @description Optional public description, up to 2,000 characters; null or blank clears it, omitted preserves it. */
+            publicSummary?: string | null;
+            /** @description Public display title, up to 160 characters; omitted preserves the current title. */
+            publicTitle?: string | null;
+            /**
+             * Format: int32
+             * @description Evidence document version of the same document to publish in place; omitted preserves the current version.
+             */
+            version?: number | null;
+            workspaceId: string;
         };
         /** @description Request body to update Trust Center display settings and toggle the subprocessor list. */
         UpdateTrustCenterSettings: {
@@ -76362,6 +76419,87 @@ export interface operations {
                 };
             };
             /** @description Document could not be published */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateTrustCenterDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Published Trust Center document ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTrustCenterDocument"];
+            };
+        };
+        responses: {
+            /** @description Published document updated in place and recorded in Activity */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrustCenterDocumentResponse"];
+                };
+            };
+            /** @description Invalid document update request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Published document or requested version not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Document is withdrawn, non-public disclosure confirmation is required, target version is tombstoned, or target version is already published */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Document could not be updated */
             500: {
                 headers: {
                     [name: string]: unknown;

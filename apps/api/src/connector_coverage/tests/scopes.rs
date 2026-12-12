@@ -3119,3 +3119,124 @@ async fn people_joins_coverage_tracks_per_rule_decidedness_and_setting_replay() 
         false
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn github_undecided_feature_off_alert_sla_runs_never_cover_or_inflate_framework_counts() {
+    use crate::github_tests::rules::{
+        CODE_SCANNING, CODE_SCANNING_CRITICAL_HIGH, DEPENDABOT_CRITICAL, DEPENDABOT_HIGH,
+        DEPENDABOT_MEDIUM_LOW,
+    };
+
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, Some(&workspace));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    activate(&app, &operator, &workspace, SOC2, true).await;
+    schedule_github(&pool, &workspace).await;
+    select_repositories(&pool, &workspace, &[77]).await;
+    record_health(&pool, &workspace, Provider::Github, HealthState::Verified).await;
+
+    let now = Utc::now();
+    // Record complete-coverage InsufficientEvidence runs for all four off alert-SLA rules (the
+    // exact shape alerts::result produces when Dependabot alerts or code scanning are off).
+    for rule in [
+        DEPENDABOT_CRITICAL,
+        DEPENDABOT_HIGH,
+        DEPENDABOT_MEDIUM_LOW,
+        CODE_SCANNING_CRITICAL_HIGH,
+    ] {
+        let result = CheckResult::new(
+            Collection {
+                rule,
+                target: Target {
+                    id: "77".to_owned(),
+                    name: "northwind/77".to_owned(),
+                },
+                run: CollectionRun {
+                    requested_scope: vec!["77".to_owned()],
+                    window_from: None,
+                    as_of: now,
+                    collector_version: "github-settings-collector@1",
+                    started_at: now,
+                    finished_at: now,
+                },
+                coverage: Coverage::complete(),
+            },
+            Outcome::InsufficientEvidence,
+            Vec::new(),
+            format!("{} on northwind/77.", rule.title),
+        );
+        let mut tx = pool.begin().await.unwrap();
+        checks::record(&mut tx, &workspace, &result).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    let (status, view) = get(&app, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(connector(&view, "github")["state"], "healthy");
+    for rule in [
+        DEPENDABOT_CRITICAL,
+        DEPENDABOT_HIGH,
+        DEPENDABOT_MEDIUM_LOW,
+        CODE_SCANNING_CRITICAL_HIGH,
+    ] {
+        let entry = test_of(&view, "github", rule.id);
+        assert_eq!(
+            entry["covers"], false,
+            "undecided InsufficientEvidence run must not cover {}: {entry}",
+            rule.id
+        );
+        assert!(
+            entry["lastCompleteRunAt"].is_string(),
+            "complete-coverage undecided run preserves lastCompleteRunAt for {}: {entry}",
+            rule.id
+        );
+        assert_eq!(entry["partialReasons"], json!([]), "{}: {entry}", rule.id);
+        assert_eq!(entry["unreadScopes"], json!([]), "{}: {entry}", rule.id);
+    }
+    assert_eq!(
+        framework(&view, SOC2.0)["covered"],
+        0,
+        "undecided alert-SLA runs must not inflate SOC 2 covered requirement count: {view}"
+    );
+
+    // Recording a decided Failed check for CODE_SCANNING covers CODE_SCANNING while keeping the
+    // undecided alert-SLA rules uncovered.
+    let failed = CheckResult::new(
+        Collection {
+            rule: CODE_SCANNING,
+            target: Target {
+                id: "77".to_owned(),
+                name: "northwind/77".to_owned(),
+            },
+            run: CollectionRun {
+                requested_scope: vec!["77".to_owned()],
+                window_from: None,
+                as_of: now,
+                collector_version: "github-settings-collector@1",
+                started_at: now,
+                finished_at: now,
+            },
+            coverage: Coverage::complete(),
+        },
+        Outcome::Failed,
+        Vec::new(),
+        format!("{} on northwind/77.", CODE_SCANNING.title),
+    );
+    {
+        let mut tx = pool.begin().await.unwrap();
+        checks::record(&mut tx, &workspace, &failed).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+    let (status, after_failed) = get(&app, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{after_failed}");
+    assert_eq!(
+        test_of(&after_failed, "github", CODE_SCANNING.id)["covers"],
+        true
+    );
+    assert_eq!(
+        test_of(&after_failed, "github", CODE_SCANNING_CRITICAL_HIGH.id)["covers"],
+        false
+    );
+}

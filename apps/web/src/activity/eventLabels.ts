@@ -249,6 +249,7 @@ const labels = new Map<string, string>([
   ["installation_identity_confirmed", "Installation identity confirmed"],
   ["restore_drill_recorded", "Restore drill recorded"],
   ["trust_center_document_published", "Trust Center document published"],
+  ["trust_center_document_updated", "Trust Center document updated"],
   ["trust_center_document_withdrawn", "Trust Center document withdrawn"],
   ["trust_center_settings_updated", "Trust Center settings updated"],
   ["dsr_created", "Data subject request created"],
@@ -521,6 +522,12 @@ export type NamedTarget = {
   link?: ActivityRecordLink | null;
 };
 
+const trustCenterChangedFieldLabels = {
+  title: "public title",
+  summary: "public summary",
+  version: "version",
+} as const;
+
 /** The records an event is about, by the title or name the server sent, paired with workspace links. */
 export function namedTargets(event: ActivityEvent): NamedTarget[] {
   const named: NamedTarget[] = [];
@@ -637,6 +644,17 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
       label: "Trust Center",
       value: "Trust Center",
       link: recordLinkFor("trust_center", null, event),
+    });
+  }
+  if (event.trustCenterDocumentUpdate !== null) {
+    const { changedFields, previousDocumentVersion } = event.trustCenterDocumentUpdate;
+    const changed = changedFields.map((field) => trustCenterChangedFieldLabels[field]).join(", ");
+    named.push({
+      label: "Updated",
+      value: previousDocumentVersion !== null
+        ? `${changed} (from version ${previousDocumentVersion})`
+        : changed,
+      supporting: true,
     });
   }
   if (event.statementTitle !== null) {

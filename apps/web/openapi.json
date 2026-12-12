@@ -56015,6 +56015,108 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/trust-center/documents/{id}": {
+      "put": {
+        "tags": [
+          "trust_center"
+        ],
+        "operationId": "updateTrustCenterDocument",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Published Trust Center document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTrustCenterDocument"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Published document updated in place and recorded in Activity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustCenterDocumentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid document update request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Published document or requested version not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Document is withdrawn, non-public disclosure confirmation is required, target version is tombstoned, or target version is already published",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Document could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/trust-center/documents/{id}/withdraw": {
       "post": {
         "tags": [
@@ -62057,7 +62159,7 @@
               },
               {
                 "$ref": "#/components/schemas/ActivityDisclosureAcknowledgement",
-                "description": "Explicit operator disclosure acknowledgement recorded on `trust_center_document_published`\nwhen publishing a non-public evidence document."
+                "description": "Explicit operator disclosure acknowledgement recorded on `trust_center_document_published`\nor a version-switching `trust_center_document_updated` for a non-public evidence document."
               }
             ]
           },
@@ -62564,6 +62666,17 @@
             ],
             "description": "The test's title, from the catalog."
           },
+          "trustCenterDocumentUpdate": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ActivityTrustCenterDocumentUpdate",
+                "description": "What changed in an in-place `trust_center_document_updated` event (title, summary, or version)."
+              }
+            ]
+          },
           "vendorName": {
             "type": [
               "string",
@@ -62717,6 +62830,29 @@
           "windowSeconds": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "ActivityTrustCenterDocumentUpdate": {
+        "type": "object",
+        "required": [
+          "changedFields"
+        ],
+        "properties": {
+          "changedFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrustCenterDocumentChangedField"
+            },
+            "description": "Which fields changed in the in-place update (`title`, `summary`, or `version`)."
+          },
+          "previousDocumentVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The previously published evidence document version when `version` changed."
           }
         }
       },
@@ -69822,6 +69958,7 @@
           "implemented",
           "implemented_without_approval",
           "closed",
+          "closed_without_approval",
           "imported",
           "api_recorded"
         ]
@@ -97173,7 +97310,9 @@
           "revisedAt",
           "createdByMemberId",
           "createdAt",
-          "findingsCount"
+          "findingsCount",
+          "auditedControlIds",
+          "scopeEntryIds"
         ],
         "properties": {
           "areasCovered": {
@@ -97188,6 +97327,12 @@
               "null"
             ],
             "format": "date"
+          },
+          "auditedControlIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "auditor": {
             "oneOf": [
@@ -97315,6 +97460,12 @@
           },
           "scope": {
             "type": "string"
+          },
+          "scopeEntryIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "status": {
             "$ref": "#/components/schemas/InternalAuditStatus"
@@ -105391,7 +105542,9 @@
           "createdByMemberId",
           "createdAt",
           "actionsCount",
-          "openActionsCount"
+          "openActionsCount",
+          "internalAuditIds",
+          "nonconformityIds"
         ],
         "properties": {
           "actionsCount": {
@@ -105445,6 +105598,18 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ReviewInputItem"
+            }
+          },
+          "internalAuditIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "nonconformityIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           },
           "notApplicableCount": {
@@ -138034,6 +138199,23 @@
           "status": {
             "$ref": "#/components/schemas/TrustCenterDocumentStatus"
           },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
           "withdrawnAt": {
             "type": [
               "string",
@@ -138052,6 +138234,14 @@
             ]
           }
         }
+      },
+      "TrustCenterDocumentChangedField": {
+        "type": "string",
+        "enum": [
+          "title",
+          "summary",
+          "version"
+        ]
       },
       "TrustCenterDocumentResponse": {
         "type": "object",
@@ -139169,6 +139359,49 @@
           },
           "severity": {
             "$ref": "#/components/schemas/IncidentSeverity"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateTrustCenterDocument": {
+        "type": "object",
+        "description": "Request body to update a published Trust Center document's display metadata or publish a newer\nversion of the same evidence document in place without withdrawing it.",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "confirmNonPublicDisclosure": {
+            "type": "boolean",
+            "description": "Explicit operator acknowledgement required before switching to a different version of an\n`internal`, `confidential`, or `restricted` evidence document."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "publicSummary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional public description, up to 2,000 characters; null or blank clears it, omitted preserves it."
+          },
+          "publicTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public display title, up to 160 characters; omitted preserves the current title."
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Evidence document version of the same document to publish in place; omitted preserves the current version."
+          },
+          "workspaceId": {
+            "type": "string"
           }
         },
         "additionalProperties": false

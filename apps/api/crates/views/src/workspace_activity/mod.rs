@@ -331,11 +331,16 @@ pub(crate) struct ActivityEvent {
     #[schema(required = false)]
     pub(crate) scope_first_day_reason: Option<String>,
     /// Explicit operator disclosure acknowledgement recorded on `trust_center_document_published`
-    /// when publishing a non-public evidence document.
+    /// or a version-switching `trust_center_document_updated` for a non-public evidence document.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     #[sqlx(json(nullable))]
     pub(crate) disclosure_acknowledgement: Option<ActivityDisclosureAcknowledgement>,
+    /// What changed in an in-place `trust_center_document_updated` event (title, summary, or version).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    #[sqlx(json(nullable))]
+    pub(crate) trust_center_document_update: Option<ActivityTrustCenterDocumentUpdate>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -345,6 +350,25 @@ pub(crate) struct ActivityDisclosureAcknowledgement {
     pub(crate) confirmed_by: PersonRef,
     /// The evidence document's classification at the time it was published.
     pub(crate) classification: crate::evidence_documents::Classification,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum TrustCenterDocumentChangedField {
+    Title,
+    Summary,
+    Version,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ActivityTrustCenterDocumentUpdate {
+    /// Which fields changed in the in-place update (`title`, `summary`, or `version`).
+    pub(crate) changed_fields: Vec<TrustCenterDocumentChangedField>,
+    /// The previously published evidence document version when `version` changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) previous_document_version: Option<i32>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -685,7 +709,8 @@ fn select_prefix() -> String {
                 scope_correction.previous_in_scope_from,
                 scope_correction.in_scope_from,
                 scope_correction.reason AS scope_first_day_reason,
-                {disclosure_acknowledgement}
+                {disclosure_acknowledgement},
+                {trust_center_document_update}
          FROM access_events a
          LEFT JOIN checks check_record
            ON (check_record.workspace_id, check_record.id) = (a.workspace_id, a.check_id)
@@ -944,7 +969,7 @@ fn select_prefix() -> String {
             person_json("a.workspace_id", "a.audit_item_id")
         ),
         disclosure_acknowledgement = format_args!(
-            "CASE WHEN a.kind = 'trust_center_document_published'
+            "CASE WHEN a.kind IN ('trust_center_document_published', 'trust_center_document_updated')
                        AND a.disclosure_confirmed_by_member_id IS NOT NULL
                        AND a.disclosure_document_classification IS NOT NULL
                   THEN jsonb_build_object(
@@ -953,6 +978,12 @@ fn select_prefix() -> String {
              END AS disclosure_acknowledgement",
             person_json("a.workspace_id", "a.disclosure_confirmed_by_member_id")
         ),
+        trust_center_document_update = "CASE WHEN a.kind = 'trust_center_document_updated'
+                       AND a.trust_center_changed_fields IS NOT NULL
+                  THEN jsonb_strip_nulls(jsonb_build_object(
+                        'changedFields', to_jsonb(a.trust_center_changed_fields),
+                        'previousDocumentVersion', a.trust_center_previous_document_version))
+             END AS trust_center_document_update",
     )
 }
 
@@ -1216,6 +1247,7 @@ mod tests {
             in_scope_from: None,
             scope_first_day_reason: None,
             disclosure_acknowledgement: None,
+            trust_center_document_update: None,
         }
     }
 

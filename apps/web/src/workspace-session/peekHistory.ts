@@ -36,6 +36,7 @@ const MULTI_VALUE_PARAMS: Partial<Record<string, readonly string[]>> = {
   incidents: ["kind", "severity", "state"],
   findings: ["status"],
   activity: ["actor", "kind"],
+  "internal-audits": ["status", "source"],
 };
 
 function deleteDefaultParam(params: URLSearchParams, key: string, defaultValue: string): void {

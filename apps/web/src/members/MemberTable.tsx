@@ -3,7 +3,7 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
-import { hasDisplayName, memberLabel } from "../people/personRecord";
+import { distinctContactEmail, hasDisplayName, memberLabel } from "../people/personRecord";
 import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { InlineFacts, InlineRow, ItemLines, RegisterTable, TightStack } from "../ui/layout";
@@ -79,10 +79,11 @@ function MemberIdentity({ member, method, isSelf, showId, showExampleTag, isComp
       {isNarrow && <Text weight="normal">{"\u00a0· "}{narrowRole(member)}</Text>}
     </Text>
   );
-  const details = (member.contactEmail || showId) && (
+  const contactEmail = distinctContactEmail(member.displayName, member.contactEmail);
+  const details = (contactEmail || showId) && (
     <InlineFacts
       items={[
-        member.contactEmail || false,
+        contactEmail || false,
         showId ? <bdi>{member.memberId}</bdi> : false,
       ]}
     />

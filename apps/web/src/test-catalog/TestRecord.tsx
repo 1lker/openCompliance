@@ -53,8 +53,8 @@ import {
   EntryState,
   firstSentence,
   lastCompleteRun,
-  reasonText,
   restOfChecks,
+  runInsufficientReason,
   versionLabel,
 } from "./display";
 import { formatPermission } from "./permissions";
@@ -97,13 +97,12 @@ function Conditions({ version }: { version: TestRuleVersion }) {
   );
 }
 
-function RunResult({ run }: { run: TestRun }) {
+function RunResult({ run, ruleId }: { run: TestRun; ruleId?: string }) {
+  const detail = runInsufficientReason(run, ruleId);
   return (
     <TightStack>
       <CheckResultBadge result={run.result} />
-      {run.result === "insufficient_evidence" && run.coverageReasons.length > 0 && (
-        <Text color="secondary">{reasonText(run.coverageReasons, run.unsetSettings, run.overlappingSettings)}</Text>
-      )}
+      {detail && <Text color="secondary">{detail}</Text>}
     </TightStack>
   );
 }
@@ -232,14 +231,14 @@ function Runs({
           </InlineFacts>
         )}
       >
-        <RunResult run={run} />
+        <RunResult run={run} ruleId={entry.ruleId} />
       </ItemLines>
     ),
   }];
   const columns: TableColumn<TestRun>[] = [
     { key: "checkedAt", header: "Run", renderCell: (run) => <RunLink run={run} href={runHref(run.checkId)} compact={false} /> },
     { key: "target", header: "Scope", renderCell: (run) => <MachineText>{run.targetName}</MachineText> },
-    { key: "result", header: "Result", renderCell: (run) => <RunResult run={run} /> },
+    { key: "result", header: "Result", renderCell: (run) => <RunResult run={run} ruleId={entry.ruleId} /> },
     { key: "version", header: "Version", renderCell: (run) => <Text>{runVersion(run)}</Text> },
   ];
 

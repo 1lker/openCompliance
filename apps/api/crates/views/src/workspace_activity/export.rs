@@ -14,7 +14,7 @@ use open_compliance_core::{
 use serde::Serialize;
 
 use super::{
-    ActivityEvent,
+    ActivityEvent, TrustCenterDocumentChangedField,
     filters::{ActivityExportFormat, ParsedActivityFilters, RecordIdFilter},
     labels::{event_label, exception_reason_label},
 };
@@ -728,6 +728,25 @@ fn event_summary(event: &ActivityEvent) -> String {
     if let Some(refusal) = &event.api_token_refusal {
         parts.push(format!("Refusal: {refusal}"));
     }
+    if let Some(update) = &event.trust_center_document_update {
+        let fields: Vec<&str> = update
+            .changed_fields
+            .iter()
+            .map(|field| match field {
+                TrustCenterDocumentChangedField::Title => "title",
+                TrustCenterDocumentChangedField::Summary => "summary",
+                TrustCenterDocumentChangedField::Version => "version",
+            })
+            .collect();
+        if let Some(prev) = update.previous_document_version {
+            parts.push(format!(
+                "Updated: {} (from version {prev})",
+                fields.join(", ")
+            ));
+        } else {
+            parts.push(format!("Updated: {}", fields.join(", ")));
+        }
+    }
     if let Some(ack) = &event.disclosure_acknowledgement {
         let confirmer = csv_person_name(&ack.confirmed_by.id, &ack.confirmed_by.display_name);
         let confirmer = if confirmer.is_empty() {
@@ -922,6 +941,7 @@ mod tests {
             in_scope_from: None,
             scope_first_day_reason: None,
             disclosure_acknowledgement: None,
+            trust_center_document_update: None,
         }
     }
 

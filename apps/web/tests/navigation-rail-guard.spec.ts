@@ -325,13 +325,12 @@ test("live operator rail renders 16 items with Settings pinned above the account
 
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  await expect(nav.getByRole("link", { name: "Settings", exact: true })).toBeVisible();
 
   const initialLabels = await readRailLinkLabels(page);
   expect(initialLabels).toEqual([...EXPECTED_OPERATOR_SCROLLABLE_LABELS_NO_PRIVACY, "Settings"]);
   expect(initialLabels).toHaveLength(16);
-
-  const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  await expect(nav.getByRole("link", { name: "Settings", exact: true })).toBeVisible();
 
   // Activate GDPR on /frameworks -> Privacy immediately appears in the rail (17 items) without reload.
   await nav.getByRole("link", { name: "Frameworks", exact: true }).click();
@@ -833,8 +832,14 @@ function measureActiveDesktopFadeClearance(nav: ReturnType<Page["getByRole"]>) {
     const bottomFade = navEl.getAttribute("data-oc-rail-overflow-bottom") === "true"
       ? Number.parseFloat(window.getComputedStyle(footerWrap, "::before").height) || 0
       : 0;
+    const cueEl = navEl.querySelector<HTMLElement>(".workspace-rail-scroll-cue:not(.workspace-rail-scroll-cue-collapsed)");
+    const cueRect = cueEl?.getBoundingClientRect() ?? null;
     const hit = document.elementFromPoint(
       itemRect.left + itemRect.width / 2,
+      itemRect.top + itemRect.height / 2,
+    );
+    const trailingHit = document.elementFromPoint(
+      itemRect.right - 8,
       itemRect.top + itemRect.height / 2,
     );
     return {
@@ -842,13 +847,15 @@ function measureActiveDesktopFadeClearance(nav: ReturnType<Page["getByRole"]>) {
       overflowBottom: navEl.getAttribute("data-oc-rail-overflow-bottom"),
       clearsTopFade: itemRect.top >= scrollerRect.top + topFade - 1,
       clearsBottomFade: itemRect.bottom <= scrollerRect.bottom - bottomFade + 1,
+      clearsScrollCue: !cueRect || itemRect.bottom <= cueRect.top + 1,
       hitsSelf: selected.contains(hit),
+      trailingHitsSelf: selected.contains(trailingHit),
     };
   });
 }
 
 test(
-  "desktop 17-item rail avoids stranded section headings at 1440x900",
+  "desktop 17-item rail fits at 1440x900 without overflow",
   { tag: "@webkit" },
   async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -860,8 +867,8 @@ test(
     await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
     await expect(nav.locator(".workspace-rail-dock").getByText("Administrator, Compliance manager").first()).toBeVisible();
 
-    await expect.poll(async () => {
-      return nav.evaluate((navEl) => {
+    const measureBottomVisibility = () =>
+      nav.evaluate((navEl) => {
         const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
         let scroller: HTMLElement | null = items;
         while (scroller && scroller !== navEl) {
@@ -869,48 +876,224 @@ test(
           if (overflowY === "auto" || overflowY === "scroll") break;
           scroller = scroller.parentElement;
         }
-        const footerWrap = navEl.querySelector<HTMLElement>(".workspace-rail-footer")?.parentElement ?? null;
-        if (!scroller || !footerWrap) return null;
-
+        if (!scroller) return null;
         const scrollerRect = scroller.getBoundingClientRect();
-        const bottomFade = Number.parseFloat(window.getComputedStyle(footerWrap, "::before").height) || 0;
-        const stranded: string[] = [];
-        for (const group of scroller.querySelectorAll<HTMLElement>('[role="group"]')) {
-          const heading = group.querySelector<HTMLElement>(':scope > div:first-child:not([class*="visually"])');
-          const firstLink = group.querySelector<HTMLElement>("a[href]");
-          if (!heading || !firstLink) continue;
-          const headingRect = heading.getBoundingClientRect();
-          if (headingRect.bottom <= scrollerRect.top || headingRect.top >= scrollerRect.bottom) continue;
-          const linkRect = firstLink.getBoundingClientRect();
-          const linkClearsFadeStart = linkRect.top < scrollerRect.bottom - bottomFade;
-          const linkMidVisible = linkRect.top + linkRect.height / 2 < scrollerRect.bottom;
-          if (!linkClearsFadeStart || !linkMidVisible) {
-            stranded.push(heading.textContent?.trim() ?? "unknown");
-          }
-        }
+        const trustLink = [...scroller.querySelectorAll<HTMLElement>("a[href]")].find(
+          (link) => link.textContent?.trim() === "Trust Center",
+        );
+        const auditsLink = [...scroller.querySelectorAll<HTMLElement>("a[href]")].find(
+          (link) => link.textContent?.trim() === "Audits",
+        );
+        const inView = (el: HTMLElement | undefined) => {
+          if (!el) return false;
+          const r = el.getBoundingClientRect();
+          return r.top >= scrollerRect.top - 1 && r.bottom <= scrollerRect.bottom + 1;
+        };
         return {
           overflowBottom: navEl.getAttribute("data-oc-rail-overflow-bottom"),
-          stranded,
+          auditsInView: inView(auditsLink),
+          trustCenterInView: inView(trustLink),
         };
       });
-    }).toEqual({
-      overflowBottom: "true",
-      stranded: [],
+
+    await expect.poll(measureBottomVisibility).toEqual({
+      overflowBottom: null,
+      auditsInView: true,
+      trustCenterInView: true,
     });
+    await expect(nav.getByRole("button", { name: /^Scroll down to \d+ more navigation/ })).toHaveCount(0);
   },
 );
+
+test("desktop 17-item rail shows accurate scroll cues with no stranded headings at laptop heights and moves focus on cue activation", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await mock17ItemDesktopRail(page);
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
+  await expect.poll(() => nav.getAttribute("data-oc-rail-overflow-bottom")).toBe("true");
+
+  const measureStrandedHeadings = () =>
+    nav.evaluate((navEl) => {
+      const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
+      let scroller: HTMLElement | null = items;
+      while (scroller && scroller !== navEl) {
+        const overflowY = window.getComputedStyle(scroller).overflowY;
+        if (overflowY === "auto" || overflowY === "scroll") break;
+        scroller = scroller.parentElement;
+      }
+      const footerWrap = navEl.querySelector<HTMLElement>(".workspace-rail-footer")?.parentElement ?? null;
+      if (!scroller || !footerWrap) return null;
+      const scrollerRect = scroller.getBoundingClientRect();
+      const bottomFade = Number.parseFloat(window.getComputedStyle(footerWrap, "::before").height) || 0;
+      const stranded: string[] = [];
+      for (const group of scroller.querySelectorAll<HTMLElement>('[role="group"]')) {
+        const heading = group.querySelector<HTMLElement>(':scope > div:first-child:not([class*="visually"])');
+        const firstLink = group.querySelector<HTMLElement>("a[href]");
+        if (!heading || !firstLink) continue;
+        const headingRect = heading.getBoundingClientRect();
+        if (headingRect.bottom <= scrollerRect.top || headingRect.top >= scrollerRect.bottom) continue;
+        const linkRect = firstLink.getBoundingClientRect();
+        const linkClearsFadeStart = linkRect.top < scrollerRect.bottom - bottomFade;
+        const linkMidVisible = linkRect.top + linkRect.height / 2 < scrollerRect.bottom;
+        if (!linkClearsFadeStart || !linkMidVisible) {
+          stranded.push(heading.textContent?.trim() ?? "unknown");
+        }
+      }
+      return stranded;
+    });
+
+  // At 1280x720, Privacy is readable above the fold and only Audits + Trust Center sit below (2 more).
+  const cue1280 = nav.getByRole("button", { name: "Scroll down to 2 more navigation items", exact: true });
+  await expect(cue1280).toBeVisible();
+  await expect.poll(measureStrandedHeadings).toEqual([]);
+
+  // At 1366x768 and 1024x768, Audits is readable with no stranded heading and only Trust Center sits below (1 more).
+  for (const viewport of [
+    { width: 1366, height: 768 },
+    { width: 1024, height: 768 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expect(nav.getByRole("button", { name: "Scroll down to 1 more navigation item", exact: true })).toBeVisible();
+    await expect.poll(measureStrandedHeadings).toEqual([]);
+  }
+
+  // Return to 1280x720 and activate the scroll cue via keyboard: focus moves to the first newly revealed link (Audits).
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(cue1280).toBeVisible();
+  await cue1280.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() =>
+    nav.evaluate((navEl) => {
+      const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
+      let scroller: HTMLElement | null = items;
+      while (scroller && scroller !== navEl) {
+        const overflowY = window.getComputedStyle(scroller).overflowY;
+        if (overflowY === "auto" || overflowY === "scroll") break;
+        scroller = scroller.parentElement;
+      }
+      if (!scroller) return null;
+      const scrollerRect = scroller.getBoundingClientRect();
+      const trustLink = [...scroller.querySelectorAll<HTMLElement>("a[href]")].find(
+        (link) => link.textContent?.trim() === "Trust Center",
+      );
+      const rect = trustLink?.getBoundingClientRect();
+      return {
+        overflowBottom: navEl.getAttribute("data-oc-rail-overflow-bottom"),
+        trustCenterInView: Boolean(rect && rect.top >= scrollerRect.top - 1 && rect.bottom <= scrollerRect.bottom + 1),
+      };
+    }),
+  ).toEqual({
+    overflowBottom: null,
+    trustCenterInView: true,
+  });
+  await expect(cue1280).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Audits", exact: true })).toBeFocused();
+});
+
+test("scroll cue drops its pending focus target once focus moves into main or a dialog", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await mock17ItemDesktopRail(page);
+
+  await page.goto("/frameworks");
+  await expect(page.getByRole("heading", { level: 1, name: "Frameworks", exact: true })).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
+  const cue1280 = nav.getByRole("button", { name: "Scroll down to 2 more navigation items", exact: true });
+  await expect(cue1280).toBeVisible();
+
+  const searchInput = page.getByRole("textbox", { name: "Search frameworks", exact: true });
+  await expect(searchInput).toBeVisible();
+
+  // 1. Activate the scroll cue and immediately move focus to <main> before the smooth scroll finishes:
+  // the aligner must drop its pending target and never pull focus back out of <main>.
+  await page.evaluate(() => {
+    const cue = document.querySelector<HTMLButtonElement>('nav[aria-label="Workspace navigation"] .workspace-rail-scroll-cue');
+    const mainInput = document.querySelector<HTMLInputElement>('[role="main"] input, main input');
+    if (!cue || !mainInput) throw new Error("Expected rail scroll cue and main search input");
+    cue.focus();
+    cue.click();
+    mainInput.focus();
+  });
+
+  await expect.poll(() => nav.getAttribute("data-oc-rail-overflow-bottom")).toBeNull();
+  await expect(cue1280).toHaveCount(0);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(searchInput).toBeFocused();
+  await expect(nav.getByRole("link", { name: "Audits", exact: true })).not.toBeFocused();
+
+  // Reset the rail to the top so the cue reappears, then verify focus inside a dialog is never stolen
+  // during cue scrolling or after the dialog closes and the rail scrolls again.
+  await nav.evaluate((navEl) => {
+    const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
+    let scroller: HTMLElement | null = items;
+    while (scroller && scroller !== navEl) {
+      const overflowY = window.getComputedStyle(scroller).overflowY;
+      if (overflowY === "auto" || overflowY === "scroll") break;
+      scroller = scroller.parentElement;
+    }
+    if (scroller) {
+      scroller.scrollTop = 0;
+      scroller.dispatchEvent(new Event("scroll"));
+    }
+  });
+  await expect(cue1280).toBeVisible();
+
+  const importButton = page.getByRole("button", { name: "Import custom pack", exact: true });
+  await page.evaluate(() => {
+    const cue = document.querySelector<HTMLButtonElement>('nav[aria-label="Workspace navigation"] .workspace-rail-scroll-cue');
+    const openDialogButton = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+      (button) => button.textContent?.trim() === "Import custom pack",
+    );
+    if (!cue || !openDialogButton) throw new Error("Expected rail scroll cue and Import custom pack button");
+    cue.focus();
+    cue.click();
+    openDialogButton.click();
+  });
+
+  const dialog = page.getByRole("dialog", { name: "Import custom pack", exact: true });
+  await expect(dialog).toBeVisible();
+  await expect.poll(() => nav.getAttribute("data-oc-rail-overflow-bottom")).toBeNull();
+  await expect(cue1280).toHaveCount(0);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect.poll(() => dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  await expect(nav.getByRole("link", { name: "Audits", exact: true })).not.toBeFocused();
+
+  // Closing the dialog returns focus to the opener in <main>; scrolling the rail afterwards must not steal focus.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(importButton).toBeFocused();
+  await nav.evaluate((navEl) => {
+    const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
+    let scroller: HTMLElement | null = items;
+    while (scroller && scroller !== navEl) {
+      const overflowY = window.getComputedStyle(scroller).overflowY;
+      if (overflowY === "auto" || overflowY === "scroll") break;
+      scroller = scroller.parentElement;
+    }
+    if (scroller) {
+      scroller.scrollTop = 0;
+      scroller.dispatchEvent(new Event("scroll"));
+      scroller.scrollTop = scroller.scrollHeight;
+      scroller.dispatchEvent(new Event("scroll"));
+    }
+  });
+  await expect(importButton).toBeFocused();
+});
 
 test(
   "desktop 17-item rail clears scroll fades on aligned active items",
   { tag: "@webkit" },
   async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.setViewportSize({ width: 1280, height: 720 });
     await mock17ItemDesktopRail(page);
 
-    await page.goto("/audits");
-    await expect(page.getByRole("heading", { level: 1, name: "Audit engagements", exact: true })).toBeVisible();
+    await page.goto("/privacy/requests");
+    await expect(page.getByRole("heading", { level: 1, name: "Privacy", exact: true })).toBeVisible();
     const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(nav.locator(".workspace-rail-dock").getByText("Administrator, Compliance manager").first()).toBeVisible();
 
     await expect.poll(() => measureActiveDesktopFadeClearance(nav)).toEqual({
@@ -918,16 +1101,20 @@ test(
       overflowBottom: "true",
       clearsTopFade: true,
       clearsBottomFade: true,
+      clearsScrollCue: true,
       hitsSelf: true,
+      trailingHitsSelf: true,
     });
 
-    await page.setViewportSize({ width: 1440, height: 768 });
+    await page.setViewportSize({ width: 1440, height: 640 });
     await expect.poll(() => measureActiveDesktopFadeClearance(nav)).toEqual({
       overflowTop: "true",
       overflowBottom: "true",
       clearsTopFade: true,
       clearsBottomFade: true,
+      clearsScrollCue: true,
       hitsSelf: true,
+      trailingHitsSelf: true,
     });
 
     await spaNavigate(page, "/evidence");
@@ -935,7 +1122,9 @@ test(
     await expect.poll(() => measureActiveDesktopFadeClearance(nav)).toMatchObject({
       clearsTopFade: true,
       clearsBottomFade: true,
+      clearsScrollCue: true,
       hitsSelf: true,
+      trailingHitsSelf: true,
     });
   },
 );
@@ -944,7 +1133,7 @@ test(
   "desktop 17-item rail keeps live overflow cues attached across sidebar collapse",
   { tag: "@webkit" },
   async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 768 });
+    await page.setViewportSize({ width: 1440, height: 560 });
     await mock17ItemDesktopRail(page);
 
     await page.goto("/trust-center");
@@ -958,7 +1147,9 @@ test(
       overflowBottom: null,
       clearsTopFade: true,
       clearsBottomFade: true,
+      clearsScrollCue: true,
       hitsSelf: true,
+      trailingHitsSelf: true,
     });
 
     await nav.locator(".rail-collapse-btn").click();
@@ -973,10 +1164,13 @@ test(
       overflowBottom: null,
       clearsTopFade: true,
       clearsBottomFade: true,
+      clearsScrollCue: true,
       hitsSelf: true,
+      trailingHitsSelf: true,
     });
 
-    // Scrolling the live collapsed rail to the top must update live overflow edge attributes.
+    // Scrolling the live collapsed rail to the top must update live overflow edge attributes
+    // and place the collapsed scroll cue below the scroller so it does not cover any icon.
     await nav.evaluate((navEl) => {
       const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
       let scroller: HTMLElement | null = items;
@@ -992,13 +1186,27 @@ test(
     });
 
     await expect.poll(() =>
-      nav.evaluate((navEl) => ({
-        overflowTop: navEl.getAttribute("data-oc-rail-overflow-top"),
-        overflowBottom: navEl.getAttribute("data-oc-rail-overflow-bottom"),
-      })),
+      nav.evaluate((navEl) => {
+        const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
+        let scroller: HTMLElement | null = items;
+        while (scroller && scroller !== navEl) {
+          const overflowY = window.getComputedStyle(scroller).overflowY;
+          if (overflowY === "auto" || overflowY === "scroll") break;
+          scroller = scroller.parentElement;
+        }
+        const cue = navEl.querySelector<HTMLElement>(".workspace-rail-scroll-cue-collapsed");
+        const scrollerRect = scroller?.getBoundingClientRect();
+        const cueRect = cue?.getBoundingClientRect();
+        return {
+          overflowTop: navEl.getAttribute("data-oc-rail-overflow-top"),
+          overflowBottom: navEl.getAttribute("data-oc-rail-overflow-bottom"),
+          cueBelowScroller: Boolean(scrollerRect && cueRect && cueRect.top >= scrollerRect.bottom - 1),
+        };
+      }),
     ).toEqual({
       overflowTop: null,
       overflowBottom: "true",
+      cueBelowScroller: true,
     });
   },
 );
