@@ -823,6 +823,28 @@ test("keeps the active tab in the URL across reload, shows a one-sentence descri
   await expect(testsTable.getByRole("link", { name: "Super admin 2-Step Verification" })).toHaveCount(0);
 });
 
+test("a test version leaves out a condition it has no text for, and draws no conditions list when it has none", async ({ page }) => {
+  const noChecks: Entry = {
+    ...github,
+    versions: [
+      { ...changeApproval, checks: "" },
+      { version: "github.change-approval@0", checks: "", passesWhen: "", failsWhen: "", insufficientWhen: "" },
+    ],
+  };
+  await mockCatalog(page, operator, [noChecks, google]);
+
+  await page.goto("/tests?rule=github.change-approval&tab=versions");
+  const current = page.getByRole("region", { name: /^Version 1\b/ });
+  await expect(current.getByRole("term").filter({ hasText: /^Passes when$/ })).toHaveCount(1);
+  await expect(current.getByRole("term").filter({ hasText: /^Fails when$/ })).toHaveCount(1);
+  await expect(current.getByRole("term").filter({ hasText: /^Insufficient evidence when$/ })).toHaveCount(1);
+  await expect(current.getByRole("term").filter({ hasText: /^What it checks$/ })).toHaveCount(0);
+
+  const earlier = page.getByRole("region", { name: "Version 0", exact: true });
+  await expect(earlier).toBeVisible();
+  await expect(earlier.getByRole("term")).toHaveCount(0);
+});
+
 test("shows Retry when loading tests fails and loads the catalog on retry", async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));

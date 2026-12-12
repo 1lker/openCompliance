@@ -993,19 +993,76 @@ a:has(.oc-break-at-separators) {
   }
 }
 
+/*
+ * Below 640 the heading row is the same wrapping flex row as above it, whatever the action is (one Button, several
+ * buttons, a SegmentedControl): the action sits at the end of the title's row when it fits there, and when it does not
+ * it takes its own line under the title, start-aligned and at its natural width, so no label is cut. The count goes
+ * under the title, and a description keeps its own line last.
+ */
 @media (width < 40rem) {
-  .oc-region-actions {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    justify-self: stretch;
-    align-self: start;
-    margin-block-start: calc(var(--spacing-2) - var(--spacing-1));
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-2);
   }
 
-  .oc-region-title-row:has(> .oc-region-heading > .oc-region-description) > .oc-region-tools > .oc-region-actions {
-    grid-row: 3;
-    margin-block-start: calc(var(--spacing-4) - var(--spacing-1));
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-heading > .oc-region-title {
+    flex: 1 1 auto;
+    max-inline-size: 100%;
   }
+
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-heading > .oc-region-description {
+    flex: 0 0 100%;
+    order: 2;
+  }
+
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-2);
+    flex: 0 1 auto;
+    max-inline-size: 100%;
+    order: 1;
+  }
+
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-tools > .oc-region-actions {
+    flex: 0 1 auto;
+    max-inline-size: 100%;
+  }
+
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-tools > .oc-region-menu {
+    flex: none;
+  }
+
+  /* A region with a description keeps its title line as tall as a button, with or without an action, so an action that
+   * arrives after the data moves nothing, and the description keeps its gap to the title line above it. */
+  .oc-region-title-row:has(> .oc-region-heading > .oc-region-description) > .oc-region-heading > .oc-region-title {
+    display: grid;
+    align-content: center;
+    min-block-size: var(--spacing-11);
+  }
+
+  .oc-region-title-row:has(> .oc-region-heading > .oc-region-description):has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) {
+    row-gap: var(--spacing-1);
+  }
+
+  .oc-region-title > .oc-region-title-group {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+}
+
+/*
+ * Facts. Astryx's MetadataList draws every label at the body size in medium weight. The
+ * spec's label is the muted supporting step over a 14 px primary value, so a fact ranks by ink and size alone.
+ */
+.oc-facts dt {
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+  font-weight: var(--text-supporting-weight);
 }
 
 /*
