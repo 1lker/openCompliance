@@ -441,6 +441,82 @@ async function expectActionsResponsive(
   }
 }
 
+/** A region's actions are reachable at every width: inside the viewport and receiving clicks. */
+async function expectRegionActionsReachable(
+  buttons: Locator[],
+  viewportWidth: number,
+  label: string,
+) {
+  for (const [index, button] of buttons.entries()) {
+    const box = await button.boundingBox();
+    expect(box, `${label} button[${index}] box`).not.toBeNull();
+    expect(box!.x, `${label} button[${index}] starts inside the viewport`).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width, `${label} button[${index}] ends inside the viewport`).toBeLessThanOrEqual(viewportWidth);
+    await button.click({ trial: true });
+  }
+}
+
+/**
+ * Below 640 px a region's actions sit at the end of the title's row when they fit there, and otherwise on their own
+ * line under the title, start-aligned. The title keeps one line and no action label is cut.
+ */
+async function expectRegionActionsFitOrWrap(region: Locator, buttons: Locator[], label: string) {
+  const heading = region.getByRole("heading").first();
+  const lineHeight = await heading.evaluate((node) => parseFloat(getComputedStyle(node).lineHeight));
+  const titleBox = (await heading.boundingBox())!;
+  const regionBox = (await region.boundingBox())!;
+  expect(titleBox.height, `${label} title stays on one line`).toBeLessThanOrEqual(lineHeight + 1);
+
+  const boxes = await Promise.all(buttons.map((button) => button.boundingBox()));
+  for (const [index, box] of boxes.entries()) expect(box, `${label} button[${index}] box`).not.toBeNull();
+  const first = boxes[0]!;
+  const last = boxes[boxes.length - 1]!;
+  if (first.y >= titleBox.y + titleBox.height - 1) {
+    expect(first.x, `${label} actions under the title start at the region's start edge`).toBeLessThanOrEqual(regionBox.x + 1);
+  } else {
+    expect(first.x, `${label} actions beside the title come after it`).toBeGreaterThanOrEqual(titleBox.x + titleBox.width);
+    expect(last.x + last.width, `${label} actions beside the title end at the region's end edge`).toBeGreaterThanOrEqual(regionBox.x + regionBox.width - 2);
+  }
+
+  for (const [index, button] of buttons.entries()) {
+    const cut = await button.evaluate((node) =>
+      Math.max(0, ...[node, ...Array.from(node.querySelectorAll("*"))].map((part) => part.scrollWidth - part.clientWidth)));
+    expect(cut, `${label} button[${index}] label is not cut short`).toBe(0);
+  }
+}
+
+async function expectRegionActions(
+  region: Locator,
+  buttons: Locator[],
+  viewportWidth: number,
+  label: string,
+) {
+  await expectRegionActionsReachable(buttons, viewportWidth, label);
+  if (viewportWidth < 640) {
+    await expectRegionActionsFitOrWrap(region, buttons, label);
+  } else {
+    await expectActionsResponsive(region, buttons, viewportWidth, label, "row");
+  }
+}
+
+/** A peek's facts keep each label on one line and the values on one left edge, so the label column fits its labels. */
+async function expectPeekFactsAligned(peek: Locator, label: string) {
+  const terms = peek.locator(".oc-facts").first().getByRole("term");
+  expect(await terms.count(), `${label} lists several facts`).toBeGreaterThan(1);
+  const valueEdges: number[] = [];
+  for (const term of await terms.all()) {
+    const name = (await term.textContent()) ?? "";
+    const lines = await term.evaluate((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return new Set(Array.from(range.getClientRects()).map((rect) => Math.round(rect.top))).size;
+    });
+    expect(lines, `${label} fact label "${name}" stays on one line`).toBe(1);
+    valueEdges.push((await term.locator("+ dd").boundingBox())!.x);
+  }
+  expect(Math.max(...valueEdges) - Math.min(...valueEdges), `${label} values share one left edge`).toBeLessThanOrEqual(1);
+}
+
 async function expectOverlayFooterOrdered(
   container: Locator,
   desktopButtons: Locator[],
@@ -614,7 +690,7 @@ async function expectScrollableDrawerKeyboardAccessible(page: Page, dialog: Loca
   }
 }
 
-test("region, form drawer, info drawer and dialog actions stack primary-first at full width below 640 px, a three-action peek footer keeps its primary beside a More menu, and all stay natural width from 640 px up", { tag: "@matrix" }, async ({ page }) => {
+test("region actions fit beside their title or wrap under it, form drawer, info drawer and dialog actions stack primary-first at full width below 640 px, a three-action peek footer keeps its primary beside a More menu, and all stay natural width from 640 px up", { tag: "@matrix" }, async ({ page }) => {
   const viewportWidth = page.viewportSize()?.width ?? 1440;
   await mockSession(page);
   await mockControlRoutes(page);
@@ -627,7 +703,7 @@ test("region, form drawer, info drawer and dialog actions stack primary-first at
   const addItemButton = evidenceRegion.getByRole("button", { name: "Add item", exact: true });
   await expect(reviewButton).toBeVisible();
   await expect(addItemButton).toBeVisible();
-  await expectActionsResponsive(
+  await expectRegionActions(
     evidenceRegion,
     [reviewButton, addItemButton],
     viewportWidth,
@@ -637,7 +713,7 @@ test("region, form drawer, info drawer and dialog actions stack primary-first at
   const pinnedRegion = page.getByRole("region", { name: "Pinned documents", exact: true });
   const pinButton = pinnedRegion.getByRole("button", { name: "Pin document", exact: true });
   await expect(pinButton).toBeVisible();
-  await expectActionsResponsive(
+  await expectRegionActions(
     pinnedRegion,
     [pinButton],
     viewportWidth,
@@ -831,6 +907,7 @@ test("VendorPeek keeps its NavigationRoot footer link and primary action on one 
   const footer = peek.locator(".oc-actions");
   await expectActionsResponsive(footer, [openFullRecord, recordReview], viewportWidth, "VendorPeek", "row");
   expect(await actionDomLabels(footer), `VendorPeek DOM order at ${viewportWidth} px`).toEqual(["Open full record", "Record review"]);
+  await expectPeekFactsAligned(peek, "VendorPeek");
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);

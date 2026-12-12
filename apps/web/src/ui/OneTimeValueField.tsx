@@ -27,7 +27,8 @@ export type OneTimeValueFieldProps = {
 /**
  * DESIGN.md pattern 12: shared copyable one-time secret field. Renders the value inside a valid
  * `role="group"` labelled by the `Field` (never placing `aria-label`/`aria-labelledby` on `<code>`),
- * breaks only at separators so triple-click selection stays intact, verifies `useClipboard().copy`
+ * draws the value as a filled, borderless field with its copy button inside it (inputs.md), breaks only at
+ * separators so triple-click selection stays intact, verifies `useClipboard().copy`
  * before claiming success, reports failures via detached error `FieldStatus` plus repeated assertive
  * announcements, and clears the error once a retry succeeds.
  */
@@ -72,7 +73,7 @@ export function OneTimeValueField({
       status={copyFailed ? { type: "error", message: copyFailedMessage, messageID: statusId } : undefined}
       statusVariant="detached"
     >
-      <HStack gap={2} vAlign="center">
+      <HStack gap={2} vAlign="center" className="oc-one-time-value">
         <StackItem size="fill">
           <VStack role="group" aria-labelledby={labelId} aria-describedby={copyFailed ? statusId : undefined}>
             <Code className="oc-break-at-separators"><BreakAtSeparators value={value} /></Code>

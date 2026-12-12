@@ -2,6 +2,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { useId, type RefObject } from "react";
 import { Notice } from "../states/Notice";
+import "./fields.css";
 
 export interface FormErrorSummaryItem {
   key: string;
