@@ -86,7 +86,13 @@ export default function PinnedManualEvidence({
         onAuthFailure();
         return;
       }
-      if (target && (response.evidence.controlRevision !== target.controlRevision || response.evidence.documentDigest !== target.documentDigest)) {
+      if (
+        target
+        && (
+          response.evidence.controlRevision !== target.controlRevision
+          || (response.evidence.documentDigest ?? null) !== (target.documentDigest ?? null)
+        )
+      ) {
         setInspection({ selection, target, result: { kind: "error", message: "The selected custody record does not match this feedback." } });
         return;
       }

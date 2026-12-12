@@ -1863,6 +1863,24 @@ async fn retired_control_rejects_all_write_routes_with_409_control_retired() {
     assert_eq!(
         call(
             &app,
+            &format!("{CONTROLS}/{id}/manual-evidence"),
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "requestId": "post-retire-man-url",
+                "expectedRevision": 1,
+                "title": "Late external reference",
+                "documentReference": "https://drive.example.com/Shared Drive/late review.pdf",
+                "evidenceOn": today
+            })),
+        )
+        .await,
+        retired_err
+    );
+    assert_eq!(
+        call(
+            &app,
             &format!("{CONTROLS}/{id}/document-pins"),
             Some(&operator),
             Some(json!({
@@ -1966,6 +1984,26 @@ async fn retired_control_rejects_all_write_routes_with_409_control_retired() {
                     "title": "Blocked submit",
                     "documentReference": "blocked.pdf",
                     "documentDigest": format!("sha256:{}", "e".repeat(64)),
+                    "evidenceOn": today
+                }
+            })),
+        )
+        .await,
+        retired_err
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("{CONTROLS}/{id}/evidence-requests/{open_req_id}/submit"),
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "requestId": "post-retire-submit-url",
+                "submission": {
+                    "kind": "record",
+                    "title": "Blocked external reference",
+                    "documentReference": "https://drive.example.com/Shared Drive/blocked.pdf",
                     "evidenceOn": today
                 }
             })),

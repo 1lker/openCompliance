@@ -25,11 +25,16 @@ export function EvidenceDates({ evidence }: {
   const { evidenceOn, coversFrom, coversTo, validUntil, recordedAt } = evidence;
   return (
     <InlineFacts
+      separator="space"
       items={[
-        <>Evidence date <DateText value={evidenceOn} /></>,
-        coversFrom && coversTo && <>Covers <DateText value={coversFrom} /> – <DateText value={coversTo} /></>,
-        validUntil && <>Valid until <DateText value={validUntil} /></>,
-        <>Uploaded <DateText value={recordedAt} withTime /></>,
+        <Text key="date" as="span" type="supporting">Evidence date <DateText value={evidenceOn} /></Text>,
+        coversFrom && coversTo && (
+          <Text key="covers" as="span" type="supporting">Covers <DateText value={coversFrom} /> – <DateText value={coversTo} /></Text>
+        ),
+        validUntil && (
+          <Text key="valid" as="span" type="supporting">Valid until <DateText value={validUntil} /></Text>
+        ),
+        <Text key="uploaded" as="span" type="supporting">Uploaded <DateText value={recordedAt} withTime /></Text>,
       ]}
     />
   );
@@ -65,19 +70,22 @@ export default function ManualEvidenceDetails({
   file,
   canDownload,
   showReceiptDetails,
+  hideControlRevision = false,
 }: {
   evidence: ShownEvidence;
   file: StoredEvidenceFile | null | undefined;
   canDownload: boolean;
   /** Explicitly show or hide receipt-only metadata (control revision, reference, SHA-256 hash). */
   showReceiptDetails?: boolean;
+  /** Leave out the control revision where the surrounding view already names it. */
+  hideControlRevision?: boolean;
 }) {
   const compact = useContext(ManualEvidenceCompactContext);
   const includeReceipt = showReceiptDetails ?? !compact;
   const { controlRevision, documentReference, documentDigest, acceptance } = evidence;
   return (
     <TightStack>
-      {includeReceipt && (
+      {includeReceipt && !hideControlRevision && (
         <Text type="supporting">Control revision {controlRevision}</Text>
       )}
       <InlineRow>
@@ -100,10 +108,12 @@ export default function ManualEvidenceDetails({
               <BreakAtSeparators value={documentReference} />
             </Code>
           </Text>
-          <InlineRow>
-            <Text type="supporting" color="secondary">SHA-256</Text>
-            <Identifier value={documentDigest} label="SHA-256 hash" />
-          </InlineRow>
+          {documentDigest && (
+            <InlineRow>
+              <Text type="supporting" color="secondary">SHA-256</Text>
+              <Identifier value={documentDigest} label="SHA-256 hash" />
+            </InlineRow>
+          )}
         </>
       )}
       <EvidenceAcceptanceText acceptance={acceptance} />

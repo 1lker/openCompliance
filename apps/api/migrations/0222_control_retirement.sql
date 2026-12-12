@@ -17,13 +17,14 @@ ALTER TABLE program_controls
         UNIQUE (workspace_id, retired_by_member_id, retirement_request_id);
 
 -- Restate access_events_kind_check with the exact union of every kind on main
--- (0210_program_risk_closure.sql) plus 'control_retired'.
+-- (0217_unify_github_remediation_tasks.sql) plus 'control_retired' and 'control_scope_unlinked'.
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
     'access_issued', 'access_revoked', 'signed_in', 'signed_out', 'evidence_read',
     'evidence_exported', 'oidc_identity_linked', 'github_evidence_captured',
     'github_window_collected', 'github_schedule_configured', 'github_remediation_assigned',
-    'github_remediation_verified', 'review_read', 'review_disposition_recorded',
+    'github_remediation_verified', 'github_remediation_migrated',
+    'review_read', 'review_disposition_recorded',
     'review_follow_up_opened', 'review_follow_up_responded', 'review_follow_up_resolved',
     'external_finding_read', 'external_finding_created', 'external_report_recorded',
     'audit_engagement_read', 'audit_engagement_created', 'audit_engagement_revoked',
@@ -33,6 +34,7 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'control_evidence_attached', 'control_manual_evidence_recorded',
     'applicability_statement_exported', 'audit_applicability_statement_read',
     'check_exception_proposed', 'check_exception_approved', 'check_exception_rejected',
+    'check_exception_withdrawn',
     'check_exception_retest_linked', 'audit_github_window_sample_pinned',
     'control_evidence_requested', 'control_evidence_submitted',
     'control_evidence_submission_reviewed', 'control_evidence_request_reassigned',

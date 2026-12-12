@@ -94,16 +94,15 @@ const operatorViews: ViewCase[] = [
   { name: "Trust Center", path: viewPaths["trust-center"], primary: "Publish document" },
   { name: "Activity", path: viewPaths.activity, title: "Activity log" },
   { name: "Tests", path: viewPaths.tests },
-  // DESIGN.md 4.6: the checks section has no primary and no action until a check is open; `Upload document` is the
-  // Documents section's.
+  // DESIGN.md 4.6 & G4-20: check export actions live inside CheckDetail's header beside Place legal hold.
   { name: "Evidence checks", path: viewPaths.evidence, title: "Evidence", actions: [] },
   {
-    name: "Evidence check, opened", path: viewPaths.evidence, title: "Evidence", actions: ["Download evidence"],
+    name: "Evidence check, opened", path: viewPaths.evidence, title: "Evidence", actions: [],
     mock: (page) => routeOpenedCheck(page, evidenceChecks.plain),
   },
   {
     name: "Evidence check with a verification bundle, opened", path: viewPaths.evidence, title: "Evidence",
-    actions: ["Download evidence", "More evidence actions"],
+    actions: [],
     mock: (page) => routeOpenedCheck(page, evidenceChecks.bundled),
   },
   {
@@ -142,7 +141,7 @@ const operatorViews: ViewCase[] = [
   },
   {
     name: "Email domains, none listed", path: viewPaths["email-domains"], title: "Email domains",
-    primary: "Add domain", actions: ["Add domain", "Email domains actions"],
+    actions: [],
   },
   {
     name: "Email domains, listed", path: viewPaths["email-domains"], title: "Email domains",

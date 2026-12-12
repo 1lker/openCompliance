@@ -29,6 +29,9 @@ export function retentionHolderHref(
       // Legal holds have no record link of their own; they are listed on the retention page's Holds tab.
       return opensEvery("evidence-retention", access) ? workspaceHref("evidence-retention", { tab: "holds" }) : null;
     case "open_remediation":
+      return blocker.id && opensEvery("my-work", access)
+        ? workspaceHref("my-work", { scope: "everyone", kind: "remediation_task", peek: `remediation_task:${blocker.id}` })
+        : null;
     case "active_member":
     default:
       return null;

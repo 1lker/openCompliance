@@ -528,8 +528,7 @@ test("opens authorized control detail by keyboard, flags a changed revision, and
   await expect(changedBanner).toContainText("Opened from revision 2. Showing current revision 4.");
 
   await page.goto(`/?view=controls&control=${controlCurrent.id}&request=${sampleRequest.id}`);
-  await expect(page.getByRole("heading", { name: "Evidence request", exact: true })).toBeVisible();
-  await expect(page.getByText(sampleRequest.prompt, { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: sampleRequest.prompt, exact: true })).toBeVisible();
 
   await page.goto(`/?view=controls&control=${controlCurrent.id}&request=${sampleRequest.id}&request=5`);
   await expect(page.getByRole("alert").filter({ hasText: "Evidence request unavailable" })).toBeVisible();

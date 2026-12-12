@@ -27,7 +27,7 @@ use crate::{
     access::{self, Member},
     control_register::{
         ControlActivity, LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, TEXT_MAX,
-        TODAY_UTC, date_overdue,
+        TITLE_MAX, TODAY_UTC, date_overdue,
         evidence_schedule::{
             freshness_join,
             periods::{PersonRef, person},
@@ -39,7 +39,7 @@ use crate::{
     errors::{self, conflict, invalid, invalid_code},
     people::{self, NamesPeople},
     valid_id,
-    validation::{positive_id, text},
+    validation::{positive_id, single_line_text, text},
 };
 
 /// Where a request stands, by the evidence-freshness rule of its control (the rule readiness
@@ -88,6 +88,7 @@ const NO_OWNER: &str = "none";
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RegisterQuery {
+    q: Option<String>,
     state: Option<String>,
     owner: Option<String>,
     framework: Option<String>,
@@ -116,6 +117,7 @@ fn ids(raw: Option<&str>) -> Result<Option<Vec<i64>>, AppError> {
 }
 
 struct Filters {
+    search: Option<String>,
     states: Option<Vec<&'static str>>,
     owners: Option<Vec<String>>,
     no_owner: bool,
@@ -126,6 +128,10 @@ struct Filters {
 
 impl Filters {
     fn parse(query: &RegisterQuery) -> Result<Self, AppError> {
+        let search = match query.q.as_deref().map(str::trim) {
+            None | Some("") => None,
+            Some(value) => Some(single_line_text(value, TITLE_MAX).ok_or_else(invalid)?),
+        };
         let states = values(query.state.as_deref())?
             .map(|values| {
                 values
@@ -165,6 +171,7 @@ impl Filters {
             _ => return Err(invalid()),
         };
         Ok(Self {
+            search,
             states,
             owners,
             no_owner,
@@ -305,7 +312,7 @@ fn register_sql() -> String {
     format!(
         "WITH input AS NOT MATERIALIZED (SELECT {TODAY_UTC} AS as_of),
          control_freshness AS MATERIALIZED (
-            SELECT c.workspace_id,c.id,{definition}->>'title' AS title,freshness.freshness
+            SELECT c.workspace_id,c.id,c.title AS original_title,{definition}->>'title' AS title,freshness.freshness
             FROM program_controls c
             {LATEST_CONTROL_REVISION}
             {freshness}
@@ -313,6 +320,8 @@ fn register_sql() -> String {
                 WHERE (listed.workspace_id,listed.control_id)=(c.workspace_id,c.id))
          ), classified AS MATERIALIZED (
             SELECT request.workspace_id,request.control_id,request.id,request.due_on,request.assignee_member_id,
+                   request.prompt,
+                   CASE WHEN request.control_revision=1 THEN control.original_title ELSE pinned_revision.definition->>'title' END AS control_title,
                    {active} AS assignee_active,
                    {REQUEST_AWAITING_SUBMISSION} AS awaiting_submission,
                    CASE WHEN {REQUEST_AWAITING_SUBMISSION} AND {overdue} THEN 'overdue'
@@ -322,6 +331,9 @@ fn register_sql() -> String {
                         ELSE 'never_provided' END AS state
             FROM control_evidence_requests request
             JOIN control_freshness control ON (control.workspace_id,control.id)=(request.workspace_id,request.control_id)
+            LEFT JOIN program_control_revisions pinned_revision
+              ON (pinned_revision.workspace_id,pinned_revision.control_id,pinned_revision.revision)
+               = (request.workspace_id,request.control_id,request.later_control_revision)
             WHERE request.workspace_id=$1
          ), filtered AS MATERIALIZED (
             SELECT classified.* FROM classified
@@ -337,6 +349,19 @@ fn register_sql() -> String {
                     WHERE (mapping.workspace_id,mapping.control_id)=(classified.workspace_id,classified.control_id)
                       AND mapping.unmapped_at IS NULL
                       AND pack.id=ANY($5) AND {PACK_ACTIVE}))
+              AND ($11::text IS NULL
+                   OR strpos(lower(classified.prompt), lower($11)) > 0
+                   OR strpos(lower(classified.control_title), lower($11)) > 0
+                   OR EXISTS (
+                        SELECT 1 FROM framework_requirement_mappings mapping
+                        JOIN framework_pack_requirements requirement
+                          ON (requirement.workspace_id,requirement.id)=(mapping.workspace_id,mapping.requirement_id)
+                        JOIN framework_packs pack ON (pack.workspace_id,pack.id)=(requirement.workspace_id,requirement.pack_id)
+                        WHERE (mapping.workspace_id,mapping.control_id)=(classified.workspace_id,classified.control_id)
+                          AND mapping.unmapped_at IS NULL
+                          AND {PACK_ACTIVE}
+                          AND (strpos(lower(requirement.identifier), lower($11)) > 0
+                               OR strpos(lower(pack.name), lower($11)) > 0)))
          ), matching AS MATERIALIZED (
             SELECT filtered.* FROM filtered WHERE $6::text[] IS NULL OR filtered.state=ANY($6)
          ), page AS MATERIALIZED (
@@ -401,6 +426,7 @@ fn register_sql() -> String {
 #[utoipa::path(
     get, path="/api/workspace/evidence-requests", operation_id="listEvidenceRegister",
     params(
+        ("q"=Option<String>,Query,description="Text the request prompt, control title, or mapped requirement contains, ignoring case; at most 160 characters"),
         ("state"=Option<String>,Query,description="Comma-separated states: collected, due_soon, overdue, stale, never_provided"),
         ("owner"=Option<String>,Query,description="Comma-separated member IDs; none for requests whose assignee may no longer be asked"),
         ("framework"=Option<String>,Query,description="Comma-separated IDs of active framework packs"),
@@ -435,6 +461,7 @@ pub async fn list(
         .bind(filters.cursor.map(|(_, control, _)| control))
         .bind(filters.cursor.map(|(_, _, id)| id))
         .bind((PAGE_SIZE + 1) as i64)
+        .bind(filters.search.as_deref())
         .fetch_one(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;

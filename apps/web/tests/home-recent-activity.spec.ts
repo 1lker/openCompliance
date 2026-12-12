@@ -277,7 +277,7 @@ test("replaces Recent checks with five Recent activity sentences starting with a
   await expect(activity).not.toContainText("marco-alvarez");
 });
 
-test("shows one Retry banner when Recent activity fails, keeps earlier items on refresh failure, and combines with GitHub remediations", async ({ page }) => {
+test("shows one Retry banner when Recent activity fails, keeps earlier items on refresh failure, and combines with Fixes in progress", async ({ page }) => {
   await routeHomeBase(page, operator);
   let activityFails = true;
   let remediationFails = true;
@@ -288,7 +288,7 @@ test("shows one Retry banner when Recent activity fails, keeps earlier items on 
     if (activityFails) return route.fulfill({ status: 500, json: { error: "unavailable" } });
     return route.fulfill({ json: { access: operator, events: sixEvents.slice(0, 5), nextBefore: null } });
   });
-  await page.route("**/api/remediations/github*", (route) => {
+  await page.route(/\/api\/remediations(?:\?|$)/, (route) => {
     remediationReads += 1;
     if (remediationFails) return route.fulfill({ status: 500, json: { error: "unavailable" } });
     return route.fulfill({
@@ -299,11 +299,11 @@ test("shows one Retry banner when Recent activity fails, keeps earlier items on 
   await page.goto("/");
 
   // Both sections share one page-level error banner and one Retry; neither draws its own alert banner.
-  const combined = page.getByRole("alert").filter({ hasText: /recent activity and GitHub remediations/ });
+  const combined = page.getByRole("alert").filter({ hasText: /recent activity and fixes in progress/ });
   await expect(combined).toBeVisible();
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(1);
   const activity = page.getByRole("region", { name: "Recent activity", exact: true });
-  const remediations = page.getByRole("region", { name: "GitHub remediations", exact: true });
+  const remediations = page.getByRole("region", { name: "Fixes in progress", exact: true });
   await expect(activity.getByRole("alert")).toHaveCount(0);
   await expect(remediations.getByRole("alert")).toHaveCount(0);
   await expect(activity.getByText("Not available", { exact: true })).toBeVisible();
@@ -315,7 +315,7 @@ test("shows one Retry banner when Recent activity fails, keeps earlier items on 
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(combined).toHaveCount(0);
   await expect(activity.getByRole("listitem")).toHaveCount(5);
-  await expect(remediations.getByText("No GitHub remediation tasks yet")).toBeVisible();
+  await expect(remediations.getByText("No open remediation tasks", { exact: false })).toBeVisible();
   expect(activityReads - beforeRetry.activityReads).toBe(1);
   expect(remediationReads - beforeRetry.remediationReads).toBe(1);
 
@@ -380,20 +380,6 @@ test("loads Home queue, recent activity, and GitHub remediation panels as skelet
   let releaseSchedule!: () => void;
   const scheduleGate = new Promise<void>((resolve) => { releaseSchedule = resolve; });
 
-  const openTask = {
-    id: "201",
-    failureRunId: "44",
-    failureCheckId: sampleCheck.id,
-    observedAt: "2026-12-03T09:20:00Z",
-    openedAt: "2026-12-03T09:20:00Z",
-    assignedAt: "2026-12-03T09:25:00Z",
-    ownerMemberId: priya.id,
-    owner: priya,
-    proof: null,
-    history: [],
-    historyTruncated: false,
-  };
-
   await page.route("**/api/my-work", async (route) => {
     await workGate;
     return route.fulfill({ json: myWork });
@@ -402,10 +388,41 @@ test("loads Home queue, recent activity, and GitHub remediation panels as skelet
     await activityGate;
     return route.fulfill({ json: { access: operator, events: sixEvents.slice(0, 5), nextBefore: null } });
   });
-  await page.route("**/api/remediations/github*", async (route) => {
+  await page.route(/\/api\/remediations(?:\?|$)/, async (route) => {
     await remediationsGate;
     return route.fulfill({
-      json: { workspaceId: operator.workspaceId, memberId: operator.memberId, tasks: [openTask], nextBefore: null },
+      json: {
+        workspaceId: operator.workspaceId,
+        memberId: operator.memberId,
+        tasks: [{
+          id: "201",
+          sourceKind: "connector_check",
+          sourceId: sampleCheck.id,
+          checkId: sampleCheck.id,
+          title: sampleCheck.title,
+          provider: "github",
+          failedAt: "2026-12-03T09:20:00Z",
+          owner: priya,
+          unowned: false,
+          severity: "high",
+          defaultDueOn: "2027-01-02",
+          dueOn: "2027-01-02",
+          dueReason: null,
+          overdue: false,
+          status: "open",
+          closedBy: null,
+          fixDocument: null,
+          fixedAt: null,
+          fixedBy: null,
+          selfVerified: false,
+          fixerMayVerify: false,
+          verifiedAt: null,
+          verifiedBy: null,
+          checkDetail: null,
+          history: [],
+        }],
+        nextBefore: null,
+      },
     });
   });
   await page.route("**/api/connectors/github/schedule*", async (route) => {
@@ -429,28 +446,16 @@ test("loads Home queue, recent activity, and GitHub remediation panels as skelet
     // Initial loading states use skeletons, never bare Spinner progressbars.
     await expect(page.getByRole("status", { name: "Loading your work" })).toHaveCount(1);
     await expect(page.getByRole("status", { name: "Loading recent activity" })).toHaveCount(1);
-    await expect(page.getByRole("status", { name: "Loading GitHub remediations" })).toHaveCount(1);
+    await expect(page.getByRole("status", { name: "Loading fixes in progress" })).toHaveCount(1);
     await expect(page.getByRole("progressbar").filter({ visible: true })).toHaveCount(0);
 
     releaseWork();
     releaseActivity();
     releaseRemediations();
-
-    const remediations = page.getByRole("region", { name: "GitHub remediations", exact: true });
-    await expect(remediations.getByText("Task 201")).toBeVisible();
-
-    // Assign and Verify panels load scheduled runs as skeletons rather than bare Spinners.
-    await remediations.getByRole("button", { name: "Assign failed run", exact: true }).click();
-    await expect(remediations.getByRole("status", { name: "Loading failed scheduled runs" })).toHaveCount(1);
-    await expect(remediations.getByRole("progressbar").filter({ visible: true })).toHaveCount(0);
-
-    await remediations.getByRole("button", { name: "Verify with passing run", exact: true }).click();
-    await expect(remediations.getByRole("status", { name: "Loading passing scheduled runs" })).toHaveCount(1);
-    await expect(remediations.getByRole("progressbar").filter({ visible: true })).toHaveCount(0);
-
     releaseSchedule();
-    await expect(remediations.getByRole("status", { name: "Loading passing scheduled runs" })).toHaveCount(0);
-    await expect(remediations.getByRole("status", { name: "Loading failed scheduled runs" })).toHaveCount(0);
+
+    const remediations = page.getByRole("region", { name: "Fixes in progress", exact: true });
+    await expect(remediations.getByText(sampleCheck.title)).toBeVisible();
   } finally {
     releaseWork();
     releaseActivity();
@@ -784,78 +789,62 @@ test("reserves as many framework rows as the member last saw, falls back for a d
   expect(await frameworkSkeletonRows(context, operator, 3)).toBe(1);
 });
 
-function remediationTask(id: string) {
-  return {
-    id,
-    failureRunId: "44",
-    failureCheckId: sampleCheck.id,
-    observedAt: "2026-12-03T09:20:00Z",
-    openedAt: "2026-12-03T09:20:00Z",
-    assignedAt: "2026-12-03T09:25:00Z",
-    ownerMemberId: priya.id,
-    owner: priya,
-    proof: null,
-    history: [],
-    historyTruncated: false,
-  };
-}
-
-/** Home with one page of GitHub remediations that has an older page; `answer` decides each read of them. */
-async function routeRemediationPages(page: Page, answer: (before: string | null) => { status: number; json: unknown }) {
+test("Fixes in progress recovers from a load error on Home's Retry banner and withdraws cleanly on 404", async ({ page }) => {
   await routeHomeBase(page, operator);
-  await page.route("**/api/remediations/github*", (route) => {
-    const response = answer(new URL(route.request().url()).searchParams.get("before"));
-    return route.fulfill(response);
-  });
-}
-
-test("a later page of GitHub remediations clears an earlier failed refresh from Home's banner", async ({ page }) => {
-  let refreshFails = false;
-  await routeRemediationPages(page, (before) => {
-    if (before === "102") {
-      return { status: 200, json: { workspaceId: operator.workspaceId, memberId: operator.memberId, tasks: [remediationTask("99")], nextBefore: null } };
-    }
-    if (refreshFails) return { status: 500, json: { error: "unavailable" } };
-    return { status: 200, json: { workspaceId: operator.workspaceId, memberId: operator.memberId, tasks: [remediationTask("201")], nextBefore: "102" } };
+  let status = 500;
+  await page.route(/\/api\/remediations(?:\?|$)/, (route) => {
+    if (status === 500) return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    if (status === 404) return route.fulfill({ status: 404, json: { error: "not_found" } });
+    return route.fulfill({
+      status: 200,
+      json: {
+        workspaceId: operator.workspaceId,
+        memberId: operator.memberId,
+        tasks: [{
+          id: "201",
+          sourceKind: "connector_check",
+          sourceId: sampleCheck.id,
+          checkId: sampleCheck.id,
+          title: sampleCheck.title,
+          provider: "email_domain",
+          failedAt: "2026-12-03T09:20:00Z",
+          owner: priya,
+          unowned: false,
+          severity: "high",
+          defaultDueOn: "2027-01-02",
+          dueOn: "2027-01-02",
+          dueReason: null,
+          overdue: false,
+          status: "open",
+          closedBy: null,
+          fixDocument: null,
+          fixedAt: null,
+          fixedBy: null,
+          selfVerified: false,
+          fixerMayVerify: false,
+          verifiedAt: null,
+          verifiedBy: null,
+          checkDetail: null,
+          history: [],
+        }],
+        nextBefore: null,
+      },
+    });
   });
 
   await page.goto("/");
-  const remediations = page.getByRole("region", { name: "GitHub remediations", exact: true });
-  await expect(remediations.getByText("Task 201")).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: /fixes in progress/ })).toBeVisible();
 
-  refreshFails = true;
-  await remediations.getByRole("button", { name: "Refresh", exact: true }).click();
-  const stale = page.getByRole("status").filter({ hasText: /GitHub remediations could not be refreshed/ });
-  await expect(stale).toBeVisible();
-  await expect(remediations.getByText(/Loaded\b/)).toBeVisible();
+  status = 200;
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  const remediations = page.getByRole("region", { name: "Fixes in progress", exact: true });
+  await expect(remediations.getByText(sampleCheck.title)).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: /fixes in progress/ })).toHaveCount(0);
 
-  await remediations.getByRole("button", { name: "Older remediations", exact: true }).click();
-  await expect(remediations.getByText("Task 99")).toBeVisible();
-  await expect(stale).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
-  await expect(remediations.getByText(/Loaded\b/)).toHaveCount(0);
-});
-
-test("a section that withdraws while paging does not leave a failed-refresh banner on Home", async ({ page }) => {
-  let refreshFails = false;
-  await routeRemediationPages(page, (before) => {
-    if (before === "102") return { status: 404, json: { error: "not_found" } };
-    if (refreshFails) return { status: 500, json: { error: "unavailable" } };
-    return { status: 200, json: { workspaceId: operator.workspaceId, memberId: operator.memberId, tasks: [remediationTask("201")], nextBefore: "102" } };
-  });
-
-  await page.goto("/");
-  const remediations = page.getByRole("region", { name: "GitHub remediations", exact: true });
-  await expect(remediations.getByText("Task 201")).toBeVisible();
-
-  refreshFails = true;
-  await remediations.getByRole("button", { name: "Refresh", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: /GitHub remediations could not be refreshed/ })).toBeVisible();
-
-  await remediations.getByRole("button", { name: "Older remediations", exact: true }).click();
-  await expect(page.getByRole("region", { name: "GitHub remediations", exact: true })).toHaveCount(0);
+  status = 404;
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Fixes in progress", exact: true })).toHaveCount(0);
   await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
-  await expect(page.getByRole("status").filter({ hasText: /GitHub remediations/ })).toHaveCount(0);
 });
 
 test("the control evidence, GitHub coverage and GitHub schedule share Home's one banner and one Retry", async ({ page }) => {

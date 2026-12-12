@@ -1,6 +1,7 @@
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
+import { trimProgramText } from "../shared/decoders";
 import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -33,12 +34,12 @@ export default function ManualEvidenceForm({
 
   function submit() {
     if (busy) return;
-    const checksum = documentDigest.trim().toLowerCase();
-    const metadata = {
-      title: title.trim(),
+    const checksum = trimProgramText(documentDigest).toLowerCase();
+    const metadata: EvidenceMetadata = {
+      title: trimProgramText(title),
       evidenceOn: date ?? "",
-      documentReference: documentReference.trim(),
-      documentDigest: checksum.startsWith("sha256:") ? checksum : `sha256:${checksum}`,
+      documentReference: trimProgramText(documentReference),
+      documentDigest: checksum ? (checksum.startsWith("sha256:") ? checksum : `sha256:${checksum}`) : null,
     };
     const failure = validateEvidenceMetadata(metadata);
     setProblem(failure ?? null);
@@ -67,7 +68,7 @@ export default function ManualEvidenceForm({
         status={fieldStatus(problem, "evidenceOn")} />
       <TextInput
         label="Document reference"
-        description="Identifier or location of the file kept outside Open Compliance."
+        description="URL, folder path, or identifier of the file kept outside Open Compliance."
         value={documentReference}
         onChange={setDocumentReference}
         isDisabled={busy}
@@ -75,6 +76,7 @@ export default function ManualEvidenceForm({
       />
       <TextInput
         label="File checksum"
+        isOptional
         description="64-character checksum from the file (the sha256: prefix is optional)."
         value={documentDigest}
         onChange={setDocumentDigest}

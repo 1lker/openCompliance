@@ -26,6 +26,11 @@ pub struct RemediationTask {
     /// The check's connector provider (`github` for GitHub checks); absent for self-reported
     /// checks, checks without a recorded provider, and findings.
     provider: Option<String>,
+    /// Connector rule ID of a `connector_check` task (such as `github.change-approval`); absent
+    /// for non-connector tasks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    rule_id: Option<String>,
     /// True when the task depends on a connector for proof and that connector is currently
     /// disconnected.
     connector_disconnected: bool,
@@ -56,6 +61,10 @@ pub struct RemediationTask {
     /// exceptions; `fixed` in between), or once program management closed it by decision.
     status: RemediationTaskStatus,
     closed_by: Option<ClosedBy>,
+    /// The GitHub scheduled check run that proved the task fixed, when verified against a scheduled run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    proof_run_id: Option<String>,
     proof_check_id: Option<String>,
     proof_checked_at: Option<DateTime<Utc>>,
     #[sqlx(json)]
@@ -89,6 +98,11 @@ pub struct RemediationTask {
     #[schema(required = false)]
     #[sqlx(json(nullable))]
     data_subject_request: Option<DataSubjectRequestSource>,
+    /// The control and review a control-review task was opened from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    #[sqlx(json(nullable))]
+    control_review: Option<ControlReviewSource>,
     verified_at: Option<DateTime<Utc>>,
     /// The member who verified the fix or recorded the closure; absent when a run closed the task.
     #[sqlx(json)]
@@ -166,6 +180,15 @@ pub(crate) struct DataSubjectRequestSource {
     scope_entry_id: String,
     system_name: String,
     system_kind: String,
+}
+
+/// The control and review a control-review task was opened from.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ControlReviewSource {
+    control_id: String,
+    control_revision: i32,
+    review_id: String,
 }
 
 /// The task a vendor finding or DSR affected system opened, as the parent record shows it.

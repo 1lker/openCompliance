@@ -6,7 +6,10 @@ use sqlx::{Postgres, Transaction};
 use super::{
     models::{RemediationClosureWithoutProof, RemediationTask},
     sql::task_select,
-    types::{DueDateDefaults, Error, Filter, PAGE_SIZE, Severity, SeverityDueDate, SourceKind},
+    types::{
+        DueDateDefaults, Error, Filter, PAGE_SIZE, RemediationListStatus, Severity,
+        SeverityDueDate, SourceKind,
+    },
 };
 use crate::{
     access::Member,
@@ -25,12 +28,18 @@ pub(crate) async fn list(
     owner: Option<&str>,
     before: Option<i64>,
     filter: Filter<'_>,
+    status: Option<RemediationListStatus>,
     github_installation: Option<NonZeroU64>,
 ) -> Result<(Vec<RemediationTask>, Option<String>), Error> {
     let (check, kind, source) = match filter {
         Filter::All => (None, None, None),
         Filter::Check(check) => (Some(check), None, None),
         Filter::Source(kind, source) => (None, Some(kind), Some(source)),
+    };
+    let status_clause = match status {
+        None => String::new(),
+        Some(RemediationListStatus::Open) => format!(" AND ({TASK_OPEN})"),
+        Some(RemediationListStatus::Closed) => format!(" AND NOT ({TASK_OPEN})"),
     };
     let organization_rules = github_inventory::organization_rule_ids();
     let mut tasks = sqlx::query_as::<_, RemediationTask>(&format!(
@@ -45,6 +54,7 @@ pub(crate) async fn list(
                     WHERE (rc.workspace_id, rc.id) = (control_review.workspace_id, control_review.control_id)
                       AND rc.retired_at IS NULL
                 ))
+           {status_clause}
            AND {current_org}
          ORDER BY task.id DESC LIMIT $3",
         task_select(),
@@ -97,7 +107,7 @@ fn settled_without_proof(check_alias: &str, subject_sql: &str, current_org_sql: 
              SELECT 1 FROM remediation_tasks closed
              WHERE closed.workspace_id = $1
                AND closed.source_kind IN ('connector_check', 'github_scheduled_check')
-               AND (closed.closure_note IS NOT NULL OR closed.proof_check_id IS NOT NULL)
+               AND (closed.closure_note IS NOT NULL OR closed.proof_check_id IS NOT NULL OR closed.fix_document_id IS NOT NULL)
                AND closed.verified_at IS NOT NULL
                AND (
                    closed.failure_check_id = {check_alias}.id
@@ -130,8 +140,7 @@ pub(super) async fn source(
 ) -> Result<Source, Error> {
     if kind == SourceKind::ConnectorCheck {
         let organization_rules = github_inventory::organization_rule_ids();
-        let subject_sql =
-            "jsonb_build_array(record.provider, record.rule_id, record.target_id)::text";
+        let subject_sql = "COALESCE(connector_check_subject($1, c.id), jsonb_build_array('github', 'github.change-approval', c.id)::text)";
         let current_closed = github_inventory::current_organization_check(
             "closed.workspace_id",
             "closed.failure_check_id",
@@ -141,19 +150,21 @@ pub(super) async fn source(
         let check_settled = settled_without_proof("c", subject_sql, &current_closed);
         let earlier_settled = settled_without_proof("earlier", subject_sql, &current_closed);
         let sql = format!(
-            "SELECT connector_check_subject($1, c.id),
+            "SELECT {subject_sql},
                     (COALESCE(first.checked_at, c.checked_at) AT TIME ZONE 'UTC')::date, COALESCE(first.id, c.id),
                     c.status = 'failed' AND connector_check_fixed_by($1, c.id) IS NULL
                     AND NOT {check_settled}
-                    AND {current_record}
+                    AND (record.check_id IS NULL OR {current_record})
              FROM checks c
-             JOIN connector_check_records record ON (record.workspace_id, record.check_id) = (c.workspace_id, c.id)
+             LEFT JOIN connector_check_records record
+               ON (record.workspace_id, record.check_id) = (c.workspace_id, c.id)
              LEFT JOIN LATERAL (
                  SELECT earlier.id, earlier.checked_at
                  FROM connector_check_records earlier_record
                  JOIN checks earlier
                    ON (earlier.workspace_id, earlier.id) = (earlier_record.workspace_id, earlier_record.check_id)
-                 WHERE (earlier_record.workspace_id, earlier_record.provider, earlier_record.rule_id,
+                 WHERE record.check_id IS NOT NULL
+                   AND (earlier_record.workspace_id, earlier_record.provider, earlier_record.rule_id,
                         earlier_record.target_id)
                      = (record.workspace_id, record.provider, record.rule_id, record.target_id)
                    AND {current_earlier}
@@ -166,6 +177,12 @@ pub(super) async fn source(
              ) first ON true
              WHERE c.workspace_id = $1 AND c.id = $2
                AND c.tombstoned_at IS NULL
+               AND (record.check_id IS NOT NULL
+                    OR EXISTS (
+                        SELECT 1 FROM remediation_tasks legacy
+                        WHERE (legacy.workspace_id, legacy.failure_check_id) = (c.workspace_id, c.id)
+                          AND legacy.failure_run_id IS NOT NULL
+                    ))
              FOR SHARE OF c",
             current_record = github_inventory::current_organization_record("record", "$3", "$4"),
             current_earlier =
@@ -365,6 +382,7 @@ pub async fn closures_without_proof(
          WHERE task.workspace_id = $1
            AND task.source_kind IN ('connector_check', 'github_scheduled_check')
            AND task.closure_note IS NOT NULL
+           AND task.closed_connector_disconnected_at IS NOT NULL
            AND task.verified_at IS NOT NULL
            AND task.failure_check_id IS NOT NULL
            AND (

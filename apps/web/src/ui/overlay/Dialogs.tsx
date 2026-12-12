@@ -20,6 +20,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { UNSAVED_MANAGED_ATTR, useTrackUnsavedChanges } from "../../shared/unsavedChanges";
+import { clearToasts } from "../feedback";
 import "../ui.css";
 import { useFocusableScrollRegion } from "../useFocusableScrollRegion";
 import { useDialogDirtyDetection } from "./dialogDirty";
@@ -205,6 +206,10 @@ export function FormDialog({
 
   useTrackUnsavedChanges(effectiveOpen && effectiveDirty, title);
 
+  useEffect(() => {
+    if (effectiveOpen) clearToasts();
+  }, [effectiveOpen]);
+
   const retained = useRetainedWhileOpen(
     effectiveOpen,
     {
@@ -370,6 +375,10 @@ export function ConfirmDialog({
     presence,
     returnFocusFallbackRef,
   );
+
+  useEffect(() => {
+    if (effectiveOpen) clearToasts();
+  }, [effectiveOpen]);
 
   const retained = useRetainedWhileOpen(
     effectiveOpen,

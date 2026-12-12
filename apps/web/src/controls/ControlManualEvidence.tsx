@@ -87,7 +87,7 @@ export default function ControlManualEvidence({
     <>
       <OverlayPresence value={formVisible}>
         <ManualEvidenceForm
-          subtitle={`${control.title} · Revision ${control.revision}`}
+          subtitle={`${control.title} (Revision ${control.revision})`}
           busy={vm.busy}
           error={vm.error}
           onRecord={vm.record}
@@ -128,9 +128,11 @@ export default function ControlManualEvidence({
                   <BreakAtSeparators value={item.documentReference} />
                 </Code>
               </MetadataListItem>
-              <MetadataListItem label="SHA-256">
-                <Identifier value={item.documentDigest} label="SHA-256 hash" />
-              </MetadataListItem>
+              {item.documentDigest && (
+                <MetadataListItem label="SHA-256">
+                  <Identifier value={item.documentDigest} label="SHA-256 hash" />
+                </MetadataListItem>
+              )}
               {item.document && (
                 <>
                   <MetadataListItem label="Stored file">

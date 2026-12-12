@@ -1641,6 +1641,9 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
     workspaceId: operator.workspaceId, memberId: operator.memberId, configured: false, requiresScopeRefresh: false,
     schedule: null, runs: [], nextBefore: null,
   });
+  ok("/api/remediations", {
+    workspaceId: operator.workspaceId, memberId: operator.memberId, tasks: [], nextBefore: null,
+  });
   ok("/api/remediations/github", {
     workspaceId: operator.workspaceId, memberId: operator.memberId, tasks: [], nextBefore: null,
   });

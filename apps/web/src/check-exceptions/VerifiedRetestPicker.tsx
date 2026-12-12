@@ -6,6 +6,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
+import { loadCheckTasksInScope, type RemediationTask as ConnectorRemediationTask } from "../connector-remediation/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { isProgramRecordId } from "../program-scope/transport";
 import { findRemediationForCheck } from "../remediation/transport";
@@ -21,6 +22,30 @@ type Lookup =
   | { kind: "incomplete"; before: string }
   | { kind: "error"; before?: string }
   | { kind: "ready"; candidate: RetestCandidate };
+
+function candidateFromConnectorTask(task: ConnectorRemediationTask, checkId: string): RetestCandidate | "invalid" | null {
+  if (task.status !== "verified" || task.closedBy !== "run" || !task.proofCheckId || !task.proofCheckedAt) {
+    return null;
+  }
+  const matchesCheck = (task.checkId ?? task.sourceId) === checkId;
+  if (!matchesCheck) return null;
+  if (!isProgramRecordId(task.id)
+    || task.proofCheckId === checkId
+    || (task.proofRunId != null && !isProgramRecordId(task.proofRunId))
+    || (task.verifiedBy != null && !isValidMemberId(task.verifiedBy.id))) {
+    return "invalid";
+  }
+  return {
+    id: task.id,
+    proof: {
+      ...(task.proofRunId ? { runId: task.proofRunId } : {}),
+      checkId: task.proofCheckId,
+      observedAt: task.proofCheckedAt,
+      verifiedAt: task.verifiedAt ?? task.proofCheckedAt,
+      ...(task.verifiedBy ? { verifiedBy: task.verifiedBy.id, verifiedByPerson: task.verifiedBy } : {}),
+    },
+  };
+}
 
 export default function VerifiedRetestPicker({ access, checkId, busy, error, onAccessError, onLink, onCancel }: {
   access: WorkspaceAccess;
@@ -42,6 +67,39 @@ export default function VerifiedRetestPicker({ access, checkId, busy, error, onA
     pending.current = true;
     setState({ kind: "loading" });
     try {
+      if (before === undefined) {
+        try {
+          const unified = await loadCheckTasksInScope(checkId, workspaceId, memberId, signal);
+          if (signal.aborted) return;
+          if (unified.status === "scope_mismatch") {
+            setState({ kind: "unavailable" });
+            onAccessError();
+            return;
+          }
+          for (const task of unified.tasks) {
+            const matched = candidateFromConnectorTask(task, checkId);
+            if (matched === "invalid") {
+              setState({ kind: "unavailable" });
+              onAccessError();
+              return;
+            }
+            if (matched) {
+              setState({ kind: "ready", candidate: matched });
+              return;
+            }
+          }
+          setState({ kind: "absent" });
+          return;
+        } catch (unifiedFailure) {
+          if (signal.aborted) return;
+          if (isAuthError(unifiedFailure)) {
+            setState({ kind: "unavailable" });
+            onAccessError(unifiedFailure);
+            return;
+          }
+          // Fall back to the legacy GitHub remediation route when /api/remediations is unavailable.
+        }
+      }
       const result = await findRemediationForCheck(checkId, workspaceId, memberId, signal, { startBefore: before });
       if (signal.aborted) return;
       if (result.status === "scope_mismatch") {
@@ -116,11 +174,15 @@ export default function VerifiedRetestPicker({ access, checkId, busy, error, onA
         <Facts placement="peek">
           <MetadataListItem label="Remediation"><Code>{state.candidate.id}</Code></MetadataListItem>
           <MetadataListItem label="Proof check"><Code>{state.candidate.proof.checkId}</Code></MetadataListItem>
-          <MetadataListItem label="Scheduled run"><Code>{state.candidate.proof.runId}</Code></MetadataListItem>
+          {state.candidate.proof.runId && (
+            <MetadataListItem label="Scheduled run"><Code>{state.candidate.proof.runId}</Code></MetadataListItem>
+          )}
           <MetadataListItem label="Observed"><CheckTimestamp value={state.candidate.proof.observedAt} /></MetadataListItem>
           <MetadataListItem label="Verified by">
             <TightStack>
-              <MemberPerson person={state.candidate.proof.verifiedByPerson} inline />
+              {state.candidate.proof.verifiedBy
+                ? <MemberPerson person={state.candidate.proof.verifiedByPerson} inline />
+                : <Text>Passing run</Text>}
               <Text type="supporting" color="secondary"><CheckTimestamp value={state.candidate.proof.verifiedAt} /></Text>
             </TightStack>
           </MetadataListItem>

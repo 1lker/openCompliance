@@ -44,11 +44,11 @@ const task: RemediationTask = {
     runId: "32", checkId: "proof-check-later-run", observedAt, verifiedAt, verifiedBy: "verification-operator", verifiedByPerson: verifier,
   },
 };
-const link: VerifiedRetest = {
+const link = {
   remediationId: task.id, proofRunId: "32", proofCheckId: "proof-check-later-run", proofEvidenceRevisionDigest: proofDigest,
   observedAt, verifiedAt, verifiedByMemberId: verifier.id, verifiedBy: verifier, linkedAt: "2026-12-03T12:10:11Z",
   linkedByMemberId: operator.memberId, linkedBy: proposer,
-};
+} satisfies VerifiedRetest;
 const exceptionPath = /\/api\/checks\/check-42\/exceptions(?:\?|$)/;
 const retestPath = "**/api/checks/check-42/exceptions/13/retest";
 const tasksPath = /\/api\/remediations\/github(?:\?|$)/;

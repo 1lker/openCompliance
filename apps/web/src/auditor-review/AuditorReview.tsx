@@ -2,7 +2,6 @@
 // External security review finding/report/retest tracking is separate from this surface.
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import type { Check, WorkspaceAccess } from "../api";
@@ -30,6 +29,7 @@ export default function AuditorReview({
   confirmed404,
   controller,
   resetDraftsRef,
+  omitCurrentException = false,
   onEvidenceSynced,
   onReviewNotFound,
   onAccessChange,
@@ -41,6 +41,8 @@ export default function AuditorReview({
   /** Pre-created review controller from `CheckDetail` so the pane renders in one step. */
   controller?: AuditorReviewController;
   resetDraftsRef?: MutableRefObject<(() => void) | undefined>;
+  /** When `CheckDetail` promotes `ExceptionGovernance` above the review block, omit the duplicate here. */
+  omitCurrentException?: boolean;
   /** Receives the evidence now on screen and its revision. */
   onEvidenceSynced: (evidence: Check, evidenceRevisionDigest: string) => void;
   onReviewNotFound: (checkId: string, scope: ReviewNotFoundScope) => void;
@@ -276,21 +278,17 @@ export default function AuditorReview({
               onRetrySnapshot={retrySnapshot}
             />
 
-            {(showException || showFollowUps) && <Divider />}
-
-            {showException && (
-              <>
-                <ExceptionGovernance
-                  key={JSON.stringify([...sessionScopeKey(access), checkId, state.review.evidenceRevisionDigest])}
-                  access={access}
-                  checkId={checkId}
-                  digest={state.review.evidenceRevisionDigest}
-                  revalidateSession={revalidateSession}
-                  onCheckUnavailable={onAccessChange}
-                  reloadEvidence={() => reloadReview(false)}
-                />
-                {showFollowUps && <Divider />}
-              </>
+            {showException && !omitCurrentException && (
+              <ExceptionGovernance
+                key={JSON.stringify([...sessionScopeKey(access), checkId, state.review.evidenceRevisionDigest])}
+                access={access}
+                checkId={checkId}
+                checkTitle={state.review.evidence.title}
+                digest={state.review.evidenceRevisionDigest}
+                revalidateSession={revalidateSession}
+                onCheckUnavailable={onAccessChange}
+                reloadEvidence={() => reloadReview(false)}
+              />
             )}
 
             {showFollowUps && (
