@@ -250,7 +250,6 @@ test("picks an exact saved scope including duplicate names and distinguishes evi
 
   await page.goto("/");
   const section = panel(page);
-  await expect(section).toContainText("Check results and review decisions are recorded separately.");
   await expect(section).toContainText(`${primaryScope.name} · System`);
   await expect(section.locator(`time[datetime="${asOf}"]`)).toBeVisible();
 

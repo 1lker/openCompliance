@@ -142,7 +142,7 @@ test("opens an exact overdue request by keyboard and submits evidence to its pin
   expect(found).toEqual(["latest control", "exact request"]);
   expect(genericReads).toBe(0);
   await page.goBack();
-  await expect(overdue).toContainText("No overdue evidence requests assigned to you.");
+  await expect(overdue).toContainText("Nothing overdue is assigned to you");
 });
 
 test("paginates using the exact composite cursor and shows inactive assignees only in their actual scope", async ({ page }) => {

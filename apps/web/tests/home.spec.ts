@@ -321,6 +321,7 @@ test("Home, the frameworks list and the framework page show the same readiness f
   }));
   await page.goto("/");
   const onHome = page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Active frameworks").getByRole("listitem");
+  await expect(onHome).toContainText(/Ready \d+%/);
   const [, percent, count] = /Ready (\d+%) · (\d+ of \d+)$/.exec((await onHome.innerText()).trim()) ?? [];
   expect([percent, count]).toEqual([`${soc2.readiness!.percent}%`, `${soc2.readiness!.met} of ${soc2.readiness!.applicable}`]);
 
@@ -460,7 +461,7 @@ test("lists a request answered from the queue nowhere else on Home", async ({ pa
   await answerFromQueue(page);
   await expect(queue(page).getByRole("row").filter({ hasText: overdueRequest.prompt })).toHaveCount(0);
   await expect(overdue.getByRole("link", { name: overdueRequest.prompt })).toHaveCount(0);
-  await expect(overdue.getByText("No overdue evidence requests assigned to you.")).toBeVisible();
+  await expect(overdue.getByText("Nothing overdue is assigned to you", { exact: true })).toBeVisible();
 });
 
 test("keeps the overdue requests when their refresh fails, and Retry reads the first page again", async ({ page }) => {
