@@ -3,6 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -224,7 +225,6 @@ function Reminders({ settings }: { settings: NotificationSettings }) {
     <SettingsGroup
       title="Reminders"
       headingId="notifications-reminders"
-      description="Schedule and retry behavior for work digests and collection alerts."
     >
       <Facts
         placement="stack"
@@ -340,7 +340,6 @@ function DeliveryLog({
     <Region
       title="Delivery log"
       headingId="notifications-log"
-      description={loaded.settings ? `Send test queues a test message to ${testRecipientText(loaded.settings)}.` : undefined}
     >
       {(count > 0 || status !== null || after !== null) && (
         <FilterBar count={countText}>
@@ -413,7 +412,6 @@ export function NotificationsAction({ controller }: { controller: NotificationsC
   const loaded = state.kind === "ready" ? state.loaded : state.last;
   return (
     <>
-      <Button label="Refresh" variant="secondary" isLoading={state.kind === "loading"} onClick={refresh} />
       {loaded?.settings && (
         <Button
           label="Send test"
@@ -423,6 +421,11 @@ export function NotificationsAction({ controller }: { controller: NotificationsC
           onClick={send}
         />
       )}
+      <MoreMenu
+        label="Notification actions"
+        alignment="end"
+        items={[{ label: "Refresh", isDisabled: state.kind === "loading", onClick: refresh }]}
+      />
     </>
   );
 }
@@ -435,7 +438,6 @@ function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAc
       <SettingsGroup
         title="Channels"
         headingId="notifications-channels"
-        description="Email and webhook delivery channels configured on the server."
       >
         <NotSetUp
           capability="Email and webhook notifications"
@@ -451,7 +453,6 @@ function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAc
     <SettingsGroup
       title="Channels"
       headingId="notifications-channels"
-      description="Email and webhook delivery channels configured on the server."
     >
       <Rows kind="settings" aria-label="Notification channels">
         {configured.map((channel) => (

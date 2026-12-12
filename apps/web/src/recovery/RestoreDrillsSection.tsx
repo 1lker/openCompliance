@@ -349,7 +349,6 @@ function RestoreDrillsSectionInner({
             isCompact
             headingLevel={3}
             title="No restore drills yet"
-            description="Recorded backup restore verifications appear here and can be attached to controls as evidence."
           />
         )}
         {pageData && (drills.length > 0 || page > 1) && (

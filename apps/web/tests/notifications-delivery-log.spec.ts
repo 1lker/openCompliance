@@ -2,6 +2,13 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 
+/** The header's Refresh sits in the page's actions menu. */
+async function refresh(page: Page) {
+  await page.getByRole("button", { name: "Notification actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Refresh", exact: true }).click();
+}
+
+
 type Notifications = components["schemas"]["Notifications"];
 type Delivery = components["schemas"]["Delivery"];
 type ChannelHealth = components["schemas"]["ChannelHealth"];
@@ -163,21 +170,21 @@ test("shows only the failure banner's Retry button on initial load and refresh e
   const retry = page.getByRole("button", { name: "Retry" });
   await expect(retry).toHaveCount(1);
   await expect(retry).toBeVisible();
-  await expect(page.getByRole("button", { name: "Refresh" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Notification actions", exact: true })).toHaveCount(0);
 
   await retry.click();
   await expect(page.getByRole("table", { name: "Delivery log" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Refresh" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Notification actions", exact: true })).toHaveCount(1);
 
   // Refresh error: again only the failure's Retry is shown while in error.
-  await page.getByRole("button", { name: "Refresh" }).click();
+  await refresh(page);
   await expect(retry).toHaveCount(1);
   await expect(retry).toBeVisible();
-  await expect(page.getByRole("button", { name: "Refresh" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Notification actions", exact: true })).toHaveCount(0);
 
   await retry.click();
   await expect(retry).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Refresh" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Notification actions", exact: true })).toHaveCount(1);
 });
 
 test("clears Send test feedback on refresh, navigation, and workspace switch, keeps sent recipients, and blocks dismissing error Retry", async ({ page }) => {
@@ -291,7 +298,7 @@ test("clears Send test feedback on refresh, navigation, and workspace switch, ke
   await expect(statusBanner).not.toContainText(/webhook/i);
 
   // 2. Refresh clears the queued banner.
-  await page.getByRole("button", { name: "Refresh" }).click();
+  await refresh(page);
   await expect(statusBanner).toHaveCount(0);
 
   // 3. Leaving Notifications and coming back in-app clears the banner.
@@ -337,7 +344,7 @@ test("clears Send test feedback on refresh, navigation, and workspace switch, ke
   failSendTest = true;
   await page.getByRole("button", { name: "Send test" }).click();
   await expect(errorAlert).toHaveCount(1);
-  await page.getByRole("button", { name: "Refresh" }).click();
+  await refresh(page);
   await expect(errorAlert).toHaveCount(0);
 });
 
@@ -388,7 +395,7 @@ test("names the Send test recipients for email-only, webhook-only, and combined 
     if (index === 0) {
       await page.goto("/notifications");
     } else {
-      await page.getByRole("button", { name: "Refresh" }).click();
+      await refresh(page);
     }
     const logRegion = page.getByRole("region", { name: "Delivery log" });
     await expect(logRegion).toBeVisible();

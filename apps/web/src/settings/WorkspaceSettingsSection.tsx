@@ -8,8 +8,6 @@ import { Facts, PageFailure, Region } from "../ui/layout";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import { useWorkspaceRead } from "./workspaceReads";
 
-const WORKSPACE_SECTION_DESCRIPTION = "Managed by your server administrator.";
-
 /**
  * Read-only workspace identity and sign-in policy summary hosted above Setup check
  * on `/settings/workspace` (IAN-601, IAN-731). The loading skeleton matches single-line body height
@@ -43,7 +41,7 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
 
   if (authQuery.isError && !coordinated) {
     return (
-      <Region title="Workspace identity" description={WORKSPACE_SECTION_DESCRIPTION}>
+      <Region title="Workspace identity">
         <Facts
           placement="page"
           items={[{ label: "Name", value: <Text>{workspaceLabel}</Text> }]}
@@ -75,7 +73,7 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
   );
 
   return (
-    <Region title="Workspace identity" description={WORKSPACE_SECTION_DESCRIPTION}>
+    <Region title="Workspace identity">
       <Facts
         placement="page"
         items={[

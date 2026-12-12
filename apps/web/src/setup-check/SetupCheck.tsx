@@ -446,7 +446,7 @@ function FullCheckContent({
                     endContent={(
                       <Button
                         label={showUnconfigured ? "Hide list" : "Show list"}
-                        variant="secondary"
+                        variant="ghost"
                         aria-expanded={showUnconfigured}
                         onClick={() => setShowUnconfigured((open) => !open)}
                       />
@@ -563,7 +563,7 @@ export default function SetupCheck({
           <>
             <Button
               label={showFullCheck ? "Hide full check" : "Show full check"}
-              variant="secondary"
+              variant="ghost"
               isDisabled={!shown}
               aria-expanded={showFullCheck}
               aria-controls={showFullCheck ? fullCheckId : undefined}
