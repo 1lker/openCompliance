@@ -175,7 +175,7 @@ test("previews matching titles, pins an exact older revision and accepts the can
 
   const section = await openTreatmentControls(page);
   const linked = section.getByRole("list", { name: "Linked treatment controls" });
-  await expect(linked).toContainText("Risk revision 1");
+  await expect(linked).toContainText("Linked at risk revision 1");
   expect(controlReads).toHaveLength(0);
   expect(revisionCursors).toHaveLength(0);
   await section.getByRole("button", { name: "Load older treatment controls" }).click();
@@ -203,7 +203,7 @@ test("previews matching titles, pins an exact older revision and accepts the can
   await expect(form.locator("[role='alert']:not([data-astryx-modal-live-region])")).toContainText("Could not link the treatment control.");
   await save.click();
   await expect(notifications(page).getByText("Treatment control already linked.")).toBeVisible();
-  const row = linked.getByRole("listitem").filter({ hasText: "Risk revision 2" });
+  const row = linked.getByRole("listitem").filter({ hasText: "Linked at risk revision 2" });
   await expect(row.getByRole("link", { name: historical.title, exact: true })).toHaveAttribute("href", "/controls?control=12&revision=1");
   await expect(row).toContainText("Control revision 1");
   await expect(row).toContainText("Linked by Dana Okafor");
@@ -254,8 +254,8 @@ test("requires a current risk reload after 409 and keeps links from the earlier 
   await form.getByRole("button", { name: "Link treatment control" }).click();
   await expect(notifications(page).getByText("Treatment control linked.")).toBeVisible();
   const list = section.getByRole("list", { name: "Linked treatment controls" });
-  await expect(list.getByRole("listitem").filter({ hasText: "Risk revision 1" })).toContainText(historical.title);
-  await expect(list.getByRole("listitem").filter({ hasText: "Risk revision 3" })).toContainText("Control revision 3");
+  await expect(list.getByRole("listitem").filter({ hasText: "Linked at risk revision 1" })).toContainText(historical.title);
+  await expect(list.getByRole("listitem").filter({ hasText: "Linked at risk revision 3" })).toContainText("Control revision 3");
   expect(writes.map(({ expectedRiskRevision, controlRevision }) => ({ expectedRiskRevision, controlRevision }))).toEqual([
     { expectedRiskRevision: 2, controlRevision: 3 }, { expectedRiskRevision: 3, controlRevision: 3 },
   ]);

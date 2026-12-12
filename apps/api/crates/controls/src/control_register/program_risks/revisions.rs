@@ -14,7 +14,7 @@ use utoipa::ToSchema;
 
 use super::{
     CreateProgramRisk, FIELDS, ProgramRisk, ProgramRiskResponse, RiskLevel, RiskTreatment,
-    RiskTreatmentStrategy, SCOPE_JOIN, require_active_scope, settle_exceptions,
+    RiskTreatmentStrategy, SCOPE_JOIN, closure, require_active_scope, settle_exceptions,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -84,6 +84,8 @@ pub struct ProgramRiskRevisionPage {
     revisions: Vec<ProgramRisk>,
     #[schema(required = true)]
     next_before: Option<String>,
+    /// Close and reopen lifecycle transitions recorded on the revisions in this page, newest first.
+    lifecycle_events: Vec<closure::RiskLifecycleEvent>,
 }
 
 #[utoipa::path(
@@ -140,12 +142,21 @@ pub async fn list(
     } else {
         None
     };
+    let min_revision = if next_before.is_some() {
+        revisions.last().map(|risk| risk.revision)
+    } else {
+        None
+    };
+    let lifecycle_events =
+        closure::list_lifecycle_events(&mut tx, &member.workspace_id, id, min_revision, before)
+            .await?;
     settle_exceptions(&state, &mut tx, &member.workspace_id, &mut revisions).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ProgramRiskRevisionPage {
         access: member,
         revisions,
         next_before,
+        lifecycle_events,
     }))
 }
 
@@ -201,6 +212,7 @@ pub async fn append(
         }
         (StatusCode::OK, saved)
     } else {
+        closure::require_open_risk(&mut tx, &member, id).await?;
         let current = current_revision(&mut tx, &member, id).await?;
         if current != expected_revision {
             return Err(errors::conflict(ErrorCode::RevisionChanged));
@@ -442,6 +454,7 @@ pub struct ReassignedRisk {
 #[serde(rename_all = "snake_case")]
 pub enum RiskOwnerSkipReason {
     Unchanged,
+    Closed,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, ToSchema)]
@@ -557,6 +570,13 @@ pub async fn bulk_reassign_owner(
     }
     let mut result = RiskOwnerBatch::default();
     for risk_id in risk_ids {
+        if closure::is_risk_closed(&mut tx, &member, risk_id).await? {
+            result.skipped.push(SkippedRiskOwner {
+                id: risk_id.to_string(),
+                reason: RiskOwnerSkipReason::Closed,
+            });
+            continue;
+        }
         let head = current_snapshot(&mut tx, &member, risk_id).await?;
         if head.owner_member_id == input.owner_member_id {
             result.skipped.push(SkippedRiskOwner {

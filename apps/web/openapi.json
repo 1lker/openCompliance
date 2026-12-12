@@ -47691,7 +47691,7 @@
           {
             "name": "before",
             "in": "query",
-            "description": "Use nextBefore from the preceding page",
+            "description": "Use nextBefore from the preceding page (default newest order only; cannot be combined with page)",
             "required": false,
             "schema": {
               "type": "string"
@@ -47705,11 +47705,97 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "owner",
+            "in": "query",
+            "description": "Only risks whose current revision names this owner",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "treatment",
+            "in": "query",
+            "description": "Only risks with this treatment strategy; not_set for risks without a strategy",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Treatment strategy filter on the risk register.",
+              "enum": [
+                "mitigate",
+                "accept",
+                "avoid",
+                "transfer",
+                "not_set"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Only risks in this lifecycle or acceptance status",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Lifecycle / acceptance status filter on the risk register.",
+              "enum": [
+                "open",
+                "closed",
+                "accepted",
+                "pending_acceptance",
+                "review_due",
+                "needs_acceptance"
+              ]
+            }
+          },
+          {
+            "name": "rating",
+            "in": "query",
+            "description": "Only risks with this peak inherent rating",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Peak inherent rating filter on the risk register.",
+              "enum": [
+                "high",
+                "medium",
+                "low",
+                "not_assessed"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Order of the page: newest (default), title_asc, title_desc, rating_desc or rating_asc",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Sort order of the risk register page.",
+              "enum": [
+                "newest",
+                "title_asc",
+                "title_desc",
+                "rating_desc",
+                "rating_asc"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number; cannot be combined with before",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 retained risks readable by the active member, newest first (all workspace risks with program management; owned risks and risks with acceptance proposals with approval; owned risks for other internal members)",
+            "description": "Up to 30 retained risks readable by the active member, ordered by sort (newest first by default)",
             "content": {
               "application/json": {
                 "schema": {
@@ -47719,7 +47805,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor or search",
+            "description": "Invalid page cursor, search, filter, sort or page",
             "content": {
               "application/json": {
                 "schema": {
@@ -48907,6 +48993,108 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/risks/{id}/close": {
+      "post": {
+        "tags": [
+          "control_register::program_risks::closure"
+        ],
+        "operationId": "closeProgramRisk",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseProgramRisk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Risk closed with reason; history is preserved and further edits are refused until reopened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramRiskResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or empty closure reason (reason_required)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Risk unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "risk_already_closed, revision_changed or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The risk could not be closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/program/risks/{id}/owner-acceptance": {
       "post": {
         "tags": [
@@ -49017,6 +49205,108 @@
           }
         },
         "x-required-capability": "any_internal_member"
+      }
+    },
+    "/api/program/risks/{id}/reopen": {
+      "post": {
+        "tags": [
+          "control_register::program_risks::closure"
+        ],
+        "operationId": "reopenProgramRisk",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReopenProgramRisk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Closed risk reopened with reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramRiskResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or empty reopen reason (reason_required)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Risk unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "risk_not_closed, revision_changed or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The risk could not be reopened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/risks/{id}/revisions": {
@@ -49832,6 +50122,117 @@
           },
           "500": {
             "description": "Treatment plan item could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/risks/{id}/treatment-items/{item_id}/cancel": {
+      "post": {
+        "tags": [
+          "control_register::program_risks::treatment_items"
+        ],
+        "operationId": "cancelRiskTreatmentItem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "description": "Treatment plan item ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelRiskTreatmentItem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Treatment plan item cancelled and retained in history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskTreatmentItemResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid risk, item or request identifier",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Risk or treatment plan item unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "item_already_cancelled, revision_changed, risk_closed or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Treatment plan item could not be cancelled",
             "content": {
               "application/json": {
                 "schema": {
@@ -55602,6 +56003,108 @@
           },
           "500": {
             "description": "Document could not be published",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/trust-center/documents/{id}": {
+      "put": {
+        "tags": [
+          "trust_center"
+        ],
+        "operationId": "updateTrustCenterDocument",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Published Trust Center document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTrustCenterDocument"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Published document updated in place and recorded in Activity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustCenterDocumentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid document update request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Published document or requested version not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Document is withdrawn, non-public disclosure confirmation is required, target version is tombstoned, or target version is already published",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Document could not be updated",
             "content": {
               "application/json": {
                 "schema": {
@@ -61656,7 +62159,7 @@
               },
               {
                 "$ref": "#/components/schemas/ActivityDisclosureAcknowledgement",
-                "description": "Explicit operator disclosure acknowledgement recorded on `trust_center_document_published`\nwhen publishing a non-public evidence document."
+                "description": "Explicit operator disclosure acknowledgement recorded on `trust_center_document_published`\nor a version-switching `trust_center_document_updated` for a non-public evidence document."
               }
             ]
           },
@@ -62039,6 +62542,13 @@
             ],
             "description": "The risk a risk acceptance event is about."
           },
+          "riskLifecycleReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Written reason recorded when closing or reopening a risk."
+          },
           "riskSnapshotTitle": {
             "type": [
               "string",
@@ -62155,6 +62665,17 @@
               "null"
             ],
             "description": "The test's title, from the catalog."
+          },
+          "trustCenterDocumentUpdate": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ActivityTrustCenterDocumentUpdate",
+                "description": "What changed in an in-place `trust_center_document_updated` event (title, summary, or version)."
+              }
+            ]
           },
           "vendorName": {
             "type": [
@@ -62309,6 +62830,29 @@
           "windowSeconds": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "ActivityTrustCenterDocumentUpdate": {
+        "type": "object",
+        "required": [
+          "changedFields"
+        ],
+        "properties": {
+          "changedFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrustCenterDocumentChangedField"
+            },
+            "description": "Which fields changed in the in-place update (`title`, `summary`, or `version`)."
+          },
+          "previousDocumentVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The previously published evidence document version when `version` changed."
           }
         }
       },
@@ -68836,6 +69380,35 @@
           "upcoming"
         ]
       },
+      "CancelRiskTreatmentItem": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "expectedRevision"
+        ],
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "Capability": {
         "type": "string",
         "description": "What a route requires of an internal member.",
@@ -71166,6 +71739,40 @@
             "type": "string"
           },
           "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CloseProgramRisk": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "expectedRevision",
+          "reason"
+        ],
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the risk is being closed, up to 2,000 characters after trimming."
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
             "type": "string"
           }
         },
@@ -86228,6 +86835,7 @@
           "iso27001_soa_justification_required",
           "iso27001_soa_not_approved",
           "iso27001_soa_not_draft",
+          "item_already_cancelled",
           "jamf_pro_run_in_progress",
           "jira_run_in_progress",
           "jumpcloud_api_key_refused",
@@ -86393,6 +87001,9 @@
           "revision_not_approved",
           "revision_not_draft",
           "rippling_run_in_progress",
+          "risk_already_closed",
+          "risk_closed",
+          "risk_not_closed",
           "role_not_allowed",
           "role_unchanged",
           "roster_difference_not_found",
@@ -119886,6 +120497,17 @@
               "type": "string"
             }
           },
+          "closure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskClosure",
+                "description": "Set while the risk is closed; null when the risk is active."
+              }
+            ]
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -120003,6 +120625,11 @@
               }
             ]
           },
+          "treatmentControlCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Active (non-unlinked) treatment controls linked to this risk."
+          },
           "treatmentItemCounts": {
             "$ref": "#/components/schemas/TreatmentItemCounts"
           }
@@ -120013,17 +120640,30 @@
         "required": [
           "access",
           "risks",
-          "nextBefore"
+          "nextBefore",
+          "hasMore",
+          "owners"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "hasMore": {
+            "type": "boolean",
+            "description": "Whether another page follows under the active filters and sort."
           },
           "nextBefore": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "owners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonRef"
+            },
+            "description": "Distinct owners of readable risks in this scope, sorted by display name then ID, for the\nowner filter."
           },
           "risks": {
             "type": "array",
@@ -120053,11 +120693,19 @@
         "required": [
           "access",
           "revisions",
-          "nextBefore"
+          "nextBefore",
+          "lifecycleEvents"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "lifecycleEvents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiskLifecycleEvent"
+            },
+            "description": "Close and reopen lifecycle transitions recorded on the revisions in this page, newest first."
           },
           "nextBefore": {
             "type": [
@@ -126254,6 +126902,40 @@
         },
         "additionalProperties": false
       },
+      "ReopenProgramRisk": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "expectedRevision",
+          "reason"
+        ],
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the risk is being reopened, up to 2,000 characters after trimming."
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ReopenVulnerability": {
         "type": "object",
         "description": "Request body for `POST /api/vulnerabilities/{id}/reopen`.",
@@ -129965,6 +130647,31 @@
           }
         }
       },
+      "RiskClosure": {
+        "type": "object",
+        "description": "Current closure recorded on a closed risk.",
+        "required": [
+          "closedAt",
+          "closedByMemberId",
+          "closedBy",
+          "reason"
+        ],
+        "properties": {
+          "closedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "closedByMemberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
       "RiskException": {
         "type": "object",
         "required": [
@@ -130006,6 +130713,52 @@
           "high"
         ]
       },
+      "RiskLifecycleEvent": {
+        "type": "object",
+        "description": "One recorded closure or reopen event in a risk's history.",
+        "required": [
+          "id",
+          "riskRevision",
+          "kind",
+          "reason",
+          "recordedAt",
+          "recordedByMemberId",
+          "recordedBy"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RiskLifecycleEventKind"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "recordedByMemberId": {
+            "type": "string"
+          },
+          "riskRevision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "RiskLifecycleEventKind": {
+        "type": "string",
+        "description": "Lifecycle transition recorded in a risk's immutable history.",
+        "enum": [
+          "closed",
+          "reopened"
+        ]
+      },
       "RiskOwnerAcceptance": {
         "type": "object",
         "description": "The risk owner's acceptance of a risk revision's residual risk (ISO/IEC 27001:2022 6.1.3 f).",
@@ -130036,7 +130789,8 @@
       "RiskOwnerSkipReason": {
         "type": "string",
         "enum": [
-          "unchanged"
+          "unchanged",
+          "closed"
         ]
       },
       "RiskScaleCriteria": {
@@ -130117,9 +130871,36 @@
           "updatedAt",
           "updatedByMemberId",
           "updatedBy",
-          "completedAt"
+          "completedAt",
+          "cancelledAt",
+          "cancelledByMemberId",
+          "cancelledBy"
         ],
         "properties": {
+          "cancelledAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Set once the item is cancelled; cancelled items stay in history and are excluded from open counts."
+          },
+          "cancelledBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "cancelledByMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "completedAt": {
             "type": [
               "string",
@@ -137418,6 +138199,23 @@
           "status": {
             "$ref": "#/components/schemas/TrustCenterDocumentStatus"
           },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
           "withdrawnAt": {
             "type": [
               "string",
@@ -137436,6 +138234,14 @@
             ]
           }
         }
+      },
+      "TrustCenterDocumentChangedField": {
+        "type": "string",
+        "enum": [
+          "title",
+          "summary",
+          "version"
+        ]
       },
       "TrustCenterDocumentResponse": {
         "type": "object",
@@ -138553,6 +139359,49 @@
           },
           "severity": {
             "$ref": "#/components/schemas/IncidentSeverity"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateTrustCenterDocument": {
+        "type": "object",
+        "description": "Request body to update a published Trust Center document's display metadata or publish a newer\nversion of the same evidence document in place without withdrawing it.",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "confirmNonPublicDisclosure": {
+            "type": "boolean",
+            "description": "Explicit operator acknowledgement required before switching to a different version of an\n`internal`, `confidential`, or `restricted` evidence document."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "publicSummary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional public description, up to 2,000 characters; null or blank clears it, omitted preserves it."
+          },
+          "publicTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public display title, up to 160 characters; omitted preserves the current title."
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Evidence document version of the same document to publish in place; omitted preserves the current version."
+          },
+          "workspaceId": {
+            "type": "string"
           }
         },
         "additionalProperties": false

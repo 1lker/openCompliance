@@ -11,7 +11,10 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use utoipa::ToSchema;
 
-use super::revisions::{current_revision, require_readable_risk, require_risk};
+use super::{
+    closure,
+    revisions::{current_revision, require_readable_risk, require_risk},
+};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::Member,
@@ -218,6 +221,7 @@ pub async fn attach(
     let (status, link) = if let Some(link) = existing {
         (StatusCode::OK, link)
     } else {
+        closure::require_open_risk(&mut tx, &member, id).await?;
         if current_revision(&mut tx, &member, id).await? != input.expected_risk_revision {
             return Err(errors::conflict(ErrorCode::RevisionChanged));
         }
@@ -304,6 +308,7 @@ pub async fn unlink(
             }
         }
         _ => {
+            closure::require_open_risk(&mut tx, &member, id).await?;
             let reused = sqlx::query_scalar::<_, bool>(
                 "SELECT EXISTS (SELECT 1 FROM risk_treatment_controls
                  WHERE workspace_id = $1 AND unlinked_by_member_id = $2 AND unlink_request_id = $3)",

@@ -356,6 +356,49 @@ test("names the policy and the risk a bulk owner change was recorded for", async
   await expect(rows.nth(1)).toContainText("Legacy batch signing");
 });
 
+test("renders risk close, reopen, and treatment item cancellation activity events with reasons and titles", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const events = [
+    {
+      ...first,
+      id: "43",
+      kind: "risk_reopened",
+      riskId: "29",
+      riskTitle: "Legacy SSH bastion",
+      riskLifecycleReason: "Staging jump box still uses static keys.",
+    },
+    {
+      ...first,
+      id: "42",
+      kind: "risk_closed",
+      riskId: "29",
+      riskTitle: "Legacy SSH bastion",
+      riskLifecycleReason: "Bastion host retired after SSM cutover.",
+    },
+    {
+      ...first,
+      id: "41",
+      kind: "risk_treatment_item_cancelled",
+      riskId: "29",
+      riskTitle: "Legacy SSH bastion",
+      auditItemId: "77",
+      riskTreatmentItemTitle: "Rotate bastion host keys",
+    },
+  ];
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
+
+  await page.goto("/?view=activity");
+  const rows = activityRows(page);
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText("Risk reopened");
+  await expect(rows.nth(0)).toContainText("Legacy SSH bastion");
+  await expect(rows.nth(0)).toContainText("Staging jump box still uses static keys.");
+  await expect(rows.nth(1)).toContainText("Risk closed");
+  await expect(rows.nth(1)).toContainText("Bastion host retired after SSM cutover.");
+  await expect(rows.nth(2)).toContainText("Risk treatment plan item cancelled");
+  await expect(rows.nth(2)).toContainText("Rotate bastion host keys");
+});
+
 test("names who acted and the member each event concerns", async ({ page }) => {
   await mockSession(page, () => operator);
   const named = {

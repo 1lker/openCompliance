@@ -118,7 +118,9 @@ async fn treatment_controls_pin_exact_risk_and_control_revisions_privately() {
     assert_eq!(first["linkedByMemberId"], "operator");
     assert!(DateTime::parse_from_rfc3339(first["linkedAt"].as_str().unwrap()).is_ok());
     let (_, risk_list) = call(&app, RISKS, Some(&operator), None).await;
-    assert_eq!(risk_list["risks"], json!([created_risk["risk"]]));
+    let mut expected_risk = created_risk["risk"].clone();
+    expected_risk["treatmentControlCount"] = json!(1);
+    assert_eq!(risk_list["risks"], json!([expected_risk]));
 
     definition["requestId"] = json!("third-control");
     definition["expectedRevision"] = json!(2);

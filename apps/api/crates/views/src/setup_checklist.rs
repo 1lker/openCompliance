@@ -102,7 +102,7 @@ pub enum StepKey {
     ConnectorsWorking,
     /// Vendors with a tier, out of the vendors that have not ended.
     VendorsTiered,
-    /// Risks with a likelihood, an impact and a treatment, out of every risk.
+    /// Open risks with a likelihood, an impact and a treatment, out of every open risk.
     RisksAssessed,
     /// Approval of a risk or its treatment; no source yet.
     RisksApproved,
@@ -666,7 +666,7 @@ pub(crate) async fn count_records(
              WHERE (snapshot.workspace_id, snapshot.risk_id) = (risk.workspace_id, risk.id)
              ORDER BY snapshot.revision DESC LIMIT 1
          ) latest
-         WHERE risk.workspace_id = $1",
+         WHERE risk.workspace_id = $1 AND risk.closed_at IS NULL",
         workspace,
     )
     .await?;

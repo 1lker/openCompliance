@@ -33,6 +33,7 @@ export type AcceptanceHost = {
   rejectScope: (failure: unknown) => boolean;
   remember: (risk: Risk) => void;
   forget: (riskId: string) => void;
+  invalidateLists: () => void;
   reloadRisk: (reference: Risk, signal: AbortSignal, minimum?: number) => Promise<void>;
 };
 
@@ -46,6 +47,7 @@ const conflicts: Record<string, { message: string; next: boolean }> = {
   acceptance_in_force: { message: "This risk already has an acceptance in force until its review date. Reload the risk to see it.", next: false },
   treatment_not_accept: { message: "The risk's current treatment is no longer Accept. Reload the risk to see its current revision.", next: false },
   already_accepted: { message: "The residual risk was already accepted on this revision. Reload the risk to see it.", next: false },
+  risk_closed: { message: "This risk was closed. Reload the risk to see its current state.", next: false },
 };
 
 /**
@@ -57,6 +59,7 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
   const toast = useActionToast();
   const syncSaved = (saved: Risk) => {
     host.remember(saved);
+    host.invalidateLists();
     void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.revisions(access, saved.id), exact: true });
     void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
   };
@@ -101,14 +104,15 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
   const ownerPending = useRef(false);
   const withdrawPending = useRef(false);
   const requests = useRef(new Map<string, string>());
+  const isClosed = Boolean(risk.closure);
   const { acceptance } = risk;
   const ownerAcceptance = risk.ownerAcceptance ?? null;
   const isOwner = access.memberId === risk.ownerMemberId;
-  const canAcceptResidual = risk.treatment?.strategy === "accept" && ownerAcceptance === null && isOwner;
-  const canPropose = reachesSection(access, "proposeRiskAcceptance") && risk.treatment?.strategy === "accept"
+  const canAcceptResidual = !isClosed && risk.treatment?.strategy === "accept" && ownerAcceptance === null && isOwner;
+  const canPropose = !isClosed && reachesSection(access, "proposeRiskAcceptance") && risk.treatment?.strategy === "accept"
     && acceptanceOpen(acceptance);
-  const canDecide = reachesSection(access, "decideRiskAcceptance") && acceptance?.state === "pending";
-  const canWithdraw = reachesSection(access, "proposeRiskAcceptance") && acceptance?.state === "pending"
+  const canDecide = !isClosed && reachesSection(access, "decideRiskAcceptance") && acceptance?.state === "pending";
+  const canWithdraw = !isClosed && reachesSection(access, "proposeRiskAcceptance") && acceptance?.state === "pending"
     && access.memberId === acceptance.proposedByMemberId;
   const open = drawer === "propose" ? canPropose : drawer === "decide" ? canDecide : false;
   // The proposer and the risk owner are known from the record; a change of owner only from the server's refusal.
