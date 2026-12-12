@@ -94,10 +94,10 @@ const CONTROL_NOUN = { one: "control", many: "controls" };
 
 function ownerMeta(control: Control): (string | undefined)[] {
   if (!control.owner) {
-    return [control.ownerActive ? "Unknown member" : "No longer an operator"];
+    return ["Unknown member", control.ownerActive ? undefined : "No longer an operator"];
   }
-  const status = personStatus(control.owner) ?? (!control.ownerActive ? "No longer an operator" : undefined);
-  return [personName(control.owner), status];
+  const status = personStatus(control.owner, control.ownerActive);
+  return [personName(control.owner), status ?? undefined];
 }
 
 function frameworkSummary(control: Control): string | undefined {

@@ -1,11 +1,9 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
-import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, InlineRow, ListRow, PageFailure, Rows } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
@@ -106,7 +104,6 @@ export default function ControlPeek({
   onEdit?: (control: Control) => void;
   onRequestEvidence?: (control: Control) => void;
 }) {
-  const narrow = useIsNarrow();
   const control = peek.kind === "ready" ? peek.control : undefined;
 
   const title = control
@@ -123,14 +120,6 @@ export default function ControlPeek({
     : undefined;
   const canEdit = control ? changesControl(access, control) : false;
   const canRequest = canEdit;
-  const moveRequestToHeaderMenu = Boolean(narrow && control && canRequest && onRequestEvidence && canEdit && onEdit);
-
-  const headerEndContent = moveRequestToHeaderMenu && control && onRequestEvidence ? (
-    <MoreMenu
-      label="More control actions"
-      items={[{ label: "Request evidence", onClick: () => onRequestEvidence(control) }]}
-    />
-  ) : undefined;
 
   const footer = control ? (
     <>
@@ -141,7 +130,7 @@ export default function ControlPeek({
           href={controlRecordHref(control.id, { tab, from, revision })}
         />
       </OriginScope>
-      {!moveRequestToHeaderMenu && canRequest && onRequestEvidence && (
+      {canRequest && onRequestEvidence && (
         <Button label="Request evidence" variant="secondary" onClick={() => onRequestEvidence(control)} />
       )}
       {canEdit && onEdit && (
@@ -160,7 +149,6 @@ export default function ControlPeek({
       onPrevious={onPrevious}
       onNext={onNext}
       hasNavigation={hasNavigation}
-      headerEndContent={headerEndContent}
       focusKey={focusKey}
       footer={footer}
     >

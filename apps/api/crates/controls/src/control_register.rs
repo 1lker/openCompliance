@@ -997,25 +997,18 @@ pub async fn create(
         payload.review_interval_months,
     )
     .await?;
+    let status = if let Some(id) = created {
+        record_activity(&mut tx, &member, id, 1, ControlActivity::Created).await?;
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
     let control = by_request(&mut tx, &member, &input.request_id, due_soon)
         .await?
         .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
-    let status = if let Some(id) = created {
-        record_activity(
-            &mut tx,
-            &member,
-            id,
-            control.revision,
-            ControlActivity::Created,
-        )
-        .await?;
-        StatusCode::CREATED
-    } else {
-        if control.review_interval_months != payload.review_interval_months {
-            return Err(conflict(ErrorCode::RequestIdReused));
-        }
-        StatusCode::OK
-    };
+    if status == StatusCode::OK && control.review_interval_months != payload.review_interval_months {
+        return Err(conflict(ErrorCode::RequestIdReused));
+    }
     finish_write(tx, member, control, definition, status).await
 }
 

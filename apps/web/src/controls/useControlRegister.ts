@@ -390,7 +390,10 @@ export function useControlRegister(
           nextBefore: result.nextBefore,
           hasMore: result.hasMore,
           totalCount: result.totalCount,
-          owners: mergeOwners(result.owners.length > 0 ? result.owners : current.owners, controls),
+          owners: mergeOwners(
+            result.owners.length > 0 ? result.owners : current.owners,
+            [...controls, ...nextRemembered.values()],
+          ),
           frameworks: result.frameworks.length > 0 ? result.frameworks : current.frameworks,
           listed: listedKeys(controls),
           awaiting: new Set(),

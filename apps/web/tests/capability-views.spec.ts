@@ -363,18 +363,39 @@ test("a control owner changes only their own controls and sees no workspace admi
       route.fulfill({ json: { access: controlOwner, revisions: [control], nextBefore: null } }));
     await page.route(`**/api/controls/${control.id}/reviews*`, (route) =>
       route.fulfill({ json: { access: controlOwner, schedule, reviews: [], nextBefore: null } }));
+    await page.route(`**/api/controls/${control.id}/evidence-items*`, (route) =>
+      route.fulfill({ json: { access: controlOwner, items: [], nextAfter: null } }));
+    await page.route(`**/api/controls/${control.id}/evidence-items/library-changes*`, (route) =>
+      route.fulfill({ json: { access: controlOwner, version: 1, changes: [] } }));
+    await page.route(`**/api/controls/${control.id}/evidence-links*`, (route) =>
+      route.fulfill({ json: { access: controlOwner, links: [], nextBefore: null } }));
+    await page.route(`**/api/controls/${control.id}/manual-evidence*`, (route) =>
+      route.fulfill({ json: { access: controlOwner, evidence: [], nextBefore: null } }));
+    await page.route(`**/api/controls/${control.id}/evidence-requests*`, (route) =>
+      route.fulfill({ json: { access: controlOwner, requests: [], nextBefore: null } }));
+    await page.route(`**/api/controls/${control.id}/prowler-evidence*`, (route) =>
+      route.fulfill({ json: { access: controlOwner, evidence: [], configuredAccountId: null, nextBefore: null } }));
+    await page.route(`**/api/controls/${control.id}/document-pins*`, (route) =>
+      route.fulfill({ json: { access: controlOwner, pins: [], nextBefore: null } }));
   }
 
   await page.goto("/?view=controls");
   await expect(page.getByRole("link", { name: otherControl.title })).toBeVisible();
   await expect(page.getByRole("button", { name: "New control", exact: true })).toHaveCount(0);
 
+  const isNarrow = (page.viewportSize()?.width ?? 1440) < 640;
   await page.getByRole("link", { name: otherControl.title }).click();
-  const otherPeek = page.getByRole("dialog", { name: otherControl.title, exact: true });
-  await expect(otherPeek.getByRole("link", { name: "History", exact: true })).toBeVisible();
-  await expect(otherPeek.getByRole("button", { name: "Edit control", exact: true })).toHaveCount(0);
-  // They read its reviews on the record page, and record none and set no interval.
-  await otherPeek.getByRole("link", { name: "Details", exact: true }).click();
+  if (isNarrow) {
+    await expect(page.getByRole("heading", { level: 1, name: otherControl.title })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "History", exact: true })).toBeVisible();
+    await page.getByRole("tab", { name: "Details", exact: true }).click();
+  } else {
+    const otherPeek = page.getByRole("dialog", { name: otherControl.title, exact: true });
+    await expect(otherPeek.getByRole("link", { name: "History", exact: true })).toBeVisible();
+    await expect(otherPeek.getByRole("button", { name: "Edit control", exact: true })).toHaveCount(0);
+    // They read its reviews on the record page, and record none and set no interval.
+    await otherPeek.getByRole("link", { name: "Details", exact: true }).click();
+  }
   await expect(page.getByRole("heading", { level: 1, name: otherControl.title })).toBeVisible();
   await expect(page.getByRole("button", { name: "Edit control", exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Reviews", exact: true }).getByText("Review interval")).toBeVisible();
@@ -383,9 +404,14 @@ test("a control owner changes only their own controls and sees no workspace admi
 
   await page.goto("/?view=controls");
   await page.getByRole("link", { name: ownControl.title }).click();
-  const ownPeek = page.getByRole("dialog", { name: ownControl.title, exact: true });
-  await expect(ownPeek.getByRole("button", { name: "Edit control", exact: true })).toBeVisible();
-  await ownPeek.getByRole("link", { name: "Details", exact: true }).click();
+  if (isNarrow) {
+    await expect(page.getByRole("heading", { level: 1, name: ownControl.title })).toBeVisible();
+    await page.getByRole("tab", { name: "Details", exact: true }).click();
+  } else {
+    const ownPeek = page.getByRole("dialog", { name: ownControl.title, exact: true });
+    await expect(ownPeek.getByRole("button", { name: "Edit control", exact: true })).toBeVisible();
+    await ownPeek.getByRole("link", { name: "Details", exact: true }).click();
+  }
   await expect(page.getByRole("heading", { level: 1, name: ownControl.title })).toBeVisible();
   await expect(page.getByRole("button", { name: "Edit control", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Record review", exact: true })).toBeVisible();

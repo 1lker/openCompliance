@@ -479,10 +479,10 @@ pub async fn append(
         &input.request_id,
     )
     .await?;
+    record_activity(&mut tx, &member, id, revision, ControlActivity::Revised).await?;
     let control = by_revision_request(&mut tx, &member, id, &input.request_id, due_soon)
         .await?
         .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
-    record_activity(&mut tx, &member, id, revision, ControlActivity::Revised).await?;
     finish_write(tx, member, control, &input.definition, StatusCode::CREATED).await
 }
 

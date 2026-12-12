@@ -99,6 +99,20 @@ test("shows the evidence type of every control and, for an automated one, its te
   await page.route("**/api/controls/*/reviews", (route) => route.fulfill({
     json: { access: operator, reviews: [], nextBefore: null, schedule: { intervalMonths: null, dueOn: "2027-03-01", state: null, revision: 1, intervalMonthsMax: 12 } },
   }));
+  await page.route("**/api/controls/*/evidence-items*", (route) =>
+    route.fulfill({ json: { access: operator, items: [], nextAfter: null } }));
+  await page.route("**/api/controls/*/evidence-items/library-changes*", (route) =>
+    route.fulfill({ json: { access: operator, version: 1, changes: [] } }));
+  await page.route("**/api/controls/*/evidence-links*", (route) =>
+    route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
+  await page.route("**/api/controls/*/manual-evidence*", (route) =>
+    route.fulfill({ json: { access: operator, evidence: [], nextBefore: null } }));
+  await page.route("**/api/controls/*/evidence-requests*", (route) =>
+    route.fulfill({ json: { access: operator, requests: [], nextBefore: null } }));
+  await page.route("**/api/controls/*/prowler-evidence*", (route) =>
+    route.fulfill({ json: { access: operator, evidence: [], configuredAccountId: null, nextBefore: null } }));
+  await page.route("**/api/controls/*/document-pins*", (route) =>
+    route.fulfill({ json: { access: operator, pins: [], nextBefore: null } }));
   await page.route("**/api/remediations?*", (route) => route.fulfill({ json: { tasks: [] } }));
 
   await page.goto("/?view=controls");
@@ -112,11 +126,17 @@ test("shows the evidence type of every control and, for an automated one, its te
   await expect(row(design.title)).toContainText("Design evidence");
   await expect(row(handWritten.title)).not.toContainText("Evidence type:");
 
+  const isNarrow = (page.viewportSize()?.width ?? 1440) < 640;
   await page.getByRole("link", { name: twoStep.title }).click();
-  const peek = page.getByRole("dialog", { name: twoStep.title, exact: true });
-  await expect(peek.getByText("Evidence type", { exact: true })).toHaveCount(1);
-  await expect(peek.getByText("Automated test", { exact: true }).first()).toBeVisible();
-  await peek.getByRole("link", { name: "Details", exact: true }).click();
+  if (isNarrow) {
+    await expect(page).toHaveURL(/\/controls\/5(?:\?|$)/);
+    await page.getByRole("tab", { name: "Details", exact: true }).click();
+  } else {
+    const peek = page.getByRole("dialog", { name: twoStep.title, exact: true });
+    await expect(peek.getByText("Evidence type", { exact: true })).toHaveCount(1);
+    await expect(peek.getByText("Automated test", { exact: true }).first()).toBeVisible();
+    await peek.getByRole("link", { name: "Details", exact: true }).click();
+  }
   await expect(page).toHaveURL(/\/controls\/5\?tab=details/);
   const detail = page.getByRole("region", { name: twoStep.title, exact: true });
   const automated = detail.getByRole("region", { name: "Automated test" });

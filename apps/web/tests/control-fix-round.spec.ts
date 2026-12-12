@@ -574,7 +574,7 @@ test("reloads a stale control revision from the peek Request evidence drawer and
   const table = page.getByRole("table", { name: "Control definitions" });
   await table.getByRole("link", { name: rev1.title }).click();
   const peek = page.getByRole("dialog", { name: rev1.title });
-  await expect(peek).toContainText("Revision 1");
+  await expect(peek).toContainText("1 revision");
 
   await peek.getByRole("button", { name: "Request evidence", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Request evidence", exact: true });
@@ -614,7 +614,7 @@ test("reloads a stale control revision from the peek Request evidence drawer and
 
   const updatedPeek = page.getByRole("dialog", { name: rev2.title });
   await expect(updatedPeek).toBeVisible();
-  await expect(updatedPeek).toContainText("Revision 2");
+  await expect(updatedPeek).toContainText("2 revisions");
 
   await page.keyboard.press("Escape");
   await expect(updatedPeek).toHaveCount(0);
