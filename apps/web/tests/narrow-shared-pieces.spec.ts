@@ -6,6 +6,7 @@ import type { Vulnerability, VulnerabilitySummary } from "../src/vulnerabilities
 import { scanAccessibility } from "./support/accessibility";
 import { waitForFiniteAnimations } from "./support/animations";
 import { releasedTeam } from "./support/auditTeam";
+import { apiDocument, documentVersion } from "./support/documents";
 import { routeContinuity } from "./support/engagementAssurance";
 import { mockOperatorWorkspace } from "./support/headerViews";
 import { PEEK_FOOTER_MORE } from "./support/peekFooter";
@@ -1141,11 +1142,34 @@ test("Pin document shows every long version option in full at 360 px without cut
 
   await mockSession(page);
   await mockControlRoutes(page);
+  const versions = [
+    documentVersion({
+      version: 2,
+      digest: `sha256:${"a7".repeat(32)}`,
+      sizeBytes: 50211,
+      contentType: "application/pdf",
+      fileName: "access-review-q4-v2.pdf",
+      uploadedByMemberId: operator.memberId,
+      uploadedAt: "2026-11-02T08:00:00Z",
+      uploadedThrough: tokenPrimary,
+    }),
+    documentVersion({
+      version: 1,
+      digest: `sha256:${"4e".repeat(32)}`,
+      sizeBytes: 48213,
+      contentType: "application/pdf",
+      fileName: "access-review-q4-v1.pdf",
+      uploadedByMemberId: operator.memberId,
+      uploadedAt: "2026-10-02T08:15:00Z",
+      uploadedThrough: tokenSecondary,
+    }),
+  ] as const;
+  const reviewRegister = apiDocument("7", longTitle, versions[0]);
   await page.route((url) => url.pathname === "/api/documents", (route) =>
     route.fulfill({
       json: {
         access: operator,
-        documents: [{ id: "7", title: longTitle }],
+        documents: [reviewRegister],
         total: 1,
         nextBefore: null,
         limits,
@@ -1155,31 +1179,10 @@ test("Pin document shows every long version option in full at 360 px without cut
     route.fulfill({
       json: {
         access: operator,
-        document: { id: "7", title: longTitle },
+        document: reviewRegister,
         limits,
         nextBefore: null,
-        versions: [
-          {
-            version: 2,
-            digest: `sha256:${"a7".repeat(32)}`,
-            sizeBytes: 50211,
-            contentType: "application/pdf",
-            fileName: "access-review-q4-v2.pdf",
-            uploadedByMemberId: operator.memberId,
-            uploadedAt: "2026-11-02T08:00:00Z",
-            uploadedThrough: tokenPrimary,
-          },
-          {
-            version: 1,
-            digest: `sha256:${"4e".repeat(32)}`,
-            sizeBytes: 48213,
-            contentType: "application/pdf",
-            fileName: "access-review-q4-v1.pdf",
-            uploadedByMemberId: operator.memberId,
-            uploadedAt: "2026-10-02T08:15:00Z",
-            uploadedThrough: tokenSecondary,
-          },
-        ],
+        versions,
       },
     }));
 

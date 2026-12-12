@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { SELECTION_LIST_MAX } from "../shared/limits";
 import { isValidIsoDate, periodKey } from "./helpers";
@@ -31,17 +31,19 @@ export function usePeriodPreview({
   const [answers, setAnswers] = useState<Answers>({ period, byKey: new Map() });
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const wanted = useMemo(
-    () => JSON.stringify(records.map((record) => [periodKey(record), record])),
+  const wantedKey = useMemo(
+    () => JSON.stringify(records.map((record) => periodKey(record))),
     [records],
   );
+  const wantedRecords = useRef<readonly PeriodRecord[]>(records);
+  wantedRecords.current = records;
   const current = answers.period === period ? answers.byKey : undefined;
 
   useEffect(() => {
     if (!periodValid) return;
     const known = answers.period === period ? answers.byKey : new Map<string, RecordPeriod>();
-    const missing = (JSON.parse(wanted) as [string, PeriodRecord][])
-      .filter(([key]) => !known.has(key)).map(([, record]) => record);
+    const missing = wantedRecords.current
+      .filter((record) => !known.has(periodKey(record)));
     if (missing.length === 0) return;
     const controller = new AbortController();
     void (async () => {
@@ -68,7 +70,7 @@ export function usePeriodPreview({
     })();
     return () => controller.abort();
   // `answers` is read only to skip records already answered for this period.
-  }, [period, periodValid, wanted, attempt]);
+  }, [period, periodValid, wantedKey, attempt]);
 
   return {
     periodValid,
