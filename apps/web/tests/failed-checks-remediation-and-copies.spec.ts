@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { MyWork, WorkGroup } from "../src/my-work/transport";
-import { routeChecks } from "./support/checkRoutes";
+import { routeChecks, unrouteChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 
@@ -17,26 +17,26 @@ const REDACTED_DIGEST = `sha256:${"b".repeat(64)}`;
 const CHECKED_AT = "2026-12-10T10:00:00Z";
 const emptyGroup: WorkGroup = { total: 0, items: [], nextCursor: null };
 
-async function routeBase(page: Page, checks: Check[]) {
+async function routeBase(page: Page, checks: Check[], getAccess: () => WorkspaceAccess = () => operator) {
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
-  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: getAccess() }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/workspace/members*", (route) => route.fulfill({
-    json: memberPage(operator, [
+    json: memberPage(getAccess(), [
       [priya.id, priya.displayName],
       [secondOperator.id, secondOperator.displayName],
     ]),
   }));
   await page.route("**/api/workspace/assignment-members*", (route) => route.fulfill({
-    json: memberPage(operator, [
+    json: memberPage(getAccess(), [
       [priya.id, priya.displayName],
       [secondOperator.id, secondOperator.displayName],
     ]),
   }));
-  await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access: getAccess(), checks } }));
   await page.route("**/api/evidence-retention/record-status*", (route) => route.fulfill({
     json: {
-      access: operator,
+      access: getAccess(),
       evidenceClass: "connector_receipts",
       recordId: checks[0]?.id ?? "",
       retentionDueAt: null,
@@ -48,7 +48,7 @@ async function routeBase(page: Page, checks: Check[]) {
     const check = checks.find((item) => item.id === checkId) ?? checks[0]!;
     return route.fulfill({
       json: {
-        ...operator,
+        ...getAccess(),
         checkId: check.id,
         evidenceRevisionDigest: DIGEST,
         evidence: check,
@@ -60,11 +60,11 @@ async function routeBase(page: Page, checks: Check[]) {
     });
   });
   await page.route("**/api/checks/*/revisions/*/redactions*", (route) => route.fulfill({
-    json: { access: operator, originalDigest: DIGEST, redactions: [], nextBefore: null },
+    json: { access: getAccess(), originalDigest: DIGEST, redactions: [], nextBefore: null },
   }));
   await page.route("**/api/checks/*/exceptions*", (route) => route.fulfill({
     json: {
-      access: operator,
+      access: getAccess(),
       checkId: checks[0]?.id ?? "",
       evidenceRevisionDigest: DIGEST,
       eligible: true,
@@ -1376,49 +1376,7 @@ test("PR-scoped github.change-approval tasks (newly opened and migrated) reach f
   let verifiedFixes = 0;
   const closedNotes: string[] = [];
 
-  await routeBase(page, [newCheck, migratedCheck]);
-  await page.route("**/api/session", (route) => route.fulfill({ json: signedIn }));
-  await routeChecks(page, (route) => route.fulfill({ json: { access: signedIn, checks: [newCheck, migratedCheck] } }));
-  await page.route("**/api/evidence-retention/record-status*", (route) => route.fulfill({
-    json: {
-      access: signedIn,
-      evidenceClass: "connector_receipts",
-      recordId: newCheck.id,
-      retentionDueAt: null,
-      blockers: [],
-    },
-  }));
-  await page.route("**/api/checks/*/exceptions*", (route) => route.fulfill({
-    json: {
-      access: signedIn,
-      checkId: newCheck.id,
-      evidenceRevisionDigest: DIGEST,
-      eligible: true,
-      exception: null,
-      earlier: [],
-      earlierNextBefore: null,
-      latestExpiresAt: "2027-06-10T00:00:00Z",
-      maximumMonths: 6,
-      coveredBy: null,
-      proposalWaitsFor: null,
-    },
-  }));
-  await page.route("**/api/checks/*/review*", (route) => {
-    const checkId = decodeURIComponent(new URL(route.request().url()).pathname.split("/")[3] ?? "");
-    const check = checkId === migratedCheck.id ? migratedCheck : newCheck;
-    return route.fulfill({
-      json: {
-        ...signedIn,
-        checkId: check.id,
-        evidenceRevisionDigest: DIGEST,
-        evidence: check,
-        disposition: "pending_review",
-        currentDisposition: null,
-        dispositionHistory: [],
-        followUps: [],
-      },
-    });
-  });
+  await routeBase(page, [newCheck, migratedCheck], () => signedIn);
   await page.route("**/api/remediations/9301/documents*", (route) => {
     uploadedDocs += 1;
     return route.fulfill({
@@ -1534,7 +1492,9 @@ test("PR-scoped github.change-approval tasks (newly opened and migrated) reach f
 
   // Switch to the second operator and independently verify the recorded fix.
   signedIn = { workspaceId: operator.workspaceId, memberId: secondOperator.id, role: "operator" };
-  await page.reload();
+  await unrouteChecks(page);
+  await routeChecks(page, (route) => route.fulfill({ json: { access: signedIn, checks: [newCheck, migratedCheck] } }));
+  await page.goto("/evidence?check=chk-gh-pr-301");
   const verifyBtn = remediation.getByRole("button", { name: "Verify fix", exact: true });
   await expect(verifyBtn).toBeVisible();
   await verifyBtn.click();
@@ -1545,6 +1505,8 @@ test("PR-scoped github.change-approval tasks (newly opened and migrated) reach f
   // 2. Migrated legacy task (severity: null, dueOn: null): non-assignee program manager closes by
   //    decision with a note directly from CheckDetail.
   signedIn = operator;
+  await unrouteChecks(page);
+  await routeChecks(page, (route) => route.fulfill({ json: { access: signedIn, checks: [newCheck, migratedCheck] } }));
   await page.goto("/evidence?check=chk-gh-pr-401");
   await expect(remediation.getByRole("button", { name: "Close by decision", exact: true })).toBeVisible();
   await remediation.getByRole("button", { name: "Close by decision", exact: true }).click();
