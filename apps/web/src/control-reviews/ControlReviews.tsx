@@ -1,8 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Text } from "@astryxdesign/core/Text";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -19,7 +17,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Actions, IndentedRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
+import { Actions, IndentedRow, InlineFacts, PageFailure, Region, Rows, TightStack } from "../ui/layout";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { InlineRowSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -125,8 +123,11 @@ export default function ControlReviews({
   access,
   control,
   canChange,
+  reviewInHeader = false,
   pendingReviewOpen = false,
   onReviewOpenHandled,
+  pendingIntervalOpen = false,
+  onIntervalOpenHandled,
   onAccessError,
   onReloadControl,
   onControlChange,
@@ -135,10 +136,16 @@ export default function ControlReviews({
   access: WorkspaceAccess; control: Control;
   /** Whether the member may change this control: only then do they record reviews or set the interval. */
   canChange: boolean;
+  /** True when "Record review" is already the control page header's primary action. */
+  reviewInHeader?: boolean;
   /** One-shot flag from the control page header to open the Record review drawer once. */
   pendingReviewOpen?: boolean;
   /** Consumes `pendingReviewOpen` so revisiting Details never reopens the drawer automatically. */
   onReviewOpenHandled?: () => void;
+  /** One-shot flag from the control page header menu to open the review interval dialog once. */
+  pendingIntervalOpen?: boolean;
+  /** Consumes `pendingIntervalOpen` so revisiting Details never reopens the dialog automatically. */
+  onIntervalOpenHandled?: () => void;
   onAccessError: (failure: unknown) => boolean;
   /** Reads the control's current revision and shows it; resolves to it, or to nothing when the read ended the page's view of the control. */
   onReloadControl: (signal: AbortSignal) => Promise<Control | undefined>;
@@ -216,6 +223,17 @@ export default function ControlReviews({
     }
   }, [pendingReviewOpen, onReviewOpenHandled, schedule, effectiveCanChange]);
 
+  useEffect(() => {
+    if (pendingIntervalOpen && schedule && effectiveCanChange) {
+      onIntervalOpenHandled?.();
+      closeFocusCleanup.current?.();
+      closeFocusCleanup.current = null;
+      request.current = null;
+      setError("");
+      setTask("interval");
+    }
+  }, [pendingIntervalOpen, onIntervalOpenHandled, schedule, effectiveCanChange]);
+
   function open(next: "review" | "interval") {
     closeFocusCleanup.current?.();
     closeFocusCleanup.current = null;
@@ -230,7 +248,9 @@ export default function ControlReviews({
     setError("");
     request.current = null;
     closeFocusCleanup.current?.();
-    closeFocusCleanup.current = focusAfterClosingModals(() => recordButton.current);
+    closeFocusCleanup.current = focusAfterClosingModals(
+      () => recordButton.current ?? document.getElementById("control-reviews-heading"),
+    );
   }
 
   /** The request ID of a review: the same while the operator retries the same review, new once it changes. */
@@ -325,22 +345,13 @@ export default function ControlReviews({
     }
   }
 
-  const actions = schedule && effectiveCanChange ? (
-    <>
-      <Button ref={recordButton} label="Record review" variant="secondary" isDisabled={busy}
-        onClick={() => open("review")} />
-      <MoreMenu
-        label="More review actions"
-        alignment="end"
-        items={[
-          { label: "Change review interval", isDisabled: busy, onClick: () => open("interval") },
-        ]}
-      />
-    </>
+  const actions = schedule && effectiveCanChange && !reviewInHeader ? (
+    <Button ref={recordButton} label="Record review" variant="secondary" isDisabled={busy}
+      onClick={() => open("review")} />
   ) : undefined;
 
   return (
-    <Region title="Reviews" level={sectionLevel} headingId="control-reviews-heading" actions={actions}>
+    <Region title="Reviews" level={sectionLevel} headingId="control-reviews-heading" isFocusTarget actions={actions}>
       {reviews.isPending && !reviews.isError && <ReviewsPending />}
       {reviews.isError && !reviews.data && !isScopeFailure(reviews.error) && (
         <PageFailure
@@ -368,11 +379,13 @@ export default function ControlReviews({
                 <ListItem key={review.id} label={<LifecycleText kind="control_review" state={review.outcome} />}
                   description={(
                     <TightStack>
-                      <Text type="supporting" color="secondary">
-                        <bdi>{personInSentence(review.reviewedBy)}</bdi>
-                        {" · "}<DateText value={review.reviewedAt} withTime />
-                        {" · "}Revision {review.revision}{review.resultRevision ? ` → ${review.resultRevision}` : ""}
-                      </Text>
+                      <InlineFacts
+                        items={[
+                          <bdi key="by">{personInSentence(review.reviewedBy)}</bdi>,
+                          <DateText key="at" value={review.reviewedAt} withTime />,
+                          `Revision ${review.revision}${review.resultRevision ? ` → ${review.resultRevision}` : ""}`,
+                        ]}
+                      />
                       <WrittenText as="p">{review.note}</WrittenText>
                       {review.remediationTaskId && (
                         <IndentedRow>

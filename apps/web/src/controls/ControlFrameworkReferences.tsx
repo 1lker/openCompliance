@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -16,7 +15,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
-import { Actions, ContentStack, Facts, InlineRow, ListRow, MachineText, PageFailure, Region, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, InlineRow, ListRow, MachineText, PageFailure, Region, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -88,7 +87,7 @@ function RequirementRow({
     ...(origin === "custom" ? ["Custom pack"] : []),
     ...(!packActive ? ["Pack not active"] : []),
     `Mapped ${formatDate(requirement.mappedAt)}`,
-  ].join(" · ");
+  ].join(", ");
   return (
     <ListRow
       title={(
@@ -98,24 +97,24 @@ function RequirementRow({
         </>
       )}
       meta={(
-        <Text type="supporting" color="secondary">
-          {origin === "custom" ? "Custom pack · " : ""}
-          {!packActive ? "Pack not active · " : ""}
-          Mapped <DateText value={requirement.mappedAt} />
-        </Text>
+        <InlineFacts
+          items={[
+            origin === "custom" && "Custom pack",
+            !packActive && "Pack not active",
+            <span key="mapped">Mapped <DateText value={requirement.mappedAt} /></span>,
+          ]}
+        />
       )}
       metaTitle={metaText}
       href={packActive ? href : undefined}
       onActivate={packActive ? () => onInspect(requirement) : undefined}
       menu={canUnmap && packActive ? (
-        <MoreMenu
-          label={`More actions for ${requirementIdentifier}`}
+        <Button
+          label="Unmap"
+          variant="ghost"
+          aria-label={`Unmap ${requirementIdentifier}`}
           isDisabled={busy}
-          items={[{
-            label: "Unmap",
-            variant: "destructive",
-            onClick: () => onUnmap(requirement),
-          }]}
+          onClick={() => onUnmap(requirement)}
         />
       ) : undefined}
     />
@@ -133,7 +132,7 @@ function CitationRow({
   busy: boolean;
   onRemove: (reference: FrameworkReference) => void;
 }) {
-  const metaText = `Edition ${reference.edition} · Recorded ${formatDate(reference.mappedAt)}`;
+  const metaText = `Edition ${reference.edition}, Recorded ${formatDate(reference.mappedAt)}`;
   return (
     <ListRow
       title={(
@@ -145,20 +144,21 @@ function CitationRow({
         </InlineRow>
       )}
       meta={(
-        <Text type="supporting" color="secondary">
-          Edition {reference.edition} · Recorded <DateText value={reference.mappedAt} />
-        </Text>
+        <InlineFacts
+          items={[
+            `Edition ${reference.edition}`,
+            <span key="recorded">Recorded <DateText value={reference.mappedAt} /></span>,
+          ]}
+        />
       )}
       metaTitle={metaText}
       menu={canRemove ? (
-        <MoreMenu
-          label={`More actions for ${reference.referenceCode}`}
+        <Button
+          label="Remove"
+          variant="ghost"
+          aria-label={`Remove ${reference.referenceCode}`}
           isDisabled={busy}
-          items={[{
-            label: "Remove",
-            variant: "destructive",
-            onClick: () => onRemove(reference),
-          }]}
+          onClick={() => onRemove(reference)}
         />
       ) : undefined}
     />
@@ -301,22 +301,20 @@ export default function ControlFrameworkReferences({
       headingId="framework-references-heading"
       actions={canManage ? (
         <>
+          {canAdd && (
+            <Button
+              label="Add external reference"
+              variant="ghost"
+              isDisabled={mappingBusy || mapOpen || vm.formOpen || listBusy}
+              onClick={vm.openForm}
+            />
+          )}
           <Button
             ref={mapButton}
             label="Map requirement"
             variant="secondary"
             isDisabled={mappingBusy || mapOpen || vm.formOpen}
             onClick={() => setMapOpen(true)}
-          />
-          <MoreMenu
-            label="More framework actions"
-            alignment="end"
-            isDisabled={mappingBusy || mapOpen || vm.formOpen || listBusy || (!canAdd && !needsReload)}
-            items={[{
-              label: "Add external reference",
-              isDisabled: !canAdd || listBusy,
-              onClick: vm.openForm,
-            }]}
           />
         </>
       ) : undefined}
@@ -388,7 +386,7 @@ export default function ControlFrameworkReferences({
           {requirementGroups.map((group) => (
             <TightStack key={group.key}>
               <Mark kind="framework" id={group.framework} inline>
-                <Text as="span" weight="semibold">{group.packName}</Text>
+                <Text as="span" weight="medium">{group.packName}</Text>
               </Mark>
               <Rows aria-label={`${group.packName} requirements`}>
                 {group.items.map((requirement) => (

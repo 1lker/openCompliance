@@ -45,9 +45,9 @@ const overdue: ControlReviewSchedule = {
   intervalMonths: 12, dueOn: "2026-11-20", state: "overdue", revision: 2, intervalMonthsMax: INTERVAL_MAX,
 };
 
-/** "Change review interval" lives in the Reviews MoreMenu beside "Record review". */
-async function openIntervalDialog(page: Page, reviews: Locator) {
-  await reviews.getByRole("button", { name: "More review actions", exact: true }).click();
+/** "Change review interval" lives in the control header More control actions menu. */
+async function openIntervalDialog(page: Page, _reviews: Locator) {
+  await page.getByRole("button", { name: "More control actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Change review interval", exact: true }).click();
   return page.getByRole("dialog", { name: "Set review interval" });
 }

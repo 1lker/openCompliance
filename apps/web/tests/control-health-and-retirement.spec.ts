@@ -34,11 +34,12 @@ const failingControl: Control = {
   freshness: { state: "current", date: "2026-12-11" },
   health: {
     state: "check_failed",
-    evidenceDate: "2026-12-11",
-    latestCheckResult: "failed",
-    latestCheckAt: "2026-12-11T14:20:00Z",
+    evidenceDate: "2026-12-12",
+    latestCheckResult: "insufficient_evidence",
+    latestCheckAt: "2026-12-12T14:20:00Z",
+    latestFailedCheckAt: "2026-12-10T10:00:00Z",
     failedChecks: 1,
-    insufficientChecks: 0,
+    insufficientChecks: 1,
     notReportedChecks: 0,
     passedChecks: 0,
     missingRequiredItems: 0,
@@ -101,7 +102,7 @@ const overdueNeedsWorkControl: Control = {
   automatedRule: null,
   createdByMemberId: "priya-shah",
   createdAt: "2026-03-01T09:00:00Z",
-  revision: 1,
+  revision: 2,
   revisedByMemberId: "priya-shah",
   revisedBy: priya,
   revisedAt: "2026-12-01T09:00:00Z",
@@ -217,11 +218,14 @@ test("failing control shows Check failed across register, peek, header and item 
               linkId: "5",
               checkId: "chk-21",
               checkTitle: "Change approval #21",
-              result: "failed",
-              checkedAt: "2026-12-11T14:20:00Z",
+              result: "insufficient_evidence",
+              checkedAt: "2026-12-12T14:20:00Z",
               evidenceRevisionDigest: `sha256:${"a".repeat(64)}`,
             },
-            checkCount: 1,
+            checkCount: 2,
+            failedCheckCount: 1,
+            latestFailedCheckAt: "2026-12-10T10:00:00Z",
+            insufficientCheckCount: 1,
           },
         ],
         nextAfter: null,
@@ -273,7 +277,7 @@ test("failing control shows Check failed across register, peek, header and item 
     route.fulfill({
       json: {
         access: operator,
-        schedule: { intervalMonths: 3, dueOn: "2026-12-04", state: "overdue", revision: 1, intervalMonthsMax: 95_676 },
+        schedule: { intervalMonths: 3, dueOn: "2026-12-04", state: "overdue", revision: 2, intervalMonthsMax: 95_676 },
         reviews: [],
         nextBefore: null,
       },
@@ -330,23 +334,36 @@ test("failing control shows Check failed across register, peek, header and item 
   await expect(needsWorkRow).toContainText("Needs work");
   await expect(needsWorkRow).not.toContainText("Current");
 
-  // 2. ControlPeek agrees on health, shows Latest check, omits constant Applicability, and adapts primary action.
+  // 2. ControlPeek agrees on health (without repeating missing connection), omits Record sections,
+  //    keeps footer to Open full record, and moves Edit control & Request evidence into header ⋯ (595-15, 595-16).
   await failingRow.getByRole("link", { name: failingControl.title }).click();
   const peek = page.getByRole("dialog", { name: failingControl.title, exact: true });
   await expect(peek).toContainText("Check failed");
+  await expect(peek).toContainText("10 Dec 2026");
   await expect(peek).not.toContainText("Current");
-  await expect(peek).toContainText("Failed");
+  await expect(peek).toContainText("Insufficient evidence");
   await expect(peek).not.toContainText("Applicability");
+  await expect(peek.getByRole("heading", { name: "Record sections" })).toHaveCount(0);
+  await expect(peek.getByRole("link", { name: "Open connection" })).toHaveCount(0);
+  await expect(peek.getByRole("button", { name: "Edit control", exact: true })).toHaveCount(0);
+  await expect(peek.getByRole("button", { name: "Request evidence", exact: true })).toHaveCount(0);
+  await peek.getByRole("button", { name: "More control actions", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Edit control", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Request evidence", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
 
-  // 3. Full record header, item row, and Details tab agree on health, single Add evidence entry point, and admin setup link.
+  // 3. Full record header, item row, and Details tab agree on health, failing check date (595-21),
+  //    single Add evidence entry point (595-5), single connection link (595-16), and horizontal Definition facts (595-17).
   await peek.getByRole("link", { name: "Open full record", exact: true }).click();
   await expect(page).toHaveURL(/\/controls\/21/);
   const facts = page.getByLabel("Control facts");
   await expect(facts).toContainText("Check failed");
+  await expect(facts).toContainText("10 Dec 2026");
   await expect(facts).not.toContainText("Current");
-  await expect(facts).toContainText("Failed");
+  await expect(facts).toContainText("Insufficient evidence");
   await expect(facts).toContainText("Priya Shah");
   await expect(facts).not.toContainText("Applicability");
+  await expect(facts.getByRole("link", { name: "Open connection" })).toHaveCount(0);
   // Single Add evidence entry point (595-5): page primary opens the unified 4-choice menu, with no duplicate button below.
   const addEvidenceButtons = page.getByRole("button", { name: "Add evidence", exact: true });
   await expect(addEvidenceButtons).toHaveCount(1);
@@ -361,14 +378,19 @@ test("failing control shows Check failed across register, peek, header and item 
     .getByRole("listitem")
     .filter({ hasText: "Change approval test result" });
   await expect(itemRow).toContainText("Check failed");
+  await expect(itemRow).toContainText("10 Dec 2026");
   await expect(itemRow).not.toContainText("Current");
 
   await page.getByRole("button", { name: "Details", exact: true }).click();
+  const definition = page.getByRole("region", { name: "Definition", exact: true });
+  await expect(definition.locator("dl")).toHaveCount(1);
+  await expect(definition.locator("dl dt")).toHaveText(["Scope", "Evidence type"]);
   const autoRule = page.getByRole("region", { name: "Automated test", exact: true });
   await expect(autoRule.getByRole("link", { name: "Open GitHub connection", exact: true })).toBeVisible();
   await expect(autoRule.getByRole("link", { name: /What GitHub would test/ })).toHaveCount(0);
 
-  // 4. Overdue control promotes Record review without reopening drawer on revisit (595-8), and retires with optional reason (595-11).
+  // 4. Overdue control promotes Record review once on Details (595-18), does not reopen drawer on revisit (595-8),
+  //    moves Change review interval to header ⋯, and retires with optional reason (595-11).
   await page.goto("/controls/16");
   const overdueFacts = page.getByLabel("Control facts");
   await expect(overdueFacts).toContainText("Needs work");
@@ -378,11 +400,14 @@ test("failing control shows Check failed across register, peek, header and item 
   await expect(reviewDrawer).toBeVisible();
   await reviewDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(reviewDrawer).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Record review", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "More review actions", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   await page.getByRole("button", { name: "Details", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Record review" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "More control actions", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Change review interval", exact: true })).toBeVisible();
   await page.getByRole("menuitem", { name: "Retire control", exact: true }).click();
   const retireDialog = page.getByRole("dialog", { name: `Retire ${overdueNeedsWorkControl.title}?` });
   await expect(retireDialog).toBeVisible();
@@ -398,12 +423,22 @@ test("failing control shows Check failed across register, peek, header and item 
   await expect(page.getByText(/Replaced by automated IAM audit\./)).toBeVisible();
   await expect(overdueFacts).toContainText("Retired");
   await expect(page.getByRole("button", { name: "More control actions", exact: true })).toHaveCount(0);
-  // Retired control hides Evidence request creation and Prowler attachment controls (595-3).
+  // Retired control omits empty Evidence requests region (595-19), hides Prowler attachment controls (595-3),
+  // and drops 1-item More menus on evidence items (595-18).
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Evidence requests", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Request evidence", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Attach Prowler report", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^More actions for / })).toHaveCount(0);
 
-  // 5. History records retirement with reason and Activity queries the server with recordType=control&recordId=16.
+  // Opening a retired control via an older ?revision= query folds the note into the single retirement banner (595-22).
+  await page.goto("/controls/16?revision=1");
+  await expect(page.getByText("Retired control", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Opened from revision 1; showing final revision 2\./)).toBeVisible();
+  await expect(page.getByText("The control revision changed.", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Evidence requests", exact: true })).toHaveCount(0);
+
+  // 5. History records retirement with reason and Activity omits duplicate tab heading while querying server-filtered events (595-19).
   await page.getByRole("button", { name: "History", exact: true }).click();
   const historyList = page.getByRole("region", { name: "Revision history", exact: true })
     .getByRole("list", { name: "Control revisions", exact: true });
@@ -411,7 +446,8 @@ test("failing control shows Check failed across register, peek, header and item 
   await expect(historyList.getByRole("listitem").first()).toContainText("Replaced by automated IAM audit.");
 
   await page.getByRole("button", { name: "Activity", exact: true }).click();
-  const activity = page.getByRole("region", { name: "Activity", exact: true });
+  await expect(page.getByRole("heading", { name: "Activity", exact: true })).toHaveCount(0);
+  const activity = page.getByRole("region", { name: "Control activity", exact: true });
   await expect(activity.getByRole("table")).toContainText("Control retired");
   expect(activityUrls.some((url) => url.includes("recordType=control") && url.includes("recordId=16"))).toBe(true);
 

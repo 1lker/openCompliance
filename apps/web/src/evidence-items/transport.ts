@@ -115,6 +115,7 @@ export function isEvidenceItem(value: unknown): value is EvidenceItem {
     && isLinkedCheck(item.latestCheck)
     && isNonNegativeSafeInteger(item.checkCount)
     && (item.failedCheckCount === undefined || isNonNegativeSafeInteger(item.failedCheckCount))
+    && (item.latestFailedCheckAt === undefined || item.latestFailedCheckAt === null || isTimestamp(item.latestFailedCheckAt))
     && (item.insufficientCheckCount === undefined || isNonNegativeSafeInteger(item.insufficientCheckCount))
     && (item.linkedCheckIds === undefined
       || (Array.isArray(item.linkedCheckIds)

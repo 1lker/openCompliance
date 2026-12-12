@@ -335,8 +335,7 @@ test("maps and unmaps active framework requirements from the Mappings tab and re
   await page.getByRole("link", { name: control.title, exact: true }).click();
   await page.getByRole("button", { name: "Mappings", exact: true }).click();
   const cc61Row = mappedList.getByRole("listitem").filter({ hasText: "CC6.1" });
-  await cc61Row.getByRole("button", { name: "More actions for CC6.1", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Unmap", exact: true }).click();
+  await cc61Row.getByRole("button", { name: "Unmap CC6.1", exact: true }).click();
   await expect(mappedList.getByRole("listitem")).toHaveCount(1);
   expect(unmapCalls).toEqual(["CC6.1"]);
 
@@ -355,8 +354,7 @@ test("maps and unmaps active framework requirements from the Mappings tab and re
   await page.getByRole("link", { name: control.title, exact: true }).click();
   await page.getByRole("button", { name: "Mappings", exact: true }).click();
   await mappedList.getByRole("listitem").filter({ hasText: "CC6.1" })
-    .getByRole("button", { name: "More actions for CC6.1", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Unmap", exact: true }).click();
+    .getByRole("button", { name: "Unmap CC6.1", exact: true }).click();
   await expect(mappedList.getByRole("listitem")).toHaveCount(1);
   expect(unmapCalls).toEqual(["CC6.1", "CC6.1"]);
 
@@ -490,8 +488,7 @@ test("reconciles 404 on unmap, syncs partial multi-mapping failures, and hides a
 
   // Unmapping CC6.1 when the server returns 404 reconciles the list without unloading the control.
   await mappedList.getByRole("listitem").filter({ hasText: "CC6.1" })
-    .getByRole("button", { name: "More actions for CC6.1", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Unmap", exact: true }).click();
+    .getByRole("button", { name: "Unmap CC6.1", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: control.title, exact: true })).toBeVisible();
   await expect(mappedList.getByRole("listitem")).toHaveCount(1);
   await expect(mappedList).toContainText("CC8.1");
@@ -603,8 +600,7 @@ test("links and unlinks a policy in place through a drawer without leaving the c
   await expect(linkedLink).toHaveAttribute("href", "/policies/41");
 
   // Unlink removes it cleanly without leaving the control.
-  await section.getByRole("button", { name: `More actions for ${activePolicy.title}`, exact: true }).click();
-  await page.getByRole("menuitem", { name: "Unlink", exact: true }).click();
+  await section.getByRole("button", { name: `Unlink ${activePolicy.title}`, exact: true }).click();
   expect(unlinkCalls).toEqual(["88"]);
   await expect(section.getByRole("link", { name: activePolicy.title, exact: true })).toHaveCount(0);
 });

@@ -485,7 +485,7 @@ test("changing a control's review interval records a revision whose history entr
   await page.goto("/controls/12?tab=details");
   const reviews = page.getByRole("region", { name: "Reviews", exact: true });
   await expect(reviews).toBeVisible();
-  await reviews.getByRole("button", { name: "More review actions", exact: true }).click();
+  await page.getByRole("button", { name: "More control actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Change review interval", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Set review interval" });
   await dialog.getByRole("spinbutton", { name: /Review every/ }).fill("6");

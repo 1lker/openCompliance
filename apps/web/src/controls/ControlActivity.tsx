@@ -1,5 +1,5 @@
-import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -13,10 +13,11 @@ import { workspaceHref } from "../routes/paths";
 import { sessionScopeKey } from "../shared/access";
 import { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
-import { InlineFacts, InlineRow, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
+import { ContentStack, InlineFacts, InlineRow, PageFailure, RegisterTable, TightStack } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
-import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
+import { lacksViewCapability } from "../workspace-session/capabilities";
+import { useControlSectionLevel } from "./outline";
 
 const eventLabels = new Map([
   ...controlEventLabels,
@@ -114,7 +115,7 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
   onAccessError: (failure: unknown) => boolean;
 }) {
   const sectionLevel = useControlSectionLevel();
-  const subsectionLevel = useControlSubsectionLevel();
+  const canOpenActivity = !lacksViewCapability(access, "activity");
   const [state, setState] = useState<ActivityState>({ kind: "loading" });
   const [paging, setPaging] = useState<PageState>({ page: 1, stack: [null] });
   const [attempt, setAttempt] = useState(0);
@@ -182,19 +183,20 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
     });
   }
 
-  return (
-    <Region
-      title="Activity"
-      level={sectionLevel}
-      headingId="control-activity-heading"
-      actions={(
-        <Button
-          label="All workspace activity"
-          variant="ghost"
-          href={workspaceHref("activity", new URLSearchParams({ recordType: "control", recordId: controlId }))}
-        />
-      )}
+  const hasPagination = state.kind === "ready" && (paging.page > 1 || state.loaded.nextBefore !== null);
+  const allActivityLink = canOpenActivity ? (
+    <Link
+      href={workspaceHref("activity", new URLSearchParams({ recordType: "control", recordId: controlId }))}
+      type="supporting"
+      color="secondary"
+      hasUnderline
     >
+      All workspace activity
+    </Link>
+  ) : null;
+
+  return (
+    <ContentStack as="section" aria-label="Control activity">
       {state.kind === "loading" && (
         <RegionSkeleton label="Loading control activity" rows={3} />
       )}
@@ -227,7 +229,7 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
           {state.loaded.events.length > 0 ? (
             <RegisterTable
               kind="log"
-              aria-labelledby="control-activity-heading"
+              aria-label="Control activity"
               aria-busy={state.turning}
               data={state.loaded.events}
               idKey="id"
@@ -238,29 +240,28 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
           ) : (
             <EmptyState
               isCompact
-              headingLevel={subsectionLevel}
-              title={state.loaded.page > 1 || state.loaded.nextBefore !== null
-                ? "No activity for this control on this page"
-                : "No activity recorded yet"}
-              description={state.loaded.nextBefore !== null
-                ? "Older workspace activity pages may contain earlier changes for this control."
-                : state.loaded.page > 1
-                  ? "Check other workspace activity pages for changes to this control."
-                  : "Changes to this control, its evidence and its requests will appear here."}
+              headingLevel={sectionLevel}
+              title="No activity recorded yet"
+              description="Changes to this control, its evidence and its requests will appear here."
             />
           )}
-          {(paging.page > 1 || state.loaded.nextBefore !== null) && (
-            <Pagination
-              variant="none"
-              label="Control activity pages"
-              page={paging.page}
-              hasMore={state.pageError ? paging.page < paging.stack.length : state.loaded.nextBefore !== null}
-              isDisabled={state.turning}
-              onChange={goTo}
-            />
+          {(hasPagination || allActivityLink) && (
+            <InlineRow justify={hasPagination ? "between" : "start"}>
+              {hasPagination && (
+                <Pagination
+                  variant="none"
+                  label="Control activity pages"
+                  page={paging.page}
+                  hasMore={state.pageError ? paging.page < paging.stack.length : state.loaded.nextBefore !== null}
+                  isDisabled={state.turning}
+                  onChange={goTo}
+                />
+              )}
+              {allActivityLink}
+            </InlineRow>
           )}
         </>
       )}
-    </Region>
+    </ContentStack>
   );
 }

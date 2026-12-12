@@ -275,16 +275,7 @@ test("opens a control peek from the title link, steps with replace, keeps it acr
   await expect(peek).toContainText(baseControl.objective);
 
   // Every record tab is linked from the peek with the register filter context preserved.
-  for (const [label, tab] of [
-    ["Evidence", "evidence"],
-    ["Details", "details"],
-    ["Mappings", "mappings"],
-    ["History", "history"],
-    ["Activity", "activity"],
-  ] as const) {
-    await expect(peek.getByRole("link", { name: label, exact: true }))
-      .toHaveAttribute("href", `/controls/12?tab=${tab}&from=applicability%3Dapplicable`);
-  }
+  await expect(peek.getByRole("heading", { name: "Record sections" })).toHaveCount(0);
   const fullRecord = peek.getByRole("link", { name: "Open full record", exact: true });
   await expect(fullRecord).toHaveAttribute("href", "/controls/12?from=applicability%3Dapplicable");
 
@@ -299,8 +290,9 @@ test("opens a control peek from the title link, steps with replace, keeps it acr
   await page.getByRole("dialog", { name: dueSoonControl.title }).getByRole("button", { name: "Previous", exact: true }).click();
   await expect(page).toHaveURL("/controls?applicability=applicable&peek=control%3A12");
 
-  // Opening Request evidence hides the peek while the form drawer is open, then restores it on Cancel.
-  await page.getByRole("dialog", { name: baseControl.title }).getByRole("button", { name: "Request evidence", exact: true }).click();
+  // Opening Request evidence from the peek header menu hides the peek while the form drawer is open, then restores it on Cancel.
+  await page.getByRole("dialog", { name: baseControl.title }).getByRole("button", { name: "More control actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Request evidence", exact: true }).click();
   const requestDrawer = page.getByRole("dialog", { name: "Request evidence" });
   await expect(requestDrawer).toBeVisible();
   await expect(page.getByRole("dialog", { name: baseControl.title })).toHaveCount(0);

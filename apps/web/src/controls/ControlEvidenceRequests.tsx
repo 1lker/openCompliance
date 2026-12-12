@@ -530,6 +530,10 @@ export default function ControlEvidenceRequests({
     );
   }
 
+  if (control.retirement && !linked && records.status !== "error" && (!records.page || records.page.items.length === 0)) {
+    return null;
+  }
+
   return (
     <Region
       title="Evidence requests"

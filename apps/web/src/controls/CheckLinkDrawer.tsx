@@ -7,7 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { checkSubjectText, SelfReportedSubject } from "../evidence/CheckSourceFacts";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { Actions, ContentStack, Facts, InlineRow, Rows } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, InlineRow, Rows } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -103,9 +103,12 @@ export function CheckLinkDrawer({
                     onClick={alreadyLinked ? undefined : () => onSelectCheck(check.id)}
                     isDisabled={isWorking || alreadyLinked}
                     description={(
-                      <Text type="supporting" color="secondary">
-                        {checkSubjectText(check)} · <DateText value={check.checkedAt} withTime />
-                      </Text>
+                      <InlineFacts
+                        items={[
+                          checkSubjectText(check),
+                          <DateText key="at" value={check.checkedAt} withTime />,
+                        ]}
+                      />
                     )}
                     endContent={(
                       <InlineRow>

@@ -1,5 +1,4 @@
 import { Heading } from "@astryxdesign/core/Heading";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
@@ -13,7 +12,7 @@ import { MemberPerson } from "../people/useMemberPeople";
 import ControlScopeAssignments from "../program-scope/ControlScopeAssignments";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
-import { ContentStack, Facts, MachineText, Region, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, MachineText, Region, TightStack } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
 import { changesControl } from "../workspace-session/capabilities";
 import ControlActivity from "./ControlActivity";
@@ -24,13 +23,13 @@ import ControlEvidencePeriods from "./ControlEvidencePeriods";
 import ControlEvidenceRequests from "./ControlEvidenceRequests";
 import { applicabilityLabel, NextReview } from "./ControlFields";
 import ControlFrameworkReferences from "./ControlFrameworkReferences";
-import { ControlHealthMark, ControlLatestCheck, disconnectedSourceNotice } from "./ControlHealthMark";
+import { ControlHealthMark, ControlLatestCheck } from "./ControlHealthMark";
 import ControlHistory from "./ControlHistory";
 import ControlManualEvidence from "./ControlManualEvidence";
 import ControlPolicies from "./ControlPolicies";
 import ControlProwlerEvidence from "./ControlProwlerEvidence";
 import { ManualEvidenceCompactContext } from "./ManualEvidenceDetails";
-import { evidenceLabel, evidenceTypeLabel } from "./evidenceType";
+import { evidenceLabelParts, evidenceTypeLabel } from "./evidenceType";
 import { CONTROL_TAB_LABELS, CONTROL_TABS, isControlTab, type ControlTab } from "./links";
 import { useControlSectionLevel } from "./outline";
 import type { Control } from "./transport";
@@ -71,34 +70,20 @@ export function useStaleControlPins(): StaleControlPins {
 
 export type EvidenceAddKind = "add_item" | "pin_doc" | "link_check" | "record_manual";
 
-export function ControlFactsStrip({ access, control }: { access: WorkspaceAccess; control: Control }) {
-  const sourceNotice = !control.retirement ? disconnectedSourceNotice(control.health, access) : null;
+export function ControlFactsStrip({ control }: { control: Control }) {
   return (
     <Facts aria-label="Control facts">
       <MetadataListItem label="Owner">
         <MemberPerson person={control.owner} operator={control.ownerActive} />
       </MetadataListItem>
-      {control.applicability === "excluded" && (
+      {control.applicability === "excluded" && control.health?.state !== "excluded" && (
         <MetadataListItem label="Applicability">
           {applicabilityLabel(control)}
         </MetadataListItem>
       )}
       <MetadataListItem label="Health">
         {control.health || control.freshness ? (
-          <TightStack>
-            <ControlHealthMark control={control} stacked />
-            {sourceNotice && control.health?.state !== "source_disconnected" && (
-              <Text type="supporting" color="secondary">
-                {sourceNotice.title}
-                {sourceNotice.actionHref && (
-                  <>{" "}<Link href={sourceNotice.actionHref} type="inherit" color="primary">Open connection</Link></>
-                )}
-              </Text>
-            )}
-            {sourceNotice && control.health?.state === "source_disconnected" && sourceNotice.actionHref && (
-              <Link href={sourceNotice.actionHref} type="supporting" color="primary">Open connection</Link>
-            )}
-          </TightStack>
+          <ControlHealthMark control={control} stacked />
         ) : (
           <Text as="span" color={control.evidenceCadence ? undefined : "secondary"}>
             {evidenceTypeLabel(control.evidenceCadence)}
@@ -127,36 +112,41 @@ export function ControlFactsStrip({ access, control }: { access: WorkspaceAccess
 
 function ControlDefinitionDetails({ control, hideObjective = false }: { control: Control; hideObjective?: boolean }) {
   const sectionLevel = useControlSectionLevel();
+  const showApplicability = control.applicability === "excluded" || Boolean(control.applicabilityRationale);
   return (
     <Region title="Definition" level={sectionLevel} headingId="control-definition-heading">
-      <ContentStack>
+      <Facts aria-label="Definition">
         {!hideObjective && (
-          <TightStack>
-            <Text type="label" color="secondary">Objective</Text>
-            <WrittenText as="p">{control.objective}</WrittenText>
-          </TightStack>
+          <MetadataListItem label="Objective">
+            <WrittenText>{control.objective}</WrittenText>
+          </MetadataListItem>
         )}
-        <TightStack>
-          <Text type="label" color="secondary">Scope</Text>
-          <WrittenText as="p">{control.scope}</WrittenText>
-        </TightStack>
-        {control.applicabilityRationale && (
-          <TightStack>
-            <Text type="label" color="secondary">Applicability rationale</Text>
-            <WrittenText as="p">{control.applicabilityRationale}</WrittenText>
-          </TightStack>
-        )}
-      </ContentStack>
-      <Facts aria-label="Definition metadata">
+        <MetadataListItem label="Scope">
+          <WrittenText>{control.scope}</WrittenText>
+        </MetadataListItem>
+        <MetadataListItem label="Evidence type">
+          <InlineFacts tone="body" items={evidenceLabelParts(control)} />
+        </MetadataListItem>
         {control.externalCode && (
           <MetadataListItem label="External code">
             <MachineText as="span">{control.externalCode}</MachineText>
           </MetadataListItem>
         )}
-        <MetadataListItem label="Evidence type">{evidenceLabel(control)}</MetadataListItem>
         {control.evidenceCadence === "periodic_manual" && control.evidenceAssignee && (
           <MetadataListItem label="Evidence assignee">
             <MemberPerson person={control.evidenceAssignee} />
+          </MetadataListItem>
+        )}
+        {showApplicability && (
+          <MetadataListItem label="Applicability">
+            {control.applicabilityRationale ? (
+              <TightStack>
+                <Text>{applicabilityLabel(control)}</Text>
+                <WrittenText type="supporting" color="secondary">{control.applicabilityRationale}</WrittenText>
+              </TightStack>
+            ) : (
+              applicabilityLabel(control)
+            )}
           </MetadataListItem>
         )}
       </Facts>
@@ -172,6 +162,9 @@ export default function ControlDetailSection({
   onTabChange,
   pendingReviewOpen = false,
   onReviewOpenHandled,
+  pendingIntervalOpen = false,
+  onIntervalOpenHandled,
+  reviewInHeader = false,
   pendingEvidenceAction = null,
   onEvidenceActionHandled,
   evidenceAddInHeader = false,
@@ -193,6 +186,9 @@ export default function ControlDetailSection({
   onTabChange?: (tab: ControlTab) => void;
   pendingReviewOpen?: boolean;
   onReviewOpenHandled?: () => void;
+  pendingIntervalOpen?: boolean;
+  onIntervalOpenHandled?: () => void;
+  reviewInHeader?: boolean;
   pendingEvidenceAction?: EvidenceAddKind | null;
   onEvidenceActionHandled?: () => void;
   evidenceAddInHeader?: boolean;
@@ -360,8 +356,11 @@ export default function ControlDetailSection({
             access={access}
             control={control}
             canChange={canChange}
+            reviewInHeader={reviewInHeader}
             pendingReviewOpen={pendingReviewOpen}
             onReviewOpenHandled={onReviewOpenHandled}
+            pendingIntervalOpen={pendingIntervalOpen}
+            onIntervalOpenHandled={onIntervalOpenHandled}
             onAccessError={onAccessError}
             onReloadControl={onReloadControl}
             onControlChange={onControlChange}
@@ -435,7 +434,7 @@ export default function ControlDetailSection({
         </TightStack>
       )}
       {banner}
-      {!factsInPageHeader && <ControlFactsStrip access={access} control={control} />}
+      {!factsInPageHeader && <ControlFactsStrip control={control} />}
       {!tabsInPageHeader && (
         <TabList
           value={tab}

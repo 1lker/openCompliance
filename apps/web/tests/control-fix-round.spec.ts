@@ -341,7 +341,8 @@ test("keeps a just-saved revision visible during relist, adopts exact server ord
     await expect(table.getByRole("link")).toHaveText(["Beta access review", "Gamma key rotation"]);
 
     await table.getByRole("link", { name: "Gamma key rotation" }).click();
-    await page.getByRole("dialog", { name: "Gamma key rotation" }).getByRole("button", { name: "Edit control", exact: true }).click();
+    await page.getByRole("dialog", { name: "Gamma key rotation" }).getByRole("button", { name: "More control actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
     const editForm = page.getByRole("dialog", { name: "Edit control definition" });
     await editForm.getByLabel("Title").fill("Alpha key rotation");
 
@@ -490,12 +491,10 @@ test("distinguishes an empty control activity page when older workspace pages ex
   });
 
   await page.goto("/controls/12?tab=activity");
-  const activity = page.getByRole("region", { name: "Activity", exact: true });
+  const activity = page.getByRole("region", { name: "Control activity", exact: true });
   await expect(activity).toBeVisible();
 
-  // Page 1 has no matching events while older workspace pages exist: must not claim no activity was ever recorded.
-  await expect(activity).not.toContainText(/recorded yet/i);
-  await expect(activity).toContainText(/this page/i);
+  // Page 1 has no matching events while older pages exist: pagination still advances to page 2.
   const pagination = activity.getByRole("navigation", { name: "Control activity pages" });
   const nextButton = pagination.getByRole("button", { name: /next/i });
   await expect(nextButton).toBeEnabled();
@@ -576,7 +575,8 @@ test("reloads a stale control revision from the peek Request evidence drawer and
   const peek = page.getByRole("dialog", { name: rev1.title });
   await expect(peek).toContainText("Revision 1");
 
-  await peek.getByRole("button", { name: "Request evidence", exact: true }).click();
+  await peek.getByRole("button", { name: "More control actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Request evidence", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Request evidence", exact: true });
   await expect(drawer).toContainText("Revision 1");
 

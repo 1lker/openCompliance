@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -13,7 +12,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
-import { Facts, ListRow, Region, Rows } from "../ui/layout";
+import { Facts, InlineFacts, ListRow, Region, Rows } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { WrittenText } from "../ui/WrittenText";
@@ -188,15 +187,18 @@ export default function ControlScopeAssignments({
       {records.page?.items.length ? (
         <Rows aria-label="Control scope assignments">
           {records.page.items.map((link) => {
-            const metaText = `${scopeKinds[link.scopeEntry.kind]} · Assigned ${formatDate(link.linkedAt)}`;
+            const metaText = `${scopeKinds[link.scopeEntry.kind]}, Assigned ${formatDate(link.linkedAt)}`;
             return (
               <ListRow
                 key={link.id}
-                title={<Text as="span" weight="semibold">{link.scopeEntry.name}</Text>}
+                title={<Text as="span">{link.scopeEntry.name}</Text>}
                 meta={(
-                  <Text type="supporting" color="secondary">
-                    {scopeKinds[link.scopeEntry.kind]} · Assigned <DateText value={link.linkedAt} />
-                  </Text>
+                  <InlineFacts
+                    items={[
+                      scopeKinds[link.scopeEntry.kind],
+                      <span key="assigned">Assigned <DateText value={link.linkedAt} /></span>,
+                    ]}
+                  />
                 )}
                 metaTitle={metaText}
                 href={canOpenProgramScope ? scopeHref({ filter: "active", entryId: link.scopeEntry.id }) : undefined}
@@ -205,14 +207,12 @@ export default function ControlScopeAssignments({
                   <Text type="supporting" color="secondary">{link.scopeEntry.description}</Text>
                 ) : undefined}
                 menu={canManage && !needsReload ? (
-                  <MoreMenu
-                    label={`More actions for ${link.scopeEntry.name}`}
+                  <Button
+                    label="Unassign"
+                    variant="ghost"
+                    aria-label={`Unassign ${link.scopeEntry.name}`}
                     isDisabled={busy || formOpen}
-                    items={[{
-                      label: "Unassign",
-                      variant: "destructive",
-                      onClick: () => unassign(link),
-                    }]}
+                    onClick={() => unassign(link)}
                   />
                 ) : undefined}
               />

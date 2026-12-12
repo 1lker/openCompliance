@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -162,19 +161,17 @@ export default function ControlPolicies({ access, controlId, controlTitle, isRet
           {current.map((link) => (
             <ListRow
               key={link.id}
-              title={<Text as="span" weight="semibold" dir="auto">{link.policy.title}</Text>}
+              title={<Text as="span" dir="auto">{link.policy.title}</Text>}
               status={<PolicyStatus state={link.policy.state} revision={link.policy.currentRevision} size="supporting" />}
               href={canOpenPolicies ? policyRecordHref(link.policy.policyId) : undefined}
               body={<InForceNote policy={link.policy} />}
               menu={canManage ? (
-                <MoreMenu
-                  label={`More actions for ${link.policy.title}`}
+                <Button
+                  label="Unlink"
+                  variant="ghost"
+                  aria-label={`Unlink ${link.policy.title}`}
                   isDisabled={busy || linking}
-                  items={[{
-                    label: "Unlink",
-                    variant: "destructive",
-                    onClick: () => void unlink(link),
-                  }]}
+                  onClick={() => void unlink(link)}
                 />
               ) : undefined}
             />

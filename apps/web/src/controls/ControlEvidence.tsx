@@ -8,6 +8,7 @@ import { DateText } from "../ui/DateText";
 import { formatDateTime } from "../ui/format";
 import {
   Actions,
+  InlineFacts,
   ListRow,
   PageFailure,
   Region,
@@ -142,20 +143,21 @@ export default function ControlEvidence({
                 ? [`Revision ${link.controlRevision} (current ${latestControlRevision})`]
                 : []),
               ...(link.selfReported ? [SELF_REPORTED] : []),
-            ].join(" · ");
+            ].join(", ");
             return (
               <ListRow
                 key={link.id}
-                title={<Text as="span" weight="semibold">{link.checkTitle}</Text>}
+                title={<Text as="span">{link.checkTitle}</Text>}
                 status={<CheckResultBadge result={link.result} />}
                 meta={(
-                  <Text type="supporting" color="secondary">
-                    Checked <DateText value={link.checkedAt} withTime />
-                    {link.controlRevision < latestControlRevision
-                      ? ` · Revision ${link.controlRevision} (current ${latestControlRevision})`
-                      : ""}
-                    {link.selfReported ? ` · ${SELF_REPORTED}` : ""}
-                  </Text>
+                  <InlineFacts
+                    items={[
+                      <span key="checked">Checked <DateText value={link.checkedAt} withTime /></span>,
+                      link.controlRevision < latestControlRevision
+                        && `Revision ${link.controlRevision} (current ${latestControlRevision})`,
+                      link.selfReported && SELF_REPORTED,
+                    ]}
+                  />
                 )}
                 metaTitle={metaText}
                 activateHint="Inspect receipt"

@@ -288,7 +288,8 @@ test("reloads an outdated definition explicitly, retries a revision and browses 
   await expect(peek).toContainText("Revision 1");
   expect(historyReads).toBe(0);
 
-  await peek.getByRole("button", { name: "Edit control", exact: true }).click();
+  await peek.getByRole("button", { name: "More control actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Edit control definition" });
   const objective = form.getByLabel("Objective");
   const save = form.getByRole("button", { name: "Save revision" });
@@ -320,8 +321,10 @@ test("reloads an outdated definition explicitly, retries a revision and browses 
   expect(submissions[2]?.requestId).not.toBe(submissions[1]?.requestId);
   expect(submissions[3]).toEqual(submissions[2]);
 
-  // Open the History tab directly from the peek and browse immutable revisions.
-  await peek.getByRole("link", { name: "History", exact: true }).click();
+  // Open the full record from the peek and browse immutable revisions on the History tab.
+  await peek.getByRole("link", { name: "Open full record", exact: true }).click();
+  await expect(page).toHaveURL(/\/controls\/12/);
+  await page.getByRole("button", { name: "History", exact: true }).click();
   await expect(page).toHaveURL(/\/controls\/12\?tab=history/);
   const history = page.getByRole("region", { name: "Revision history" });
   await expect(history).toContainText("Revision 2");
@@ -370,7 +373,8 @@ test("confirms a replayed revision and only reopens editing after loading the cu
     await page.goto("/?view=controls");
     await page.getByRole("link", { name: original.title }).click();
     const peek = page.getByRole("dialog", { name: original.title, exact: true });
-    await peek.getByRole("button", { name: "Edit control" }).click();
+    await peek.getByRole("button", { name: "More control actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
     const form = page.getByRole("dialog", { name: "Edit control definition" });
     const save = form.getByRole("button", { name: "Save revision" });
     await form.getByLabel("Objective").fill(receipt.objective);
@@ -396,7 +400,8 @@ test("confirms a replayed revision and only reopens editing after loading the cu
     expect(reads).toBe(2);
     expect(writes).toHaveLength(2);
 
-    await peek.getByRole("button", { name: "Edit control" }).click();
+    await peek.getByRole("button", { name: "More control actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
     await expect(form.getByLabel("Objective")).toHaveValue(concurrent.objective);
     await form.getByLabel("Objective").fill(saved.objective);
     await save.click();
@@ -465,7 +470,8 @@ test("distinguishes an unavailable owner from lost control scope after a write 4
 
   await page.goto("/?view=controls");
   await page.getByRole("link", { name: control.title }).click();
-  await page.getByRole("dialog", { name: control.title }).getByRole("button", { name: "Edit control" }).click();
+  await page.getByRole("dialog", { name: control.title }).getByRole("button", { name: "More control actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Edit control definition" });
   const save = form.getByRole("button", { name: "Save revision" });
   await save.click();
@@ -500,7 +506,8 @@ test("keeps the edit drawer open until a held save finishes and updates the peek
     await page.goto("/?view=controls");
     await page.getByRole("link", { name: original.title }).click();
     const peek = page.getByRole("dialog", { name: original.title });
-    await peek.getByRole("button", { name: "Edit control" }).click();
+    await peek.getByRole("button", { name: "More control actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
     const form = page.getByRole("dialog", { name: "Edit control definition" });
     await form.getByLabel("Title").fill(late.title);
     const revisionRequest = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/12/revisions"));

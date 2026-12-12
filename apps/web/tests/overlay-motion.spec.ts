@@ -802,10 +802,10 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
     await assertExitingDrawerNonInteractive(
       page,
       controlPeek,
-      controlPeek.getByRole("button", { name: "Request evidence", exact: true }),
+      controlPeek.getByRole("button", { name: "More control actions", exact: true }),
       () => page.keyboard.press("Escape"),
     );
-    await expect(page.getByRole("dialog", { name: "Request evidence" })).toHaveCount(0);
+    await expect(page.getByRole("menu")).toHaveCount(0);
   });
 
   test("chained ControlReviews drawers and MoreMenu ReviewIntervalDialog restore focus to their section controls", async ({ page }) => {
@@ -835,8 +835,8 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
     await expect(editDrawer).toHaveCount(0);
     await expect(recordReviewButton).toBeFocused();
 
-    // 2. More review actions -> Change review interval -> Cancel restores Record review
-    await reviews.getByRole("button", { name: "More review actions", exact: true }).click();
+    // 2. More control actions -> Change review interval -> Cancel restores Record review
+    await page.getByRole("button", { name: "More control actions", exact: true }).click();
     await page.getByRole("menuitem", { name: "Change review interval", exact: true }).click();
     const intervalDialog = page.getByRole("dialog", { name: "Set review interval" });
     await expect(intervalDialog).toBeVisible();

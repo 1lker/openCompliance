@@ -5,7 +5,7 @@ import type { WorkspaceAccess } from "../api";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { isAuthError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
-import { Actions, ContentStack, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, InlineFacts, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -51,9 +51,12 @@ function Revisions({ access, controlId, item, onAccessError }: {
                 <TightStack>
                   <InlineRow>
                     <Person person={revision.revisedBy} />
-                    <Text type="supporting">
-                      <DateText value={revision.revisedAt} withTime /> · Revision {revision.revision}
-                    </Text>
+                    <InlineFacts
+                      items={[
+                        <DateText value={revision.revisedAt} withTime />,
+                        `Revision ${revision.revision}`,
+                      ]}
+                    />
                   </InlineRow>
                   {revision.notApplicableReason && <Text dir="auto">Reason: {revision.notApplicableReason}</Text>}
                 </TightStack>

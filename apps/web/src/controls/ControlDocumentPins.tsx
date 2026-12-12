@@ -211,15 +211,19 @@ export default function ControlDocumentPins({
       {page?.pins.length ? (
         <Rows aria-label="Pinned document versions">
           {page.pins.map((item) => {
-            const metaText = `Version ${item.version} · ${item.fileName} · Evidence date ${formatDate(item.evidenceOn)}`;
+            const metaText = `Version ${item.version}, ${item.fileName}, Evidence date ${formatDate(item.evidenceOn)}`;
             return (
               <ListRow
                 key={item.id}
-                title={<Text as="span" weight="semibold">{item.documentTitle}</Text>}
+                title={<Text as="span">{item.documentTitle}</Text>}
                 meta={(
-                  <Text type="supporting" color="secondary">
-                    Version {item.version} · {item.fileName} · Evidence date <DateText value={item.evidenceOn} />
-                  </Text>
+                  <InlineFacts
+                    items={[
+                      `Version ${item.version}`,
+                      item.fileName,
+                      <span key="date">Evidence date <DateText value={item.evidenceOn} /></span>,
+                    ]}
+                  />
                 )}
                 metaTitle={metaText}
                 activateHint="Inspect details"

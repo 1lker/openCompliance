@@ -26,6 +26,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   Actions,
+  InlineFacts,
   InlineRow,
   ListRow,
   PageFailure,
@@ -108,15 +109,24 @@ function ItemHealthState({ item }: { item: EvidenceItem }) {
     const failedCount = item.failedCheckCount ?? 0;
     const insufficientCount = item.insufficientCheckCount ?? 0;
     if (failedCount > 0 || (checkIsLatest && item.latestCheck.result === "failed")) {
+      const failedAt = item.latestFailedCheckAt
+        ?? (item.latestCheck.result === "failed" ? item.latestCheck.checkedAt : null);
       const detail = failedCount > 1
         ? `${failedCount} checks`
-        : <DateText value={item.latestCheck.checkedAt} />;
+        : failedAt
+          ? <DateText value={failedAt} />
+          : undefined;
       return <StatusMark form="failure" label="Check failed" detail={detail} />;
     }
     if (insufficientCount > 0 || (checkIsLatest && item.latestCheck.result === "insufficient_evidence")) {
+      const insufficientAt = item.latestCheck.result === "insufficient_evidence"
+        ? item.latestCheck.checkedAt
+        : null;
       const detail = insufficientCount > 1
         ? `${insufficientCount} checks`
-        : <DateText value={item.latestCheck.checkedAt} />;
+        : insufficientAt
+          ? <DateText value={insufficientAt} />
+          : undefined;
       return <StatusMark form="attention" label="Check insufficient" detail={detail} />;
     }
   }
@@ -151,12 +161,13 @@ function ItemRow({ item, controlInterval, busy, canChange, linkedPolicies, canOp
   const captionId = `evidence-item-${item.id}`;
   const isAutomated = item.type === "automated";
   const hasProof = Boolean(item.latestCheck || item.latestDocument || linkedPolicies.length > 0);
-  const metaText = [
+  const metaParts = [
     ITEM_TYPE_LABELS[item.type],
     cadenceText(item, controlInterval),
     item.providingRole,
     ...(item.need === "required" ? [ITEM_NEED_LABELS.required] : []),
-  ].join(" · ");
+  ];
+  const metaText = metaParts.join(", ");
 
   const hasBody = item.status === "not_applicable"
     || (!hasProof && Boolean(item.description || item.requiredWhen))
@@ -189,25 +200,23 @@ function ItemRow({ item, controlInterval, busy, canChange, linkedPolicies, canOp
       ? { label: "Mark not applicable", onClick: () => onTask({ kind: "not_applicable", item }) }
       : { label: "Mark applicable", onClick: () => onTask({ kind: "applicable", item }) },
     { label: "Retire", variant: "destructive" as const, onClick: () => onTask({ kind: "retire", item }) },
-  ] : [
-    { label: "View history", onClick: () => onTask({ kind: "history", item }) },
-  ];
+  ] : [];
 
   return (
     <ListRow
-      title={<Text id={captionId} as="span" weight="semibold" dir="auto">{item.name}</Text>}
+      title={<Text id={captionId} as="span" dir="auto">{item.name}</Text>}
       status={<ItemHealthState item={item} />}
-      meta={<Text type="supporting" color="secondary">{metaText}</Text>}
+      meta={<InlineFacts items={metaParts} />}
       metaTitle={metaText}
       onActivate={busy ? undefined : () => onTask(primaryTask)}
       activateHint={primaryHint}
-      menu={(
+      menu={menuItems.length > 0 ? (
         <MoreMenu
           label={`More actions for ${item.name}`}
           isDisabled={busy}
           items={menuItems}
         />
-      )}
+      ) : undefined}
       body={hasBody ? (
         <TightStack>
           {item.status === "not_applicable" ? (
@@ -219,33 +228,38 @@ function ItemRow({ item, controlInterval, busy, canChange, linkedPolicies, canOp
               </Text>
             </InlineRow>
           ) : !hasProof ? (
-            <Text type="supporting" color="secondary" dir="auto">
-              {item.description}
-              {item.requiredWhen ? ` · Required when ${item.requiredWhen}` : ""}
-            </Text>
+            <InlineFacts
+              items={[
+                item.description ? <span key="desc" dir="auto">{item.description}</span> : false,
+                item.requiredWhen ? <span key="req" dir="auto">Required when {item.requiredWhen}</span> : false,
+              ]}
+            />
           ) : null}
           {item.latestCheck && (
             <InlineRow>
               <Text type="supporting" dir="auto">{item.latestCheck.checkTitle}</Text>
               <CheckResultBadge result={item.latestCheck.result} size="supporting" />
-              <Text type="supporting" color="secondary">
-                Checked <DateText value={item.latestCheck.checkedAt} withTime />
-                {item.latestCheck.selfReported ? ` · ${SELF_REPORTED}` : ""}
-                {(item.failedCheckCount ?? 0) > 0 && item.latestCheck.result !== "failed"
-                  ? ` · ${item.failedCheckCount} failed`
-                  : ""}
-                {item.checkCount > 1 ? ` · ${item.checkCount - 1} earlier` : ""}
-              </Text>
+              <InlineFacts
+                items={[
+                  <span key="checked">Checked <DateText value={item.latestCheck.checkedAt} withTime /></span>,
+                  item.latestCheck.selfReported && SELF_REPORTED,
+                  (item.failedCheckCount ?? 0) > 0 && item.latestCheck.result !== "failed"
+                    && `${item.failedCheckCount} failed`,
+                  item.checkCount > 1 && `${item.checkCount - 1} earlier`,
+                ]}
+              />
             </InlineRow>
           )}
           {item.latestDocument && (
-            <Text type="supporting" color="secondary" dir="auto">
-              {item.latestDocument.title}, version {item.latestDocument.version}
-              {item.latestDocument.uploadedThrough && (
-                <> · Uploaded<ThroughApiToken name={item.latestDocument.uploadedThrough} /></>
-              )}
-              {item.documentCount > 1 ? ` · ${item.documentCount - 1} earlier` : ""}
-            </Text>
+            <InlineFacts
+              items={[
+                <span key="doc" dir="auto">{item.latestDocument.title}, version {item.latestDocument.version}</span>,
+                item.latestDocument.uploadedThrough && (
+                  <span key="token">Uploaded<ThroughApiToken name={item.latestDocument.uploadedThrough} /></span>
+                ),
+                item.documentCount > 1 && `${item.documentCount - 1} earlier`,
+              ]}
+            />
           )}
           {linkedPolicies.length > 0 && (
             <TightStack>

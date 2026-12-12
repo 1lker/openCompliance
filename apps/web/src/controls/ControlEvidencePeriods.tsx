@@ -3,13 +3,14 @@ import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
-import { Actions, PageFailure, Region, RegisterTable, RowHoverActions, TightStack } from "../ui/layout";
+import { Actions, InlineFacts, PageFailure, Region, RegisterTable, RowHoverActions, TightStack } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person, personName } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -19,7 +20,7 @@ import { changesControl } from "../workspace-session/capabilities";
 import { DocumentPinDrawer } from "./DocumentPinDrawer";
 import { canUploadDocuments } from "./DocumentVersionPicker";
 import type { EvidencePeriod } from "./evidencePeriodsTransport";
-import { evidenceLabel, evidenceTypeLabel } from "./evidenceType";
+import { evidenceLabelParts, evidenceTypeLabel } from "./evidenceType";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 import RequestSubmissionDrawer from "./RequestSubmissionDrawer";
 import type { Control } from "./transport";
@@ -202,7 +203,7 @@ export default function ControlEvidencePeriods({
     if (hasAnyAction) {
       baseWide.push({
         key: "actions",
-        header: "Actions",
+        header: <VisuallyHidden>Actions</VisuallyHidden>,
         width: proportional(0.9),
         align: "end",
         renderCell: (period) => {
@@ -240,7 +241,7 @@ export default function ControlEvidencePeriods({
       title="Evidence periods"
       level={sectionLevel}
       headingId="control-evidence-periods-heading"
-      meta={evidenceLabel(control)}
+      meta={<InlineFacts items={evidenceLabelParts(control)} />}
     >
       {state.kind === "loading" && (
         <RegionSkeleton label="Loading evidence periods" rows={3} />

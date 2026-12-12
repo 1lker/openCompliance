@@ -116,7 +116,8 @@ test("shows the evidence type of every control and, for an automated one, its te
   const peek = page.getByRole("dialog", { name: twoStep.title, exact: true });
   await expect(peek.getByText("Evidence type", { exact: true })).toHaveCount(1);
   await expect(peek.getByText("Automated test", { exact: true }).first()).toBeVisible();
-  await peek.getByRole("link", { name: "Details", exact: true }).click();
+  await peek.getByRole("link", { name: "Open full record", exact: true }).click();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
   await expect(page).toHaveURL(/\/controls\/5\?tab=details/);
   const detail = page.getByRole("region", { name: twoStep.title, exact: true });
   const automated = detail.getByRole("region", { name: "Automated test" });
@@ -226,7 +227,8 @@ test("keeps a filtered register to the controls that match after a revision or a
 
   const revise = async (type: RegExp) => {
     await dismissToasts(page);
-    await page.getByRole("dialog", { name: policy.title, exact: true }).getByRole("button", { name: "Edit control", exact: true }).click();
+    await page.getByRole("dialog", { name: policy.title, exact: true }).getByRole("button", { name: "More control actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
     const form = page.getByRole("dialog", { name: "Edit control definition" });
     await form.getByRole("combobox", { name: "Evidence type" }).click();
     await page.getByRole("option", { name: type }).click();
@@ -333,7 +335,8 @@ test("reads a register filtered by evidence state again after a revision, which 
   const row = page.getByRole("table", { name: "Control definitions" }).getByRole("link", { name: stale.title });
   await row.click();
   const peek = page.getByRole("dialog", { name: stale.title, exact: true });
-  await peek.getByRole("button", { name: "Edit control", exact: true }).click();
+  await peek.getByRole("button", { name: "More control actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Edit control definition" });
   await form.getByLabel("Objective").fill("Publish the policy again.");
   await form.getByRole("button", { name: "Save revision" }).click();
@@ -367,7 +370,8 @@ test("asks one evidence question whose follow-up fields belong to the chosen typ
   await page.goto("/?view=controls");
   await page.getByRole("link", { name: handWritten.title }).click();
   const peek = page.getByRole("dialog", { name: handWritten.title, exact: true });
-  await peek.getByRole("button", { name: "Edit control", exact: true }).click();
+  await peek.getByRole("button", { name: "More control actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Edit control definition" });
   const type = form.getByRole("combobox", { name: "Evidence type" });
   await expect(type).toHaveCount(1);
@@ -391,9 +395,10 @@ test("asks one evidence question whose follow-up fields belong to the chosen typ
   expect(submissions[0]?.automatedRule).toBeUndefined();
   await expect(peek.getByText("Automated test", { exact: true })).toBeVisible();
 
-  const editButton = peek.getByRole("button", { name: "Edit control", exact: true });
-  await editButton.focus();
-  await editButton.press("Enter");
+  const moreButton = peek.getByRole("button", { name: "More control actions", exact: true });
+  await moreButton.focus();
+  await moreButton.press("Enter");
+  await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
   await expectToastsClearedByForm(page);
   await form.getByRole("combobox", { name: "Automated test" }).click();
   await page.getByRole("option", { name: /Super admin 2-Step Verification/ }).click();
@@ -406,7 +411,8 @@ test("asks one evidence question whose follow-up fields belong to the chosen typ
 
   // Switching to recurring evidence drops the test and asks for the interval.
   await dismissToasts(page);
-  await editButton.click();
+  await moreButton.click();
+  await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
   await type.click();
   await page.getByRole("option", { name: /^Recurring evidence/ }).click();
   await expect(automatedTest).toHaveCount(0);
@@ -458,7 +464,8 @@ test("names the rule in the message when the release does not know it", async ({
   });
   await page.goto("/?view=controls");
   await page.getByRole("link", { name: twoStep.title }).click();
-  await page.getByRole("dialog", { name: twoStep.title, exact: true }).getByRole("button", { name: "Edit control", exact: true }).click();
+  await page.getByRole("dialog", { name: twoStep.title, exact: true }).getByRole("button", { name: "More control actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Edit control definition" });
   await form.getByRole("button", { name: "Save revision" }).click();
   await expect(form.getByRole("alert").filter({ hasText: `This release does not run ${GOOGLE_RULE}.` })).toBeVisible();
@@ -506,7 +513,8 @@ test("keeps the review filter from My work through a revision, an evidence type 
   // A revision that leaves the review overdue keeps the control in the list.
   await table.getByRole("link", { name: recurring.title }).click();
   const peek = page.getByRole("dialog", { name: recurring.title, exact: true });
-  await peek.getByRole("button", { name: "Edit control", exact: true }).click();
+  await peek.getByRole("button", { name: "More control actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Edit control definition" });
   await form.getByLabel("Objective").fill("Review production access every quarter, with the access list attached.");
   await form.getByRole("button", { name: "Save revision" }).click();
@@ -516,7 +524,8 @@ test("keeps the review filter from My work through a revision, an evidence type 
 
   // A revision that completes the review takes the control out of the list; its peek stays open.
   await dismissToasts(page);
-  await peek.getByRole("button", { name: "Edit control", exact: true }).click();
+  await peek.getByRole("button", { name: "More control actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
   await form.getByLabel("Next review date").fill("2027-03-01");
   await form.getByRole("button", { name: "Save revision" }).click();
   await expect(form).toHaveCount(0);
@@ -563,7 +572,8 @@ async function routeOverdueControl(page: Page) {
   await expect(table.getByRole("link", { name: recurring.title })).toBeVisible();
   await table.getByRole("link", { name: recurring.title }).click();
   const peek = page.getByRole("dialog", { name: recurring.title, exact: true });
-  await peek.getByRole("button", { name: "Edit control", exact: true }).click();
+  await peek.getByRole("button", { name: "More control actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Edit control definition" });
   await form.getByLabel("Objective").fill("Review production access every quarter, with the access list attached.");
   return { server, table, form };
@@ -675,7 +685,8 @@ async function routeTwoOverdueControls(page: Page) {
       await table.getByRole("link", { name: control.title }).click();
     }
     await dismissToasts(page);
-    await peek.getByRole("button", { name: "Edit control", exact: true }).click();
+    await peek.getByRole("button", { name: "More control actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
     await form.getByLabel("Objective").fill(`Review ${control.title.toLowerCase()} with the access list attached, revision ${server.controls.get(control.id)!.revision + 1}.`);
     await change?.(form);
   }

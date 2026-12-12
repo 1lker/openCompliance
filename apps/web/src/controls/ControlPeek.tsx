@@ -1,11 +1,9 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Text } from "@astryxdesign/core/Text";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
-import { ContentStack, Facts, PageFailure, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, PageFailure } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -13,9 +11,8 @@ import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { changesControl } from "../workspace-session/capabilities";
 import { applicabilityLabel, ControlEvidenceState, ControlLatestCheck, NextReview } from "./ControlFields";
-import { controlNextAction, disconnectedSourceNotice } from "./ControlHealthMark";
-import { evidenceLabel } from "./evidenceType";
-import { CONTROL_TAB_LABELS, CONTROL_TABS, controlRecordHref, type ControlTab } from "./links";
+import { evidenceLabelParts } from "./evidenceType";
+import { controlRecordHref, type ControlTab } from "./links";
 import type { Control } from "./transport";
 import type { PeekedControlState } from "./useControlRegister";
 
@@ -59,47 +56,27 @@ export default function ControlPeek({
         : "Control unavailable";
   const externalCode = control?.externalCode?.trim();
   const subtitle = control
-    ? (externalCode ? `${externalCode} · Revision ${control.revision}` : `Revision ${control.revision}`)
+    ? (externalCode ? <InlineFacts items={[externalCode, `Revision ${control.revision}`]} /> : `Revision ${control.revision}`)
     : undefined;
   const canEdit = control && !control.retirement ? changesControl(access, control) : false;
-  const canRequest = canEdit;
-  const nextAction = control && canEdit ? controlNextAction(control, access) : null;
-  const sourceNotice = control && !control.retirement ? disconnectedSourceNotice(control.health, access) : null;
-  const primaryIsReview = nextAction?.kind === "review";
-  const primaryIsConnect = nextAction?.kind === "connect";
-  const primaryIsRequest = nextAction?.kind === "evidence" && canRequest && Boolean(onRequestEvidence);
+  const menuItems = control && canEdit ? [
+    ...(onEdit ? [{ label: "Edit control", onClick: () => onEdit(control) }] : []),
+    ...(onRequestEvidence ? [{ label: "Request evidence", onClick: () => onRequestEvidence(control) }] : []),
+  ] : [];
+  const headerEndContent = menuItems.length >= 2 ? (
+    <MoreMenu label="More control actions" alignment="end" items={menuItems} />
+  ) : menuItems.length === 1 ? (
+    <Button label={menuItems[0]!.label} variant="ghost" onClick={menuItems[0]!.onClick} />
+  ) : undefined;
 
   const footer = control ? (
-    <>
-      <OriginScope origin={originLabel}>
-        <Button
-          label="Open full record"
-          variant="secondary"
-          href={controlRecordHref(control.id, { tab, from, revision })}
-        />
-      </OriginScope>
-      {canRequest && onRequestEvidence && !primaryIsRequest && (
-        <Button label="Request evidence" variant="secondary" onClick={() => onRequestEvidence(control)} />
-      )}
-      {canEdit && onEdit && (primaryIsReview || primaryIsConnect || primaryIsRequest) && (
-        <Button label="Edit control" variant="secondary" onClick={() => onEdit(control)} />
-      )}
-      {primaryIsReview ? (
-        <OriginScope origin={originLabel}>
-          <Button
-            label="Record review"
-            variant="primary"
-            href={controlRecordHref(control.id, { tab: "details", from, revision })}
-          />
-        </OriginScope>
-      ) : primaryIsConnect && nextAction ? (
-        <Button label={nextAction.label} variant="primary" href={nextAction.href} />
-      ) : primaryIsRequest && onRequestEvidence ? (
-        <Button label="Request evidence" variant="primary" onClick={() => onRequestEvidence(control)} />
-      ) : canEdit && onEdit ? (
-        <Button label="Edit control" variant="primary" onClick={() => onEdit(control)} />
-      ) : null}
-    </>
+    <OriginScope origin={originLabel}>
+      <Button
+        label="Open full record"
+        variant="secondary"
+        href={controlRecordHref(control.id, { tab, from, revision })}
+      />
+    </OriginScope>
   ) : undefined;
 
   return (
@@ -112,6 +89,7 @@ export default function ControlPeek({
       onPrevious={onPrevious}
       onNext={onNext}
       hasNavigation={hasNavigation}
+      headerEndContent={headerEndContent}
       focusKey={focusKey}
       footer={footer}
     >
@@ -147,24 +125,11 @@ export default function ControlPeek({
               <MetadataListItem label="Owner">
                 <MemberPerson person={control.owner} operator={control.ownerActive} />
               </MetadataListItem>
-              {control.applicability === "excluded" && (
+              {control.applicability === "excluded" && control.health?.state !== "excluded" && (
                 <MetadataListItem label="Applicability">{applicabilityLabel(control)}</MetadataListItem>
               )}
               <MetadataListItem label="Health">
-                <TightStack>
-                  <ControlEvidenceState control={control} stacked />
-                  {sourceNotice && control.health?.state !== "source_disconnected" && (
-                    <Text type="supporting" color="secondary">
-                      {sourceNotice.title}
-                      {sourceNotice.actionHref && (
-                        <>{" "}<Link href={sourceNotice.actionHref} type="inherit" color="primary">Open connection</Link></>
-                      )}
-                    </Text>
-                  )}
-                  {sourceNotice && control.health?.state === "source_disconnected" && sourceNotice.actionHref && (
-                    <Link href={sourceNotice.actionHref} type="supporting" color="primary">Open connection</Link>
-                  )}
-                </TightStack>
+                <ControlEvidenceState control={control} stacked />
               </MetadataListItem>
               {control.health?.latestCheckResult && (
                 <MetadataListItem label="Latest check"><ControlLatestCheck control={control} stacked /></MetadataListItem>
@@ -172,7 +137,9 @@ export default function ControlPeek({
               {!control.retirement && (
                 <MetadataListItem label="Next review"><NextReview control={control} showInterval /></MetadataListItem>
               )}
-              <MetadataListItem label="Evidence type">{evidenceLabel(control)}</MetadataListItem>
+              <MetadataListItem label="Evidence type">
+                <InlineFacts tone="body" items={evidenceLabelParts(control)} />
+              </MetadataListItem>
             </Facts>
           </ContentStack>
 
@@ -191,20 +158,6 @@ export default function ControlPeek({
               </PeekBlock>
             )}
           </ContentStack>
-
-          <PeekBlock title="Record sections">
-            <OriginScope origin={originLabel}>
-              <Rows aria-label="Control sections">
-                {CONTROL_TABS.map((tab) => (
-                  <ListItem
-                    key={tab}
-                    href={controlRecordHref(control.id, { tab, from, revision })}
-                    label={CONTROL_TAB_LABELS[tab]}
-                  />
-                ))}
-              </Rows>
-            </OriginScope>
-          </PeekBlock>
         </>
       )}
     </PeekPanel>

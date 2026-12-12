@@ -14,6 +14,7 @@ import { Identifier } from "../ui/Identifier";
 import {
   Actions,
   Facts,
+  InlineFacts,
   ListRow,
   MachineText,
   PageFailure,
@@ -198,19 +199,22 @@ export default function ControlManualEvidence({
                 ? [`Covers ${formatDate(item.coversFrom)} – ${formatDate(item.coversTo)}`]
                 : []),
               ...(item.validUntil ? [`Valid until ${formatDate(item.validUntil)}`] : []),
-            ].join(" · ");
+            ].join(", ");
             return (
               <ListRow
                 key={item.id}
-                title={<Text as="span" weight="semibold">{item.title}</Text>}
+                title={<Text as="span">{item.title}</Text>}
                 meta={(
-                  <Text type="supporting" color="secondary">
-                    {submitterName} · Evidence date <DateText value={item.evidenceOn} />
-                    {item.coversFrom && item.coversTo && (
-                      <> · Covers <DateText value={item.coversFrom} /> – <DateText value={item.coversTo} /></>
-                    )}
-                    {item.validUntil && <> · Valid until <DateText value={item.validUntil} /></>}
-                  </Text>
+                  <InlineFacts
+                    items={[
+                      submitterName,
+                      <span key="evidence">Evidence date <DateText value={item.evidenceOn} /></span>,
+                      item.coversFrom && item.coversTo && (
+                        <span key="covers">Covers <DateText value={item.coversFrom} /> – <DateText value={item.coversTo} /></span>
+                      ),
+                      item.validUntil && <span key="valid">Valid until <DateText value={item.validUntil} /></span>,
+                    ]}
+                  />
                 )}
                 metaTitle={metaText}
                 activateHint="Inspect details"

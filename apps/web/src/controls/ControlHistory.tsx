@@ -54,8 +54,37 @@ interface FieldRow {
   compareOnlyWhenBothPresent?: boolean;
 }
 
-function Absent() {
-  return <Text color="secondary">None</Text>;
+function Absent({ label = "Cleared" }: { label?: string }) {
+  return <Text color="secondary">{label}</Text>;
+}
+
+const ABSENT_BEFORE_LABEL: Record<string, string> = {
+  applicabilityRationale: "No rationale",
+  applicability_rationale: "No rationale",
+  evidenceCadence: "No evidence type",
+  evidence_cadence: "No evidence type",
+  evidenceInterval: "No interval",
+  evidence_interval: "No interval",
+  evidenceGraceDays: "No grace window",
+  evidence_grace_days: "No grace window",
+  evidenceAssignee: "No assignee",
+  evidence_assignee: "No assignee",
+  automatedRule: "No test",
+  automated_rule: "No test",
+  reviewIntervalMonths: "No interval",
+  review_interval_months: "No interval",
+};
+
+function absentBeforeLabel(field: string): string {
+  return ABSENT_BEFORE_LABEL[field] ?? "Cleared";
+}
+
+function absentAfterLabel(field: string): string {
+  if (field === "evidenceInterval" || field === "evidence_interval"
+    || field === "reviewIntervalMonths" || field === "review_interval_months") {
+    return "No interval";
+  }
+  return "Cleared";
 }
 
 function entryTitle(entries: readonly TestCatalogEntry[] | undefined, rule: string): string | undefined {
@@ -75,7 +104,8 @@ function AutomatedRuleValue({
 }) {
   const title = entryTitle(entries, rule);
   if (!title) return <MachineText>{rule}</MachineText>;
-  return <Text>{includeVersion ? `${title} · ${versionLabel(rule)}` : title}</Text>;
+  if (!includeVersion) return <Text>{title}</Text>;
+  return <InlineFacts tone="body" items={[title, versionLabel(rule)]} />;
 }
 
 function hasAutomatedRuleReference(revisions: readonly ControlRevision[]): boolean {
@@ -229,8 +259,8 @@ function renderServerChange(
       return {
         key: change.field,
         label: "Applicability rationale",
-        before: change.before ? <WrittenText>{change.before}</WrittenText> : <Absent />,
-        after: change.after ? <WrittenText>{change.after}</WrittenText> : <Absent />,
+        before: change.before ? <WrittenText>{change.before}</WrittenText> : <Absent label={absentBeforeLabel(change.field)} />,
+        after: change.after ? <WrittenText>{change.after}</WrittenText> : <Absent label={absentAfterLabel(change.field)} />,
       };
     case "next_review_on":
       return {
@@ -243,8 +273,8 @@ function renderServerChange(
       return {
         key: change.field,
         label: "Evidence type",
-        before: <Text>{evidenceTypeLabel(change.before)}</Text>,
-        after: <Text>{evidenceTypeLabel(change.after)}</Text>,
+        before: change.before ? <Text>{evidenceTypeLabel(change.before)}</Text> : <Absent label={absentBeforeLabel(change.field)} />,
+        after: change.after ? <Text>{evidenceTypeLabel(change.after)}</Text> : <Absent label={absentAfterLabel(change.field)} />,
       };
     case "automated_rule": {
       const sameEntry = Boolean(
@@ -255,37 +285,41 @@ function renderServerChange(
       return {
         key: change.field,
         label: "Automated test",
-        before: change.before ? <AutomatedRuleValue rule={change.before} entries={entries} includeVersion={sameEntry} /> : <Absent />,
-        after: change.after ? <AutomatedRuleValue rule={change.after} entries={entries} includeVersion={sameEntry} /> : <Absent />,
+        before: change.before
+          ? <AutomatedRuleValue rule={change.before} entries={entries} includeVersion={sameEntry} />
+          : <Absent label={absentBeforeLabel(change.field)} />,
+        after: change.after
+          ? <AutomatedRuleValue rule={change.after} entries={entries} includeVersion={sameEntry} />
+          : <Absent label={absentAfterLabel(change.field)} />,
       };
     }
     case "evidence_interval":
       return {
         key: change.field,
         label: "Collection interval",
-        before: change.before ? <Text>{INTERVAL_LABELS[change.before]}</Text> : <Absent />,
-        after: change.after ? <Text>{INTERVAL_LABELS[change.after]}</Text> : <Absent />,
+        before: change.before ? <Text>{INTERVAL_LABELS[change.before]}</Text> : <Absent label={absentBeforeLabel(change.field)} />,
+        after: change.after ? <Text>{INTERVAL_LABELS[change.after]}</Text> : <Absent label={absentAfterLabel(change.field)} />,
       };
     case "evidence_grace_days":
       return {
         key: change.field,
         label: "Grace window",
-        before: change.before != null ? <Text>{formatGraceDays(change.before)}</Text> : <Absent />,
-        after: change.after != null ? <Text>{formatGraceDays(change.after)}</Text> : <Absent />,
+        before: change.before != null ? <Text>{formatGraceDays(change.before)}</Text> : <Absent label={absentBeforeLabel(change.field)} />,
+        after: change.after != null ? <Text>{formatGraceDays(change.after)}</Text> : <Absent label={absentAfterLabel(change.field)} />,
       };
     case "evidence_assignee":
       return {
         key: change.field,
         label: "Evidence assignee",
-        before: change.before ? <Person person={change.before} inline /> : <Absent />,
-        after: change.after ? <Person person={change.after} inline /> : <Absent />,
+        before: change.before ? <Person person={change.before} inline /> : <Absent label={absentBeforeLabel(change.field)} />,
+        after: change.after ? <Person person={change.after} inline /> : <Absent label={absentAfterLabel(change.field)} />,
       };
     case "review_interval_months":
       return {
         key: change.field,
         label: "Review interval",
-        before: change.before != null ? <Text>{formatReviewInterval(change.before)}</Text> : <Absent />,
-        after: change.after != null ? <Text>{formatReviewInterval(change.after)}</Text> : <Absent />,
+        before: change.before != null ? <Text>{formatReviewInterval(change.before)}</Text> : <Absent label={absentBeforeLabel(change.field)} />,
+        after: change.after != null ? <Text>{formatReviewInterval(change.after)}</Text> : <Absent label={absentAfterLabel(change.field)} />,
       };
   }
 }
@@ -318,15 +352,23 @@ function renderedChanges(
         return {
           key: field.key,
           label: field.label,
-          before: beforeRule ? <AutomatedRuleValue rule={beforeRule} entries={entries} includeVersion={sameEntry} /> : <Absent />,
-          after: afterRule ? <AutomatedRuleValue rule={afterRule} entries={entries} includeVersion={sameEntry} /> : <Absent />,
+          before: beforeRule
+            ? <AutomatedRuleValue rule={beforeRule} entries={entries} includeVersion={sameEntry} />
+            : <Absent label={absentBeforeLabel(field.key)} />,
+          after: afterRule
+            ? <AutomatedRuleValue rule={afterRule} entries={entries} includeVersion={sameEntry} />
+            : <Absent label={absentAfterLabel(field.key)} />,
         };
       }
       return {
         key: field.key,
         label: field.label,
-        before: field.read(previous) === null ? <Absent /> : field.show(previous, entries),
-        after: field.read(revision) === null ? <Absent /> : field.show(revision, entries),
+        before: field.read(previous) === null
+          ? <Absent label={absentBeforeLabel(field.key)} />
+          : field.show(previous, entries),
+        after: field.read(revision) === null
+          ? <Absent label={absentAfterLabel(field.key)} />
+          : field.show(revision, entries),
       };
     });
 }
@@ -398,12 +440,10 @@ function RevisionEntry({
   return (
     <ContentStack>
       <TightStack>
-        <Text weight="semibold">
-          Revision {revision.revision}
-          {revision.revision === 1 ? " · Created" : ""}
-        </Text>
+        <Text weight="semibold">Revision {revision.revision}</Text>
         <InlineFacts
           items={[
+            revision.revision === 1 && "Created",
             <MemberPerson key="by" person={revision.revisedBy} inline />,
             <DateText key="at" value={revision.revisedAt} withTime />,
           ]}
@@ -543,11 +583,13 @@ export default function ControlHistory({
                 label={<LifecycleText kind="control_review" state={review.outcome} />}
                 description={(
                   <TightStack>
-                    <Text type="supporting" color="secondary">
-                      <bdi>{personInSentence(review.reviewedBy)}</bdi>
-                      {" · "}<DateText value={review.reviewedAt} withTime />
-                      {" · "}Revision {review.revision}{review.resultRevision ? ` → ${review.resultRevision}` : ""}
-                    </Text>
+                    <InlineFacts
+                      items={[
+                        <bdi key="by">{personInSentence(review.reviewedBy)}</bdi>,
+                        <DateText key="at" value={review.reviewedAt} withTime />,
+                        `Revision ${review.revision}${review.resultRevision ? ` → ${review.resultRevision}` : ""}`,
+                      ]}
+                    />
                     <WrittenText as="p">{review.note}</WrittenText>
                   </TightStack>
                 )}

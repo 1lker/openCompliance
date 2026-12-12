@@ -17,7 +17,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { formatDate } from "../ui/format";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, Page, PageFailure, PageHeaderMenu } from "../ui/layout";
+import { Page, PageFailure, PageHeaderMenu } from "../ui/layout";
 import { ReasonDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { changesControl, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
@@ -171,6 +171,7 @@ export default function FocusedControl({
   const [retireBusy, setRetireBusy] = useState(false);
   const [retireError, setRetireError] = useState("");
   const [pendingReviewOpen, setPendingReviewOpen] = useState(false);
+  const [pendingIntervalOpen, setPendingIntervalOpen] = useState(false);
   const [pendingEvidenceAction, setPendingEvidenceAction] = useState<EvidenceAddKind | null>(null);
   const retireRequest = useRef<{ key: string; id: string } | null>(null);
   const [receiptRefresh, setReceiptRefresh] = useState<{ kind: "loading" | "error"; receipt: Control }>();
@@ -350,13 +351,17 @@ export default function FocusedControl({
   }
 
   function selectTab(nextTab: ControlTab) {
-    if (nextTab !== "details") setPendingReviewOpen(false);
+    if (nextTab !== "details") {
+      setPendingReviewOpen(false);
+      setPendingIntervalOpen(false);
+    }
     if (nextTab !== "evidence") setPendingEvidenceAction(null);
     if (!controlId || (nextTab === activeTab && focus?.hasExplicitTab)) return;
     navigateRecord({ tab: nextTab, revision: expectedRevision });
   }
 
   const handleReviewOpenHandled = useCallback(() => setPendingReviewOpen(false), []);
+  const handleIntervalOpenHandled = useCallback(() => setPendingIntervalOpen(false), []);
   const handleEvidenceActionHandled = useCallback(() => setPendingEvidenceAction(null), []);
 
   function showSaved(saved: Control) {
@@ -514,9 +519,16 @@ export default function FocusedControl({
   const nextAction = canChange ? controlNextAction(control, access) : null;
   const headerBusy = Boolean(editing) || retireBusy;
   const evidenceAddInHeader = nextAction?.kind === "evidence";
+  const reviewInHeader = nextAction?.kind === "review";
 
   const openRecordReview = () => {
     setPendingReviewOpen(true);
+    if (activeTab !== "details" || !focus?.hasExplicitTab) {
+      navigateRecord({ tab: "details", revision: expectedRevision });
+    }
+  };
+  const openReviewInterval = () => {
+    setPendingIntervalOpen(true);
     if (activeTab !== "details" || !focus?.hasExplicitTab) {
       navigateRecord({ tab: "details", revision: expectedRevision });
     }
@@ -553,6 +565,9 @@ export default function FocusedControl({
     ...(canChange && nextAction?.kind !== "review"
       ? [{ label: "Record review", isDisabled: headerBusy, onClick: openRecordReview }]
       : []),
+    ...(canChange
+      ? [{ label: "Change review interval", isDisabled: headerBusy, onClick: openReviewInterval }]
+      : []),
     ...(canRetire
       ? [{
         label: "Retire control",
@@ -574,6 +589,7 @@ export default function FocusedControl({
       title="Retired control"
       description={[
         `Retired ${formatDate(control.retirement.retiredAt)} by ${control.retirement.retiredBy?.displayName ?? "Unknown member"}.`,
+        openedFrom !== undefined ? `Opened from revision ${openedFrom}; showing final revision ${control.revision}.` : null,
         "Excluded from active readiness and recurring requests; history and evidence stay readable.",
         control.retirement.reason ? `Reason: ${control.retirement.reason}` : null,
       ].filter(Boolean).join(" ")}
@@ -587,12 +603,7 @@ export default function FocusedControl({
       description={`Opened from revision ${openedFrom}. Showing current revision ${control.revision}.`}
     />
   ) : null;
-  const notice = retiredNotice && revisionNotice ? (
-    <ContentStack>
-      {retiredNotice}
-      {revisionNotice}
-    </ContentStack>
-  ) : (retiredNotice ?? revisionNotice ?? undefined);
+  const notice = retiredNotice ?? revisionNotice ?? undefined;
 
   return (
     <Page
@@ -606,7 +617,7 @@ export default function FocusedControl({
         <PageHeaderMenu label="More control actions" items={menuItems} />
       ) : undefined}
       tabs={tabs}
-      facts={<ControlFactsStrip access={access} control={control} />}
+      facts={<ControlFactsStrip control={control} />}
       notice={notice}
       overlays={(
         <>
@@ -660,6 +671,9 @@ export default function FocusedControl({
           onTabChange={selectTab}
           pendingReviewOpen={pendingReviewOpen}
           onReviewOpenHandled={handleReviewOpenHandled}
+          pendingIntervalOpen={pendingIntervalOpen}
+          onIntervalOpenHandled={handleIntervalOpenHandled}
+          reviewInHeader={reviewInHeader}
           pendingEvidenceAction={pendingEvidenceAction}
           onEvidenceActionHandled={handleEvidenceActionHandled}
           evidenceAddInHeader={evidenceAddInHeader}

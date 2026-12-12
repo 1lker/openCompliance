@@ -15,13 +15,6 @@ export type ControlNextAction =
   | { kind: "evidence"; label: "Add evidence" }
   | { kind: "edit"; label: "Edit control" };
 
-export type DisconnectedSourceNotice = {
-  title: string;
-  description: string;
-  actionLabel?: string;
-  actionHref?: string;
-};
-
 function providerInfo(provider: string | null) {
   if (!provider || !Object.hasOwn(providerDisplay, provider)) return undefined;
   return providerDisplay[provider as keyof typeof providerDisplay];
@@ -29,29 +22,6 @@ function providerInfo(provider: string | null) {
 
 function sourceLabel(provider: string | null): string {
   return providerInfo(provider)?.label ?? "Source";
-}
-
-export function disconnectedSourceNotice(
-  health: ControlHealth | null | undefined,
-  access?: WorkspaceAccess,
-): DisconnectedSourceNotice | null {
-  if (!health?.sourceDisconnected) return null;
-  const info = providerInfo(health.sourceProvider);
-  const name = info?.label ?? "Source";
-  const title = health.sourceExplicitlyDisconnected
-    ? `${name} is disconnected.`
-    : `${name} is not connected.`;
-  const description = health.latestCheckResult
-    ? "Past checks stay readable; new checks need a connection."
-    : "Connect this source to run automated checks.";
-  const setup = info?.setup;
-  const canOpen = access ? canOpenProviderSetup(access, health.sourceProvider) : Boolean(setup?.href);
-  return {
-    title,
-    description,
-    actionLabel: canOpen && setup?.href ? setup.label : undefined,
-    actionHref: canOpen && setup?.href ? setup.href : undefined,
-  };
 }
 
 function StackedStatus({

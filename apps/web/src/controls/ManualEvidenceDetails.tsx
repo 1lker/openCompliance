@@ -24,12 +24,14 @@ export function EvidenceDates({ evidence }: {
 }) {
   const { evidenceOn, coversFrom, coversTo, validUntil, recordedAt } = evidence;
   return (
-    <Text type="supporting">
-      Evidence date <DateText value={evidenceOn} />
-      {coversFrom && coversTo && <> · covers <DateText value={coversFrom} /> – <DateText value={coversTo} /></>}
-      {validUntil && <> · valid until <DateText value={validUntil} /></>}
-      {" · "}Uploaded <DateText value={recordedAt} withTime />
-    </Text>
+    <InlineFacts
+      items={[
+        <>Evidence date <DateText value={evidenceOn} /></>,
+        coversFrom && coversTo && <>Covers <DateText value={coversFrom} /> – <DateText value={coversTo} /></>,
+        validUntil && <>Valid until <DateText value={validUntil} /></>,
+        <>Uploaded <DateText value={recordedAt} withTime /></>,
+      ]}
+    />
   );
 }
 

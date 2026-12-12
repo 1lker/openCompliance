@@ -37,7 +37,7 @@ export default function ControlAutomatedRule({ access, rule, hasLinkedChecks = f
   const catalog = useFrameworkResource(read, onAccessChange);
   const entry = catalog.data ? entryOf(catalog.data.value.entries, rule) : undefined;
   const loading = catalog.status === "loading" && !catalog.data;
-  const notConnected = entry?.connectorHealth === "not_configured";
+  const notConnected = entry?.connectorHealth === "not_configured" || entry?.connectorHealth === "revoked";
   const setup = entry ? providerDisplay[entry.provider].setup : undefined;
   const canOpenSetup = entry ? canOpenProviderSetup(access, entry.provider) : false;
 

@@ -1160,7 +1160,7 @@ test(
     const newPeek = page.getByRole("dialog", { name: "Access reviews" });
     await expect(newPeek).toBeVisible();
     await relistGate.requested.promise;
-    await newPeek.getByRole("link", { name: "Evidence", exact: true }).click();
+    await newPeek.getByRole("link", { name: "Open full record", exact: true }).click();
     await expect(page).toHaveURL(/\/controls\/13\?/);
 
     // Release the aborted/superseded relist gate, then hold the return read to /controls?q=backup.

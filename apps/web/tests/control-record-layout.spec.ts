@@ -250,8 +250,7 @@ test("renders breadcrumbs preserving register filters, one facts strip of at mos
   await expect(references).toBeVisible();
   await expect(page.getByRole("region", { name: "Policies", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Scope assignments", exact: true })).toBeVisible();
-  await references.getByRole("button", { name: "More framework actions", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Add external reference", exact: true }).click();
+  await references.getByRole("button", { name: "Add external reference", exact: true }).click();
   const refDrawer = page.getByRole("dialog", { name: "Add external reference", exact: true });
   await expect(refDrawer).toBeVisible();
   await expect(refDrawer.getByRole("button", { name: "Save external reference" })).toBeVisible();
@@ -266,13 +265,13 @@ test("renders breadcrumbs preserving register filters, one facts strip of at mos
   // Activity tab: shows control-scoped activity table excluding unrelated controls.
   await tab("Activity").click();
   await expect(page).toHaveURL(/\/controls\/12\?tab=activity&from=/);
-  const activity = page.getByRole("region", { name: "Activity", exact: true });
+  const activity = page.getByRole("region", { name: "Control activity", exact: true });
   await expect(activity.getByRole("table")).toContainText("Control revised");
   await expect(activity).not.toContainText("Unrelated control");
 
   // Reload keeps the active tab and preserved breadcrumb params.
   await page.reload();
-  await expect(page.getByRole("region", { name: "Activity", exact: true }).getByRole("table")).toContainText("Control revised");
+  await expect(page.getByRole("region", { name: "Control activity", exact: true }).getByRole("table")).toContainText("Control revised");
   await expect(page.getByRole("navigation", { name: "Control navigation" }).getByRole("link", { name: "Controls", exact: true }))
     .toHaveAttribute("href", "/controls?q=approval&applicability=applicable");
 
