@@ -288,7 +288,7 @@ test("shows one Retry banner when Recent activity fails, keeps earlier items on 
     if (activityFails) return route.fulfill({ status: 500, json: { error: "unavailable" } });
     return route.fulfill({ json: { access: operator, events: sixEvents.slice(0, 5), nextBefore: null } });
   });
-  await page.route("**/api/remediations", (route) => {
+  await page.route(/\/api\/remediations(?:\?|$)/, (route) => {
     remediationReads += 1;
     if (remediationFails) return route.fulfill({ status: 500, json: { error: "unavailable" } });
     return route.fulfill({
@@ -388,7 +388,7 @@ test("loads Home queue, recent activity, and GitHub remediation panels as skelet
     await activityGate;
     return route.fulfill({ json: { access: operator, events: sixEvents.slice(0, 5), nextBefore: null } });
   });
-  await page.route("**/api/remediations", async (route) => {
+  await page.route(/\/api\/remediations(?:\?|$)/, async (route) => {
     await remediationsGate;
     return route.fulfill({
       json: {
@@ -792,7 +792,7 @@ test("reserves as many framework rows as the member last saw, falls back for a d
 test("Fixes in progress recovers from a load error on Home's Retry banner and withdraws cleanly on 404", async ({ page }) => {
   await routeHomeBase(page, operator);
   let status = 500;
-  await page.route("**/api/remediations", (route) => {
+  await page.route(/\/api\/remediations(?:\?|$)/, (route) => {
     if (status === 500) return route.fulfill({ status: 500, json: { error: "unavailable" } });
     if (status === 404) return route.fulfill({ status: 404, json: { error: "not_found" } });
     return route.fulfill({

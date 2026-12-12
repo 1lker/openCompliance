@@ -170,7 +170,7 @@ test("runs again, edits the schedule from the header menu and removes a domain",
   await pageHeader(page).getByRole("button", { name: "Run again", exact: true }).click();
   await expect(page.getByRole("region", { name: "Tests", exact: true }).getByText("Run in progress")).toBeVisible();
   await pageHeader(page).getByRole("button", { name: "Email domains actions" }).click();
-  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace");
+  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveCount(0);
   await page.getByRole("menuitem", { name: "Edit schedule" }).click();
   const dialog = page.getByRole("dialog", { name: "Edit schedule" });
   await dialog.getByLabel("Interval (hours)").fill("0");
@@ -183,6 +183,7 @@ test("runs again, edits the schedule from the header menu and removes a domain",
   await page.getByRole("menuitem", { name: "Remove domain" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
   await expect(page.getByRole("heading", { name: "No email domains yet" })).toBeVisible();
+  await expect(pageHeader(page).getByRole("button", { name: "Email domains actions" })).toHaveCount(0);
   expect(writes.map(({ method, path: url }) => `${method} ${url}`)).toEqual([
     "POST /api/email-domains/run", "PUT /api/email-domains/schedule", "DELETE /api/email-domains/northwind.example",
   ]);
@@ -340,6 +341,7 @@ test("a turn-off that fails and is then done from the menu leaves no failure toa
   await pageHeader(page).getByRole("button", { name: "Email domains actions" }).click();
   await page.getByRole("menuitem", { name: "Disable schedule" }).click();
   await expect(pageHeader(page).getByRole("button", { name: "Enable schedule" })).toBeVisible();
+  await expect(pageHeader(page).getByRole("button", { name: "Email domains actions" })).toHaveCount(0);
   await expect(retry).toHaveCount(0);
 });
 
@@ -353,7 +355,7 @@ test("opening Edit schedule after a failed turn-off clears the failure toast", a
   await page.getByRole("menuitem", { name: "Disable schedule" }).click();
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
   await pageHeader(page).getByRole("button", { name: "Email domains actions" }).click();
-  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace");
+  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveCount(0);
   await page.getByRole("menuitem", { name: "Edit schedule" }).click();
   await expect(page.getByRole("dialog", { name: "Edit schedule" })).toBeVisible();
   // The toast viewport moves into the modal; a toast that is still there would be in the page's markup.

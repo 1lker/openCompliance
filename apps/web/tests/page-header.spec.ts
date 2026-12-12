@@ -141,7 +141,7 @@ const operatorViews: ViewCase[] = [
   },
   {
     name: "Email domains, none listed", path: viewPaths["email-domains"], title: "Email domains",
-    actions: ["Email domains actions"],
+    actions: [],
   },
   {
     name: "Email domains, listed", path: viewPaths["email-domains"], title: "Email domains",

@@ -183,6 +183,14 @@ pub(super) fn task_select() -> String {
                     'systemName', dsr_source.system_name,
                     'systemKind', dsr_source.system_kind
                 ) END AS data_subject_request,
+                CASE WHEN control_review.id IS NOT NULL THEN jsonb_build_object(
+                    'controlId', control_review.control_id::text,
+                    'controlRevision', (SELECT COALESCE(max(revision.revision), 1)
+                                        FROM program_control_revisions revision
+                                        WHERE (revision.workspace_id, revision.control_id)
+                                            = (control_review.workspace_id, control_review.control_id)),
+                    'reviewId', control_review.id::text
+                ) END AS control_review,
                 COALESCE(task.verified_at, proof.checked_at) AS verified_at,
                 COALESCE({verifier}, 'null'::jsonb) AS verified_by,
                 COALESCE((

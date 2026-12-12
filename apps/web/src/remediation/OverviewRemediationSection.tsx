@@ -7,12 +7,15 @@ import { useCallback, useEffect, useState } from "react";
 import { isConnectorProvider, type ApiError, type WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { HOME_PREVIEW_LIMIT, LoadedAt, metaLine, useHomeRead } from "../home/homeReads";
+import { nonconformityHref } from "../internal-audits/route";
 import { workspaceHref } from "../routes/paths";
+import { scopedControlHref } from "../scoped-control-evidence/transport";
 import { sessionScopeKey } from "../shared/access";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { InlineFacts, InlineRow, Region, Rows, TightStack } from "../ui/layout";
+import { OriginScope } from "../ui/layout/OriginScope";
 import { Mark } from "../ui/marks/Mark";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
@@ -62,7 +65,9 @@ export function OverviewRemediationSection({
     || isAuthError(query.error)
     || isNotFoundError(query.error);
   const failed = !unavailable && query.isError;
-  const tasks: RemediationTaskRecord[] | undefined = unavailable ? undefined : (query.data ?? undefined);
+  const page = unavailable ? undefined : (query.data ?? undefined);
+  const tasks: RemediationTaskRecord[] | undefined = page?.tasks;
+  const hasMore = page?.hasMore ?? false;
   const loadedAt = !unavailable && query.dataUpdatedAt > 0
     ? new Date(query.dataUpdatedAt).toISOString()
     : undefined;
@@ -79,6 +84,13 @@ export function OverviewRemediationSection({
     ? tasks.filter((task) => task.status === "open" || task.status === "fixed")
     : [];
   const preview = openTasks.slice(0, HOME_PREVIEW_LIMIT);
+  const openCountLabel = openTasks.length > 0
+    ? (hasMore
+      ? `${openTasks.length}+ open tasks`
+      : openTasks.length === 1
+        ? "1 open task"
+        : `${openTasks.length} open tasks`)
+    : undefined;
   const viewAllHref = !isRoleRestricted(access, "my-work")
     ? workspaceHref("my-work", { scope: "everyone", kind: "remediation_task" })
     : undefined;
@@ -89,7 +101,7 @@ export function OverviewRemediationSection({
       headingId={HEADING_ID}
       isFocusTarget
       meta={tasks !== undefined && metaLine([
-        openTasks.length > 0 && (openTasks.length === 1 ? "1 open task" : `${openTasks.length} open tasks`),
+        openCountLabel,
         failed && loadedAt && <LoadedAt value={loadedAt} />,
       ])}
       actions={viewAllHref ? <Link href={viewAllHref} hasUnderline>View all</Link> : undefined}
@@ -108,6 +120,18 @@ export function OverviewRemediationSection({
         <Rows kind="records" aria-labelledby={HEADING_ID}>
           {preview.map((task) => {
             const source = providerLabel(task.provider);
+            const directHref = task.sourceKind === "nonconformity"
+              && task.sourceId
+              && !isRoleRestricted(access, "internal-audits")
+              ? { href: nonconformityHref(task.sourceId), label: "Open nonconformity" }
+              : task.sourceKind === "control_review"
+                && task.controlReview
+                && !isRoleRestricted(access, "controls")
+                ? {
+                  href: scopedControlHref(task.controlReview.controlId, task.controlReview.controlRevision),
+                  label: "Open control",
+                }
+                : null;
             return (
               <ListItem
                 key={task.id}
@@ -135,7 +159,16 @@ export function OverviewRemediationSection({
                     />
                   </TightStack>
                 )}
-                endContent={(
+                endContent={directHref ? (
+                  <OriginScope origin="Home">
+                    <Button
+                      label={directHref.label}
+                      aria-label={`${directHref.label} ${task.title}`}
+                      variant="secondary"
+                      href={directHref.href}
+                    />
+                  </OriginScope>
+                ) : (
                   <Button
                     label="Open task"
                     aria-label={`Open task ${task.title}`}

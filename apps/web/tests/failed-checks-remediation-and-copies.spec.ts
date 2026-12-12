@@ -810,9 +810,9 @@ test("migrated GitHub task changes owner inline without severity, VerifiedRetest
   await page.goto("/evidence?check=chk-gh-migrated-1");
   const remediation = page.getByRole("region", { name: "Remediation", exact: true });
   await expect(remediation).toBeVisible();
-  await remediation.getByRole("button", { name: "Owner: Priya Shah" }).click();
+  await remediation.getByRole("combobox", { name: "Owner: Priya Shah" }).click();
   await page.getByRole("option", { name: /Marco Alvarez/ }).click();
-  await expect(remediation.getByRole("button", { name: "Owner: Marco Alvarez" })).toBeVisible();
+  await expect(remediation.getByRole("combobox", { name: "Owner: Marco Alvarez" })).toBeVisible();
   expect(assignPayloads).toHaveLength(1);
   expect(assignPayloads[0]).toMatchObject({
     sourceKind: "connector_check",
@@ -962,4 +962,291 @@ test("migrated GitHub task changes owner inline without severity, VerifiedRetest
   await expect(reviewerRemediation.getByRole("button")).toHaveCount(0);
   await expect(reviewerRemediation.getByRole("form")).toHaveCount(0);
   expect(reviewerRemediationCalls).toBe(0);
+});
+
+test("Home Fixes in progress requests status=open, links nonconformity and control_review records, and RemediationTaskDrawer shows accurate nonconformity closure", async ({ page }) => {
+  const remediationQueries: string[] = [];
+  const ncTask = {
+    id: "701",
+    sourceKind: "nonconformity",
+    sourceId: "44",
+    checkId: null,
+    title: "Automate quarterly access review reminders",
+    targetName: null,
+    provider: null,
+    failedAt: CHECKED_AT,
+    owner: priya,
+    unowned: false,
+    severity: "high",
+    defaultDueOn: "2026-12-24",
+    dueOn: "2026-12-24",
+    dueReason: null,
+    overdue: false,
+    status: "open",
+    closedBy: null,
+    proofCheckId: null,
+    proofCheckedAt: null,
+    fixDocument: null,
+    fixedAt: null,
+    fixedBy: null,
+    selfVerified: false,
+    fixerMayVerify: false,
+    closureNote: null,
+    vendor: null,
+    verifiedAt: null,
+    verifiedBy: null,
+    checkDetail: null,
+    history: [{ kind: "assigned", actor: priya, owner: priya, recordedAt: CHECKED_AT }],
+  };
+  const crTask = {
+    ...ncTask,
+    id: "702",
+    sourceKind: "control_review",
+    sourceId: "88",
+    title: "Quarterly access review",
+    controlReview: { controlId: "15", controlRevision: 2, reviewId: "88" },
+  };
+  const myWork: MyWork = {
+    access: operator,
+    asOf: CHECKED_AT,
+    dueSoonDays: 7,
+    asked: ["remediation_task"],
+    groups: {
+      overdue: emptyGroup,
+      dueSoon: {
+        total: 1,
+        nextCursor: null,
+        items: [{
+          kind: "remediation_task",
+          primaryAction: "open_task",
+          id: "701",
+          parentId: null,
+          revision: null,
+          checkId: null,
+          evidenceRevisionDigest: null,
+          title: ncTask.title,
+          detail: "Nonconformity",
+          dueOn: "2026-12-24",
+          waitingSince: "2026-12-10",
+          count: 1,
+          owner: priya,
+          ownerActive: true,
+        }],
+      },
+      upcoming: emptyGroup,
+      waiting: emptyGroup,
+      noDate: emptyGroup,
+    },
+  };
+
+  await routeBase(page, []);
+  await page.route("**/api/overview", (route) => route.fulfill({
+    json: {
+      access: operator,
+      total: 1,
+      passed: 1,
+      failed: 0,
+      insufficientEvidence: 0,
+      repositoryCount: 1,
+      tenantCount: 0,
+      latestCheckedAt: CHECKED_AT,
+      recentChecks: [],
+    },
+  }));
+  await page.route("**/api/my-work*", (route) => route.fulfill({ json: myWork }));
+  await page.route("**/api/workspace/activity*", (route) => route.fulfill({
+    json: { access: operator, events: [], nextBefore: null },
+  }));
+  await page.route("**/api/remediations/701", (route) => route.fulfill({ json: ncTask }));
+  await page.route(/\/api\/remediations(?:\?|$)/, (route) => {
+    remediationQueries.push(new URL(route.request().url()).search);
+    return route.fulfill({
+      json: {
+        workspaceId: operator.workspaceId,
+        memberId: operator.memberId,
+        tasks: [ncTask, crTask],
+        nextBefore: null,
+      },
+    });
+  });
+
+  await page.goto("/");
+  const fixes = page.getByRole("region", { name: "Fixes in progress", exact: true });
+  await expect(fixes).toBeVisible();
+  expect(remediationQueries).toContain("?status=open");
+  await expect(fixes.getByRole("link", { name: `Open nonconformity ${ncTask.title}` }))
+    .toHaveAttribute("href", "/internal-audits?nonconformity=44");
+  await expect(fixes.getByRole("link", { name: `Open control ${crTask.title}` }))
+    .toHaveAttribute("href", "/controls/15/revisions/2");
+
+  // Opening the nonconformity task in RemediationTaskDrawer from My work shows the effectiveness-review
+  // closure hint (never the false check-run hint) and an Open nonconformity footer link.
+  await page.goto("/my-work");
+  await page.getByRole("row").filter({ hasText: ncTask.title })
+    .getByRole("button", { name: "Open task", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: ncTask.title, exact: true });
+  await expect(drawer).toBeVisible();
+  await expect(drawer).toContainText("Closes when an independent effectiveness review confirms the corrective action.");
+  await expect(drawer).not.toContainText("Closes when a later run of the check passes.");
+  await expect(drawer.getByRole("link", { name: "Open nonconformity", exact: true }))
+    .toHaveAttribute("href", "/internal-audits?nonconformity=44");
+});
+
+test("CheckPeek opens Assign owner in place for eligible unowned checks and hides it when already assigned or in demo", async ({ page }) => {
+  const failedCheck: Check = {
+    id: "chk-peek-1",
+    title: "DMARC aggregate reports",
+    description: "Inherited DMARC record from example.com has no aggregate report (rua) mailto address.",
+    repository: "sub.example.com",
+    checkedAt: CHECKED_AT,
+    status: "failed",
+    rule: "DMARC records must specify a valid aggregate report address.",
+    observations: [],
+    source: {
+      provider: "email_domain",
+      ruleId: "email-domain-dmarc-aggregate-address",
+      targetName: "sub.example.com",
+      coverage: "complete",
+      coverageReasons: [],
+      health: "verified",
+    },
+  };
+  const myWork: MyWork = {
+    access: operator,
+    asOf: CHECKED_AT,
+    dueSoonDays: 7,
+    asked: ["failed_check"],
+    groups: {
+      overdue: emptyGroup,
+      dueSoon: emptyGroup,
+      upcoming: emptyGroup,
+      waiting: emptyGroup,
+      noDate: {
+        total: 1,
+        nextCursor: null,
+        items: [{
+          kind: "failed_check",
+          primaryAction: "open_check",
+          id: failedCheck.id,
+          parentId: null,
+          revision: null,
+          checkId: failedCheck.id,
+          evidenceRevisionDigest: null,
+          title: failedCheck.title,
+          detail: failedCheck.repository,
+          dueOn: null,
+          waitingSince: "2026-12-10",
+          count: 1,
+          owner: null,
+          ownerActive: null,
+        }],
+      },
+    },
+  };
+
+  let existingTasks: Record<string, unknown>[] = [];
+  const postPayloads: Record<string, unknown>[] = [];
+  await routeBase(page, [failedCheck]);
+  await page.route("**/api/my-work*", (route) => route.fulfill({ json: myWork }));
+  await page.route("**/api/remediations/due-dates*", (route) => route.fulfill({
+    json: {
+      discoveredOn: "2026-12-10",
+      today: "2026-12-12",
+      defaults: [
+        { severity: "critical", dueOn: "2026-12-17" },
+        { severity: "high", dueOn: "2026-12-24" },
+        { severity: "medium", dueOn: "2027-01-09" },
+        { severity: "low", dueOn: "2027-03-10" },
+      ],
+    },
+  }));
+  await page.route(/\/api\/remediations(?:\?|$)/, (route) => {
+    const req = route.request();
+    if (req.method() === "POST") {
+      const body = req.postDataJSON() as Record<string, unknown>;
+      postPayloads.push(body);
+      const saved = {
+        id: "801",
+        sourceKind: "connector_check",
+        sourceId: failedCheck.id,
+        checkId: failedCheck.id,
+        title: failedCheck.title,
+        targetName: failedCheck.repository,
+        provider: "email_domain",
+        failedAt: CHECKED_AT,
+        owner: priya,
+        unowned: false,
+        severity: body.severity ?? "high",
+        defaultDueOn: "2026-12-24",
+        dueOn: body.dueOn ?? "2026-12-24",
+        dueReason: null,
+        overdue: false,
+        status: "open",
+        closedBy: null,
+        proofCheckId: null,
+        proofCheckedAt: null,
+        fixDocument: null,
+        fixedAt: null,
+        fixedBy: null,
+        selfVerified: false,
+        fixerMayVerify: false,
+        closureNote: null,
+        vendor: null,
+        verifiedAt: null,
+        verifiedBy: null,
+        history: [{ kind: "assigned", actor: priya, owner: priya, recordedAt: CHECKED_AT }],
+      };
+      existingTasks = [saved];
+      return route.fulfill({ json: saved });
+    }
+    return route.fulfill({
+      json: {
+        workspaceId: operator.workspaceId,
+        memberId: operator.memberId,
+        tasks: existingTasks,
+        nextBefore: null,
+      },
+    });
+  });
+
+  // 1. Eligible unowned failed check: ONE link to openHref + Assign owner button opening AssignTaskDrawer in place.
+  await page.goto("/my-work?peek=failed_check%3Achk-peek-1");
+  const peek = page.getByRole("dialog", { name: failedCheck.title, exact: true });
+  await expect(peek).toBeVisible();
+  await expect(peek.getByRole("link", { name: "Open full record", exact: true })).toHaveCount(1);
+  const assignBtn = peek.getByRole("button", { name: "Assign owner", exact: true });
+  await expect(assignBtn).toBeVisible();
+  await assignBtn.click();
+
+  const assignDrawer = page.getByRole("dialog", { name: "Assign owner", exact: true });
+  await expect(assignDrawer).toBeVisible();
+  await assignDrawer.getByLabel("Owner").click();
+  await page.getByRole("option", { name: /Priya Shah/ }).click();
+  await assignDrawer.getByRole("radio", { name: /^High/ }).check();
+  await assignDrawer.getByRole("button", { name: "Assign owner", exact: true }).click();
+  await expect(assignDrawer).toBeHidden();
+  expect(postPayloads).toHaveLength(1);
+  expect(postPayloads[0]).toMatchObject({
+    sourceKind: "connector_check",
+    sourceId: "chk-peek-1",
+    ownerMemberId: "priya-shah",
+    severity: "high",
+  });
+
+  // 2. Once a task is already open, CheckPeek shows only Open full record (no Assign owner).
+  await page.goto("/my-work?peek=failed_check%3Achk-peek-1");
+  await expect(peek).toBeVisible();
+  await expect(peek.getByRole("link", { name: "Open full record", exact: true })).toHaveCount(1);
+  await expect(peek.getByRole("button", { name: "Assign owner", exact: true })).toHaveCount(0);
+
+  // 3. In the demo workspace, CheckPeek never shows Assign owner even when no task exists.
+  const demoAccess: WorkspaceAccess = { workspaceId: "demo", memberId: "demo-op", role: "operator" };
+  existingTasks = [];
+  await page.route("**/api/session", (route) => route.fulfill({ json: demoAccess }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access: demoAccess, checks: [failedCheck] } }));
+  await page.route("**/api/my-work*", (route) => route.fulfill({ json: { ...myWork, access: demoAccess } }));
+  await page.goto("/my-work?peek=failed_check%3Achk-peek-1");
+  await expect(peek).toBeVisible();
+  await expect(peek.getByRole("link", { name: "Open full record", exact: true })).toHaveCount(1);
+  await expect(peek.getByRole("button", { name: "Assign owner", exact: true })).toHaveCount(0);
 });

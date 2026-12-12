@@ -16,8 +16,10 @@ import { RIGHT_TYPE_LABELS } from "../data-subject-requests/format";
 import { dsrDetailHref } from "../data-subject-requests/route";
 import type { DsrRightType } from "../data-subject-requests/types";
 import { classificationLabels, type Classification } from "../evidence-documents/transport";
+import { nonconformityHref } from "../internal-audits/route";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { workspaceHref } from "../routes/paths";
+import { scopedControlHref } from "../scoped-control-evidence/transport";
 import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -172,6 +174,10 @@ function drawerSubtitle(task: Pick<RemediationTaskRecord, "sourceKind">): string
       return "Vendor finding remediation";
     case "data_subject_request":
       return "Data subject request remediation";
+    case "nonconformity":
+      return "Nonconformity remediation";
+    case "control_review":
+      return "Control review remediation";
     default:
       return "Remediation task";
   }
@@ -188,6 +194,9 @@ function closureHint(task: RemediationTaskRecord): string | undefined {
     return "Closes when its assignee records a fix document and program management verifies it, or by decision on the data subject request.";
   }
   if (closesByFixDocument(task)) return "Closes with a fix document its assignee records.";
+  if (task.sourceKind === "nonconformity") {
+    return "Closes when an independent effectiveness review confirms the corrective action.";
+  }
   if (task.sourceKind === "control_review") return "Closes with a decision and a note.";
   return "Closes when a later run of the check passes.";
 }
@@ -407,6 +416,16 @@ export default function RemediationTaskDrawer({
     && !isRoleRestricted(access, "data-subject-requests")
     ? dsrDetailHref(task.dataSubjectRequest.dsrId)
     : undefined;
+  const nonconformityLink = task.sourceKind === "nonconformity"
+    && task.sourceId
+    && !isRoleRestricted(access, "internal-audits")
+    ? nonconformityHref(task.sourceId)
+    : undefined;
+  const controlReviewLink = task.sourceKind === "control_review"
+    && task.controlReview
+    && !isRoleRestricted(access, "controls")
+    ? scopedControlHref(task.controlReview.controlId, task.controlReview.controlRevision)
+    : undefined;
 
   function submitFix() {
     if (busy || !file || !name) return;
@@ -515,7 +534,11 @@ export default function RemediationTaskDrawer({
   const closed = verified || task.status === "closed_without_proof";
   const hint = showFixForm || verifies ? undefined : closureHint(task);
   const showsAssignee = !fixFacts
-    && (task.sourceKind === "external_finding" || task.sourceKind === "vendor_finding" || task.sourceKind === "data_subject_request")
+    && (task.sourceKind === "external_finding"
+      || task.sourceKind === "vendor_finding"
+      || task.sourceKind === "data_subject_request"
+      || task.sourceKind === "nonconformity"
+      || task.sourceKind === "control_review")
     && (Boolean(task.owner) || (open && task.unowned));
 
   const secondaryActions = replacing ? (
@@ -670,7 +693,7 @@ export default function RemediationTaskDrawer({
     </OriginScope>
   );
 
-  const peekFooter = (checkLink || connectorLink || findingLink || vendorLink || dsrLink) ? (
+  const peekFooter = (checkLink || connectorLink || findingLink || vendorLink || dsrLink || nonconformityLink || controlReviewLink) ? (
     <OriginScope origin={originLabel}>
       <>
         {connectorLink && connectorLinkLabel && (
@@ -680,6 +703,8 @@ export default function RemediationTaskDrawer({
         {!checkLink && findingLink && <Button label="Open finding" variant="secondary" href={findingLink} />}
         {!checkLink && vendorLink && <Button label="Open vendor" variant="secondary" href={vendorLink} />}
         {!checkLink && dsrLink && <Button label="Open request" variant="secondary" href={dsrLink} />}
+        {!checkLink && nonconformityLink && <Button label="Open nonconformity" variant="secondary" href={nonconformityLink} />}
+        {!checkLink && controlReviewLink && <Button label="Open control" variant="secondary" href={controlReviewLink} />}
       </>
     </OriginScope>
   ) : undefined;

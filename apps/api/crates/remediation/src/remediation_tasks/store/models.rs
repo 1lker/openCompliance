@@ -93,6 +93,11 @@ pub struct RemediationTask {
     #[schema(required = false)]
     #[sqlx(json(nullable))]
     data_subject_request: Option<DataSubjectRequestSource>,
+    /// The control and review a control-review task was opened from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    #[sqlx(json(nullable))]
+    control_review: Option<ControlReviewSource>,
     verified_at: Option<DateTime<Utc>>,
     /// The member who verified the fix or recorded the closure; absent when a run closed the task.
     #[sqlx(json)]
@@ -170,6 +175,15 @@ pub(crate) struct DataSubjectRequestSource {
     scope_entry_id: String,
     system_name: String,
     system_kind: String,
+}
+
+/// The control and review a control-review task was opened from.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ControlReviewSource {
+    control_id: String,
+    control_revision: i32,
+    review_id: String,
 }
 
 /// The task a vendor finding or DSR affected system opened, as the parent record shows it.

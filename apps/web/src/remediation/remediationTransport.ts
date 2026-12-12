@@ -10,6 +10,11 @@ import type { PersonRecord } from "../ui/Person";
 export { ApiError as RemediationApiError } from "../shared/apiError";
 export type { VendorSource };
 export type DataSubjectRequestSource = components["schemas"]["DataSubjectRequestSource"];
+export type ControlReviewSource = {
+  controlId: string;
+  controlRevision: number;
+  reviewId: string;
+};
 
 export type TaskCheckResult = "passed" | "failed" | "insufficient_evidence" | "not_applicable";
 export type TaskObservation = { label: string; detail: string; recordedAt: string };
@@ -63,6 +68,7 @@ export type RemediationTaskRecord = {
   verifiedBy: PersonRecord | null;
   vendor?: VendorSource | null;
   dataSubjectRequest?: DataSubjectRequestSource | null;
+  controlReview?: ControlReviewSource | null;
   checkDetail: {
     result: TaskCheckResult;
     description: string;
@@ -314,6 +320,9 @@ export function decodeRemediationTask(value: unknown, expectedId?: string): Reme
     ...(task.dataSubjectRequest !== undefined
       ? { dataSubjectRequest: decodeDataSubjectRequestSource(task.dataSubjectRequest) }
       : {}),
+    ...(task.controlReview !== undefined
+      ? { controlReview: decodeControlReviewSource(task.controlReview) }
+      : {}),
     checkDetail: decodeCheck(task.checkDetail),
     history: decodeHistory(task.history),
   };
@@ -341,12 +350,33 @@ export async function readRemediationTask(id: string, signal?: AbortSignal): Pro
   return decodeRemediationTask(await parseJson(response), id);
 }
 
-/** Lists workspace remediation tasks across every source, newest first. Returns null when unavailable (404 / non-JSON). */
+function decodeControlReviewSource(value: unknown): ControlReviewSource | null {
+  if (value === null || value === undefined) return null;
+  const source = requireRecord(value);
+  if (
+    typeof source.controlId !== "string"
+    || !isProgramRecordId(source.controlId)
+    || typeof source.controlRevision !== "number"
+    || !Number.isInteger(source.controlRevision)
+    || source.controlRevision < 1
+    || typeof source.reviewId !== "string"
+    || !isProgramRecordId(source.reviewId)
+  ) {
+    throw new ApiError(500);
+  }
+  return {
+    controlId: source.controlId,
+    controlRevision: source.controlRevision,
+    reviewId: source.reviewId,
+  };
+}
+
+/** Lists open workspace remediation tasks across every source, newest first. Returns null when unavailable (404 / non-JSON). */
 export async function listWorkspaceRemediationTasks(
   access: WorkspaceAccess,
   signal?: AbortSignal,
-): Promise<RemediationTaskRecord[] | null> {
-  const response = await fetch(TASKS_PATH, {
+): Promise<{ tasks: RemediationTaskRecord[]; hasMore: boolean } | null> {
+  const response = await fetch(`${TASKS_PATH}?status=open`, {
     cache: "no-store",
     credentials: "same-origin",
     mode: "same-origin",
@@ -367,7 +397,10 @@ export async function listWorkspaceRemediationTasks(
   ) {
     throw new ApiError(500);
   }
-  return payload.tasks.map((item) => decodeRemediationTask(item));
+  return {
+    tasks: payload.tasks.map((item) => decodeRemediationTask(item)),
+    hasMore: typeof payload.nextBefore === "string" && payload.nextBefore.length > 0,
+  };
 }
 
 /**

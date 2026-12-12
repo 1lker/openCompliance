@@ -2204,6 +2204,111 @@ async fn migration_0217_moves_github_scheduled_tasks_to_connector_check_preservi
         .unwrap();
 }
 
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn list_remediation_tasks_status_open_returns_older_open_tasks_past_twenty_closed_tasks_and_exposes_control_review()
+{
+    let f = fixture().await;
+    let w = f.workspace.clone();
+    let operator = f.login(&w, "operator", Role::Operator, None).await;
+    f.login(&w, "owner", Role::Operator, None).await;
+
+    // 1. Open an older control_review task via a needs_work control review.
+    let (status, control) = f
+        .call(
+            "/api/controls",
+            &operator,
+            Some(json!({
+                "workspaceId": w,
+                "memberId": "operator",
+                "requestId": "ctrl-open-1",
+                "title": "Quarterly access review",
+                "summary": "Review all privileged access every quarter.",
+                "ownerMemberId": "owner",
+                "reviewCadence": "quarterly",
+                "evidenceCadence": "quarterly",
+                "status": "in_place",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{control}");
+    let control_id = control["control"]["id"].as_str().unwrap().to_owned();
+    let (status, review_resp) = f
+        .call(
+            &format!("/api/controls/{control_id}/reviews"),
+            &operator,
+            Some(json!({
+                "workspaceId": w,
+                "memberId": "operator",
+                "requestId": "rev-open-1",
+                "outcome": "needs_work",
+                "note": "Two dormant admin accounts still active.",
+                "remediation": {
+                    "ownerMemberId": "owner",
+                    "severity": "high",
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{review_resp}");
+    let review_id = review_resp["review"]["id"].as_str().unwrap().to_owned();
+
+    // 2. Create and close 22 newer connector_check tasks (exceeding PAGE_SIZE = 20) by recording
+    //    a later complete passing run for each tenant.
+    let due = due_in(14);
+    for idx in 0..22 {
+        let tenant = format!("C03closed{idx:02}");
+        let failed = f
+            .google_run(&tenant, Utc::now() - Duration::hours(2), &[false], None)
+            .await;
+        let (status, opened) = f
+            .call(
+                "/api/remediations",
+                &operator,
+                Some(assignment(
+                    &w,
+                    &format!("closed-task-{idx}"),
+                    &failed,
+                    "owner",
+                    &due,
+                )),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{opened}");
+        f.google_run(&tenant, Utc::now() - Duration::minutes(5), &[true], None)
+            .await;
+    }
+
+    // Unfiltered page 1 holds only the 20 newest closed tasks, hiding the older open task.
+    let (status, unfiltered) = f.call("/api/remediations", &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{unfiltered}");
+    let page1 = unfiltered["tasks"].as_array().unwrap();
+    assert_eq!(page1.len(), 20);
+    assert!(page1.iter().all(|t| t["status"] == "verified"));
+
+    // status=open returns the older open control_review task with its controlReview link payload.
+    let (status, open_only) = f
+        .call("/api/remediations?status=open", &operator, None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{open_only}");
+    let open_tasks = open_only["tasks"].as_array().unwrap();
+    assert_eq!(open_tasks.len(), 1);
+    assert_eq!(open_tasks[0]["sourceKind"], "control_review");
+    assert_eq!(open_tasks[0]["status"], "open");
+    assert_eq!(open_tasks[0]["controlReview"]["controlId"], control_id);
+    assert_eq!(open_tasks[0]["controlReview"]["controlRevision"], 1);
+    assert_eq!(open_tasks[0]["controlReview"]["reviewId"], review_id);
+
+    // status=closed returns closed tasks only.
+    let (status, closed_only) = f
+        .call("/api/remediations?status=closed", &operator, None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{closed_only}");
+    let closed_tasks = closed_only["tasks"].as_array().unwrap();
+    assert_eq!(closed_tasks.len(), 20);
+    assert!(closed_tasks.iter().all(|t| t["status"] == "verified"));
+}
+
 mod assignee_check;
 mod disconnected_connector;
 mod exception_coverage;

@@ -37,8 +37,8 @@ pub mod control_reviews;
 pub mod store;
 
 pub use store::{
-    DueDateDefaults, REMEDIATION_OWNERS, RemediationClosureWithoutProof, RemediationTask, Severity,
-    SourceKind,
+    DueDateDefaults, REMEDIATION_OWNERS, RemediationClosureWithoutProof, RemediationListStatus,
+    RemediationTask, Severity, SourceKind,
 };
 
 #[derive(Deserialize)]
@@ -48,6 +48,7 @@ pub struct ListQuery {
     check_id: Option<String>,
     source_kind: Option<SourceKind>,
     source_id: Option<String>,
+    status: Option<RemediationListStatus>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -140,7 +141,8 @@ pub struct CloseRemediationTask {
     params(("before" = Option<String>, Query, description = "Return tasks before this task ID"),
            ("checkId" = Option<String>, Query, description = "Only the tasks of this check's subject: its rule and target for a connector check"),
            ("sourceKind" = Option<SourceKind>, Query, description = "Only the tasks of this source kind; requires sourceId"),
-           ("sourceId" = Option<String>, Query, description = "Only the tasks of this source's subject")),
+           ("sourceId" = Option<String>, Query, description = "Only the tasks of this source's subject"),
+           ("status" = Option<RemediationListStatus>, Query, description = "Filter by lifecycle state: open (open or awaiting fix verification) or closed (verified or closed without proof)")),
     responses(
         (status = 200, description = "Remediation tasks of every check source, newest first", body = RemediationTaskPage),
         (status = 400, description = "Invalid cursor", body = ApiError),
@@ -181,6 +183,7 @@ pub async fn list(
         member.contribution_scope(),
         before,
         filter,
+        query.status,
         github_installation,
     )
     .await

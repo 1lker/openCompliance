@@ -34,11 +34,12 @@ export function failureOf(error: unknown): WriteFailure {
 }
 
 /** Loads the remediation tasks of a failed connector check's subject and records owner and due date. */
-export function useConnectorRemediation({ access, checkId, onAccessChange, enabled = true }: {
+export function useConnectorRemediation({ access, checkId, onAccessChange, enabled = true, showToast = true }: {
   access: WorkspaceAccess;
   checkId: string;
   onAccessChange: (error?: ApiError) => void;
   enabled?: boolean;
+  showToast?: boolean;
 }) {
   const queryClient = useQueryClient();
   const taskKey = useMemo(
@@ -137,13 +138,13 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
         const others = current.phase === "loading" ? [] : (current.tasks ?? []).filter((item) => item.id !== task.id);
         return { phase: "ready", tasks: [task, ...others] };
       });
-      toast.done("Owner assigned");
+      if (showToast) toast.done("Owner assigned");
       return null;
     } catch (error) {
       if (authFailure(error)) return "failed";
       return failureOf(error);
     }
-  }, [access, authFailure, checkId, queryClient, toast]);
+  }, [access, authFailure, checkId, queryClient, showToast, toast]);
 
   const changeOwner = useCallback(async (
     ownerMemberId: string,

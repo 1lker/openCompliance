@@ -369,6 +369,11 @@ export default function WorkItemPeek({
                 onPrevious={onPrevious}
                 onNext={onNext}
                 hasNavigation={hasNavigation}
+                onAccessError={onAccessError}
+                onAssigned={(message) => {
+                  onClosePeek();
+                  onMutated(message, true);
+                }}
                 onClose={onClosePeek}
               />
             );

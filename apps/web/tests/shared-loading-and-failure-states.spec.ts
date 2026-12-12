@@ -260,7 +260,7 @@ test("Fixes in progress on Home uses Home's shared PageFailure banner on load fa
       ],
     },
   }));
-  await page.route("**/api/remediations", (route) => {
+  await page.route(/\/api\/remediations(?:\?|$)/, (route) => {
     if (failTasks) {
       return route.fulfill({ status: 500, json: { error: "internal_error" } });
     }

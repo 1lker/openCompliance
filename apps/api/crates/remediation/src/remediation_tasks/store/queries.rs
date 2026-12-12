@@ -6,7 +6,10 @@ use sqlx::{Postgres, Transaction};
 use super::{
     models::{RemediationClosureWithoutProof, RemediationTask},
     sql::task_select,
-    types::{DueDateDefaults, Error, Filter, PAGE_SIZE, Severity, SeverityDueDate, SourceKind},
+    types::{
+        DueDateDefaults, Error, Filter, PAGE_SIZE, RemediationListStatus, Severity, SeverityDueDate,
+        SourceKind,
+    },
 };
 use crate::{
     access::Member,
@@ -25,12 +28,18 @@ pub(crate) async fn list(
     owner: Option<&str>,
     before: Option<i64>,
     filter: Filter<'_>,
+    status: Option<RemediationListStatus>,
     github_installation: Option<NonZeroU64>,
 ) -> Result<(Vec<RemediationTask>, Option<String>), Error> {
     let (check, kind, source) = match filter {
         Filter::All => (None, None, None),
         Filter::Check(check) => (Some(check), None, None),
         Filter::Source(kind, source) => (None, Some(kind), Some(source)),
+    };
+    let status_clause = match status {
+        None => String::new(),
+        Some(RemediationListStatus::Open) => format!(" AND ({TASK_OPEN})"),
+        Some(RemediationListStatus::Closed) => format!(" AND NOT ({TASK_OPEN})"),
     };
     let organization_rules = github_inventory::organization_rule_ids();
     let mut tasks = sqlx::query_as::<_, RemediationTask>(&format!(
@@ -39,6 +48,7 @@ pub(crate) async fn list(
            AND ($5::text IS NULL OR (task.source_kind = $5 AND task.source_id =
                 CASE WHEN $5 = 'connector_check' THEN connector_check_subject($1, $6) ELSE $6 END))
            AND ($7::text IS NULL OR task.owner_member_id = $7)
+           {status_clause}
            AND {current_org}
          ORDER BY task.id DESC LIMIT $3",
         task_select(),

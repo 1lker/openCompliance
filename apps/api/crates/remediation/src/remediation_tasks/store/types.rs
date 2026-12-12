@@ -180,6 +180,16 @@ pub(crate) enum Filter<'a> {
     Source(SourceKind, &'a str),
 }
 
+/// Optional status filter on `GET /api/remediations`.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RemediationListStatus {
+    /// Open or awaiting fix verification (`open` / `fixed`).
+    Open,
+    /// Verified or closed without proof (`verified` / `closed_without_proof`).
+    Closed,
+}
+
 #[derive(Deserialize, Serialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]

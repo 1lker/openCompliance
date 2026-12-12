@@ -834,9 +834,7 @@ async fn withdrawing_renewal_keeps_earlier_approved_exception_on_same_revision_a
 
     let (status, audit_check) = call(
         &app,
-        &format!(
-            "/api/audit-engagements/{engagement_id}/checks/{failed}?evidenceRevisionDigest={digest}"
-        ),
+        &format!("/api/audit-engagements/{engagement_id}/checks/{failed}/revisions/{digest}"),
         &auditor,
         None,
     )
