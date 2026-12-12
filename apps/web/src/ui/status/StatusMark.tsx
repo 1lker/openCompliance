@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import type { OcIconName } from "../icons";
 import "../icons";
 import "../ui.css";
+import { keepWholeUnitsInNode, splitTrailingUnit, useInWideRegister, WHOLE_UNIT_CLASS } from "../wholeUnits";
 
 /**
  * The seven forms a status can take. The form follows what the reader must notice:
@@ -98,6 +99,7 @@ function Mark(props: StatusMarkProps) {
  * never stands alone. Only the families in this folder use it.
  */
 export function StatusMark(props: StatusMarkProps) {
+  const inWideRegister = useInWideRegister();
   const size = props.size ?? "body";
   const statusSize = size === "supporting" ? "supporting" : undefined;
   if (props.form === "badge") {
@@ -116,12 +118,16 @@ export function StatusMark(props: StatusMarkProps) {
           <Badge variant={props.tone} icon={<Icon icon={BADGE_ICONS[props.tone]} size="sm" />} label={props.label} />
         </span>
         {props.detail !== undefined && props.detail !== null && props.detail !== false && (
-          <Text type={size} color="secondary" className="oc-fact">{props.detail}</Text>
+          <Text type={size} color="secondary" className="oc-fact">
+            {inWideRegister ? keepWholeUnitsInNode(props.detail) : props.detail}
+          </Text>
         )}
       </HStack>
     );
   }
   const muted = props.form !== "attention" && props.form !== "failure";
+  const hasDetail = props.detail !== undefined && props.detail !== null && props.detail !== false;
+  const splitLabel = inWideRegister && hasDetail && typeof props.label === "string" ? splitTrailingUnit(props.label) : null;
   return (
     <HStack
       as="span"
@@ -133,9 +139,32 @@ export function StatusMark(props: StatusMarkProps) {
     >
       <Mark {...props} />
       <Text type={size} color={muted ? "secondary" : "primary"}>
-        {props.label}
-        {props.detail !== undefined && props.detail !== null && props.detail !== false && (
-          <Text type={size} color="secondary"> · {props.detail}</Text>
+        {!inWideRegister ? (
+          <>
+            {props.label}
+            {hasDetail && (
+              <Text type={size} color="secondary"> · {props.detail}</Text>
+            )}
+          </>
+        ) : hasDetail ? (
+          splitLabel ? (
+            <>
+              {splitLabel.head && keepWholeUnitsInNode(splitLabel.head)}
+              <span className={WHOLE_UNIT_CLASS}>
+                {splitLabel.tail}
+                <Text type={size} color="secondary"> ·</Text>
+              </span>
+              {" "}
+              <Text type={size} color="secondary">{keepWholeUnitsInNode(props.detail)}</Text>
+            </>
+          ) : (
+            <>
+              {keepWholeUnitsInNode(props.label)}
+              <Text type={size} color="secondary">{"\u00a0· "}{keepWholeUnitsInNode(props.detail)}</Text>
+            </>
+          )
+        ) : (
+          keepWholeUnitsInNode(props.label)
         )}
       </Text>
     </HStack>

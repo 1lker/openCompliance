@@ -70,7 +70,7 @@ export function useEngagementFeedbackLedger({
           return;
         }
         setLoading(false);
-        setError("Could not load feedback ledger.");
+        setError("Could not load reviewer feedback.");
       },
     );
 
