@@ -29,7 +29,9 @@ use super::{
 use crate::{
     connector_contract::{CoverageReason, github::reason},
     github_refusal::{ForbiddenReason, SettingAnswer, SettingsPageError},
-    github_transport::{AppCredentials, GitHubTransport, Installation, Paging, SourceError, Unlisted},
+    github_transport::{
+        AppCredentials, GitHubTransport, Installation, Paging, SourceError, Unlisted,
+    },
 };
 
 /// Where GitHub looks for a CODEOWNERS file, in its own order:
@@ -838,7 +840,11 @@ async fn accounts(
     filter: &str,
 ) -> Source<Vec<Account>> {
     match transport
-        .read_setting_pages_where_classified(token, &["orgs", login, listing], &[("filter", filter)])
+        .read_setting_pages_where_classified(
+            token,
+            &["orgs", login, listing],
+            &[("filter", filter)],
+        )
         .await
     {
         Err(error) => Err(page_gap(error)),

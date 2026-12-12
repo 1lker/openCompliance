@@ -2410,7 +2410,10 @@ async fn code_scanning_reads_default_setup_then_the_default_branch_analyses() {
     source.with(|github| github.analyses = 0);
     let (_, repository, _) = read(&source).await;
     let facts = repository.unwrap();
-    assert_eq!(facts.code_scanning.analyses, Some(Ok(CodeScanningState::Off)));
+    assert_eq!(
+        facts.code_scanning.analyses,
+        Some(Ok(CodeScanningState::Off))
+    );
     assert_eq!(evaluate::code_scanning(&facts).outcome, Outcome::Failed);
     // Default setup refused, for example without GitHub Code Security on a private repository,
     // and no analysis: insufficient.

@@ -646,8 +646,9 @@ pub fn code_scanning(facts: &RepositoryFacts) -> Evaluation {
         analyses,
     } = facts.code_scanning;
     let branch = &facts.default_branch;
-    let to_finding =
-        |source: Source<CodeScanningState>| -> Finding { source.map(|s| s == CodeScanningState::On) };
+    let to_finding = |source: Source<CodeScanningState>| -> Finding {
+        source.map(|s| s == CodeScanningState::On)
+    };
     let findings: Vec<Finding> = [Some(to_finding(default_setup)), analyses.map(to_finding)]
         .into_iter()
         .flatten()

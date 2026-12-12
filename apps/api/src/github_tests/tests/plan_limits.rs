@@ -191,7 +191,12 @@ async fn code_scanning_not_enabled_403_fails_as_off_and_keeps_connection_healthy
     ] {
         let source = Synthetic::new(&EVERY);
         source.with(|github| {
-            refuse_with_body(github, DEFAULT_SETUP_PATH, StatusCode::FORBIDDEN, body.clone());
+            refuse_with_body(
+                github,
+                DEFAULT_SETUP_PATH,
+                StatusCode::FORBIDDEN,
+                body.clone(),
+            );
             refuse_with_body(github, ANALYSES_PATH, StatusCode::FORBIDDEN, body.clone());
         });
         let test = harness(&source).await;

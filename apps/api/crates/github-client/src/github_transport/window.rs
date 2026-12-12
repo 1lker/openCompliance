@@ -10,9 +10,7 @@ use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 
 use crate::{
-    github_refusal::{
-        ForbiddenReason, SettingAnswer, SettingsPageError, classify_forbidden_body,
-    },
+    github_refusal::{ForbiddenReason, SettingAnswer, SettingsPageError, classify_forbidden_body},
     github_source::has_required_facts,
 };
 

@@ -16,9 +16,7 @@ use serde_json::Value;
 use sqlx::PgConnection;
 
 use super::{
-    evaluate::{
-        CodeScanning, CodeScanningState, Evaluation, Gap, RepositoryFacts, Source, unread,
-    },
+    evaluate::{CodeScanning, CodeScanningState, Evaluation, Gap, RepositoryFacts, Source, unread},
     rules::{
         CODE_SCANNING_CRITICAL_HIGH, DEPENDABOT_CRITICAL, DEPENDABOT_HIGH, DEPENDABOT_MEDIUM_LOW,
         SECRET_ALERTS_RESOLVED,
