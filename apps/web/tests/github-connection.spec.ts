@@ -450,14 +450,16 @@ test("shows the page header description, a Connectors breadcrumb without a loose
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "GitHub", exact: true }) });
   await expect(header).toBeVisible();
   await expect(header.getByRole("button", { name: "Create GitHub App" })).toBeVisible();
+  // The description is the header text that follows the title and is neither a link, a button nor a menu.
   const headerText = await header.evaluate((element) => {
     const h1 = element.querySelector("h1");
-    const titleRow = (h1?.closest(".oc-mark") ?? h1)?.parentElement;
-    if (!titleRow) return "";
+    if (!h1) return "";
     const lines: string[] = [];
-    for (let sibling = titleRow.nextElementSibling; sibling; sibling = sibling.nextElementSibling) {
-      const text = (sibling as HTMLElement).innerText?.trim() ?? "";
-      if (text) lines.push(text);
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.textContent?.trim() ?? "";
+      const following = Boolean(h1.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING);
+      if (text && following && !h1.contains(node) && !node.parentElement?.closest("nav, a, button, [role='menu']")) lines.push(text);
     }
     return lines.join(" ");
   });

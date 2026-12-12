@@ -373,7 +373,7 @@ test(
       header.locator("button, a[href]").evaluateAll((controls) => controls
         .filter((control) => !control.closest("nav") && control.checkVisibility({ visibilityProperty: true }))
         .map((control) => control.textContent?.trim() || (control.getAttribute("aria-label") ?? ""))),
-    ).toEqual(["Add vulnerability", "More vulnerability register actions"]);
+    ).toEqual(["More vulnerability register actions", "Add vulnerability"]);
 
     expect(policyRequests).toBe(0);
     const policyResponse = page.waitForResponse((res) => /\/api\/vulnerabilities\/policy(?:\?|$)/.test(res.url()));
