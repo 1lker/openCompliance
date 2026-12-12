@@ -651,6 +651,7 @@ define_error_codes! {
     UseCloseEndpoint => "use_close_endpoint",
     VendorCatalogUnavailable => "vendor_catalog_unavailable",
     VendorEnded => "vendor_ended",
+    VendorNotEnded => "vendor_not_ended",
     VendorNotProposed => "vendor_not_proposed",
     VendorReviewQuestionsUnavailable => "vendor_review_questions_unavailable",
     VendorTieringUnavailable => "vendor_tiering_unavailable",

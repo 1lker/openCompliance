@@ -3846,6 +3846,8 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
             Method::POST,
             format!("/api/vendors/{vendor_id}/offboarding"),
         ),
+        (Method::POST, format!("/api/vendors/{vendor_id}/owner")),
+        (Method::POST, format!("/api/vendors/{vendor_id}/reopen")),
         (Method::GET, "/api/vendors/catalog".to_owned()),
         (
             Method::GET,

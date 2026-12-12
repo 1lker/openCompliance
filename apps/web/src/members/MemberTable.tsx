@@ -1,4 +1,5 @@
 import { Avatar } from "@astryxdesign/core/Avatar";
+import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -31,14 +32,14 @@ function sharedMemberNames(members: readonly MemberRow[]) {
   return shared;
 }
 
-function NarrowSignIn({ member, method, showExampleTag }: {
-  member: MemberRow; method: SignInMethod; showExampleTag: boolean;
+function NarrowSignIn({ member, method }: {
+  member: MemberRow; method: SignInMethod;
 }) {
   if (member.role === null) return null;
   if (member.exampleRoster) {
     return (
       <Text type="supporting" color="secondary">
-        Switch role{showExampleTag && "\u00a0· Example"}
+        Example roster
       </Text>
     );
   }
@@ -62,7 +63,7 @@ function NarrowSignIn({ member, method, showExampleTag }: {
  * only where two members share a name, the ID), and, narrow, status with its date and sign-in state; on compact
  * viewports (640–1023 px) the role folds here so the remaining columns keep room.
  */
-function MemberIdentity({ member, method, isSelf, showId, showExampleTag, isCompact, isNarrow }: {
+function MemberIdentity({ member, method, isSelf, showId, showExampleTag, isCompact, isNarrow, isActivePeek, peekHref, onOpenPeek }: {
   member: MemberRow;
   method: SignInMethod;
   isSelf: boolean;
@@ -70,14 +71,34 @@ function MemberIdentity({ member, method, isSelf, showId, showExampleTag, isComp
   showExampleTag: boolean;
   isCompact: boolean;
   isNarrow: boolean;
+  isActivePeek: boolean;
+  peekHref?: string;
+  onOpenPeek?: (member: MemberRow) => void;
 }) {
   const name = memberLabel(member);
   const avatar = <Avatar name={member.displayName?.trim() || undefined} size="sm" tooltip={false} />;
+  const nameNode = onOpenPeek && peekHref ? (
+    <Link
+      href={peekHref}
+      aria-current={isActivePeek ? "true" : undefined}
+      onClick={(event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+        event.preventDefault();
+        event.currentTarget.focus();
+        onOpenPeek(member);
+      }}
+    >
+      <Text weight="semibold"><bdi>{name}</bdi></Text>
+    </Link>
+  ) : (
+    <Text weight="semibold"><bdi>{name}</bdi></Text>
+  );
   const heading = (
-    <Text weight="semibold">
-      <bdi>{name}</bdi>{isSelf && "\u00a0· You"}
-      {isNarrow && <Text weight="normal">{"\u00a0· "}{narrowRole(member)}</Text>}
-    </Text>
+    <InlineRow vAlign="center">
+      {nameNode}
+      {isSelf && <Text type="supporting" color="secondary">You</Text>}
+      {isNarrow && <Text type="supporting" color="secondary">{narrowRole(member)}</Text>}
+    </InlineRow>
   );
   const contactEmail = distinctContactEmail(member.displayName, member.contactEmail);
   const details = (contactEmail || showId) && (
@@ -88,9 +109,9 @@ function MemberIdentity({ member, method, isSelf, showId, showExampleTag, isComp
       ]}
     />
   );
-  const exampleNote = showExampleTag && member.exampleRoster && (
+  const exampleNote = showExampleTag && member.exampleRoster && member.role === null && (
     <Text type="supporting" color="secondary">
-      Example
+      Example roster
     </Text>
   );
   if (isNarrow) {
@@ -103,9 +124,9 @@ function MemberIdentity({ member, method, isSelf, showId, showExampleTag, isComp
         {details}
         <TightStack>
           <MemberStatus member={member} detail={narrowDetail(member)} />
-          <NarrowSignIn member={member} method={method} showExampleTag={showExampleTag} />
+          <NarrowSignIn member={member} method={method} />
         </TightStack>
-        {member.role === null && exampleNote}
+        {exampleNote}
       </ItemLines>
     );
   }
@@ -179,7 +200,7 @@ function LastSignIn({ member }: { member: MemberRow }) {
 
 function SignIn({ member, method }: { member: MemberRow; method: SignInMethod }) {
   if (member.role === null) return <Text color="secondary">Not available</Text>;
-  if (member.exampleRoster) return <Text>Switch role</Text>;
+  if (member.exampleRoster) return <Text color="secondary">Example roster</Text>;
   if (method === "oidc") {
     return <Text>{member.identityLinked ? "Identity provider, linked" : "Identity provider, not linked"}</Text>;
   }
@@ -199,6 +220,9 @@ export default function MemberTable({
   selfId,
   isFetching = false,
   pagination,
+  activePeekId = null,
+  peekHref,
+  onOpenPeek,
   onAction,
 }: {
   members: MemberRow[];
@@ -206,6 +230,9 @@ export default function MemberTable({
   selfId: string;
   isFetching?: boolean;
   pagination?: ReactNode;
+  activePeekId?: string | null;
+  peekHref?: (memberId: string) => string;
+  onOpenPeek?: (member: MemberRow) => void;
   onAction: (member: MemberRow, action: MemberAction) => void;
 }) {
   const isCompact = useIsCompact();
@@ -249,6 +276,9 @@ export default function MemberTable({
         showExampleTag={hasMixedRoster}
         isCompact={isCompact}
         isNarrow={false}
+        isActivePeek={activePeekId === member.memberId}
+        peekHref={peekHref?.(member.memberId)}
+        onOpenPeek={onOpenPeek}
       />
     ),
   };
@@ -341,6 +371,9 @@ export default function MemberTable({
           showExampleTag={hasMixedRoster}
           isCompact={false}
           isNarrow
+          isActivePeek={activePeekId === member.memberId}
+          peekHref={peekHref?.(member.memberId)}
+          onOpenPeek={onOpenPeek}
         />
       ),
     },

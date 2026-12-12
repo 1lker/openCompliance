@@ -40,7 +40,7 @@ pub(super) async fn certificate_trusting(
         return Probe::skipped(
             ProbeId::TlsCertificate,
             "origin_not_https",
-            "The origin uses plain HTTP, so there is no certificate to check. Shared installs must be served over HTTPS.",
+            "The origin uses plain HTTP, so there is no certificate to check. Shared workspaces must be served over HTTPS.",
         );
     }
     let Some((name, address)) = endpoint(&url) else {

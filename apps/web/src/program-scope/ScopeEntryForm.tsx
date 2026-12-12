@@ -41,20 +41,19 @@ export function ScopeEntryFields({
 }) {
   return (
     <>
-      <Selector label="Scope type" options={scopeOptions} value={kind} onChange={onKindChange} isRequired
-        isDisabled={busy || editing}
-        description={editing ? "The type of a recorded entry does not change." : undefined}
-        status={submitted && !kind ? { type: "error", message: "Choose a scope type." } : undefined} />
+      {!editing && (
+        <Selector label="Scope type" options={scopeOptions} value={kind} onChange={onKindChange} isRequired
+          isDisabled={busy}
+          status={submitted && !kind ? { type: "error", message: "Choose a scope type." } : undefined} />
+      )}
       <TextInput label="Name" value={name} onChange={onNameChange} isRequired isDisabled={busy} data-autofocus
-        description="Up to 120 characters."
         status={submitted && !inputValid && name.trim() === "" ? { type: "error", message: "Enter a name." } : undefined} />
       <TextArea label="Description" value={description} onChange={onDescriptionChange} isRequired isDisabled={busy}
-        description="Up to 1,000 characters."
         status={submitted && !inputValid && description.trim() === "" ? { type: "error", message: "Enter a description." } : undefined} />
       {!editing && onInScopeFromChange && (
         <DateField label="In scope from" isRequired isDisabled={busy}
           value={(inScopeFrom || undefined) as DateInputProps["value"]} onChange={(value) => onInScopeFromChange(value ?? "")}
-          description="UTC, first included day. Choose an earlier day when the entry was already in scope."
+          description="First included day (UTC)."
           status={submitted && !dayValid ? { type: "error", message: "Choose the first day in scope." } : undefined} />
       )}
     </>
@@ -95,8 +94,10 @@ export default function ScopeEntryForm({ editing, busy, error, save, close }: {
   return (
     <FormDrawer
       title={title}
-      subtitle={editing ? `Saves revision ${editing.revision + 1}. Earlier revisions stay in the history.` : undefined}
-      size="wide"
+      subtitle={editing
+        ? `${scopeKinds[editing.kind]} · Saves revision ${editing.revision + 1}. Earlier revisions stay in history.`
+        : undefined}
+      size="default"
       onClose={close}
       onSubmit={submit}
       submitLabel={editing ? "Save revision" : "Save scope entry"}

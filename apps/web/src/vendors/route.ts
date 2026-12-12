@@ -55,10 +55,13 @@ export function parseVendorRoute(search: string): VendorRoute {
   const before = params.get("before");
   const vendorId = params.get("vendor");
   const questionnaire = vendorId !== null && rawTab === "questionnaire";
+  const view: VendorView = params.get("list") === "subprocessors" ? "subprocessors" : "all";
   return {
-    view: params.get("list") === "subprocessors" ? "subprocessors" : "all",
+    view,
     search: params.get("q") ?? "",
-    status: listOf(params, "status").filter((value): value is VendorStatus => VENDOR_STATUSES.includes(value as VendorStatus)),
+    status: view === "subprocessors"
+      ? []
+      : listOf(params, "status").filter((value): value is VendorStatus => VENDOR_STATUSES.includes(value as VendorStatus)),
     tier: listOf(params, "tier").filter((value): value is VendorTierFilter => VENDOR_TIER_FILTERS.includes(value as VendorTierFilter)),
     owner: listOf(params, "owner").filter(isValidMemberId),
     before: isProgramRecordId(before) ? before : null,
@@ -74,7 +77,7 @@ export function buildVendorSearch(route: VendorRoute): string {
   const params = new URLSearchParams({ view: "vendors" });
   if (route.view !== "all") params.set("list", route.view);
   if (route.search) params.set("q", route.search);
-  if (route.status.length > 0) params.set("status", route.status.join(","));
+  if (route.view !== "subprocessors" && route.status.length > 0) params.set("status", route.status.join(","));
   if (route.tier.length > 0) params.set("tier", route.tier.join(","));
   if (route.owner.length > 0) params.set("owner", route.owner.join(","));
   if (route.before) params.set("before", route.before);

@@ -1,4 +1,4 @@
-import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
+import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -133,37 +133,40 @@ export function ConfigureRetentionDrawer({
     <FormDrawer
       title={`Configure ${classLabel.toLowerCase()}`}
       subtitle={rule ? EVIDENCE_CLASS_DESCRIPTIONS[rule.evidenceClass] : undefined}
-      size="wide"
+      size="default"
       isOpen={open && rule !== null}
       onClose={onClose}
       onSubmit={handleSubmit}
       submitLabel="Save retention rule"
       isSubmitting={mutation.isPending}
+      isSubmitDisabled={!isDirty}
       isDirty={isDirty}
       error={error || undefined}
       onFormChange={() => { if (error) setError(""); }}
       formRef={formRef}
     >
       <Text color="secondary">
-        Saving updates scheduled deletion dates on existing non-tombstoned records and applies automatically to new
-        records in this class. Records pinned to a control, selected in an open audit engagement, published on the
-        Trust Center, or under legal hold are skipped until released.
+        Updates scheduled deletion dates for existing and future records in this class. Held records are skipped until
+        released.
       </Text>
 
-      <CheckboxInput
-        label="No retention rule (keep indefinitely)"
-        value={keepIndefinitely}
-        onChange={(checked) => {
-          setKeepIndefinitely(checked);
+      <RadioList
+        label="Retention schedule"
+        value={keepIndefinitely ? "indefinite" : "days"}
+        onChange={(value) => {
+          setKeepIndefinitely(value !== "days");
           if (error) setError("");
         }}
         isDisabled={mutation.isPending}
-      />
+      >
+        <RadioListItem value="indefinite" label="Keep indefinitely" />
+        <RadioListItem value="days" label="Delete after a set number of days" />
+      </RadioList>
 
       {!keepIndefinitely && (
         <TextInput
           label="Retention period (days)"
-          description="Positive whole number of days. Retention periods are set by the workspace operator with no default."
+          description="Positive whole number of days."
           inputMode="numeric"
           value={daysText}
           onChange={(value) => {

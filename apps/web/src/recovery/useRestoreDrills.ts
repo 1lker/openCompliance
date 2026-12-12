@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { useCursorPagedQuery } from "../data/useCursorPagedQuery";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -7,6 +7,8 @@ import {
   isRecoveryScopeFailure,
   listRestoreDrills,
   readRestoreDrill,
+  recordRestoreDrill,
+  type RecordRestoreDrillInput,
   type RestoreDrill,
   type RestoreDrillPage,
 } from "./transport";
@@ -57,4 +59,17 @@ export function useRestoreDrillDetail(
     failed: enabled && drillId !== null && query.isError && !isRecoveryScopeFailure(query.error),
     retry: () => { void query.refetch(); },
   };
+}
+
+/** Records a restore drill and invalidates cached restore drill pages for the active workspace. */
+export function useRecordRestoreDrillMutation(access: WorkspaceAccess) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ input, requestId }: { input: RecordRestoreDrillInput; requestId: string }) =>
+      recordRestoreDrill(access, input, requestId),
+    onSuccess: async (drill) => {
+      queryClient.setQueryData(restoreDrillKeys.detail(access, drill.id), drill);
+      await queryClient.invalidateQueries({ queryKey: restoreDrillKeys.all(access) });
+    },
+  });
 }
