@@ -7,7 +7,6 @@ import { ConnectorRefusedBanner } from "../connector-return/ConnectorRefusedBann
 import type { ConnectorReturn } from "../connector-return/connectorReturn";
 import ConnectorsShell from "../connectors/ConnectorsShell";
 import PrivacyShell, { isPrivacyView } from "../privacy/PrivacyShell";
-import SettingsShell from "../settings/SettingsShell";
 import { Page, PageFailure, useIsInsidePage } from "../ui/layout";
 import { useReportInnerSidebar } from "../ui/layout/RailInnerSidebarContext";
 import { pageTypeForView, WorkspacePending } from "../WorkspaceFeedback";
@@ -94,8 +93,6 @@ export function WorkspaceRouteOutlet({ view }: { view: WorkspaceView }) {
   const innerShell = matchInnerSidebarShell(view);
   if (innerShell) {
     switch (innerShell.area) {
-      case "settings":
-        return <SettingsShell view={innerShell.view}>{outlet}</SettingsShell>;
       case "connectors":
         return <ConnectorsShell view={innerShell.view}>{outlet}</ConnectorsShell>;
       case "audits":

@@ -17,6 +17,7 @@ import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
 import { isEvidenceRequestsRoute } from "../evidence-register/route";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { firstAllowedPrivacyHref } from "../privacy/PrivacyShell";
+import { notePageBehindNavigation } from "../settings/pageBehind";
 import { firstAllowedSettingsHref } from "../settings/sections";
 import { PublicTrustCenterShell } from "../trust-center/public/PublicTrustCenterShell";
 import { PageFailure } from "../ui/layout";
@@ -899,6 +900,10 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     }
   });
   installWorkspaceScrollRestoration(router);
+  // Settings opens over the page the person was on: note that page before the router leaves it.
+  router.subscribe("onBeforeNavigate", ({ fromLocation, toLocation }) => {
+    notePageBehindNavigation(fromLocation, toLocation);
+  });
   return router;
 }
 

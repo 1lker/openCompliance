@@ -180,6 +180,10 @@ const measuredLocalTokens = {
   "--oc-panel-wide-max": "47.5rem",
   /** Dialog width: claude.ai's create dialog measures 520 px (`max-w 520`). */
   "--oc-dialog-width": "32.5rem",
+  /** Settings dialog: claude.ai's own Settings dialog measures 1024 x 800 px, its section list 220 px wide (IAN-897). */
+  "--oc-settings-dialog-width": "64rem",
+  "--oc-settings-dialog-height": "50rem",
+  "--oc-settings-nav-width": "13.75rem",
 } as const;
 
 /** `--radius-element` is the radius every Astryx control reads (buttons, tabs, fields, selectors, rail items); it takes the D2 token. */

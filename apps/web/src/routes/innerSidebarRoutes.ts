@@ -1,13 +1,11 @@
 import type { WorkspaceAccess } from "../api";
 import { auditsRouteShowsInnerSidebar, isAuditsView, type AuditsView } from "../audits/sections";
 import { connectorsRouteShowsInnerSidebar, isConnectorAreaView, type ConnectorAreaView } from "../connectors/sections";
-import { isSettingsView, settingsRouteShowsInnerSidebar, type SettingsSectionView } from "../settings/sections";
 import type { WorkspaceView } from "../workspace-session/types";
 
-export type InnerSidebarAreaId = "settings" | "audits" | "connectors";
+export type InnerSidebarAreaId = "audits" | "connectors";
 
 export type InnerSidebarShellMatch =
-  | { readonly area: "settings"; readonly view: SettingsSectionView }
   | { readonly area: "audits"; readonly view: AuditsView }
   | { readonly area: "connectors"; readonly view: ConnectorAreaView };
 
@@ -17,7 +15,6 @@ export type InnerSidebarShellMatch =
  * - `"data"` hosts depend on server data and report via `InnerNavLayout` once loaded.
  */
 export const INNER_SIDEBAR_HOSTS = {
-  "src/settings/SettingsShell.tsx": { kind: "route", area: "settings" },
   "src/audits/AuditsShell.tsx": { kind: "route", area: "audits" },
   "src/audit-engagements/EngagementDetailSheet.tsx": { kind: "route", area: "audits" },
   "src/connectors/ConnectorsShell.tsx": { kind: "route", area: "connectors" },
@@ -37,7 +34,6 @@ export const INNER_SIDEBAR_HOSTS = {
  */
 export function matchInnerSidebarShell(view: WorkspaceView | undefined): InnerSidebarShellMatch | undefined {
   if (!view) return undefined;
-  if (isSettingsView(view)) return { area: "settings", view };
   if (isAuditsView(view)) return { area: "audits", view };
   if (isConnectorAreaView(view)) return { area: "connectors", view };
   return undefined;
@@ -54,13 +50,10 @@ export function predictsInnerSidebar(
   access: WorkspaceAccess | undefined,
 ): boolean {
   if (!access || !view) return false;
-  if (view === "settings") return settingsRouteShowsInnerSidebar(view, access);
   if (view === "audits") return auditsRouteShowsInnerSidebar(view, search, access);
   const match = matchInnerSidebarShell(view);
   if (!match) return false;
   switch (match.area) {
-    case "settings":
-      return settingsRouteShowsInnerSidebar(match.view, access);
     case "audits":
       return auditsRouteShowsInnerSidebar(match.view, search, access);
     case "connectors":

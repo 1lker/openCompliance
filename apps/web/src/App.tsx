@@ -29,6 +29,8 @@ import { NOTIFICATIONS_DESCRIPTION, NotificationsAction } from "./notifications/
 import { useNotifications } from "./notifications/useNotifications";
 import { AdminInstallationNotice } from "./recovery/InstallationIdentityNotice";
 import { isPublicTrustCenterPath } from "./routes/paths";
+import { isSettingsView } from "./settings/sections";
+import SettingsShell from "./settings/SettingsShell";
 import { PublicAppearanceProvider } from "./routes/publicAppearance";
 import { createWorkspaceRouter, useRouteSessionAccess } from "./routes/router";
 import { ViewUnavailable, WorkspaceRouteOutlet } from "./routes/WorkspaceRouteOutlet";
@@ -258,6 +260,16 @@ function WorkspaceApp({
       ))
       || (view === "engagements" && (access?.role === "operator" || access?.role === "reviewer"))
     );
+  }
+
+  // Settings is a dialog over the page the person was on: its sections, and the pending frame while one loads, open in it.
+  const settingsDialogView = !notFound && access && !needsStartRedirect && !roleRestricted
+    && !(protectedView && (state.kind === "denied" || state.kind === "error"))
+    && (view === "settings" || isSettingsView(view))
+    ? view
+    : undefined;
+  if (settingsDialogView) {
+    content = <SettingsShell view={settingsDialogView}>{content}</SettingsShell>;
   }
 
   const shellBanners = (

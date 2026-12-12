@@ -25,29 +25,40 @@ export type SettingsSectionView = Extract<
   | "migrations"
 >;
 
+/**
+ * The three groups of the Settings dialog's list, in the order claude.ai groups its own Settings: who the workspace
+ * is and who is in it, how the product behaves, and the tools and data around it.
+ */
+export type SettingsSectionGroup = "workspace" | "behaviour" | "tools";
+
+export const SETTINGS_GROUP_ORDER: readonly SettingsSectionGroup[] = ["workspace", "behaviour", "tools"];
+
 export type SettingsSection = {
   readonly id: SettingsSectionId;
   readonly label: string;
   readonly view: SettingsSectionView;
+  readonly group: SettingsSectionGroup;
   readonly href: string;
 };
 
 const SECTION_DEFINITIONS: readonly Omit<SettingsSection, "href">[] = [
-  { id: "workspace", label: "Workspace", view: "setup-check" },
-  { id: "members", label: "Members", view: "members" },
-  { id: "api-tokens", label: "API tokens", view: "api-tokens" },
-  { id: "notifications", label: "Notifications", view: "notifications" },
-  { id: "program-scope", label: "Program scope", view: "program-scope" },
-  { id: "evidence-retention", label: "Evidence retention", view: "evidence-retention" },
-  { id: "activity", label: "Activity log", view: "activity" },
-  { id: "import", label: "Import", view: "migrations" },
+  { id: "workspace", label: "Workspace", view: "setup-check", group: "workspace" },
+  { id: "members", label: "Members", view: "members", group: "workspace" },
+  { id: "notifications", label: "Notifications", view: "notifications", group: "behaviour" },
+  { id: "program-scope", label: "Program scope", view: "program-scope", group: "behaviour" },
+  { id: "evidence-retention", label: "Evidence retention", view: "evidence-retention", group: "behaviour" },
+  { id: "api-tokens", label: "API tokens", view: "api-tokens", group: "tools" },
+  { id: "import", label: "Import", view: "migrations", group: "tools" },
+  { id: "activity", label: "Activity log", view: "activity", group: "tools" },
 ];
 
-/** Canonical Settings sections in IAN-601 order, resolving paths through `workspaceHref`. */
+/** Canonical Settings sections in the dialog's list order, resolving paths through `workspaceHref`. */
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = SECTION_DEFINITIONS.map((section) => ({
   ...section,
   href: workspaceHref(section.view),
 }));
+
+const SETTINGS_PATH = workspaceHref("settings");
 
 const SECTION_BY_VIEW: ReadonlyMap<string, SettingsSection> = new Map(
   SETTINGS_SECTIONS.map((section) => [section.view, section]),
@@ -82,11 +93,8 @@ export function firstAllowedSettingsHref(access: WorkspaceAccess): string | unde
   return firstAllowedSettingsSection(access)?.href;
 }
 
-/** True when this desktop Settings route renders the multi-section Settings inner sidebar. */
-export function settingsRouteShowsInnerSidebar(
-  view: SettingsSectionView | "settings",
-  access: WorkspaceAccess | undefined,
-): boolean {
-  if (!access || isRoleRestricted(access, view)) return false;
-  return visibleSettingsSections(access).length > 1;
+/** True when `pathname` is `/settings` or one of its sections, which open as the Settings dialog. */
+export function isSettingsPath(pathname: string): boolean {
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  return path === SETTINGS_PATH || path.startsWith(`${SETTINGS_PATH}/`);
 }

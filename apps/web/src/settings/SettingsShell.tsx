@@ -1,93 +1,88 @@
-import { useCallback, useMemo, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { parseMigrationsRoute } from "../migrations/route";
+import { viewSearchForLocation, workspaceHref } from "../routes/paths";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
-import { InnerNavLayout } from "../ui/layout/InnerNavLayout";
-import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostContext";
+import { PageHostProvider } from "../ui/layout/PageHostContext";
+import { SettingsDialog } from "../ui/SettingsDialog";
+import { startHref } from "../workspace-nav";
+import { readPageBehind } from "./pageBehind";
 import {
+  SETTINGS_GROUP_ORDER,
   settingsSectionForView,
   visibleSettingsSections,
   type SettingsSectionView,
 } from "./sections";
 
 export type SettingsShellProps = {
-  view: SettingsSectionView;
+  /** The Settings section on show, or `"settings"` while `/settings` resolves to the first one. */
+  view: SettingsSectionView | "settings";
   children: ReactNode;
 };
 
+const NO_BREADCRUMBS = [] as const;
+
+/** The rail's Settings item, or the compact top bar's navigation toggle when the rail is folded away. */
+function settingsItem(): HTMLElement | null {
+  const rail = document.querySelector<HTMLElement>(
+    `nav[aria-label="Workspace navigation"] a[href="${workspaceHref("settings")}"]`,
+  );
+  if (rail && rail.getClientRects().length > 0) return rail;
+  return document.querySelector<HTMLElement>(".workspace-compact-topbar button[aria-label=\"Open navigation\"]");
+}
+
 /**
- * Shared Settings frame for all 8 Settings sections (IAN-601, IAN-731):
- * - Desktop (`>= 1024 px`): Astryx inner sidebar (`InnerNavLayout`) beside `Page type="settings"`.
- * - Below `1024 px`: section picker rendered below `Page`'s header while preserving the active
- *   section `<h1>` and `Settings / <Section>` breadcrumbs; suppressed on Import sub-routes (`?new=1`, `?import=...`).
- * - Overrides page type to `"settings"`, sets area-down breadcrumbs (`Settings / <Section>`),
- *   and applies canonical Settings titles (`Workspace`, `Activity log`, `Import` on list).
+ * Settings opens as a dialog over the page the person was on (IAN-897). Every `/settings/<section>` address
+ * stays a route, so its access check, session read and Back/Forward history are the ones the sections always had;
+ * the page it opened over is drawn behind it, and closing returns to that page and its address. An address loaded
+ * directly opens over the workspace frame and closes to the workspace's start page.
+ *
+ * - The pane hosts the section's own `Page` as a settings page with the section's name as its title and no
+ *   breadcrumbs (the dialog says Settings, the list says which section).
+ * - Focus stays inside the dialog and goes back to the rail's Settings item when it closes.
  */
 export default function SettingsShell({ view, children }: SettingsShellProps): ReactNode {
   const { access, search, onNavigateSearch } = useWorkspaceRoute();
-  const currentSection = settingsSectionForView(view);
+  const currentSection = view === "settings" ? undefined : settingsSectionForView(view);
+  const [behind] = useState(readPageBehind);
+  const closing = useRef(false);
 
   const visibleSections = useMemo(
     () => (access ? visibleSettingsSections(access) : []),
     [access],
   );
 
-  const navGroups = useMemo(
-    () => [
-      {
-        id: "settings",
-        items: visibleSections.map((section) => ({
-          id: section.id,
-          label: section.label,
-          href: section.href,
-        })),
-      },
-    ],
-    [visibleSections],
-  );
-
-  const handleSelect = useCallback(
-    (id: string) => {
-      const selected = visibleSections.find((section) => section.id === id);
-      if (!selected || selected.id === currentSection.id) return;
-      onNavigateSearch(`?view=${selected.view}`);
-    },
-    [currentSection.id, onNavigateSearch, visibleSections],
-  );
-
   const isImportSubRoute = view === "migrations" && parseMigrationsRoute(search).kind !== "list";
+  const title = isImportSubRoute ? undefined : currentSection?.label;
 
-  const titleOverride = useMemo(() => {
-    if (view === "setup-check") return "Workspace";
-    if (view === "activity") return "Activity log";
-    if (view === "migrations" && !isImportSubRoute) return "Import";
-    return undefined;
-  }, [isImportSubRoute, view]);
+  const close = useCallback(() => {
+    if (closing.current) return;
+    closing.current = true;
+    const target = new URL(behind?.href ?? (access ? startHref(access) : "/"), window.location.origin);
+    onNavigateSearch(viewSearchForLocation(target.pathname, target.search), { hash: target.hash || undefined });
+  }, [access, behind, onNavigateSearch]);
 
-  const areaBreadcrumbs = useMemo<readonly BreadcrumbSegment[]>(
-    () => [
-      { label: "Settings", href: "/settings" },
-      { label: currentSection.label, href: currentSection.href },
-    ],
-    [currentSection.href, currentSection.label],
-  );
+  useEffect(() => () => {
+    if (!closing.current) return;
+    const restore = () => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      settingsItem()?.focus();
+    };
+    settingsItem()?.focus();
+    window.requestAnimationFrame(restore);
+  }, []);
 
   return (
-    <InnerNavLayout
-      kind="settings"
-      label="Settings sections"
-      heading="Settings"
-      groups={navGroups}
-      activeId={currentSection.id}
-      onSelect={handleSelect}
-      hideCompactPicker={isImportSubRoute}
+    <SettingsDialog
+      sections={visibleSections}
+      groupOrder={SETTINGS_GROUP_ORDER}
+      activeId={currentSection?.id}
+      pageBehind={behind?.copy ?? null}
+      initialSheetLevel={behind ? "list" : "section"}
+      onClose={close}
     >
-      <PageHostProvider
-        pageType="settings"
-        title={titleOverride}
-        areaBreadcrumbs={areaBreadcrumbs}
-      >
+      <PageHostProvider pageType="settings" title={title} areaBreadcrumbs={NO_BREADCRUMBS}>
         {children}
       </PageHostProvider>
-    </InnerNavLayout>
+    </SettingsDialog>
   );
 }
