@@ -11,7 +11,7 @@ import type { ControlListFormat, ControlListProblem } from "./transport";
 /** Matches `ControlListFile` / `ControlRow` in `control_register/starter_controls/import.rs`. */
 const CSV_IMPORT_EXAMPLE = [
   "title,objective,scope,review_interval,requirements",
-  "Database backups,Back up production data daily.,Production,quarterly,CC7.5",
+  "Database backups,Back up production data.,Production,quarterly,CC7.5",
 ].join("\n");
 
 const JSON_IMPORT_EXAMPLE = [

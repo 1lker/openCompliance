@@ -573,6 +573,9 @@ export default function ControlRegister({
             supporting={meta.length > 0 ? <InlineFacts items={meta} /> : undefined}
           >
             <InlineFacts tone="body">
+              {control.latestCheck && (
+                <InlineFact><CheckResultBadge result={control.latestCheck.result} /></InlineFact>
+              )}
               <InlineFact><ControlEvidenceState control={control} /></InlineFact>
               <InlineFact><NextReview control={control} /></InlineFact>
             </InlineFacts>
@@ -593,7 +596,7 @@ export default function ControlRegister({
     {
       key: "title",
       header: "Control",
-      width: proportional(3.1, { minWidth: 0 }),
+      width: proportional(2.5, { minWidth: 0 }),
       renderCell: (control) => {
         const meta = [
           registerEvidenceTypeLabel(control.evidenceCadence),
@@ -611,25 +614,25 @@ export default function ControlRegister({
     {
       key: "owner",
       header: "Owner",
-      width: proportional(1.7, { minWidth: 0 }),
+      width: proportional(1.4, { minWidth: 0 }),
       renderCell: (control) => <MemberPerson person={control.owner} operator={control.ownerActive} />,
     },
     {
       key: "latestCheck",
       header: "Latest check",
-      width: proportional(1.8, { minWidth: 0 }),
+      width: proportional(2.3, { minWidth: 0 }),
       renderCell: (control) => <LatestCheckCell control={control} />,
     },
     {
       key: "evidence",
       header: "Evidence",
-      width: proportional(1.9, { minWidth: 0 }),
+      width: proportional(2.1, { minWidth: 0 }),
       renderCell: (control) => <ControlEvidenceState control={control} />,
     },
     {
       key: "nextReview",
       header: "Next review",
-      width: proportional(1.6, { minWidth: 0 }),
+      width: proportional(1.8, { minWidth: 0 }),
       renderCell: (control) => <NextReview control={control} />,
     },
     {
