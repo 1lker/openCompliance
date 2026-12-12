@@ -1,5 +1,6 @@
 import type { Page, Route } from "@playwright/test";
 import type { components } from "../../src/generated/schema";
+import { apiDocument, documentVersion } from "./documents";
 import { person } from "./people";
 
 type EvidenceItem = components["schemas"]["EvidenceItem"];
@@ -223,15 +224,16 @@ export async function mockEvidenceItems(page: Page, writes: Write[] = [], option
     if (gone) return notFound(route);
     return route.fulfill({ json: { access: session, items: [...(options.items ?? evidenceItems), ...added], nextAfter: null } });
   });
+  const removalsLog = documentVersion({ version: 1, digest: `sha256:${"5c".repeat(32)}`, sizeBytes: 20411, contentType: "application/pdf",
+    fileName: "removals-q3.pdf", uploadedByMemberId: operator.memberId, uploadedAt: "2026-10-03T08:00:00Z" });
   await page.route("**/api/documents", (route) => route.fulfill({
-    json: { access: session, documents: [{ id: "9", title: "Q3 removals log" }], total: 1, nextBefore: null,
+    json: { access: session, documents: [apiDocument("9", "Q3 removals log", removalsLog)], total: 1, nextBefore: null,
       limits: { maxBytes: 8388608, contentTypes: ["application/pdf"] } },
   }));
   await page.route("**/api/documents/9", (route) => route.fulfill({
-    json: { access: session, document: { id: "9", title: "Q3 removals log" }, nextBefore: null,
+    json: { access: session, document: apiDocument("9", "Q3 removals log", removalsLog), nextBefore: null,
       limits: { maxBytes: 8388608, contentTypes: ["application/pdf"] },
-      versions: [{ version: 1, digest: `sha256:${"5c".repeat(32)}`, sizeBytes: 20411, contentType: "application/pdf",
-        fileName: "removals-q3.pdf", uploadedByMemberId: operator.memberId, uploadedAt: "2026-10-03T08:00:00Z" }] },
+      versions: [removalsLog] },
   }));
   return state;
 }
