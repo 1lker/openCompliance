@@ -1191,7 +1191,7 @@ test("lets an operator switch between mine, everyone, and no owner, filter by ki
   await expect(reviewRow.getByRole("checkbox")).toHaveCount(0);
   await expect(exceptionRow.getByRole("link", { name: "Branch protection exception", exact: true }))
     .toHaveAttribute("href", "/evidence?check=chk-failed-102&renew=9");
-  await expect(reviewRow.getByRole("link", { name: "Legacy settlement batch", exact: true }))
+  await expect(reviewRow.getByRole("link", { name: "Legacy settlement batch cannot be signed", exact: true }))
     .toHaveAttribute("href", "/risk-register?risk=29&tab=acceptance");
 
   // Participants, testers, reviewers, and control-owner-only internal members never see the scope switch.
