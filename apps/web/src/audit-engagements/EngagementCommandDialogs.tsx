@@ -10,7 +10,7 @@ import { clearToasts } from "../ui/feedback";
 import { formatDate, isOpenEnded } from "../ui/format";
 import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
 import { isValidIsoDate } from "./helpers";
-import type { AuditEngagement, EngagementReviewer } from "./types";
+import type { AuditEngagement, EngagementReviewer, ReviewSummary } from "./types";
 
 export type EngagementDialog = "release" | "extend" | "reopen" | "complete" | "revoke";
 
@@ -225,14 +225,44 @@ function releaseConsequence({ accessStartsOn, accessEndsOn }: AuditEngagement) {
     + "A release cannot be undone; revoke the engagement to end access.";
 }
 
+/** Live consequence copy for completing an engagement, naming any unresolved work before locking. */
+function completeConsequence(
+  engagement: AuditEngagement,
+  reviewSummary: ReviewSummary | undefined,
+  isReviewer: boolean,
+): string {
+  const flagged = reviewSummary?.flagged ?? engagement.flaggedItems ?? 0;
+  const openFollowUps = engagement.openFollowUps ?? 0;
+  const unreviewed = reviewSummary?.waitingForReview ?? engagement.itemsToReview;
+  const outstanding: string[] = [];
+  if (flagged > 0) {
+    outstanding.push(flagged === 1 ? "1 flagged item" : `${flagged} flagged items`);
+  }
+  if (openFollowUps > 0) {
+    outstanding.push(openFollowUps === 1 ? "1 open follow-up" : `${openFollowUps} open follow-ups`);
+  }
+  if (unreviewed > 0) {
+    outstanding.push(unreviewed === 1 ? "1 unreviewed item" : `${unreviewed} unreviewed items`);
+  }
+  const warning = outstanding.length > 0
+    ? `This engagement still has ${joinNames(outstanding)}. `
+    : "";
+  if (isReviewer) {
+    return `${warning}Completing ends your access immediately and makes selections and dispositions read-only. Only an operator can reopen it with a reason.`;
+  }
+  return `${warning}Selections and dispositions become read-only for everyone, and the audit team's access ends now. An operator can reopen it with a reason.`;
+}
+
 /**
  * The dialogs behind the engagement's header and More menu. Releasing, destructive and locking actions confirm with
  * their consequence.
  */
-export function EngagementCommandDialogs({ open, engagement, reviewers, menuTriggerRef, busy, error, onClose, onRelease, onExtend, onReopen, onComplete, onRevoke }: {
+export function EngagementCommandDialogs({ open, engagement, reviewers, reviewSummary, isReviewer = false, menuTriggerRef, busy, error, onClose, onRelease, onExtend, onReopen, onComplete, onRevoke }: {
   open?: EngagementDialog;
   engagement: AuditEngagement;
   reviewers?: readonly EngagementReviewer[];
+  reviewSummary?: ReviewSummary;
+  isReviewer?: boolean;
   menuTriggerRef?: RefObject<HTMLElement | null>;
   busy: boolean;
   error: string;
@@ -272,7 +302,7 @@ export function EngagementCommandDialogs({ open, engagement, reviewers, menuTrig
         isOpen={open === "complete"}
         onClose={onClose}
         title={`Complete ${engagement.title}?`}
-        description="Selections and dispositions become read-only for everyone, and the audit team's access ends now. An operator can reopen it with a reason."
+        description={completeConsequence(engagement, reviewSummary, isReviewer)}
         error={open === "complete" && error ? error : undefined}
         actionLabel="Complete engagement"
         actionVariant="primary"

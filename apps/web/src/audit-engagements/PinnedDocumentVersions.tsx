@@ -2,6 +2,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
+import { TextArea } from "@astryxdesign/core/TextArea";
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
@@ -13,12 +14,13 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, InlineFacts, InlineRow, Rows, TightStack, TruncatedMachineValue } from "../ui/layout";
-import { ReasonDialog } from "../ui/overlay/Dialogs";
+import { FormDialog } from "../ui/overlay/Dialogs";
 import { personName, personStatus } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { DispositionText } from "../ui/status/DispositionText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { meets } from "../workspace-session/capabilities";
+import { REASON_DESCRIPTION } from "./EngagementCommandDialogs";
 import {
   documentVersionSelectionKey,
   pinnedDocumentVersionLabel,
@@ -238,24 +240,34 @@ export default function PinnedDocumentVersions({
             );
           })}
         </Rows>
-        <ReasonDialog
+        <FormDialog
           isOpen={confirming !== undefined}
           onClose={closeWithdraw}
           title={confirming ? `Withdraw "${confirming.documentTitle}"?` : "Withdraw access?"}
-          consequence={confirming
-            ? `The reviewer can no longer download ${confirming.documentTitle}, version ${confirming.version}. Earlier exported handoff history remains immutable and this engagement records the withdrawal.`
-            : undefined}
-          reasonLabel="Reason"
-          reasonPlaceholder="Explain why access to this document version is being withdrawn"
-          reasonValue={reason}
-          onReasonChange={setReason}
-          reasonError={submitted ? reasonError : undefined}
-          actionLabel="Withdraw access"
-          actionVariant="destructive"
+          submitLabel="Withdraw access"
+          submitVariant="destructive"
+          autoFocusCancel
           isSubmitting={busy}
+          disabledReason={reasonError || undefined}
           error={dialogError || undefined}
           onSubmit={() => { if (confirming) void withdraw(confirming); }}
-        />
+        >
+          {confirming && (
+            <Text as="p">
+              The reviewer can no longer download {confirming.documentTitle}, version {confirming.version}. Earlier exported handoff history remains immutable and this engagement records the withdrawal.
+            </Text>
+          )}
+          <TextArea
+            label="Reason"
+            placeholder="Explain why access to this document version is being withdrawn"
+            description={REASON_DESCRIPTION}
+            value={reason}
+            onChange={setReason}
+            maxLength={TEXT_MAX}
+            isDisabled={busy}
+            status={submitted && reasonError ? { type: "error", message: reasonError } : undefined}
+          />
+        </FormDialog>
       </ContentStack>
     </Region>
   );

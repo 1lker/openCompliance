@@ -8,7 +8,8 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use sqlx::{Postgres, Transaction, types::Json as DbJson};
+use sqlx::{PgConnection, Postgres, Transaction, types::Json as DbJson};
+use utoipa::ToSchema;
 
 use crate::{capabilities::Capability, limits::ID_MAX};
 
@@ -22,7 +23,7 @@ pub const EVENT_DEDUPE_KEY_MAX: usize =
 
 /// Canonical notification category shared across `notification_events`, `in_app_notifications`,
 /// `member_notification_preferences`, and `notification_destinations.events`.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum NotificationCategory {
     AuditorFollowUps,
@@ -304,6 +305,19 @@ pub async fn emit(
     tx: &mut Transaction<'_, Postgres>,
     event: NewNotificationEvent,
 ) -> Result<Option<i64>, sqlx::Error> {
+    emit_in_connection(tx, event).await
+}
+
+/// Appends one notification event on a caller-owned transaction connection without opening a
+/// nested savepoint.
+///
+/// Use [`emit`] when holding a [`Transaction`]; use this helper only from store paths that
+/// already execute inside a caller's transaction on `&mut PgConnection` (for example bulk
+/// imported scanner findings).
+pub async fn emit_in_connection(
+    connection: &mut PgConnection,
+    event: NewNotificationEvent,
+) -> Result<Option<i64>, sqlx::Error> {
     sqlx::query_scalar(
         "INSERT INTO notification_events (
              workspace_id, event_kind, category, dedupe_key, batch_key, actor_member_id,
@@ -325,7 +339,7 @@ pub async fn emit(
     .bind(event.link_path)
     .bind(DbJson(event.recipient_scope))
     .bind(DbJson(event.payload))
-    .fetch_optional(&mut **tx)
+    .fetch_optional(connection)
     .await
 }
 

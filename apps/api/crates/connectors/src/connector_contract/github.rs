@@ -36,6 +36,19 @@ pub fn pull_request(requested_scope: &[String]) -> Option<NonZeroU64> {
     scope.rsplit_once(PULL_REQUEST_MARK)?.1.parse().ok()
 }
 
+/// SQL expression extracting the pull request number carried in a `github.change-approval`
+/// connector record's `run.requestedScope` (`["<owner>/<repo>#<number>"]`), or `NULL` when
+/// the record does not name a single pull request.
+pub fn pull_request_number_sql(alias: &str) -> String {
+    format!(
+        "(CASE WHEN jsonb_typeof({alias}.record->'run'->'requestedScope') = 'array' THEN \
+         CASE WHEN jsonb_array_length({alias}.record->'run'->'requestedScope') = 1 \
+         AND jsonb_typeof({alias}.record->'run'->'requestedScope'->0) = 'string' \
+         THEN substring({alias}.record->'run'->'requestedScope'->>0 FROM '#([1-9][0-9]*)$') \
+         END END)"
+    )
+}
+
 pub fn reason(error: Option<SourceError>) -> CoverageReason {
     match error {
         Some(SourceError::Authentication | SourceError::ScopeDenied) => {

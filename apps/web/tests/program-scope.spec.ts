@@ -147,10 +147,11 @@ test("records a scope entry with an exact canonical retry and reads older entrie
   const created = rows.getByRole("row").filter({ hasText: "Billing service" });
   await expect(created).toContainText("Active");
   await expect(created.locator(`time[datetime="${writes[0]!.inScopeFrom}"]`)).toBeVisible();
-  await page.getByRole("button", { name: "Load older scope entries" }).press("Enter");
+  const scopePages = page.getByRole("navigation", { name: "Scope entry pages" });
+  await scopePages.getByRole("button", { name: "Go to next page" }).press("Enter");
   await expect(rows.getByRole("row").filter({ hasText: entity.name })).toContainText("Organizational entity");
+  await scopePages.getByRole("button", { name: "Go to previous page" }).click();
   await expect(rows.getByRole("row").filter({ hasText: environment.name })).toContainText("Environment");
-  await expect(created).toBeVisible();
   expect(cursors.filter((cursor) => cursor !== null)).toEqual([environment.id]);
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
@@ -322,7 +323,7 @@ test("clears program scope on a mismatched or missing actor and blocks anonymous
   for (const absent of [false, true]) {
     omitAccess = absent;
     await expect(page.getByRole("table", { name: "Scope entries" })).toContainText(environment.name);
-    await page.getByRole("button", { name: "Load older scope entries" }).click();
+    await page.getByRole("navigation", { name: "Scope entry pages" }).getByRole("button", { name: "Go to next page" }).click();
     await expect(page.getByRole("heading", { name: "Program scope unavailable", exact: true })).toBeVisible();
     await expect(page.getByRole("table", { name: "Scope entries" })).toHaveCount(0);
     await expect(page.getByText(system.name, { exact: true })).toHaveCount(0);
@@ -745,7 +746,7 @@ test("opens a full-width register without a placeholder, links rows to their pee
   const peek = page.getByRole("dialog", { name: environment.name });
   await expect(peek).toBeVisible();
   await expect(peek.getByRole("heading", { name: "In-scope periods" })).toBeVisible();
-  await expect(peek.getByRole("heading", { name: "History" })).toBeVisible();
+  await expect(peek.getByRole("heading", { name: "History" })).toHaveCount(0);
   await expect(peek.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
   await expect(peek.getByRole("button", { name: `More actions for ${environment.name}` })).toBeVisible();
   await expect(page.locator('a[href="/settings/program-scope?entry=22"]')).toHaveAttribute("aria-current", "true");

@@ -18,7 +18,7 @@ import {
   type DocumentVersion,
   type EvidenceDocument,
 } from "../evidence-documents/transport";
-import { PeopleRecordField } from "../evidence-retention/PlaceLegalHoldDrawer";
+import { PeopleRecordField } from "../evidence-retention/PeopleRecordField";
 import { sameAccess } from "../shared/access";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";

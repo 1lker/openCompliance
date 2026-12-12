@@ -15,14 +15,15 @@ import {
   ContentStack,
   FilterBar,
   InlineFacts,
-  InlineRow,
   ItemLines,
   Page,
   PageFailure,
   RegisterTable,
 } from "../ui/layout";
+import { Mark } from "../ui/marks/Mark";
 import { personName } from "../ui/personName";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { vendorMark } from "./catalog";
 import {
   NO_TIER,
   VENDOR_STATUSES,
@@ -58,6 +59,7 @@ export function VendorList({
   overlays,
   recentlySavedRowId,
   onRecentlySavedEnd,
+  onAdd,
   onRetry,
   onRoute,
 }: {
@@ -70,6 +72,7 @@ export function VendorList({
   overlays?: ReactNode;
   recentlySavedRowId?: string | number | null;
   onRecentlySavedEnd?: () => void;
+  onAdd?: () => void;
   onRetry: () => void;
   onRoute: (next: Partial<VendorRoute>, replace?: boolean) => void;
 }) {
@@ -82,7 +85,7 @@ export function VendorList({
   const vendors = page?.vendors ?? [];
   const noun = route.view === "subprocessors" ? "subprocessors" : "vendors";
   const hasFilters = Boolean(route.search.trim())
-    || route.status.length > 0
+    || (route.view !== "subprocessors" && route.status.length > 0)
     || route.tier.length > 0
     || route.owner.length > 0;
   const pageNumber = route.before ? 2 : 1;
@@ -121,6 +124,15 @@ export function VendorList({
 
   // Below 640 px a heavy record's title links straight to its page so the user does not pass through two full screens (DESIGN.md 1.2).
   const rowHref = (vendor: Vendor) => (narrow ? vendorRecordHref(route, vendor.id) : vendorPeekHref(route, vendor.id));
+  const rowLead = (vendor: Vendor) => {
+    const link = (
+      <Link href={rowHref(vendor)} aria-current={route.peekId === vendor.id ? "true" : undefined}>
+        {vendor.name}
+      </Link>
+    );
+    const mark = vendorMark(vendor.catalogVendorId);
+    return mark ? <Mark kind={mark.kind} id={mark.id} lazy>{link}</Mark> : link;
+  };
 
   const narrowColumns: TableColumn<Vendor>[] = [{
     key: "vendor",
@@ -128,11 +140,7 @@ export function VendorList({
     width: proportional(1, { minWidth: 0 }),
     renderCell: (vendor) => (
       <ItemLines
-        lead={(
-          <Link href={rowHref(vendor)} aria-current={route.peekId === vendor.id ? "true" : undefined}>
-            {vendor.name}
-          </Link>
-        )}
+        lead={rowLead(vendor)}
         supporting={(
           <InlineFacts
             items={[
@@ -142,10 +150,14 @@ export function VendorList({
           />
         )}
       >
-        <InlineRow>
-          <VendorStatusText status={vendor.status} />
-          <ReviewDue vendor={vendor} prefix="Next review" />
-        </InlineRow>
+        <InlineFacts
+          tone="body"
+          items={[
+            <VendorStatusText key="status" status={vendor.status} />,
+            <ReviewDue key="review" vendor={vendor} prefix="Next review" />,
+            vendor.certificateExpiresOn ? <CertificateText key="cert" vendor={vendor} /> : false,
+          ]}
+        />
       </ItemLines>
     ),
   }];
@@ -161,11 +173,7 @@ export function VendorList({
         width: proportional(2.2, { minWidth: 0 }),
         renderCell: (vendor) => (
           <ItemLines
-            lead={(
-              <Link href={rowHref(vendor)} aria-current={route.peekId === vendor.id ? "true" : undefined}>
-                {vendor.name}
-              </Link>
-            )}
+            lead={rowLead(vendor)}
             supporting={(
               <InlineFacts
                 items={[
@@ -188,18 +196,21 @@ export function VendorList({
         width: proportional(2, { minWidth: 0 }),
         renderCell: (vendor) => (
           <ItemLines
-            lead={(
-              <Link href={rowHref(vendor)} aria-current={route.peekId === vendor.id ? "true" : undefined}>
-                {vendor.name}
-              </Link>
-            )}
+            lead={rowLead(vendor)}
             supporting={vendor.service}
           />
         ),
       },
       { key: "owner", header: "Owner", width: proportional(1.1, { minWidth: 0 }), renderCell: (vendor) => <VendorOwner vendor={vendor} /> },
       { key: "status", header: "Status", width: proportional(1, { minWidth: 0 }), renderCell: (vendor) => <VendorStatusText status={vendor.status} /> },
-      { key: "tier", header: "Tier", width: proportional(0.9, { minWidth: 0 }), renderCell: (vendor) => <Text>{vendor.tier ? tierLabels[vendor.tier] : "No tier"}</Text> },
+      {
+        key: "tier",
+        header: "Tier",
+        width: proportional(0.9, { minWidth: 0 }),
+        renderCell: (vendor) => (
+          <Text color={vendor.tier ? undefined : "secondary"}>{vendor.tier ? tierLabels[vendor.tier] : "No tier"}</Text>
+        ),
+      },
       { key: "review", header: "Next review", width: proportional(1.35, { minWidth: 0 }), renderCell: (vendor) => <ReviewDue vendor={vendor} /> },
       { key: "certificate", header: "Certificate", width: proportional(1.45, { minWidth: 0 }), renderCell: (vendor) => <CertificateText vendor={vendor} /> },
     ];
@@ -213,7 +224,15 @@ export function VendorList({
     <TabList
       role="tablist"
       value={route.view}
-      onChange={(value) => updateListRoute({ view: value === "subprocessors" ? "subprocessors" : "all", before: null, peekId: null })}
+      onChange={(value) => {
+        const nextView = value === "subprocessors" ? "subprocessors" : "all";
+        updateListRoute({
+          view: nextView,
+          ...(nextView === "subprocessors" ? { status: [] } : {}),
+          before: null,
+          peekId: null,
+        });
+      }}
       aria-label="Vendor lists"
     >
       <Tab id={allTabId} value="all" label="All vendors" panelId={panelId} />
@@ -233,15 +252,17 @@ export function VendorList({
         onChange={searchBox.onChange}
         onKeyDown={searchBox.onKeyDown}
       />
-      <MultiSelector
-        label="Status"
-        isLabelHidden
-        placeholder="Any status"
-        hasClear
-        value={route.status}
-        options={VENDOR_STATUSES.map((status) => ({ value: status, label: statusLabels[status] }))}
-        onChange={(values) => updateListRoute({ status: values as VendorStatus[], before: null })}
-      />
+      {route.view !== "subprocessors" && (
+        <MultiSelector
+          label="Status"
+          isLabelHidden
+          placeholder="Any status"
+          hasClear
+          value={route.status}
+          options={VENDOR_STATUSES.map((status) => ({ value: status, label: statusLabels[status] }))}
+          onChange={(values) => updateListRoute({ status: values as VendorStatus[], before: null })}
+        />
+      )}
       <MultiSelector
         label="Tier"
         isLabelHidden
@@ -347,10 +368,13 @@ export function VendorList({
             description={route.view === "subprocessors"
               ? "Vendors marked as subprocessors appear here once they are in use."
               : canManage
-                ? "Add the vendors you depend on."
+                ? "Start from the starter catalog or add a vendor to track its tier and reviews."
                 : isReviewer
                   ? "Vendors selected in your audit engagements appear here."
                   : "Vendors added to the register appear here."}
+            actions={route.view !== "subprocessors" && canManage && onAdd
+              ? <Button label="Add vendor" variant="secondary" onClick={onAdd} />
+              : undefined}
           />
         )}
       </ContentStack>

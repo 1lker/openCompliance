@@ -24,7 +24,7 @@ test("operator creates an engagement in a drawer with an access window and a lea
   await drawer.getByLabel("Engagement title").fill("FY2027 SOC 2 Type I");
   await chooseAuditType(page);
   await drawer.getByLabel("Audit period start").fill("2026-11-01");
-  await drawer.getByLabel("Audit period end").fill("2026-12-01");
+  await drawer.getByLabel("Audit period end").fill("2026-11-30");
   await drawer.getByLabel("Access starts").fill("2027-01-04");
   await drawer.getByLabel("Access ends").fill("2027-03-31");
   await drawer.getByRole("combobox", { name: /Lead reviewer/ }).click();

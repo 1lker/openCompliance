@@ -9,7 +9,7 @@ import {
   type SettingsSectionView,
 } from "./sections";
 
-const WORKSPACE_DESCRIPTION = "Workspace name, sign-in method, and connection status.";
+const WORKSPACE_DESCRIPTION = "Workspace identity, setup check, handoff signing, and restore drills.";
 
 export type SettingsShellProps = {
   view: SettingsSectionView;

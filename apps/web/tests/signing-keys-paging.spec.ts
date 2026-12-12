@@ -300,7 +300,7 @@ for (const { kind, reply } of outOfScopeSigningKeyReplies) {
     });
 
     await page.goto("/setup-check");
-    await page.getByRole("region", { name: "Full check", exact: true }).getByRole("button", { name: "Show all", exact: true }).click();
+    await page.getByRole("region", { name: "Setup check", exact: true }).getByRole("button", { name: "Show full check", exact: true }).click();
     const signInProbes = page.getByRole("list", { name: "Sign-in items" });
     await expect(signInProbes.getByText("Identity provider")).toBeVisible();
     await expect.poll(() => signingKeyReads).toBeGreaterThanOrEqual(1);

@@ -1575,6 +1575,7 @@ test("VendorRecord nested Review questionnaire and More actions group stays on o
     id: "19",
     name: "Untiered Relay",
     status: "proposed",
+    dataShared: "none",
     tier: null,
     tierAnswers: null,
     tierAssessedOn: null,

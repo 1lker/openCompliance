@@ -140,6 +140,8 @@ export type FrozenRiskEntry = components["schemas"]["FrozenRiskEntry"];
 export type RiskAssessmentMethod = components["schemas"]["RiskAssessmentMethod"];
 export type AuditFeedbackEvent = components["schemas"]["AuditFeedbackEvent"];
 export type AuditFeedbackKind = components["schemas"]["AuditFeedbackKind"];
+export type FollowUpTurnState = components["schemas"]["FollowUpTurnState"];
+export type FeedbackDocumentAttachment = components["schemas"]["FeedbackDocumentAttachment"];
 export type AuditFeedbackPage =
   paths["/api/audit-engagements/{id}/feedback"]["get"]["responses"][200]["content"]["application/json"];
 export type AuditFeedbackThread =
@@ -147,6 +149,10 @@ export type AuditFeedbackThread =
 export type WriteAuditFeedback =
   paths["/api/audit-engagements/{id}/feedback"]["post"]["requestBody"]["content"]["application/json"];
 export type AuditFeedbackAction = components["schemas"]["AuditFeedbackAction"];
+export type AuditEngagementListFilters = {
+  q?: string;
+  state?: EngagementState;
+};
 export type RecordedDisposition = components["schemas"]["RecordedDisposition"];
 /** `recordedBy` is absent from older releases, which send only the member ID. */
 export type ExternalReport = OptionalPeople<components["schemas"]["Report"], "recordedBy">;
