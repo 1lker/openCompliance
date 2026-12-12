@@ -4464,8 +4464,8 @@ async fn run_now_keeps_connection_healthy_on_per_repository_plan_or_feature_gaps
 
     // Scenario A: per-repository plan/feature refusals (code scanning 403 when GHAS is not
     // enabled, secret scanning 404 when the repository is public or secret scanning is disabled)
-    // still produce insufficient_evidence with source_unavailable on those rules without
-    // degrading the verified GitHub connection health.
+    // still produce insufficient_evidence with out_of_licence / source_unavailable on those rules
+    // without degrading the verified GitHub connection health.
     let code_alerts =
         "/repos/northwind/payments-api/code-scanning/alerts?state=open&ref=refs/heads/main";
     let secret_alerts =
@@ -4474,6 +4474,14 @@ async fn run_now_keeps_connection_healthy_on_per_repository_plan_or_feature_gaps
         github
             .refused
             .insert(code_alerts.to_owned(), StatusCode::FORBIDDEN);
+        github.refused_bodies.insert(
+            code_alerts.to_owned(),
+            json!({
+                "message": "Advanced Security must be enabled for this repository to use code scanning.",
+                "documentation_url": "https://docs.github.com/rest/code-scanning/code-scanning#list-code-scanning-alerts-for-a-repository",
+                "status": "403"
+            }),
+        );
         github
             .refused
             .insert(secret_alerts.to_owned(), StatusCode::NOT_FOUND);
@@ -4482,17 +4490,13 @@ async fn run_now_keeps_connection_healthy_on_per_repository_plan_or_feature_gaps
         .run_now(&test.operator, "operator", &test.workspace)
         .await;
     assert_eq!(status, StatusCode::OK, "{report}");
-    for rule_id in [
-        rules::CODE_SCANNING_CRITICAL_HIGH.id,
-        rules::SECRET_ALERTS_RESOLVED.id,
+    for (rule_id, reason) in [
+        (rules::CODE_SCANNING_CRITICAL_HIGH.id, "out_of_licence"),
+        (rules::SECRET_ALERTS_RESOLVED.id, "source_unavailable"),
     ] {
         let entry = repository_test(&report, rule_id);
         assert_eq!(entry["outcome"], "insufficient_evidence", "{report}");
-        assert_eq!(
-            entry["coverageReasons"],
-            json!(["source_unavailable"]),
-            "{report}"
-        );
+        assert_eq!(entry["coverageReasons"], json!([reason]), "{report}");
     }
     assert_eq!(
         github_inventory_health(&test.router, &test.operator).await,
@@ -4504,6 +4508,7 @@ async fn run_now_keeps_connection_healthy_on_per_repository_plan_or_feature_gaps
     // insufficient_evidence with source_unavailable while keeping connection health healthy.
     source.with(|github| {
         github.refused.clear();
+        github.refused_bodies.clear();
         github.security_and_analysis = Value::Null;
         github.configuration = None;
     });
