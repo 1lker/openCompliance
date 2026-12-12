@@ -36,7 +36,9 @@ use super::{
 pub(crate) const MAX_ARCHIVE_BYTES_SETTING: &str = "OPEN_COMPLIANCE_MIGRATION_MAX_ARCHIVE_BYTES";
 
 /// Optional deployment directory for staged chunked migration upload files.
-/// Defaults to an owner-only `0700` directory inside `std::env::temp_dir()`.
+/// Defaults to one fixed owner-only `0700` directory inside `std::env::temp_dir()`, so a staged
+/// upload survives an app restart within its session lifetime and the expiry sweep finds the
+/// files of sessions staged before an unclean stop.
 pub(crate) const UPLOAD_DIRECTORY_SETTING: &str = "OPEN_COMPLIANCE_MIGRATION_UPLOAD_DIRECTORY";
 
 /// Deployment configuration for staged chunked migration uploads.

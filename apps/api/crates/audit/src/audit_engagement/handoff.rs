@@ -51,7 +51,7 @@ use crate::{
 };
 
 const MAX_RECEIPT_TEXT_BYTES: i64 = 12 * 1024 * 1024;
-const MAX_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
+pub(crate) const MAX_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
 const MAX_FEEDBACK_EVENTS: i64 = 1_000;
 /// Response header naming the manifest digest the export history records.
 const PACKAGE_DIGEST_HEADER: header::HeaderName =
