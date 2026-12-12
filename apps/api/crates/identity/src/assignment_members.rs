@@ -106,14 +106,14 @@ pub async fn list(
         None => String::new(),
     };
     let mut members = sqlx::query_as::<_, AssignmentMember>(&format!(
-        "SELECT member.member_id, COALESCE(profile.display_name, '') AS display_name, member.role,
+        "SELECT member.member_id, COALESCE(profile.display_name, profile.contact_email, '') AS display_name, member.role,
                 profile.contact_email
          FROM workspace_members member
          LEFT JOIN workspace_member_profiles profile
            ON (profile.workspace_id, profile.member_id) = (member.workspace_id, member.member_id)
          WHERE member.workspace_id = $1 AND member.role = $2{capability_clause}
            AND ($3::text IS NULL OR member.member_id > $3)
-           AND (starts_with(member.member_id, $4) OR starts_with(lower(profile.display_name), lower($4)))
+           AND (starts_with(member.member_id, $4) OR starts_with(lower(COALESCE(profile.display_name, profile.contact_email, '')), lower($4)))
          ORDER BY member.member_id LIMIT $5"
     ))
     .bind(&access.workspace_id)

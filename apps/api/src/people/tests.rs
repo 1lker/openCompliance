@@ -34,6 +34,7 @@ async fn people_are_named_from_their_own_workspace_only() {
     for (space, member, role) in [
         (&workspace, "named", Role::Operator),
         (&workspace, "unnamed", Role::Reviewer),
+        (&workspace, "email-only", Role::Operator),
         (&workspace, "former", Role::Tester),
         (&other_workspace, "named", Role::Operator),
         (&other_workspace, "elsewhere", Role::Operator),
@@ -46,11 +47,13 @@ async fn people_are_named_from_their_own_workspace_only() {
         .await
         .unwrap();
     sqlx::query(
-        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
-         VALUES ($1, 'named', 'Priya Shah'), ($1, 'former', 'Marco Alvarez'),
-                ($2, 'named', 'Someone Else'), ($2, 'unnamed', 'Daniel Okafor'),
-                ($2, 'elsewhere', 'Lena Fischer')
-         ON CONFLICT (workspace_id, member_id) DO UPDATE SET display_name = EXCLUDED.display_name",
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name, contact_email)
+         VALUES ($1, 'named', 'Priya Shah', NULL), ($1, 'former', 'Marco Alvarez', NULL),
+                ($1, 'email-only', NULL, 'email-only@example.invalid'),
+                ($2, 'named', 'Someone Else', NULL), ($2, 'unnamed', 'Daniel Okafor', NULL),
+                ($2, 'elsewhere', 'Lena Fischer', NULL)
+         ON CONFLICT (workspace_id, member_id) DO UPDATE
+             SET display_name = EXCLUDED.display_name, contact_email = EXCLUDED.contact_email",
     )
     .bind(&workspace)
     .bind(&other_workspace)
@@ -66,6 +69,10 @@ async fn people_are_named_from_their_own_workspace_only() {
         (
             Some("unnamed"),
             json!({"id":"unnamed","displayName":"","active":true}),
+        ),
+        (
+            Some("email-only"),
+            json!({"id":"email-only","displayName":"email-only@example.invalid","active":true}),
         ),
         (
             Some("former"),

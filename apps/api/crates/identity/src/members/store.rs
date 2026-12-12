@@ -540,7 +540,7 @@ pub(crate) async fn page(
                 retention_due_at, tombstoned_at
          FROM (
              SELECT COALESCE(m.member_id, p.member_id) AS member_id,
-                    p.display_name, p.contact_email, m.role,
+                    COALESCE(p.display_name, p.contact_email) AS display_name, p.contact_email, m.role,
                     COALESCE(m.presets, '{}') AS presets,
                     CASE WHEN m.member_id IS NULL THEN p.deactivated_at END AS deactivated_at,
                     CASE WHEN m.member_id IS NULL THEN p.retention_due_at END AS retention_due_at,

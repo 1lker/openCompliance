@@ -53,7 +53,7 @@ macro_rules! person_sql {
         concat!(
             "CASE WHEN ", $member, " IS NULL THEN NULL ELSE jsonb_build_object(
                 'id', ", $member, ",
-                'displayName', COALESCE((SELECT profile.display_name FROM workspace_member_profiles profile
+                'displayName', COALESCE((SELECT COALESCE(profile.display_name, profile.contact_email) FROM workspace_member_profiles profile
                                          WHERE (profile.workspace_id, profile.member_id) = (", $workspace, ", ", $member, ")), ''),
                 'active', EXISTS (SELECT 1 FROM workspace_members belongs
                                   WHERE (belongs.workspace_id, belongs.member_id) = (", $workspace, ", ", $member, "))

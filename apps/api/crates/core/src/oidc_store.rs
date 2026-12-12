@@ -324,6 +324,38 @@ pub async fn member(
     .await
 }
 
+/// Records the display name (falling back to username or email) and contact email sent by the
+/// sign-in provider when the member profile does not already have one, leaving any administrator-
+/// or previously-recorded display name intact.
+pub async fn sync_sign_in_profile(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    display_name: Option<&str>,
+    contact_email: Option<&str>,
+) -> Result<(), sqlx::Error> {
+    if display_name.is_none() && contact_email.is_none() {
+        return Ok(());
+    }
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles
+             (workspace_id, member_id, display_name, contact_email, created_at)
+         VALUES ($1, $2, $3, $4, statement_timestamp())
+         ON CONFLICT (workspace_id, member_id) DO UPDATE SET
+             display_name = COALESCE(workspace_member_profiles.display_name, EXCLUDED.display_name),
+             contact_email = COALESCE(workspace_member_profiles.contact_email, EXCLUDED.contact_email)
+         WHERE workspace_member_profiles.display_name IS NULL
+            OR (workspace_member_profiles.contact_email IS NULL AND EXCLUDED.contact_email IS NOT NULL)",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(display_name)
+    .bind(contact_email)
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

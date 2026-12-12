@@ -13,11 +13,13 @@ use axum::{
 };
 use chrono::Utc;
 use openidconnect::{
-    Audience, AuthenticationContextClass, EmptyAdditionalClaims, IssuerUrl, Nonce,
-    PkceCodeChallenge, PkceCodeVerifier, StandardClaims, SubjectIdentifier,
+    Audience, AuthenticationContextClass, EmptyAdditionalClaims, EndUserEmail, EndUserName,
+    EndUserUsername, IssuerUrl, LocalizedClaim, Nonce, PkceCodeChallenge, PkceCodeVerifier,
+    StandardClaims, SubjectIdentifier,
     core::{CoreHmacKey, CoreIdToken, CoreIdTokenClaims, CoreJwsSigningAlgorithm},
     url::{Url, form_urlencoded},
 };
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::{PgPool, types::Json};
 use tokio::sync::Mutex;
@@ -202,9 +204,18 @@ struct ExpectedTokenExchange {
     response: String,
 }
 
+#[derive(Default, Clone)]
+struct IdpPersonClaims<'a> {
+    name: Option<&'a str>,
+    username: Option<&'a str>,
+    email: Option<&'a str>,
+    userinfo_json: Option<String>,
+}
+
 struct OidcIdpFixture {
     issuer: String,
     exchange: Arc<StdMutex<Option<ExpectedTokenExchange>>>,
+    userinfo: Arc<StdMutex<Option<String>>>,
     server: tokio::task::JoinHandle<()>,
 }
 
@@ -221,6 +232,8 @@ impl OidcIdpFixture {
         let discovery_issuer = issuer.clone();
         let exchange: Arc<StdMutex<Option<ExpectedTokenExchange>>> = Arc::new(StdMutex::new(None));
         let expected = exchange.clone();
+        let userinfo: Arc<StdMutex<Option<String>>> = Arc::new(StdMutex::new(None));
+        let expected_userinfo = userinfo.clone();
         let app = Router::new()
             .route(
                 "/realms/fixture/.well-known/openid-configuration",
@@ -230,6 +243,7 @@ impl OidcIdpFixture {
                             "issuer":"{discovery_issuer}",
                             "authorization_endpoint":"{discovery_issuer}/authorization",
                             "token_endpoint":"{discovery_issuer}/token",
+                            "userinfo_endpoint":"{discovery_issuer}/userinfo",
                             "jwks_uri":"{discovery_issuer}/keys",
                             "response_types_supported":["code"],
                             "subject_types_supported":["public"],
@@ -241,6 +255,15 @@ impl OidcIdpFixture {
             .route(
                 "/realms/fixture/keys",
                 get(|| async { json_response(r#"{"keys":[]}"#.to_owned()) }),
+            )
+            .route(
+                "/realms/fixture/userinfo",
+                get(move || async move {
+                    match expected_userinfo.lock().unwrap().take() {
+                        Some(body) => json_response(body),
+                        None => StatusCode::NOT_FOUND.into_response(),
+                    }
+                }),
             )
             .route(
                 "/realms/fixture/token",
@@ -276,6 +299,7 @@ impl OidcIdpFixture {
         Self {
             issuer,
             exchange,
+            userinfo,
             server,
         }
     }
@@ -291,14 +315,28 @@ impl OidcIdpFixture {
         }
     }
 
-    fn prepare(&self, challenge: &str, nonce: &str, subject: &str) {
+    fn prepare(&self, challenge: &str, nonce: &str, subject: &str, person: &IdpPersonClaims<'_>) {
         let now = Utc::now();
+        let mut standard = StandardClaims::new(SubjectIdentifier::new(subject.to_owned()));
+        if let Some(name) = person.name {
+            let mut localized = LocalizedClaim::new();
+            localized.insert(None, EndUserName::new(name.to_owned()));
+            standard = standard.set_name(Some(localized));
+        }
+        if let Some(username) = person.username {
+            standard = standard.set_preferred_username(Some(EndUserUsername::new(
+                username.to_owned(),
+            )));
+        }
+        if let Some(email) = person.email {
+            standard = standard.set_email(Some(EndUserEmail::new(email.to_owned())));
+        }
         let claims = CoreIdTokenClaims::new(
             IssuerUrl::new(self.issuer.clone()).unwrap(),
             vec![Audience::new(OIDC_CLIENT_ID.to_owned())],
             now + chrono::Duration::seconds(300),
             now - chrono::Duration::seconds(90),
-            StandardClaims::new(SubjectIdentifier::new(subject.to_owned())),
+            standard,
             EmptyAdditionalClaims {},
         )
         .set_nonce(Some(Nonce::new(nonce.to_owned())))
@@ -317,6 +355,7 @@ impl OidcIdpFixture {
             challenge: challenge.to_owned(),
             response,
         });
+        *self.userinfo.lock().unwrap() = person.userinfo_json.clone();
     }
 }
 
@@ -397,6 +436,22 @@ impl OidcTestEnv {
         return_to: Option<&str>,
         tampered_stored_return_to: Option<&str>,
     ) -> Response {
+        self.run_callback_with_claims(
+            subject,
+            return_to,
+            tampered_stored_return_to,
+            &IdpPersonClaims::default(),
+        )
+        .await
+    }
+
+    async fn run_callback_with_claims(
+        &self,
+        subject: &str,
+        return_to: Option<&str>,
+        tampered_stored_return_to: Option<&str>,
+        person: &IdpPersonClaims<'_>,
+    ) -> Response {
         let mut form = form_urlencoded::Serializer::new(String::new());
         form.append_pair("workspaceId", &self.workspace);
         if let Some(target) = return_to {
@@ -449,7 +504,7 @@ impl OidcTestEnv {
             assert_eq!(updated.rows_affected(), 1);
         }
 
-        self.fixture.prepare(&challenge, &nonce, subject);
+        self.fixture.prepare(&challenge, &nonce, subject, person);
         let mut callback_query = form_urlencoded::Serializer::new(String::new());
         callback_query.append_pair("state", &state);
         callback_query.append_pair("code", "fixture-code");
@@ -463,6 +518,48 @@ impl OidcTestEnv {
             )
             .await
             .unwrap()
+    }
+
+    async fn sign_in_with_claims(&self, subject: &str, person: &IdpPersonClaims<'_>) -> String {
+        let response = self
+            .run_callback_with_claims(subject, None, None, person)
+            .await;
+        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        response
+            .headers()
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .find_map(|cookie| {
+                let pair = cookie.split(';').next()?;
+                pair.starts_with("oc_loopback_session=")
+                    .then(|| pair.to_owned())
+            })
+            .expect("OIDC callback must set a session cookie")
+    }
+
+    async fn api_json(&self, path: &str, cookie: &str, body: Option<Value>) -> (StatusCode, Value) {
+        let mut request = if body.is_some() {
+            Request::post(path)
+                .header(header::ORIGIN, OIDC_ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+        } else {
+            Request::get(path)
+        };
+        request = request.header(header::COOKIE, cookie);
+        let body = body.map_or_else(Body::empty, |value| Body::from(value.to_string()));
+        let response = self
+            .router
+            .clone()
+            .oneshot(request.body(body).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        let parsed = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        (status, parsed)
     }
 
     async fn complete(
@@ -654,4 +751,253 @@ async fn oidc_callback_access_ended_redirect_sets_no_referrer() {
             .iter()
             .any(|c| c.starts_with("oc_loopback_session="))
     );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB the test may switch to another sign-in mode"]
+async fn oidc_sign_in_names_people_across_records_falling_back_to_username_then_email() {
+    let _serial = PURGE_POLICY_DB.lock().await;
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL",
+    )
+    .await;
+    let env = OidcTestEnv::new(pool).await;
+
+    for (member, subject) in [
+        ("op-username", "sub-username"),
+        ("op-email", "sub-email"),
+        ("op-named", "sub-named"),
+        ("op-admin-set", "sub-admin-set"),
+        ("op-userinfo", "sub-userinfo"),
+    ] {
+        env.seed_member(member, crate::access::Role::Operator, subject)
+            .await;
+    }
+
+    // Administrator-set profile must not be overwritten by a bare provider username.
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name, created_by_member_id)
+         VALUES ($1, 'op-admin-set', 'Admin Named', 'op-named')",
+    )
+    .bind(&env.workspace)
+    .execute(&env.pool)
+    .await
+    .unwrap();
+
+    // 1. Provider sends no name claim, only preferred_username and email -> falls back to username.
+    let username_cookie = env
+        .sign_in_with_claims(
+            "sub-username",
+            &IdpPersonClaims {
+                name: None,
+                username: Some("ilker"),
+                email: Some("ilker@example.invalid"),
+                userinfo_json: None,
+            },
+        )
+        .await;
+
+    // 2. Provider sends neither name nor preferred_username, only email -> falls back to email.
+    let email_cookie = env
+        .sign_in_with_claims(
+            "sub-email",
+            &IdpPersonClaims {
+                name: None,
+                username: None,
+                email: Some("email-only@example.invalid"),
+                userinfo_json: None,
+            },
+        )
+        .await;
+
+    // 3. Provider sends full name -> name wins over username and email.
+    let _named_cookie = env
+        .sign_in_with_claims(
+            "sub-named",
+            &IdpPersonClaims {
+                name: Some("Priya Shah"),
+                username: Some("pshah"),
+                email: Some("priya@example.invalid"),
+                userinfo_json: None,
+            },
+        )
+        .await;
+
+    // 4. Existing admin-set display name stays intact; missing contact_email is filled in.
+    let _admin_set_cookie = env
+        .sign_in_with_claims(
+            "sub-admin-set",
+            &IdpPersonClaims {
+                name: None,
+                username: Some("admin-user"),
+                email: Some("admin-set@example.invalid"),
+                userinfo_json: None,
+            },
+        )
+        .await;
+
+    // 5. ID token omits person claims; UserInfo supplies preferred_username.
+    let _userinfo_cookie = env
+        .sign_in_with_claims(
+            "sub-userinfo",
+            &IdpPersonClaims {
+                name: None,
+                username: None,
+                email: None,
+                userinfo_json: Some(
+                    r#"{"sub":"sub-userinfo","preferred_username":"from-userinfo"}"#.to_owned(),
+                ),
+            },
+        )
+        .await;
+
+    // Create a Program scope entry as op-username and verify entry history names them ("ilker").
+    let (status, created_scope) = env
+        .api_json(
+            "/api/program/scope",
+            &username_cookie,
+            Some(json!({
+                "workspaceId": env.workspace,
+                "memberId": "op-username",
+                "requestId": "oidc-scope-1",
+                "kind": "system",
+                "name": "Payments API",
+                "description": "Processes card payments."
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created_scope}");
+    let scope_id = created_scope["entry"]["id"].as_str().unwrap();
+
+    let (status, scope_detail) = env
+        .api_json(
+            &format!("/api/program/scope/{scope_id}"),
+            &username_cookie,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{scope_detail}");
+    assert_eq!(
+        scope_detail["periods"][0]["enteredBy"]["displayName"],
+        "ilker",
+        "scope entry history must name the sign-in username: {scope_detail}"
+    );
+
+    // Create a Program scope entry as op-email and verify entry history falls back to email.
+    let (status, email_scope) = env
+        .api_json(
+            "/api/program/scope",
+            &email_cookie,
+            Some(json!({
+                "workspaceId": env.workspace,
+                "memberId": "op-email",
+                "requestId": "oidc-scope-2",
+                "kind": "environment",
+                "name": "Production",
+                "description": "Production cluster."
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{email_scope}");
+    let email_scope_id = email_scope["entry"]["id"].as_str().unwrap();
+    let (status, email_scope_detail) = env
+        .api_json(
+            &format!("/api/program/scope/{email_scope_id}"),
+            &email_cookie,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{email_scope_detail}");
+    assert_eq!(
+        email_scope_detail["periods"][0]["enteredBy"]["displayName"],
+        "email-only@example.invalid",
+        "scope entry history must fall back to email when name and username are absent: {email_scope_detail}"
+    );
+
+    // Seed a decided GitHub repository and verify repository decision names op-username ("ilker").
+    sqlx::query(
+        "INSERT INTO github_repositories (
+             workspace_id, installation_id, repository_id, full_name, accessible,
+             decision, scope_entry_id, decided_name, decided_by_member_id, decided_at
+         )
+         VALUES ($1, 77, 1001, 'example/payments', true, 'selected', $2::bigint, 'example/payments', 'op-username', statement_timestamp())",
+    )
+    .bind(&env.workspace)
+    .bind(scope_id)
+    .execute(&env.pool)
+    .await
+    .unwrap();
+    let mut conn = env.pool.acquire().await.unwrap();
+    let repo_report = crate::github_repositories::report(&mut conn, &env.workspace, 77)
+        .await
+        .unwrap();
+    let repo_json = serde_json::to_value(&repo_report).unwrap();
+    assert_eq!(repo_json["repositories"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        repo_json["repositories"][0]["decidedBy"]["displayName"],
+        "ilker",
+        "repository decision must name the sign-in username: {repo_json}"
+    );
+
+    // Verify the assignment member picker (used by the create-controls wizard Owner step).
+    let (status, picker) = env
+        .api_json(
+            &format!(
+                "/api/workspace/members?workspaceId={}&memberId=op-username&role=operator",
+                env.workspace
+            ),
+            &username_cookie,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{picker}");
+    let by_id: BTreeMap<&str, (&str, Option<&str>)> = picker["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| {
+            (
+                entry["memberId"].as_str().unwrap(),
+                (
+                    entry["displayName"].as_str().unwrap(),
+                    entry["contactEmail"].as_str(),
+                ),
+            )
+        })
+        .collect();
+    assert_eq!(
+        by_id.get("op-username"),
+        Some(&("ilker", Some("ilker@example.invalid")))
+    );
+    assert_eq!(
+        by_id.get("op-email"),
+        Some(&("email-only@example.invalid", Some("email-only@example.invalid")))
+    );
+    assert_eq!(
+        by_id.get("op-named"),
+        Some(&("Priya Shah", Some("priya@example.invalid")))
+    );
+    assert_eq!(
+        by_id.get("op-admin-set"),
+        Some(&("Admin Named", Some("admin-set@example.invalid")))
+    );
+    assert_eq!(by_id.get("op-userinfo"), Some(&("from-userinfo", None)));
+
+    // Verify the Members directory reflects the same fallback names.
+    let (status, directory) = env.api_json("/api/members", &username_cookie, None).await;
+    assert_eq!(status, StatusCode::OK, "{directory}");
+    let dir_names: BTreeMap<&str, Option<&str>> = directory["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| (entry["memberId"].as_str().unwrap(), entry["displayName"].as_str()))
+        .collect();
+    assert_eq!(dir_names.get("op-username"), Some(&Some("ilker")));
+    assert_eq!(
+        dir_names.get("op-email"),
+        Some(&Some("email-only@example.invalid"))
+    );
+    assert_eq!(dir_names.get("op-named"), Some(&Some("Priya Shah")));
+    assert_eq!(dir_names.get("op-admin-set"), Some(&Some("Admin Named")));
+    assert_eq!(dir_names.get("op-userinfo"), Some(&Some("from-userinfo")));
 }
