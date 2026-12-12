@@ -4,7 +4,6 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { readinessWords } from "../framework-packs/Readiness";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import {
@@ -35,9 +34,18 @@ export default function OverviewSection({
   const hasSoa = Boolean(soaSummary.latestApproved || soaSummary.activeDraft);
   const gapsNeedSoaSetup = !hasSoa && gaps.length === 0;
 
-  const readinessValue = !packActivated || !readiness
+  const readinessFigure = packActivated && readiness ? readiness.figure : undefined;
+  const readinessLead = !readinessFigure
     ? "Pack not active"
-    : readinessWords(readiness.figure, "long");
+    : readinessFigure.percent === null || readinessFigure.percent === undefined
+      ? "No requirement applies"
+      : `${readinessFigure.percent}% ready`;
+  const readinessCountLine = readinessFigure && readinessFigure.percent !== null && readinessFigure.percent !== undefined
+    ? `${readinessFigure.met} of ${readinessFigure.applicable} requirements met`
+    : undefined;
+  const readinessDueSoonLine = readinessFigure && readinessFigure.dueSoon > 0
+    ? `${readinessFigure.dueSoon} due soon`
+    : undefined;
 
   const clausesApplicable = readiness ? readiness.clausesSummary.total - readiness.clausesSummary.notApplicable : 0;
   const annexAApplicable = readiness ? readiness.annexASummary.total - readiness.annexASummary.notApplicable : 0;
@@ -130,7 +138,13 @@ export default function OverviewSection({
       <Facts placement="page" aria-label="ISO 27001 ISMS summary">
         <MetadataListItem label="ISO 27001 readiness">
           <TightStack>
-            <Text hasTabularNumbers>{readinessValue}</Text>
+            <Text hasTabularNumbers>{readinessLead}</Text>
+            {readinessCountLine && (
+              <Text type="supporting" color="secondary" hasTabularNumbers>{readinessCountLine}</Text>
+            )}
+            {readinessDueSoonLine && (
+              <Text type="supporting" color="secondary" hasTabularNumbers>{readinessDueSoonLine}</Text>
+            )}
             {packActivated && readiness && (
               <>
                 <Text type="supporting" color="secondary" hasTabularNumbers>

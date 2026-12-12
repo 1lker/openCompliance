@@ -76,10 +76,10 @@ function catalogueSearch(q: string, state: StateFilter, peekPack?: string): stri
 }
 
 const COLUMN_WIDTHS = {
-  title: proportional(3.5, { minWidth: 0 }),
-  status: proportional(1.9, { minWidth: 0 }),
-  readiness: proportional(1.1, { minWidth: 0 }),
-  coverage: proportional(1.5, { minWidth: 0 }),
+  title: proportional(3.2, { minWidth: 0 }),
+  status: proportional(1.5, { minWidth: 0 }),
+  readiness: proportional(1.2, { minWidth: 0 }),
+  coverage: proportional(2.1, { minWidth: 0 }),
   actions: pixel(88),
 } as const;
 
@@ -333,7 +333,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange }: Pic
       items={[
         formatPackEdition(pack),
         `${pack.requirementCount} requirements`,
-        <OriginLabel key="origin" pack={pack} />,
+        (pack.origin === "custom" || pack.assignedIdentifiers) && <OriginLabel key="origin" pack={pack} />,
       ]}
     />
   );

@@ -2112,7 +2112,8 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
 
   // Part D: Operator sees reviewer dispositions separately on /iso-27001?section=overview without merging into org readiness
   await page.goto("/iso-27001?section=overview");
-  await expect(page.getByLabel("ISO 27001 ISMS summary")).toContainText("0% ready · 0 of 100 requirements met");
+  await expect(page.getByLabel("ISO 27001 ISMS summary")).toContainText("0% ready");
+  await expect(page.getByLabel("ISO 27001 ISMS summary")).toContainText("0 of 100 requirements met");
   const dispTable = page.getByRole("table", { name: "External reviewer dispositions" });
   await expect(dispTable).toBeVisible();
   await expect(dispTable).toContainText("ISO/IEC 27001:2022 SoA v1");
@@ -2559,7 +2560,8 @@ test("AC 6 & C5.1-C5.4: Unified gaps filtering and ISO 27001 framework journey (
 
   // Overview keeps canonical readiness summary without redundant ISO pack self-links.
   await page.goto("/iso-27001?section=overview");
-  await expect(page.getByLabel("ISO 27001 ISMS summary")).toContainText("0% ready · 0 of 100 requirements met");
+  await expect(page.getByLabel("ISO 27001 ISMS summary")).toContainText("0% ready");
+  await expect(page.getByLabel("ISO 27001 ISMS summary")).toContainText("0 of 100 requirements met");
   await expect(page.getByRole("link", { name: "Open ISO 27001 pack", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Open ISO 27001 pack" })).toHaveCount(0);
 

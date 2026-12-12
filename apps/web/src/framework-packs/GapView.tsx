@@ -174,23 +174,32 @@ function buildTree(requirements: Requirement[], keep: Set<string>, selected: str
     const nested = children.get(requirement.identifier);
     const controlCount = requirement.controls.length;
     const controlCountLabel = `${controlCount} ${controlCount === 1 ? "control" : "controls"}`;
+    const status = requirement.state === "no_control"
+      ? <CoverageText coverage="no_control" />
+      : requirement.state === "mapped" && requirement.readiness
+        ? (
+          <ReadinessText
+            state={requirement.readiness}
+            detail={narrow ? undefined : (
+              <Text as="span" hasTabularNumbers>
+                {requirement.readiness === "not_met" ? treeNotMetDetail(requirement) : controlCountLabel}
+              </Text>
+            )}
+          />
+        )
+        : requirement.state === "mapped"
+          ? <Text type="supporting" hasTabularNumbers>{controlCountLabel}</Text>
+          : undefined;
     return {
       id: requirement.identifier,
-      label: <Text><MachineText as="span">{requirement.identifier}</MachineText> {requirement.title}</Text>,
-      endContent: requirement.state === "no_control" ? <CoverageText coverage="no_control" />
-        : requirement.state === "mapped" && requirement.readiness
-          ? (
-            <ReadinessText
-              state={requirement.readiness}
-              detail={narrow ? undefined : (
-                <Text as="span" hasTabularNumbers>
-                  {requirement.readiness === "not_met" ? treeNotMetDetail(requirement) : controlCountLabel}
-                </Text>
-              )}
-            />
-          )
-          : requirement.state === "mapped" ? <Text type="supporting" hasTabularNumbers>{controlCountLabel}</Text>
-            : undefined,
+      label: status ? (
+        <TightStack>
+          <Text><MachineText as="span">{requirement.identifier}</MachineText> {requirement.title}</Text>
+          {status}
+        </TightStack>
+      ) : (
+        <Text><MachineText as="span">{requirement.identifier}</MachineText> {requirement.title}</Text>
+      ),
       isSelected: requirement.identifier === selected,
       isExpanded: true,
       onClick: () => open(requirement.identifier),
@@ -202,10 +211,9 @@ function buildTree(requirements: Requirement[], keep: Set<string>, selected: str
 
 /**
  * A mapped control's evidence today: its freshness, the required documents not collected, then its pinned checks,
- * the worst outcome first. An excluded control is not judged, so it shows none. On a narrow row they are the facts of
- * one line, wrapping when they must.
+ * the worst outcome first. An excluded control is not judged, so it shows none.
  */
-function ControlEvidenceText({ control, inline = false }: { control: MappedControl; inline?: boolean }) {
+function ControlEvidenceText({ control }: { control: MappedControl }) {
   const { evidence } = control;
   if (!evidence || control.applicability === "excluded") return <Text type="supporting" color="secondary">Not counted</Text>;
   const freshness = evidence.evidenceNotDefined
@@ -213,18 +221,7 @@ function ControlEvidenceText({ control, inline = false }: { control: MappedContr
     : <FreshnessText state={evidence.freshness.state} date={evidence.freshness.date} />;
   const documents = <DocumentsNotCollectedText count={evidence.documentsNotCollected} />;
   const checks = <PinnedChecksText {...evidence.checks} />;
-  if (!inline) return <TightStack>{freshness}{documents}{checks}</TightStack>;
-  const pinned = evidence.checks.passed + evidence.checks.failed + evidence.checks.insufficientEvidence + evidence.checks.notReported > 0;
-  return (
-    <InlineFacts
-      tone="body"
-      items={[
-        freshness,
-        evidence.documentsNotCollected > 0 && documents,
-        pinned && checks,
-      ]}
-    />
-  );
+  return <TightStack>{freshness}{documents}{checks}</TightStack>;
 }
 
 function MappedControls({ requirement, onMap, onOpenControl }: {
@@ -286,7 +283,7 @@ function MappedControls({ requirement, onMap, onOpenControl }: {
                     personStatus(control.owner),
                   ]}
                 />
-                <ControlEvidenceText control={control} inline />
+                <ControlEvidenceText control={control} />
               </TightStack>
             ),
           },
