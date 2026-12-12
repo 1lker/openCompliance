@@ -172,7 +172,7 @@ test("aborts a held export after switching statements and clears detail on a per
   await expect(page.getByText("Download started.", { exact: true })).toHaveCount(0);
 
   await page.getByRole("navigation", { name: "Statement navigation" })
-    .getByRole("link", { name: "Statement of Applicability" }).click();
+    .getByRole("link", { name: "Applicability statements" }).click();
   await openStatementRecord(page, statement);
   await page.getByRole("button", { name: "Export statement", exact: true }).click();
   await page.getByRole("dialog", { name: "Export statement" }).getByRole("button", { name: "Download JSON", exact: true }).click();

@@ -733,6 +733,74 @@ test("arrival back link restores exact filtered, paged, scrolled register and cl
   await expect(arrivalNav).toHaveCount(0);
 });
 
+test("arrival back link stays on the arrival page only and clears on the next in-area navigation (IAN-772)", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  await mockReadiness(page, operator);
+  await page.route("**/api/my-work*", (route) => route.fulfill({ json: homeMyWork }));
+  await mockControl16(page);
+
+  const arrivalNav = page.getByRole("navigation", { name: "Back to previous location", exact: true });
+  const readOriginState = () =>
+    page.evaluate(() => (window.history.state as { ocArrivalOrigin?: unknown } | null)?.ocArrivalOrigin);
+
+  // 1. Settings › Workspace -> Manage connectors (/connectors) -> AWS (/aws): clears on second click.
+  await page.goto("/settings/workspace");
+  await expect(page.getByRole("heading", { level: 1, name: "Workspace", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Show all", exact: true }).click();
+  await page.getByRole("link", { name: "Manage connectors", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/connectors");
+  await expect(arrivalNav).toBeVisible();
+  await expect(arrivalNav).toContainText("Settings · Workspace");
+
+  await page.getByRole("link", { name: /^AWS\b/ }).first().click();
+  const openConn = page.getByRole("link", { name: "Open connection", exact: true });
+  if (await openConn.isVisible().catch(() => false)) {
+    await openConn.click();
+  }
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/aws");
+  await expect(page.getByRole("heading", { level: 1, name: "AWS", exact: true })).toBeVisible();
+  await expect(arrivalNav).toHaveCount(0);
+  expect(await readOriginState()).toBeUndefined();
+
+  // 2. AWS -> Open Workspace settings (/settings/workspace) -> Members (/settings/members): clears on sidebar click.
+  await page.getByRole("link", { name: "Open Workspace settings", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/settings/workspace");
+  await expect(arrivalNav).toBeVisible();
+  await expect(arrivalNav).toContainText("AWS");
+
+  await page
+    .getByRole("navigation", { name: "Settings sections", exact: true })
+    .getByRole("link", { name: "Members", exact: true })
+    .click();
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/settings/members");
+  await expect(page.getByRole("heading", { level: 1, name: "Members", exact: true })).toBeVisible();
+  await expect(arrivalNav).toHaveCount(0);
+  expect(await readOriginState()).toBeUndefined();
+
+  // 3. Home -> Open item (/controls/16) keeps arrival across same-record tab switch, clears on Controls breadcrumb.
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Open item", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/controls/);
+  await expect(page.getByRole("heading", { level: 1, name: reviewControl.title, exact: true })).toBeVisible();
+  await expect(arrivalNav).toBeVisible();
+  await expect(arrivalNav).toContainText("Home · Needs attention");
+
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("tab")).toBe("details");
+  await expect(arrivalNav).toBeVisible();
+  await expect(arrivalNav).toContainText("Home · Needs attention");
+
+  await page
+    .getByRole("navigation", { name: "Control navigation", exact: true })
+    .getByRole("link", { name: "Controls", exact: true })
+    .click();
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/controls");
+  await expect(page.getByRole("heading", { level: 1, name: "Controls", exact: true })).toBeVisible();
+  await expect(arrivalNav).toHaveCount(0);
+  expect(await readOriginState()).toBeUndefined();
+});
+
 test("opening Upload evidence from Home while ControlPeek is open clears ?peek= and closing submission does not re-pop ControlPeek", async ({ page }) => {
   await mockOperatorWorkspace(page);
   await mockReadiness(page, operator);

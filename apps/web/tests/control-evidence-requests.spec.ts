@@ -750,11 +750,12 @@ test("the focused evidence request page opens under a breadcrumb with header act
   await expect(crumbs.getByRole("link", { name: control.title, exact: true })).toHaveAttribute("href", `/controls?control=${control.id}`);
 
   const header = page.locator("header").filter({ has: title });
-  await expect(header).toContainText(open.prompt);
+  await expect(header).not.toContainText(open.prompt);
   await expect(header.getByRole("button", { name: "Submit evidence", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Reassign", exact: true })).toHaveCount(0);
 
   const region = page.getByRole("region", { name: "Evidence request", exact: true });
+  await expect(region).toContainText(open.prompt);
   const facts = region.locator("dl").first();
   await expect(facts.getByRole("term")).toHaveText(["Status", "Control", "Assignee", "Requested"]);
   await expect(facts.getByText(priya.displayName)).toContainText("2 Dec 2026, 01:23 UTC");
