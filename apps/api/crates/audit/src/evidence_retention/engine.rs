@@ -3515,6 +3515,13 @@ pub async fn run_manual(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    let scoped_classes: &[EvidenceRetentionClass] = match input.evidence_class.as_ref() {
+        Some(class) => std::slice::from_ref(class),
+        None => &EvidenceRetentionClass::ALL,
+    };
+    for &class in scoped_classes {
+        super::require_class_read_access(&member, class)?;
+    }
     if !valid_id(&input.request_id) {
         return Err(invalid());
     }
