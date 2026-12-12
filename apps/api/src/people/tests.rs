@@ -690,7 +690,8 @@ async fn email_only_profile_falls_back_across_members_assignments_activity_and_a
     );
 
     // 2. GET /api/members (unfiltered + search).
-    let (status, directory) = call(&app, "/api/members?search=fallback-only", Some(&admin), None).await;
+    let (status, directory) =
+        call(&app, "/api/members?search=fallback-only", Some(&admin), None).await;
     assert_eq!(status, StatusCode::OK, "{directory}");
     let members = directory["members"].as_array().unwrap();
     assert_eq!(members.len(), 1, "{directory}");
@@ -724,10 +725,15 @@ async fn email_only_profile_falls_back_across_members_assignments_activity_and_a
     assert_eq!(status, StatusCode::OK, "{activity}");
     let events = activity["events"].as_array().unwrap();
     assert!(
-        events
-            .iter()
-            .any(|event| event["actor"]["id"] == "m-fallback"
-                && event["actor"]["displayName"] == "fallback-only@example.invalid"),
+        events.iter().any(|event| {
+            let person = if event["actor"].is_object() {
+                &event["actor"]
+            } else {
+                &event["member"]
+            };
+            person["id"] == "m-fallback"
+                && person["displayName"] == "fallback-only@example.invalid"
+        }),
         "Workspace Activity search must find email-only profile by fallback email: {activity}"
     );
 
@@ -762,11 +768,11 @@ async fn email_only_profile_falls_back_across_members_assignments_activity_and_a
     .await;
     assert_eq!(status, StatusCode::OK, "{detail}");
     assert_eq!(
-        detail["createdBy"]["displayName"], "fallback-only@example.invalid",
+        detail["engagement"]["createdBy"]["displayName"], "fallback-only@example.invalid",
         "{detail}"
     );
     assert_eq!(
-        detail["createdByDisplayName"], "fallback-only@example.invalid",
+        detail["engagement"]["createdByDisplayName"], "fallback-only@example.invalid",
         "createdByDisplayName must match createdBy.displayName: {detail}"
     );
     let rev = detail["reviewers"]
@@ -775,7 +781,10 @@ async fn email_only_profile_falls_back_across_members_assignments_activity_and_a
         .iter()
         .find(|entry| entry["memberId"] == "rev-only")
         .unwrap_or_else(|| panic!("rev-only missing from {detail}"));
-    assert_eq!(rev["displayName"], "reviewer-fallback@example.invalid", "{rev}");
+    assert_eq!(
+        rev["displayName"], "reviewer-fallback@example.invalid",
+        "{rev}"
+    );
     assert_eq!(
         rev["invitedByDisplayName"], "fallback-only@example.invalid",
         "{rev}"
