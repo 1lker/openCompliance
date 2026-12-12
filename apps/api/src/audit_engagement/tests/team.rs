@@ -1834,6 +1834,10 @@ async fn compliance_manager_reviewer_directory_reports_oidc_and_invites_with_sub
         .await
         .unwrap();
 
+        crate::oidc_store::link(&pool, &workspace, "cm-oidc", issuer, "sub-cm-oidc")
+            .await
+            .unwrap();
+
         let token = access::random_token().unwrap();
         let digest = access::digest_token(&token).unwrap();
         sqlx::query(
