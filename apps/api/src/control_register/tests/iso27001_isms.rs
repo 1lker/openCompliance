@@ -2076,10 +2076,7 @@ async fn iso27001_isms_readiness_connects_clauses_4_to_10() {
     assert_eq!(metric("5", "policies_in_force"), 1);
     assert_eq!(metric("5", "active_members_total"), 2);
     assert_eq!(metric("5", "role_operators"), 2);
-    let clause5_keys: Vec<&str> = clauses
-        .iter()
-        .find(|c| c["clause"] == "5")
-        .unwrap()["metrics"]
+    let clause5_keys: Vec<&str> = clauses.iter().find(|c| c["clause"] == "5").unwrap()["metrics"]
         .as_array()
         .unwrap()
         .iter()
@@ -4361,7 +4358,10 @@ async fn iso27001_traceability_evidence_state_agrees_with_control_standing() {
         .iter()
         .find(|c| c["id"] == ctrl_id)
         .unwrap();
-    assert_eq!(listed_ctrl["freshness"]["state"], "current", "{listed_ctrl}");
+    assert_eq!(
+        listed_ctrl["freshness"]["state"], "current",
+        "{listed_ctrl}"
+    );
 
     // Traceability must agree: NOT missing_evidence, and accurately report check_not_passing.
     let (status, readiness) = req_json(&app, Method::GET, ISO_READINESS, &operator, None).await;

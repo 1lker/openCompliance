@@ -16,7 +16,7 @@ export function FrameworkNotFound() {
     <PageHostProvider areaBreadcrumbs={FRAMEWORKS_BASE_BREADCRUMBS}>
       <Page
         type="record"
-        title="Framework unavailable"
+        title="Framework"
         breadcrumbs={(
           <Breadcrumbs label="Framework navigation">
             <BreadcrumbItem href={workspaceHref("frameworks")}>Frameworks</BreadcrumbItem>

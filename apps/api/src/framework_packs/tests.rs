@@ -2202,9 +2202,14 @@ async fn inactive_framework_requirements_preview_without_activating() {
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
-        call(&app, &format!("{custom_path}/requirements"), Some(&operator), None)
-            .await
-            .0,
+        call(
+            &app,
+            &format!("{custom_path}/requirements"),
+            Some(&operator),
+            None
+        )
+        .await
+        .0,
         StatusCode::CONFLICT
     );
     let (status, custom_preview) = call(
@@ -2216,7 +2221,10 @@ async fn inactive_framework_requirements_preview_without_activating() {
     .await;
     assert_eq!(status, StatusCode::OK, "{custom_preview}");
     assert_eq!(custom_preview["pack"]["active"], false);
-    assert_eq!(requirement(&custom_preview, "R1")["title"], "First requirement");
+    assert_eq!(
+        requirement(&custom_preview, "R1")["title"],
+        "First requirement"
+    );
     assert_eq!(
         call(
             &app,
