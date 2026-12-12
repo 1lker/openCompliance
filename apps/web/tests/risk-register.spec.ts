@@ -999,6 +999,7 @@ test("reconciles filtered register caches after create and reassessment without 
       const revised = report(body, [], {
         id: "29",
         revision: 2,
+        createdByMemberId: original.createdByMemberId,
         revisedAt: "2026-12-03T10:00:00Z",
         revisedByMemberId: operator.memberId,
         closure: null,
