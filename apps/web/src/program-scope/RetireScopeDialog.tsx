@@ -67,14 +67,13 @@ export default function RetireScopeDialog({ isOpen, entry, openWork, busy, error
       useFormLayout={false}
     >
       <Text as="p">
-        From the chosen day, {entry.name} is no longer in program scope: it leaves the active register, cannot be
-        assigned to controls or risks, and its scoped readiness is no longer asked for. Its in-scope period,
-        assignments and collected evidence stay recorded, so earlier periods still show it in scope.
+        From this date, {entry.name} leaves the active scope register and cannot be assigned to controls or risks.
+        Earlier in-scope periods, assignments, and collected evidence stay recorded.
       </Text>
       <FormLayout defaultOptionality="required">
         <DateField label="First day out of scope (UTC)" presentation="native" isRequired isDisabled={busy}
           value={(retiredOn || undefined) as DateInputProps["value"]} onChange={(value) => setRetiredOn(value ?? "")}
-          description={`UTC, first excluded day. A future day takes effect on that day. In scope since ${formatDate(entry.inScopeFrom)}.`}
+          description={`First excluded day. A future date takes effect on that day. In scope since ${formatDate(entry.inScopeFrom)}.`}
           status={submitted && dayError ? { type: "error", message: dayError } : undefined} />
         <TextArea label="Reason" value={reason} onChange={setReason} isRequired isDisabled={busy}
           status={submitted && reasonError ? { type: "error", message: reasonError } : undefined} />

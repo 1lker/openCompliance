@@ -144,7 +144,7 @@ const viewDescriptions: Partial<Record<View, string>> = {
   "program-scope": "The systems, entities and environments the program covers.",
   activity: "Who did what in this workspace, newest first.",
   "setup-check": "Sign-in, connectors, the HTTPS endpoint and evidence storage, tested live.",
-  migrations: "Rehearse and run imports from another compliance platform, and review past reports.",
+  migrations: "Preview and run imports from another compliance platform, and review past reports.",
   "trust-center": "Published security documents and the public subprocessor list for external readers.",
   "google-workspace": "What Open Compliance reads from Google Workspace, when it runs and how its tests ran.",
   "google-cloud": "What Open Compliance reads from Google Cloud, when it runs and how its tests ran.",

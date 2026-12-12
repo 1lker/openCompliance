@@ -1,5 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -20,13 +21,12 @@ import RetireScopeDialog from "./RetireScopeDialog";
 import { buildScopeSearch, parseScopeRoute, type ScopeRoute } from "./route";
 import ScopeEntryDetail, { type DetailState } from "./ScopeEntryDetail";
 import ScopeEntryForm from "./ScopeEntryForm";
-import { ScopePageActions } from "./ScopeRecords";
 import ScopeTable from "./ScopeTable";
 import {
   correctScopeFirstDay, createScopeEntry, listScopeRegister, listScopeRevisions, readScopeEntry, readScopeOpenWork, retireScopeEntry,
   reviseScopeEntry, type ScopeDefinition, type ScopeFilter, type ScopeOpenWork, type ScopeRegisterEntry,
 } from "./transport";
-import { useScopeRecords } from "./useScopeRecords";
+import { usePagedScopeRecords } from "./useScopeRecords";
 
 const filterOptions = [
   { value: "active", label: "Active and upcoming" },
@@ -114,7 +114,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   const accessFailure = useCallback((failure: unknown) => {
     if (isAuthError(failure)) onAccessChange(failure);
   }, [onAccessChange]);
-  const records = useScopeRecords(read, accessFailure);
+  const records = usePagedScopeRecords(read, accessFailure);
   const [detail, setDetail] = useState<DetailState>({ status: "loading" });
   const [form, setForm] = useState<"create" | "edit" | null>(null);
   const [correctingFirstDay, setCorrectingFirstDay] = useState(false);
@@ -350,9 +350,13 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   if (records.status === "unavailable") {
     return (
       <Page type="register">
-        <EmptyState title="Program scope unavailable" headingLevel={2}
-          description="Recheck access to reload, or ask a workspace administrator to confirm your access."
-          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />
+        <PageFailure
+          kind="denied"
+          headingLevel={2}
+          title="Program scope unavailable"
+          description="Could not confirm program management access in this workspace."
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+        />
       </Page>
     );
   }
@@ -362,7 +366,6 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   // Rows read for an earlier search or filter are not this list's rows: none show while the new list loads or after
   // it fails, and Retry reads the new list from its first page.
   const page = records.isPageCurrent ? records.page : undefined;
-  const cursor = page?.nextBefore ?? null;
   const items = page?.items ?? [];
   const preview = selectedId ? items.find((item) => item.id === selectedId) : undefined;
   const peekIndex = selectedId ? items.findIndex((item) => item.id === selectedId) : -1;
@@ -373,8 +376,9 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     : detail;
 
   const hasSearch = committedSearch.length > 0;
+  const isPaged = records.pageNumber > 1 || records.hasMore;
   const countText = items.length > 0
-    ? `Showing ${items.length} ${hasSearch ? "matching " : ""}${items.length === 1 ? "entry" : "entries"}`
+    ? `${isPaged ? "Showing " : ""}${items.length} ${hasSearch ? "matching " : ""}${items.length === 1 ? "entry" : "entries"}`
     : undefined;
 
   const toolbar = (
@@ -401,8 +405,13 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
           }
         }}
       />
-      <Selector label="Show" options={filterOptions} value={filter}
-        onChange={(value) => navigate({ filter: value === "retired" ? "retired" : "active", entryId: null }, { replace: true })} />
+      <Selector
+        label="Show"
+        isLabelHidden
+        options={filterOptions}
+        value={filter}
+        onChange={(value) => navigate({ filter: value === "retired" ? "retired" : "active", entryId: null }, { replace: true })}
+      />
     </FilterBar>
   );
 
@@ -410,14 +419,20 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     <PageFailure
       kind="load"
       headingLevel={2}
-      title={cursor ? "Could not load older scope entries." : "Could not load scope entries."}
-      onRetry={() => void records.load(cursor)}
+      title={records.failedOnOlderPage ? "Could not load older scope entries." : "Could not load scope entries."}
+      onRetry={records.retry}
     />
   ) : undefined;
 
-  const pageActions = records.status !== "error" ? (
-    <ScopePageActions label="scope entries" status={records.status} hasOlder={cursor !== null}
-      load={() => void records.load(cursor)} />
+  const pageActions = isPaged ? (
+    <Pagination
+      variant="none"
+      label="Scope entry pages"
+      page={records.pageNumber}
+      hasMore={records.hasMore}
+      isDisabled={!records.settled}
+      onChange={records.goTo}
+    />
   ) : undefined;
 
   const overlays = (
@@ -497,7 +512,14 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
         />
       ) : (
         <ContentStack>
-          {page && (hasSearch ? (
+          {page && (records.pageNumber > 1 ? (
+            <EmptyState
+              isCompact
+              headingLevel={2}
+              title="No scope entries on this page"
+              description="Return to the previous page to see scope entries."
+            />
+          ) : hasSearch ? (
             <EmptyState
               isCompact
               headingLevel={2}

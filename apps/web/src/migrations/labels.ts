@@ -1,4 +1,3 @@
-import { formatBytes } from "../evidence-documents/transport";
 import { workspaceHref } from "../routes/paths";
 import { formatDate } from "../ui/format";
 import type {
@@ -18,8 +17,19 @@ export type MigrationLimitSettings = {
   allowedEvidenceTypes: string[];
 };
 
+const KB = 1024;
+const MB = KB * KB;
+
+/** Formats byte limits in plain KB/MB without binary MiB/KiB notation. */
+export function formatMegabytes(bytes: number): string {
+  if (bytes < KB) return `${bytes} B`;
+  if (bytes < MB) return `${Math.round(bytes / KB)} KB`;
+  const mb = bytes / MB;
+  return `${Number.isInteger(mb) ? mb : mb.toFixed(1)} MB`;
+}
+
 export const MIGRATIONS_DESCRIPTION =
-  "Rehearse and run imports from another compliance platform, and review past reports.";
+  "Preview and run imports from another compliance platform, and review past reports.";
 
 export const PROVENANCE_BOUNDARY_NOTE =
   "Source passed tests, compliant assessments, and ready flags are recorded as provenance only. They never create passing checks or linked check evidence.";
@@ -45,23 +55,19 @@ export function sourcePlatformMissingFileMessage(sourcePlatform: SourcePlatform)
     : "Choose a CISO Assistant backup-full (.tar.gz) archive.";
 }
 
-/** Builds file-input guidance from live server settings without hardcoding byte limits. */
+/** Builds plain-language file-input guidance from live server settings without hardcoding byte limits. */
 export function fileInputDescription(
   sourcePlatform: SourcePlatform,
   settings?: MigrationLimitSettings,
 ): string {
-  const formatIntro = sourcePlatform === "drata"
-    ? "Recorded Drata API v2 snapshot (.tar.gz bundle or .json file)."
-    : "CISO Assistant backup-full (.tar.gz) archive.";
+  const extensions = sourcePlatform === "drata" ? ".tar.gz or .json" : ".tar.gz";
   if (!settings) {
-    return `${formatIntro} Evidence files in PDF, PNG, JPEG, TXT, or CSV are preserved; all other files are listed as unsupported.`;
+    return `Accepted: ${extensions}. Evidence files in PDF, PNG, JPEG, TXT, or CSV carry over.`;
   }
-  const chunkLabel = formatBytes(settings.maxChunkBytes);
-  const uploadGuidance = settings.maxStagedArchiveBytes !== null
-    ? `Exports up to ${formatBytes(settings.maxStagedArchiveBytes)} are accepted; files larger than ${chunkLabel} upload automatically in ${chunkLabel} parts.`
-    : `Files larger than ${chunkLabel} upload automatically in ${chunkLabel} parts.`;
-  const evidenceGuidance = `Evidence files up to ${formatBytes(settings.maxEvidenceFileBytes)} in PDF, PNG, JPEG, TXT, or CSV are preserved; all other files are listed as unsupported.`;
-  return `${formatIntro} ${uploadGuidance} ${evidenceGuidance}`;
+  const archiveLimit = settings.maxStagedArchiveBytes !== null
+    ? ` up to ${formatMegabytes(settings.maxStagedArchiveBytes)}`
+    : "";
+  return `Accepted: ${extensions}${archiveLimit}. Evidence files up to ${formatMegabytes(settings.maxEvidenceFileBytes)} in PDF, PNG, JPEG, TXT, or CSV carry over.`;
 }
 
 const entityTypeLabels: Record<string, string> = {
