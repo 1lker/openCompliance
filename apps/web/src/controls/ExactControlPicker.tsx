@@ -1,8 +1,7 @@
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Text } from "@astryxdesign/core/Text";
 import { useId, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
-import { ContentStack, Facts } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts } from "../ui/layout";
 import { ControlPicker } from "../ui/pickers/ControlPicker";
 import { WrittenText } from "../ui/WrittenText";
 import OlderControlRevisions from "./OlderControlRevisions";
@@ -50,11 +49,11 @@ export default function ExactControlPicker({ access, disabled, onAccessError, ac
       {selected && (
         <ContentStack as="section" id={previewId} aria-label="Control preview">
           {viewingOlder && (
-            <Text type="supporting" color="secondary">
-              {selected.title !== current?.title
-                ? `${selected.title} · Revision ${selected.revision} of ${current?.revision}`
-                : `Earlier revision (Revision ${selected.revision} of ${current?.revision})`}
-            </Text>
+            <InlineFacts
+              items={selected.title !== current?.title
+                ? [selected.title, `Revision ${selected.revision} of ${current?.revision}`]
+                : [`Earlier revision (Revision ${selected.revision} of ${current?.revision})`]}
+            />
           )}
           <Facts placement="stack">
             <MetadataListItem label="Objective"><WrittenText>{selected.objective}</WrittenText></MetadataListItem>

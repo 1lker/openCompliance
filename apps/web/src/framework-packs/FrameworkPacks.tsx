@@ -137,6 +137,12 @@ export default function FrameworkPacks({ access, search, onNavigateSearch, onAcc
   );
 }
 
+function formatNameList(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
 function resultCount(shown: number, total: number, active: number) {
   const noun = total === 1 ? "framework" : "frameworks";
   const base = shown === total ? `${total} ${noun}` : `${shown} of ${total} ${noun}`;
@@ -388,7 +394,7 @@ function PackCatalogue({ access, onAccessChange, onAddStarter }: Pick<Props, "ac
     <RowWithAction
       summary={(
         <Text color="secondary">
-          {mappingUpdates.length === 1 ? "1 control already in this workspace" : `${mappingUpdates.length} controls already in this workspace`} can be mapped to {mappableFrameworkNames.join(" and ")}.
+          {mappingUpdates.length === 1 ? "1 control already in this workspace" : `${mappingUpdates.length} controls already in this workspace`} can be mapped to {formatNameList(mappableFrameworkNames)}.
         </Text>
       )}
       action={<Button label="Review mappings" variant="secondary" onClick={() => onAddStarter("mappings")} />}

@@ -125,12 +125,10 @@ export default function BulkRequestEvidenceDrawer({
         if (controller.signal.aborted) return;
         if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
           onAccessChange(failure);
-          onClose();
           return;
         }
         if (failure instanceof ControlScopeError) {
           onAccessChange();
-          onClose();
           return;
         }
         if (apiErrorCode(failure) === "request_id_reused") rotateRequestId();

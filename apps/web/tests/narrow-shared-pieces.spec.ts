@@ -9,7 +9,6 @@ import { releasedTeam } from "./support/auditTeam";
 import { apiDocument, documentVersion } from "./support/documents";
 import { routeContinuity } from "./support/engagementAssurance";
 import { mockOperatorWorkspace } from "./support/headerViews";
-import { PEEK_FOOTER_MORE } from "./support/peekFooter";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 
@@ -502,27 +501,6 @@ async function expectRowWithMoreMenu(
   }
 }
 
-/**
- * Below 640 px a peek footer with three or more actions keeps its lead action on one row beside a More
- * menu that holds the other buttons. Checks that row, opens the menu, checks its items in order, and
- * returns the open menu.
- */
-async function openFoldedPeekFooter(
-  container: Locator,
-  lead: Locator,
-  leadLabel: string,
-  foldedLabels: string[],
-  viewportWidth: number,
-  label: string,
-): Promise<Locator> {
-  const more = container.getByRole("button", { name: PEEK_FOOTER_MORE, exact: true });
-  await expectRowWithMoreMenu(container, [lead], more, [leadLabel, PEEK_FOOTER_MORE], viewportWidth, label);
-  await more.click();
-  const menu = container.page().getByRole("menu");
-  await expect(menu.getByRole("menuitem"), `${label} More menu items`).toHaveText(foldedLabels);
-  return menu;
-}
-
 async function openAccountArea(page: Page): Promise<Locator> {
   if ((page.viewportSize()?.width ?? 1440) >= 1024) {
     return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
@@ -617,36 +595,25 @@ test("region, form drawer, info drawer and dialog actions stack primary-first at
     "Single-button Region",
   );
 
-  // 2. PeekPanel footer (ControlPeek, three actions: below 640 px Edit control beside a More menu with the other two).
+  // 2. PeekPanel footer (ControlPeek: single "Open full record" footer link, Edit/Request in header ⋯ menu).
   await page.goto("/controls?peek=control%3A12");
   const controlPeek = page.getByRole("dialog", { name: control.title, exact: true });
   await expect(controlPeek).toBeVisible();
   await waitForFiniteAnimations(page);
   const controlOpenFull = controlPeek.getByRole("link", { name: "Open full record", exact: true });
-  const controlRequestEvidence = controlPeek.getByRole("button", { name: "Request evidence", exact: true });
-  const controlEdit = controlPeek.getByRole("button", { name: "Edit control", exact: true });
   const controlFooter = controlPeek.locator(".oc-actions").last();
-  if (viewportWidth < 640) {
-    await openFoldedPeekFooter(
-      controlFooter,
-      controlEdit,
-      "Edit control",
-      ["Open full record", "Request evidence"],
-      viewportWidth,
-      "ControlPeek",
-    );
-    await page.keyboard.press("Escape");
-  } else {
-    await expectOverlayFooterOrdered(
-      controlFooter,
-      [controlOpenFull, controlRequestEvidence, controlEdit],
-      ["Open full record", "Request evidence", "Edit control"],
-      [],
-      [],
-      viewportWidth,
-      "ControlPeek",
-    );
-  }
+  await expectOverlayFooterOrdered(
+    controlFooter,
+    [controlOpenFull],
+    ["Open full record"],
+    [controlOpenFull],
+    ["Open full record"],
+    viewportWidth,
+    "ControlPeek",
+  );
+  await controlPeek.getByRole("button", { name: `Actions for ${control.title}`, exact: true }).click();
+  await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["Edit control", "Request evidence"]);
+  await page.keyboard.press("Escape");
 
   // 3. FormDrawer footer (Add scope entry: Save scope entry on top, Cancel last at < 640 px).
   await page.goto("/program-scope");

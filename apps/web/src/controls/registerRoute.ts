@@ -38,19 +38,12 @@ export const FRESHNESS_OPTIONS = (Object.keys(FRESHNESS_LABELS) as FreshnessStat
   .map((value) => ({ value, label: FRESHNESS_LABELS[value] }));
 
 export const SORT_OPTIONS: { value: ControlSort; label: string }[] = [
-  { value: "next_review_asc", label: "Next review (soonest first)" },
-  { value: "next_review_desc", label: "Next review (latest first)" },
-  { value: "newest", label: "Newest first" },
-  { value: "title_asc", label: "Title (A–Z)" },
-  { value: "title_desc", label: "Title (Z–A)" },
+  { value: "next_review_asc", label: "Soonest review" },
+  { value: "next_review_desc", label: "Latest review" },
+  { value: "newest", label: "Newest" },
+  { value: "title_asc", label: "Title A–Z" },
+  { value: "title_desc", label: "Title Z–A" },
 ];
-
-const SORT_COUNT_LABELS: Record<Exclude<ControlSort, "next_review_asc">, string> = {
-  newest: "newest first",
-  title_asc: "title A–Z",
-  title_desc: "title Z–A",
-  next_review_desc: "latest review first",
-};
 
 const PEEK_PREFIX = "control:";
 
@@ -177,20 +170,16 @@ export function controlsCountText(
   page: number,
   pageSize: number,
   hasMore: boolean,
-  sort?: Exclude<ControlSort, "next_review_asc">,
 ): string {
   const total = Math.max(totalCount, shown);
   const noun = total === 1 ? "control" : "controls";
-  const parts: string[] = [];
   if (shown === 0) {
-    parts.push(total === 0 ? "0 controls" : `${total} ${noun}`);
-  } else if (total > shown || page > 1 || hasMore) {
+    return total === 0 ? "0 controls" : `${total} ${noun}`;
+  }
+  if (total > shown || page > 1 || hasMore) {
     const start = (page - 1) * pageSize + 1;
     const end = start + shown - 1;
-    parts.push(total >= end ? `${start}–${end} of ${total} controls` : `Showing ${shown} ${noun}`);
-  } else {
-    parts.push(`${total} ${noun}`);
+    return total >= end ? `${start}–${end} of ${total} controls` : `Showing ${shown} ${noun}`;
   }
-  if (sort) parts.push(SORT_COUNT_LABELS[sort]);
-  return parts.join(" · ");
+  return `${total} ${noun}`;
 }

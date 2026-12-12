@@ -16,6 +16,7 @@ import {
 } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
@@ -29,7 +30,6 @@ import {
   Actions,
   ContentStack,
   FilterBar,
-  InlineFact,
   InlineFacts,
   ItemLines,
   Page,
@@ -100,21 +100,16 @@ function ownerMeta(control: Control): (string | undefined)[] {
   return [personName(control.owner), status ?? undefined];
 }
 
-function frameworkSummary(control: Control): string | undefined {
-  const names = (control.frameworks ?? []).map((item) => item.name);
-  if (names.length === 0) return undefined;
-  if (names.length <= 2) return names.join(", ");
-  return `${names[0]}, ${names[1]} +${names.length - 2}`;
-}
-
 function LatestCheckCell({ control }: { control: Control }) {
-  if (!control.latestCheck) {
-    return <Text color="secondary">No check</Text>;
-  }
+  if (!control.latestCheck) return null;
   return (
     <ItemLines
       lead={<CheckResultBadge result={control.latestCheck.result} />}
-      supporting={<DateText value={control.latestCheck.checkedAt} />}
+      supporting={(
+        <Text type="supporting" color="secondary">
+          <DateText value={control.latestCheck.checkedAt} />
+        </Text>
+      )}
     />
   );
 }
@@ -539,17 +534,15 @@ export default function ControlRegister({
   );
 
   const rowActions = (control: Control) => {
-    const canModify = changesControl(access, control);
+    if (!changesControl(access, control)) return null;
     return (
       <RowHoverActions>
         <MoreMenu
           alignment="end"
           label={`Actions for ${control.title}`}
           items={[
-            ...(canModify ? [
-              { label: "Edit control", onClick: () => setForm(control) },
-              { label: "Request evidence", onClick: () => setRequestingEvidence(control) },
-            ] : []),
+            { label: "Edit control", onClick: () => setForm(control) },
+            { label: "Request evidence", onClick: () => setRequestingEvidence(control) },
             {
               label: "Open full record",
               onClick: () => onNavigateSearch(controlRecordSearch(control.id, { from })),
@@ -560,54 +553,67 @@ export default function ControlRegister({
     );
   };
 
+  const hasRowActions = controls.some((control) => changesControl(access, control));
+  const actionsColumn: TableColumn<Control> = {
+    key: "actions",
+    header: <VisuallyHidden>Actions</VisuallyHidden>,
+    width: pixel(44),
+    align: "end",
+    renderCell: rowActions,
+  };
+
+  const rowMeta = (control: Control) => [
+    ...ownerMeta(control),
+    registerEvidenceTypeLabel(control.evidenceCadence),
+    control.applicability === "excluded" ? applicabilityLabel(control) : undefined,
+  ].filter((item): item is string => Boolean(item));
+
   const narrowColumns: TableColumn<Control>[] = [
     {
       key: "title",
       header: "Control",
       width: proportional(1, { minWidth: 0 }),
       renderCell: (control) => {
-        const meta = [
-          ...ownerMeta(control),
-          registerEvidenceTypeLabel(control.evidenceCadence),
-          control.applicability === "excluded" ? applicabilityLabel(control) : undefined,
-        ].filter((item): item is string => Boolean(item));
+        const meta = rowMeta(control);
+        const statusLine = control.latestCheck ? (
+          control.latestCheck.result === "passed" && control.reviewState === "overdue" ? (
+            <InlineFacts
+              items={[
+                <CheckResultBadge key="check" result={control.latestCheck.result} />,
+                <NextReview key="review" control={control} compact size="supporting" />,
+              ]}
+            />
+          ) : (
+            <CheckResultBadge result={control.latestCheck.result} />
+          )
+        ) : (
+          <InlineFacts
+            items={[
+              control.freshness ? <ControlEvidenceState key="evidence" control={control} compact size="supporting" /> : undefined,
+              <NextReview key="review" control={control} compact size="supporting" />,
+            ]}
+          />
+        );
         return (
           <ItemLines
             lead={titleLink(control)}
             supporting={meta.length > 0 ? <InlineFacts items={meta} /> : undefined}
           >
-            <InlineFacts tone="body">
-              {control.latestCheck && (
-                <InlineFact><CheckResultBadge result={control.latestCheck.result} /></InlineFact>
-              )}
-              <InlineFact><ControlEvidenceState control={control} /></InlineFact>
-              <InlineFact><NextReview control={control} /></InlineFact>
-            </InlineFacts>
+            {statusLine}
           </ItemLines>
         );
       },
     },
-    {
-      key: "actions",
-      header: "",
-      width: pixel(44),
-      align: "end",
-      renderCell: rowActions,
-    },
+    ...(hasRowActions ? [actionsColumn] : []),
   ];
 
   const columns: TableColumn<Control>[] = [
     {
       key: "title",
       header: "Control",
-      width: proportional(3.5, { minWidth: 0 }),
+      width: proportional(3.9, { minWidth: 0 }),
       renderCell: (control) => {
-        const meta = [
-          ...ownerMeta(control),
-          registerEvidenceTypeLabel(control.evidenceCadence),
-          frameworkSummary(control),
-          control.applicability === "excluded" ? applicabilityLabel(control) : undefined,
-        ].filter((item): item is string => Boolean(item));
+        const meta = rowMeta(control);
         return (
           <ItemLines
             lead={titleLink(control)}
@@ -619,35 +625,29 @@ export default function ControlRegister({
     {
       key: "latestCheck",
       header: "Latest check",
-      width: proportional(1.9, { minWidth: 0 }),
+      width: proportional(2.1, { minWidth: 0 }),
       renderCell: (control) => <LatestCheckCell control={control} />,
     },
     {
       key: "evidence",
       header: "Evidence",
-      width: proportional(1.7, { minWidth: 0 }),
-      renderCell: (control) => <ControlEvidenceState control={control} />,
+      width: proportional(1.5, { minWidth: 0 }),
+      renderCell: (control) => <ControlEvidenceState control={control} compact />,
     },
     {
       key: "nextReview",
       header: "Next review",
       width: proportional(1.5, { minWidth: 0 }),
-      renderCell: (control) => <NextReview control={control} />,
+      renderCell: (control) => <NextReview control={control} compact />,
     },
-    {
-      key: "actions",
-      header: "",
-      width: pixel(44),
-      align: "end",
-      renderCell: rowActions,
-    },
+    ...(hasRowActions ? [actionsColumn] : []),
   ];
 
   const effectiveSort = route.sort ?? DEFAULT_CONTROL_SORT;
   const showToolbar = controls.length > 0 || filtered || route.page > 1 || Boolean(route.sort);
   const countLabel = filtering
     ? "Loading controls"
-    : controlsCountText(controls.length, state.totalCount, route.page, REGISTER_PAGE_SIZE, state.hasMore, route.sort);
+    : controlsCountText(controls.length, state.totalCount, route.page, REGISTER_PAGE_SIZE, state.hasMore);
   const secondaryFilterCount = (route.framework ? 1 : 0)
     + (route.owner ? 1 : 0)
     + (route.review ? 1 : 0)
@@ -663,7 +663,7 @@ export default function ControlRegister({
           isLabelHidden
           options={frameworkOptions}
           value={route.framework ?? null}
-          placeholder="All frameworks"
+          placeholder="Framework"
           hasClear
           isOptional
           onChange={(value) => updateFilters({ framework: parseFrameworkFilter(value) })}
@@ -674,7 +674,7 @@ export default function ControlRegister({
         isLabelHidden
         options={ownerOptions}
         value={route.owner ?? null}
-        placeholder="All owners"
+        placeholder="Owner"
         hasClear
         isOptional
         onChange={(value) => updateFilters({ owner: value ?? undefined })}
@@ -726,7 +726,6 @@ export default function ControlRegister({
     <Selector
       label="Sort"
       isLabelHidden
-      variant="ghost"
       options={SORT_OPTIONS}
       value={effectiveSort}
       onChange={(value) => {
@@ -737,7 +736,7 @@ export default function ControlRegister({
   );
 
   const filterBar = showToolbar ? (
-    <FilterBar label="Filter controls" count={countLabel} endContent={sortControl}>
+    <FilterBar label="Filter controls" count={countLabel}>
       <TextInput
         label="Search controls"
         isLabelHidden
@@ -763,6 +762,7 @@ export default function ControlRegister({
           </FilterBar>
         </Collapsible>
       ) : secondaryFilterControls}
+      {sortControl}
       {filtered && controls.length > 0 && <Button label="Clear filters" variant="ghost" onClick={clearFilters} />}
     </FilterBar>
   ) : undefined;

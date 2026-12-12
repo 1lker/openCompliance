@@ -1,5 +1,5 @@
 import { Selector } from "@astryxdesign/core/Selector";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { PageFailure } from "../ui/layout";
 import { drainOlderControlChoices } from "./controlChoices";
@@ -29,6 +29,8 @@ export default function OlderControlRevisions({
   const [older, setOlder] = useState<Control[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [attempt, setAttempt] = useState(0);
+  const onAccessErrorRef = useRef(onAccessError);
+  onAccessErrorRef.current = onAccessError;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -42,12 +44,12 @@ export default function OlderControlRevisions({
       },
       (failure: unknown) => {
         if (controller.signal.aborted) return;
-        onAccessError(failure);
+        onAccessErrorRef.current(failure);
         setStatus("error");
       },
     );
     return () => controller.abort();
-  }, [access, control, attempt, onAccessError]);
+  }, [access, control, attempt]);
 
   const choices = [control, ...older];
 

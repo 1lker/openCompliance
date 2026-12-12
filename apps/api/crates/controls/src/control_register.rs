@@ -208,8 +208,12 @@ fn control_derived_joins() -> String {
                  'policies', (
                      SELECT count(*)
                      FROM program_policy_control_links policy_link
+                     JOIN program_policies policy
+                       ON (policy.workspace_id, policy.id)
+                           = (policy_link.workspace_id, policy_link.policy_id)
                      WHERE (policy_link.workspace_id, policy_link.control_id) = (c.workspace_id, c.id)
                        AND policy_link.unlinked_at IS NULL
+                       AND policy.retired_at IS NULL
                  ),
                  'scopeEntries', (
                      SELECT count(*)

@@ -20,7 +20,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, InlineRow, PageFailure, RowWithAction, TightStack } from "../ui/layout";
+import { ContentStack, InlineFacts, InlineRow, PageFailure, RowWithAction, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence, useOverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -53,6 +53,13 @@ const FIRST_STEP: StarterStep = "frameworks";
 /** "1 control" or "3 controls". */
 function controlCount(count: number): string {
   return count === 1 ? "1 control" : `${count} controls`;
+}
+
+/** Joins one or more names as "A", "A and B", or "A, B and C". */
+function formatNameList(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
 /** Conflicts that a retry with the same request cannot clear: the library or workspace moved on. */
@@ -473,7 +480,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   ) : reviewingMappings ? (
     <ContentStack>
       <Text as="p">
-        Adds the mappings the starter set has for {updateFrameworks.join(" and ")} to controls you adopted earlier.
+        Adds the mappings the starter set has for {formatNameList(updateFrameworks)} to controls you adopted earlier.
         Each control gets a new revision; its text, owner and review date stay as they are.
       </Text>
       <InlineRow>
@@ -511,7 +518,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
         <RowWithAction
           summary={(
             <Text color="secondary">
-              {`${mappingUpdates.length === 1 ? "1 control already in this workspace" : `${mappingUpdates.length} controls already in this workspace`} can be mapped to ${updateFrameworks.join(" and ")}.`}
+              {`${mappingUpdates.length === 1 ? "1 control already in this workspace" : `${mappingUpdates.length} controls already in this workspace`} can be mapped to ${formatNameList(updateFrameworks)}.`}
             </Text>
           )}
           action={(
@@ -569,10 +576,13 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
                     description={(
                       <TightStack>
                         <Text color="secondary">{entry.objective}</Text>
-                        <Text type="supporting">
-                          {[intervalText[entry.reviewInterval], evidenceTypeLabel(entry.evidence.evidenceCadence),
-                            entry.status === "not_adopted" ? "Not adopted before" : ""].filter(Boolean).join(" · ")}
-                        </Text>
+                        <InlineFacts
+                          items={[
+                            intervalText[entry.reviewInterval],
+                            evidenceTypeLabel(entry.evidence.evidenceCadence),
+                            entry.status === "not_adopted" ? "Not adopted before" : undefined,
+                          ]}
+                        />
                         <CodeGroups groups={codesFor(entry)} />
                       </TightStack>
                     )} />
@@ -586,7 +596,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
         <ContentStack>
           {ownerPicker}
           <Text as="p">
-            Creates {controlCount(selectedIds.length)} mapped to {packNames.join(" and ")}.
+            Creates {controlCount(selectedIds.length)} mapped to {formatNameList(packNames)}.
             {offered.length - selectedIds.length === 1
               ? " The one you did not select is recorded as not adopted, so its requirements stay visible as gaps."
               : offered.length > selectedIds.length
@@ -633,7 +643,11 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
           : step === "owner" ? { label: selectedIds.length === 0 ? "Create controls" : `Create ${controlCount(selectedIds.length)}`, run: () => create.mutate() }
             : { label: "Open controls", run: openControls };
   const backTo: StarterStep | undefined = step === "controls" ? "frameworks" : step === "owner" ? "controls" : undefined;
-  const drawerTitle = mode === "import" ? "Import controls" : "Add starter controls";
+  const drawerTitle = mode === "import"
+    ? "Import controls"
+    : openOn === "mappings" && reviewingMappings
+      ? "Review mappings"
+      : "Add starter controls";
   const subtitle = mode === "starter" && reviewingMappings
     ? "Add new framework mappings to adopted controls."
     : undefined;

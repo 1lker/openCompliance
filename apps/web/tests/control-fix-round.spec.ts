@@ -203,7 +203,7 @@ test("keeps the Controls register mounted across in-register URL updates without
     await expect(page).toHaveURL(/\/controls$/);
 
     await page.getByRole("combobox", { name: "Sort" }).click();
-    await page.getByRole("option", { name: "Title (A–Z)", exact: true }).click();
+    await page.getByRole("option", { name: "Title A–Z", exact: true }).click();
     await expect(page).toHaveURL(/[?&]sort=title_asc(?:&|$)/);
 
     expect(sessionCalls).toBe(sessionCallsAfterLoad);
@@ -343,7 +343,8 @@ test("keeps a just-saved revision visible during relist, adopts exact server ord
     await expect(table.getByRole("link")).toHaveText(["Beta access review", "Gamma key rotation"]);
 
     await table.getByRole("link", { name: "Gamma key rotation" }).click();
-    await page.getByRole("dialog", { name: "Gamma key rotation" }).getByRole("button", { name: "Edit control", exact: true }).click();
+    await page.getByRole("dialog", { name: "Gamma key rotation" }).getByRole("button", { name: "Actions for Gamma key rotation", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
     const editForm = page.getByRole("dialog", { name: "Edit control" });
     await editForm.getByLabel("Title").fill("Alpha key rotation");
 
@@ -576,9 +577,10 @@ test("reloads a stale control revision from the peek Request evidence drawer and
   const table = page.getByRole("table", { name: "Control definitions" });
   await table.getByRole("link", { name: rev1.title }).click();
   const peek = page.getByRole("dialog", { name: rev1.title });
-  await expect(peek).toContainText("1 revision");
+  await expect(peek).toBeVisible();
 
-  await peek.getByRole("button", { name: "Request evidence", exact: true }).click();
+  await peek.getByRole("button", { name: `Actions for ${rev1.title}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Request evidence", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Request evidence", exact: true });
   await expect(drawer).toContainText("Revision 1");
 

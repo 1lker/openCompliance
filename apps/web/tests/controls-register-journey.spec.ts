@@ -177,7 +177,7 @@ test("filters the controls register by framework, shows the total, and opens an 
   expect(requests.at(-1)?.get("sort")).toBe("next_review_asc");
   await expect(page.getByText("1–30 of 82 controls", { exact: true })).toBeVisible();
 
-  // Filter by ISO/IEC 27001:2022 and see the filtered total with the overdue control first on page 1.
+  // Filter by ISO/IEC 27001:2022, verify reload persistence, and see the overdue control first on page 1.
   const frameworkFilter = page.getByRole("combobox", { name: "Framework" });
   await expect(frameworkFilter).toBeVisible();
   await frameworkFilter.click();
@@ -187,17 +187,29 @@ test("filters the controls register by framework, shows the total, and opens an 
   await expect(page.getByText("1–30 of 38 controls", { exact: true })).toBeVisible();
   expect(requests.at(-1)?.get("framework")).toBe(iso27001.id);
 
+  await page.reload();
+  await expect(page).toHaveURL(/[?&]framework=202(?:&|$)/);
+  await expect(page.getByText("1–30 of 38 controls", { exact: true })).toBeVisible();
+  expect(requests.at(-1)?.get("framework")).toBe(iso27001.id);
+
   const firstBodyRow = table.getByRole("row").nth(1);
   await expect(firstBodyRow.getByRole("link", { name: overdueControl.title })).toBeVisible();
   await expect(firstBodyRow).toContainText("Overdue");
   await expect(firstBodyRow).toContainText("Failed");
+  await expect(firstBodyRow).not.toContainText(iso27001.name);
 
-  // Open the overdue control from page 1 into its peek, then navigate to its canonical record page.
+  // Open the overdue control from page 1 into its peek, verify facts + header menu + single footer link, then navigate.
   await firstBodyRow.getByRole("link", { name: overdueControl.title }).click();
   const peek = page.getByRole("dialog", { name: overdueControl.title });
   await expect(peek).toBeVisible();
-  await expect(peek).toContainText("1 open request, 3 items");
-  await expect(peek).toContainText("4 requirements, 1 policy, 2 scope entries");
+  await expect(peek).toContainText(`${soc2.name}, ${iso27001.name}`);
+  await expect(peek).toContainText("Stale");
+  await expect(peek.locator('time[datetime="2026-08-01"]')).toBeVisible();
+  await expect(peek.getByRole("heading", { name: "Record sections" })).toHaveCount(0);
+  await peek.getByRole("button", { name: `Actions for ${overdueControl.title}`, exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Edit control", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Request evidence", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
 
   await peek.getByRole("link", { name: "Open full record", exact: true }).click();
   await expect(page).toHaveURL("/controls/16?from=framework%3D202");
