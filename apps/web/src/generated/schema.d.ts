@@ -10162,12 +10162,6 @@ export interface components {
              *     Left out of the handoff export, which keeps its format.
              */
             flaggedItems?: number | null;
-            /**
-             * Format: int64
-             * @description Available selected items with a recorded disposition (`accepted + flagged`), matching
-             *     `ReviewSummary`. Left out of the handoff export, which keeps its format.
-             */
-            reviewedItems?: number | null;
             frameworkPack?: null | components["schemas"]["FrameworkPackRef"];
             id: string;
             /** @description Who invited the current member, when the current member is on the audit team. */
@@ -10209,6 +10203,12 @@ export interface components {
              *     Applicability, and frozen risk assessment snapshots that take a reviewer disposition.
              */
             reviewItems: number;
+            /**
+             * Format: int64
+             * @description Available selected items with a recorded disposition (`accepted + flagged`), matching
+             *     `ReviewSummary`. Left out of the handoff export, which keeps its format.
+             */
+            reviewedItems?: number | null;
             /** Format: date-time */
             revokedAt?: string | null;
             revokedBy?: null | components["schemas"]["PersonRef"];
@@ -15783,7 +15783,6 @@ export interface components {
             engagementId: string;
             restrictedExportClasses: components["schemas"]["RestrictedExportClass"][];
         };
-        /** @enum {string} */
         /** @description Framework readiness figure attached to an engagement detail for operators. */
         EngagementFrameworkReadiness: {
             figure: components["schemas"]["ReadinessFigure"];
@@ -17025,6 +17024,10 @@ export interface components {
             contentType: string;
             digest?: string | null;
             documentId: string;
+            /**
+             * @description Path of the attached file inside a handoff package (`documents/...`). Absent when not
+             *     packaged or when withheld.
+             */
             file?: string | null;
             fileName: string;
             originalDigest?: string | null;
@@ -31512,8 +31515,7 @@ export interface components {
         WindowStatus: "complete" | "incomplete";
         /**
          * @description Request body for `POST /api/audit-engagements/{id}/documents/{document_id}/versions/{version}/withdraw`.
-         *     `reason` is optional for backward compatibility with earlier callers; when provided it must
-         *     contain 1..=2000 non-whitespace characters.
+         *     `reason` is required and must contain 1..=2000 non-whitespace characters.
          */
         WithdrawDocumentVersionRequest: components["schemas"]["EngagementActor"] & {
             reason: string;
@@ -33888,7 +33890,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Unredacted export restricted for this engagement; or the route does not admit the member's role */
+            /** @description Attached document or parent selection was withdrawn, or unredacted export is restricted for this engagement; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;

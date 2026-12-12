@@ -2842,7 +2842,7 @@
             }
           },
           "403": {
-            "description": "Unredacted export restricted for this engagement; or the route does not admit the member's role",
+            "description": "Attached document or parent selection was withdrawn, or unredacted export is restricted for this engagement; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -65208,7 +65208,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "Selected items whose latest disposition is `follow_up_requested` or `exception_noted`.\nLeft out of the handoff export, which keeps its format."
+            "description": "Available selected items whose latest disposition is `follow_up_requested` or `exception_noted`.\nLeft out of the handoff export, which keeps its format."
           },
           "frameworkPack": {
             "oneOf": [
@@ -65289,6 +65289,14 @@
             "type": "integer",
             "format": "int64",
             "description": "Selected checks, external reports, pinned policies, policy rosters, ISO 27001 Statements of\nApplicability, and frozen risk assessment snapshots that take a reviewer disposition."
+          },
+          "reviewedItems": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Available selected items with a recorded disposition (`accepted + flagged`), matching\n`ReviewSummary`. Left out of the handoff export, which keeps its format."
           },
           "revokedAt": {
             "type": [
@@ -65687,7 +65695,7 @@
               },
               {
                 "$ref": "#/components/schemas/FeedbackDocumentAttachment",
-                "description": "Optional evidence document version attached to an operator response. Left out of the\nhandoff export, which keeps its format."
+                "description": "Optional evidence document version attached to an operator response. Included in handoff\npackages when readable; marked withheld when withdrawn or tombstoned."
               }
             ]
           },
@@ -85493,7 +85501,7 @@
         "required": [
           "id",
           "prompt",
-          "status",
+          "turnState",
           "authorMemberId",
           "author",
           "recordedAt",
@@ -85520,8 +85528,8 @@
             "type": "integer",
             "format": "int64"
           },
-          "status": {
-            "$ref": "#/components/schemas/EngagementFollowUpStatus"
+          "turnState": {
+            "$ref": "#/components/schemas/FollowUpTurnState"
           }
         }
       },
@@ -85676,14 +85684,6 @@
             }
           }
         }
-      },
-      "EngagementFollowUpStatus": {
-        "type": "string",
-        "enum": [
-          "open",
-          "responded",
-          "resolved"
-        ]
       },
       "EngagementFrameworkReadiness": {
         "type": "object",
@@ -90275,14 +90275,55 @@
           "contentType": {
             "type": "string"
           },
+          "digest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "documentId": {
             "type": "string"
+          },
+          "file": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Path of the attached file inside a handoff package (`documents/...`). Absent when not\npackaged or when withheld."
           },
           "fileName": {
             "type": "string"
           },
+          "originalDigest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "redacted": {
             "type": "boolean"
+          },
+          "redactedDigest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "redactedFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "redaction": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RedactionSummary"
+              }
+            ]
           },
           "redactionMissing": {
             "type": "boolean"
@@ -90304,6 +90345,18 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          },
+          "withdrawn": {
+            "type": "boolean"
+          },
+          "withheld": {
+            "type": "boolean"
+          },
+          "withheldReason": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -142843,18 +142896,19 @@
           },
           {
             "type": "object",
+            "required": [
+              "reason"
+            ],
             "properties": {
               "reason": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "maxLength": 2000
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
               }
             }
           }
         ],
-        "description": "Request body for `POST /api/audit-engagements/{id}/documents/{document_id}/versions/{version}/withdraw`.\n`reason` is optional for backward compatibility with earlier callers; when provided it must\ncontain 1..=2000 non-whitespace characters."
+        "description": "Request body for `POST /api/audit-engagements/{id}/documents/{document_id}/versions/{version}/withdraw`.\n`reason` is required and must contain 1..=2000 non-whitespace characters."
       },
       "WithdrawRiskAcceptance": {
         "type": "object",
