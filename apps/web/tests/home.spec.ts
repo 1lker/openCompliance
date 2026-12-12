@@ -1024,6 +1024,45 @@ test("lists overdue policy acknowledgements and renewals due on Home with direct
     .toHaveAttribute("href", "/policies?policy=12&tab=acknowledgements");
 });
 
+test("offers View all to Policies only when the overdue policy list is cut off by the API", async ({ page }) => {
+  const policyRows = (count: number) => Array.from({ length: count }, (_, index) => ({
+    id: String(100 + index),
+    label: `Policy ${index + 1}`,
+    recordKind: "policy_acknowledgement",
+    revision: 1,
+    since: "2026-11-25",
+    ownerMemberId: operator.memberId,
+    ownerActive: true,
+    owner: person(operator.memberId, "Priya Shah"),
+    checkId: null,
+    evidenceRevisionDigest: null,
+    scopeEntries: [],
+  }));
+  let partial = true;
+  await routeWorkspace(page, operator);
+  await page.route(/\/api\/workspace\/readiness\/needs-attention(?:\?|$)/, (route) => route.fulfill({
+    json: {
+      access: operator,
+      asOf: "2026-12-03T09:30:00Z",
+      limitPerGroup: 2,
+      groups: {
+        overduePolicyAcknowledgements: { total: partial ? 3 : 2, partial, rows: policyRows(2) },
+        policyAcknowledgementRenewalsDue: { total: 0, partial: false, rows: [] },
+      },
+    },
+  }));
+  await page.goto("/");
+
+  const section = page.getByRole("region", { name: "Overdue policy acknowledgements", exact: true });
+  await expect(section.getByRole("listitem")).toHaveCount(2);
+  await expect(section.getByRole("link", { name: "View all", exact: true })).toHaveAttribute("href", "/policies");
+
+  partial = false;
+  await page.reload();
+  await expect(section.getByRole("listitem")).toHaveCount(2);
+  await expect(section.getByRole("link", { name: "View all", exact: true })).toHaveCount(0);
+});
+
 test("omits setup work items from Needs attention for program management while keeping them for members without the setup checklist", async ({ page }) => {
   const complianceManager: WorkspaceAccess = {
     ...operator,

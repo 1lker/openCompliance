@@ -1,3 +1,4 @@
+import { Link } from "@astryxdesign/core/Link";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
@@ -20,6 +21,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { ContentStack, InlineFacts, ListRow, Region, Rows } from "../ui/layout";
 import { DueText } from "../ui/status/DueText";
 import { CalendarDate } from "../WorkspaceOverview";
+import { lacksViewCapability } from "../workspace-session/capabilities";
 import { LoadedAt, metaLine, useHomeRead } from "./homeReads";
 
 type Schemas = components["schemas"];
@@ -145,6 +147,11 @@ export default function OverduePolicyAcknowledgements({
   if (!summary) return null;
   if (summary.overdue.total === 0 && summary.renewals.total === 0) return null;
 
+  const isPartial = summary.overdue.partial || summary.renewals.partial;
+  const viewAll = isPartial && !lacksViewCapability(access, "policies") ? (
+    <Link href={workspaceHref("policies")} color="secondary">View all</Link>
+  ) : undefined;
+
   return (
     <Region
       title="Overdue policy acknowledgements"
@@ -162,6 +169,7 @@ export default function OverduePolicyAcknowledgements({
         </>,
         failed && loadedAt && <LoadedAt value={loadedAt} />,
       ])}
+      actions={viewAll}
     >
       <ContentStack>
         {summary.overdue.rows.length > 0 && (
