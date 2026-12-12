@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { ItemLines, RegisterTable } from "../../ui/layout";
 import { Region } from "../../ui/Region";
 import { LifecycleText } from "../../ui/status/LifecycleText";
+import { WrittenText } from "../../ui/WrittenText";
 import { publicProcessingRoleLabels, type PublicSubprocessor } from "./types";
 
 type SubprocessorRow = PublicSubprocessor & { rowKey: string };
@@ -30,7 +31,7 @@ export function PublicSubprocessorsSection({
         key: "name",
         header: "Vendor",
         width: proportional(2),
-        renderCell: (row) => <Text>{row.name}</Text>,
+        renderCell: (row) => <WrittenText weight="semibold"><bdi>{row.name}</bdi></WrittenText>,
       },
       {
         key: "processingRole",
@@ -55,7 +56,7 @@ export function PublicSubprocessorsSection({
         width: proportional(1),
         renderCell: (row) => (
           <ItemLines
-            lead={<Text weight="semibold">{row.name}</Text>}
+            lead={<WrittenText weight="semibold"><bdi>{row.name}</bdi></WrittenText>}
             supporting={<Text type="supporting" color="secondary">{publicProcessingRoleLabels[row.processingRole]}</Text>}
             body={<LifecycleText kind="vendor" state={row.status} />}
           />

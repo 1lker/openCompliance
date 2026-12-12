@@ -81,6 +81,8 @@ export default function PublishedDocumentsSection({
   onRecentlySavedEnd,
   onFilterChange,
   onOpenPeek,
+  onRequestEdit,
+  onRequestNewerVersion,
   onRequestWithdraw,
 }: {
   access: WorkspaceAccess;
@@ -93,6 +95,8 @@ export default function PublishedDocumentsSection({
   onRecentlySavedEnd?: () => void;
   onFilterChange: (next: TrustCenterDocumentFilter) => void;
   onOpenPeek: (id: string) => void;
+  onRequestEdit: (document: TrustCenterDocument) => void;
+  onRequestNewerVersion: (document: TrustCenterDocument) => void;
   onRequestWithdraw: (document: TrustCenterDocument) => void;
 }) {
   const isCompact = useIsCompact();
@@ -141,7 +145,7 @@ export default function PublishedDocumentsSection({
   const publishedAtColumn: TableColumn<TrustCenterDocument> = {
     key: "publishedAt",
     header: "Published",
-    width: pixel(160),
+    width: pixel(192),
     renderCell: (item) => <Text><DateText value={item.publishedAt} withTime /></Text>,
   };
 
@@ -166,7 +170,11 @@ export default function PublishedDocumentsSection({
         items={[
           { label: "View details", onClick: () => onOpenPeek(item.id) },
           ...(item.status === "published"
-            ? [{ label: "Withdraw document", variant: "destructive" as const, onClick: () => onRequestWithdraw(item) }]
+            ? [
+              { label: "Edit details", onClick: () => onRequestEdit(item) },
+              { label: "Publish newer version", onClick: () => onRequestNewerVersion(item) },
+              { label: "Withdraw document", variant: "destructive" as const, onClick: () => onRequestWithdraw(item) },
+            ]
             : []),
         ]}
       />
@@ -184,10 +192,7 @@ export default function PublishedDocumentsSection({
     : (filter === "all" && withdrawnCount > 0 ? `${documents.length} total` : undefined);
 
   return (
-    <Region
-      title="Published documents"
-      description="Evidence documents shared on the public Trust Center."
-    >
+    <Region title="Published documents">
       <ContentStack>
         {!documentStorageAvailable && (
           <NotSetUp
@@ -203,7 +208,7 @@ export default function PublishedDocumentsSection({
               isCompact
               headingLevel={3}
               title="No documents published yet"
-              description="Use Publish document to choose an evidence document to share on the public Trust Center."
+              description="Choose an evidence document with Publish document."
             />
           ) : null
         ) : (

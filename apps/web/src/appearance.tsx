@@ -9,11 +9,13 @@ import { defineTheme } from "@astryxdesign/core/theme";
 import { neutralPalettes } from "@astryxdesign/theme-neutral";
 import { neutralTheme } from "@astryxdesign/theme-neutral/built";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FocusEvent } from "react";
+import { isPublicTrustCenterPath } from "./routes/paths";
 import { APPEARANCE_MENU_MAX_HEIGHT, AppearanceAccentGrid } from "./ui/AppearanceAccentGrid";
 import { AppearanceGlyph } from "./ui/nav-icons";
 
 const storageKey = "open-compliance.appearance";
 const legacyStorageKey = "portable-compliance.appearance";
+const publicThemeStorageKey = "open-compliance.public-theme";
 const modeLabels = { light: "Light", dark: "Dark", system: "System" } as const;
 const accents = {
   monochrome: { label: "Monochrome", palette: neutralPalettes.neutral },
@@ -29,8 +31,10 @@ type Mode = keyof typeof modeLabels;
 type Accent = keyof typeof accents;
 
 export type Appearance = { mode: Mode; accent: Accent };
+export type ThemeMode = Mode;
 
 const defaultAppearance: Appearance = { mode: "light", accent: "monochrome" };
+const defaultPublicMode: Mode = "system";
 
 function isMode(value: unknown): value is Mode {
   return typeof value === "string" && Object.hasOwn(modeLabels, value);
@@ -49,6 +53,15 @@ function syncDocumentMode(mode: Mode) {
   }
 }
 
+function readPublicMode(): Mode {
+  try {
+    const saved = window.localStorage.getItem(publicThemeStorageKey);
+    return isMode(saved) ? saved : defaultPublicMode;
+  } catch {
+    return defaultPublicMode;
+  }
+}
+
 function readAppearance(): Appearance {
   try {
     const saved = JSON.parse(
@@ -60,10 +73,10 @@ function readAppearance(): Appearance {
       mode: isMode(saved?.mode) ? saved.mode : defaultAppearance.mode,
       accent: isAccent(saved?.accent) ? saved.accent : defaultAppearance.accent,
     };
-    syncDocumentMode(appearance.mode);
+    if (!publicRouteActive) syncDocumentMode(appearance.mode);
     return appearance;
   } catch {
-    syncDocumentMode(defaultAppearance.mode);
+    if (!publicRouteActive) syncDocumentMode(defaultAppearance.mode);
     return defaultAppearance;
   }
 }
@@ -240,14 +253,62 @@ const themes = new Map(
 );
 
 let appearanceSnapshot: Appearance | null = null;
+let publicRouteActive = typeof window !== "undefined" && isPublicTrustCenterPath(window.location.pathname);
+let publicModeSnapshot: Mode | null = null;
 const appearanceListeners = new Set<() => void>();
 let storageSubscribed = false;
+
+function notifyAppearanceListeners() {
+  for (const listener of appearanceListeners) listener();
+}
+
+function getPublicModeSnapshot(): Mode {
+  if (publicModeSnapshot === null) {
+    publicModeSnapshot = readPublicMode();
+    if (publicRouteActive) syncDocumentMode(publicModeSnapshot);
+  }
+  return publicModeSnapshot;
+}
+
+function persistPublicMode(next: Mode) {
+  if (publicRouteActive) syncDocumentMode(next);
+  try {
+    window.localStorage.setItem(publicThemeStorageKey, next);
+  } catch {
+    // Browser storage can be unavailable. The current session still remembers its choice.
+  }
+}
+
+export function setPublicRouteActive(active: boolean) {
+  if (publicRouteActive === active) {
+    syncDocumentMode(active ? getPublicModeSnapshot() : getAppearanceSnapshot().mode);
+    return;
+  }
+  publicRouteActive = active;
+  syncDocumentMode(active ? getPublicModeSnapshot() : getAppearanceSnapshot().mode);
+  notifyAppearanceListeners();
+}
+
+function setSharedPublicMode(next: Mode) {
+  const current = getPublicModeSnapshot();
+  if (current === next) return;
+  publicModeSnapshot = next;
+  persistPublicMode(next);
+  notifyAppearanceListeners();
+}
 
 function getAppearanceSnapshot(): Appearance {
   if (appearanceSnapshot === null) {
     appearanceSnapshot = readAppearance();
   }
   return appearanceSnapshot;
+}
+
+function getEffectiveAppearanceSnapshot(): Appearance {
+  if (publicRouteActive) {
+    return { mode: getPublicModeSnapshot(), accent: "monochrome" };
+  }
+  return getAppearanceSnapshot();
 }
 
 function persistAppearance(next: Appearance) {
@@ -265,7 +326,7 @@ function setSharedAppearance(update: Appearance | ((current: Appearance) => Appe
   if (current.mode === next.mode && current.accent === next.accent) return;
   appearanceSnapshot = next;
   persistAppearance(next);
-  for (const listener of appearanceListeners) listener();
+  notifyAppearanceListeners();
 }
 
 function subscribeAppearance(listener: () => void) {
@@ -273,12 +334,20 @@ function subscribeAppearance(listener: () => void) {
   if (!storageSubscribed && typeof window !== "undefined") {
     storageSubscribed = true;
     window.addEventListener("storage", (event: StorageEvent) => {
+      if (event.key === null || event.key === publicThemeStorageKey) {
+        const nextPublic = readPublicMode();
+        if (publicModeSnapshot !== nextPublic) {
+          publicModeSnapshot = nextPublic;
+          if (publicRouteActive) syncDocumentMode(nextPublic);
+          notifyAppearanceListeners();
+        }
+      }
       if (event.key !== null && event.key !== storageKey && event.key !== legacyStorageKey) return;
       const next = readAppearance();
       const current = getAppearanceSnapshot();
       if (current.mode === next.mode && current.accent === next.accent) return;
       appearanceSnapshot = next;
-      for (const subscriber of appearanceListeners) subscriber();
+      notifyAppearanceListeners();
     });
   }
   return () => {
@@ -286,10 +355,28 @@ function subscribeAppearance(listener: () => void) {
   };
 }
 
+let cachedEffectiveAppearance: Appearance | null = null;
+function getCachedEffectiveAppearanceSnapshot(): Appearance {
+  const next = getEffectiveAppearanceSnapshot();
+  if (
+    cachedEffectiveAppearance !== null
+    && cachedEffectiveAppearance.mode === next.mode
+    && cachedEffectiveAppearance.accent === next.accent
+  ) {
+    return cachedEffectiveAppearance;
+  }
+  cachedEffectiveAppearance = next;
+  return next;
+}
+
 export function useAppearance() {
-  const appearance = useSyncExternalStore(subscribeAppearance, getAppearanceSnapshot);
+  const appearance = useSyncExternalStore(subscribeAppearance, getCachedEffectiveAppearanceSnapshot);
 
   useEffect(() => {
+    if (publicRouteActive) {
+      syncDocumentMode(appearance.mode);
+      return;
+    }
     persistAppearance(appearance);
   }, [appearance]);
 
@@ -297,6 +384,14 @@ export function useAppearance() {
     appearance,
     setAppearance: setSharedAppearance,
     theme: themes.get(appearance.accent) ?? monochromeTheme,
+  };
+}
+
+export function usePublicTheme() {
+  const mode = useSyncExternalStore(subscribeAppearance, getPublicModeSnapshot);
+  return {
+    mode,
+    setMode: setSharedPublicMode,
   };
 }
 
@@ -466,6 +561,44 @@ export function AppearanceMenu({
       onFocus={handleMenuFocus}
     >
       <AppearanceMenuItems appearance={appearance} onChange={onChange} />
+    </DropdownMenu>
+  );
+}
+
+/**
+ * Calm theme-only menu (Light, Dark, System) for standalone public routes such as the Trust Center,
+ * omitting Open Compliance's internal workspace accent swatches.
+ */
+export function PublicThemeMenu({
+  mode,
+  onChange,
+  alignment = "end",
+}: {
+  mode: Mode;
+  onChange: (mode: Mode) => void;
+  alignment?: "start" | "center" | "end";
+}) {
+  return (
+    <DropdownMenu
+      button={{
+        label: "Theme",
+        variant: "ghost",
+      }}
+      alignment={alignment}
+    >
+      <DropdownMenuGroup title="Theme">
+        <DropdownMenuRadioGroup
+          label="Theme"
+          value={mode}
+          onChange={(next) => {
+            if (isMode(next)) onChange(next);
+          }}
+        >
+          {Object.entries(modeLabels).map(([value, label]) => (
+            <DropdownMenuRadioItem key={value} value={value} label={label} />
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuGroup>
     </DropdownMenu>
   );
 }

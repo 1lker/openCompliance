@@ -7,7 +7,7 @@ import { formatBytes } from "../../evidence-documents/transport";
 import { workspaceHref } from "../../routes/paths";
 import { DateText } from "../../ui/DateText";
 import { Identifier } from "../../ui/Identifier";
-import { ContentStack, Facts, InlineFact, InlineFacts, InlineRow, TightStack } from "../../ui/layout";
+import { ContentStack, Facts, InlineFact, InlineFacts, TightStack } from "../../ui/layout";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../../ui/overlay/PeekBlock";
 import { PeekPanel } from "../../ui/overlay/PeekPanel";
@@ -33,6 +33,8 @@ export default function PublishedDocumentPeek({
   onPrevious,
   onNext,
   onClose,
+  onRequestEdit,
+  onRequestNewerVersion,
   onRequestWithdraw,
 }: {
   slug: string;
@@ -44,6 +46,8 @@ export default function PublishedDocumentPeek({
   onPrevious?: () => void;
   onNext?: () => void;
   onClose: () => void;
+  onRequestEdit: (document: TrustCenterDocument) => void;
+  onRequestNewerVersion: (document: TrustCenterDocument) => void;
   onRequestWithdraw: (document: TrustCenterDocument) => void;
 }) {
   const active = document !== undefined || notFound
@@ -62,6 +66,8 @@ export default function PublishedDocumentPeek({
           onPrevious={onPrevious}
           onNext={onNext}
           onClose={onClose}
+          onRequestEdit={onRequestEdit}
+          onRequestNewerVersion={onRequestNewerVersion}
           onRequestWithdraw={onRequestWithdraw}
         />
       )}
@@ -79,6 +85,8 @@ function PublishedDocumentPeekBody({
   onPrevious,
   onNext,
   onClose,
+  onRequestEdit,
+  onRequestNewerVersion,
   onRequestWithdraw,
 }: {
   slug: string;
@@ -90,6 +98,8 @@ function PublishedDocumentPeekBody({
   onPrevious?: () => void;
   onNext?: () => void;
   onClose: () => void;
+  onRequestEdit: (document: TrustCenterDocument) => void;
+  onRequestNewerVersion: (document: TrustCenterDocument) => void;
   onRequestWithdraw: (document: TrustCenterDocument) => void;
 }) {
   const activeDocument = notFound ? undefined : document;
@@ -114,6 +124,16 @@ function PublishedDocumentPeekBody({
           label={`More actions for ${activeDocument.publicTitle}`}
           alignment="end"
           items={[
+            {
+              label: "Edit details",
+              isDisabled: isBusy,
+              onClick: () => onRequestEdit(activeDocument),
+            },
+            {
+              label: "Publish newer version",
+              isDisabled: isBusy,
+              onClick: () => onRequestNewerVersion(activeDocument),
+            },
             {
               label: "Withdraw document",
               variant: "destructive" as const,
@@ -170,7 +190,11 @@ function PublishedDocumentPeekBody({
               </MetadataListItem>
               {!published && activeDocument.withdrawnBy && (
                 <MetadataListItem label="Withdrawn by">
-                  <Person person={activeDocument.withdrawnBy} inline />
+                  <Person
+                    person={activeDocument.withdrawnBy}
+                    secondary={activeDocument.withdrawnAt ? <DateText value={activeDocument.withdrawnAt} withTime /> : undefined}
+                    inline
+                  />
                 </MetadataListItem>
               )}
               <MetadataListItem label="Fingerprint">
@@ -184,7 +208,7 @@ function PublishedDocumentPeekBody({
             </PeekBlock>
           )}
           <PeekBlock>
-            <InlineRow>
+            <TightStack>
               {published && (
                 <Link
                   href={publicDocumentDownloadHref(slug, activeDocument.id)}
@@ -200,7 +224,7 @@ function PublishedDocumentPeekBody({
               >
                 Open in Evidence
               </Link>
-            </InlineRow>
+            </TightStack>
           </PeekBlock>
         </>
       )}

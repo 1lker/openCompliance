@@ -91,10 +91,7 @@ const operatorViews: ViewCase[] = [
   },
   { name: "Setup check", path: viewPaths["setup-check"], title: "Workspace" },
   { name: "Migrations", path: viewPaths.migrations, title: "Import", primary: "New import" },
-  {
-    name: "Trust Center", path: viewPaths["trust-center"], primary: "Publish document",
-    actions: ["Publish document", "More Trust Center actions"],
-  },
+  { name: "Trust Center", path: viewPaths["trust-center"], primary: "Publish document" },
   { name: "Activity", path: viewPaths.activity, title: "Activity log" },
   { name: "Tests", path: viewPaths.tests },
   // DESIGN.md 4.6: the checks section has no primary and no action until a check is open; `Upload document` is the
