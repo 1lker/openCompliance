@@ -1,7 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -15,7 +14,6 @@ import { Facts, Page } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PageHeaderMenu } from "../ui/PageHeader";
-import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import CadenceDialog from "./CadenceDialog";
@@ -540,13 +538,11 @@ export default function InternalAuditsView({
     );
   }
 
-  const hasConfiguredCadence = Boolean(
+  const hasAuditCadence = Boolean(
     cadence.data
     && (
       cadence.data.internalAudit.intervalMonths !== null
       || cadence.data.internalAudit.nextDueOn !== null
-      || cadence.data.managementReview.intervalMonths !== null
-      || cadence.data.managementReview.nextDueOn !== null
     ),
   );
   const hasReviewCadence = Boolean(
@@ -557,10 +553,10 @@ export default function InternalAuditsView({
     ),
   );
 
-  const cadenceFacts = !canReadCadence || effectiveSection === "corrective-actions" ? undefined
+  const cadenceFacts = !canReadCadence || !cadence.data || effectiveSection === "corrective-actions" ? undefined
     : effectiveSection === "reviews" ? (
-      hasReviewCadence && cadence.data ? (
-        <Facts placement="page" aria-label="Management review cadence">
+      hasReviewCadence ? (
+        <Facts placement="page" aria-label="Governance review cadences">
           <MetadataListItem label="Management review cadence">
             <CadenceIntervalText intervalMonths={cadence.data.managementReview.intervalMonths} />
           </MetadataListItem>
@@ -569,30 +565,14 @@ export default function InternalAuditsView({
           </MetadataListItem>
         </Facts>
       ) : undefined
-    ) : cadence.isLoading && !cadence.data ? (
-      <RegionSkeleton label="Loading review cadences" rows={1} />
-    ) : cadence.data ? (
+    ) : hasAuditCadence ? (
       <Facts placement="page" aria-label="Governance review cadences">
-        {hasConfiguredCadence ? (
-          <>
-            <MetadataListItem label="Internal audit cadence">
-              <CadenceIntervalText intervalMonths={cadence.data.internalAudit.intervalMonths} />
-            </MetadataListItem>
-            <MetadataListItem label="Next internal audit">
-              <CadenceDueText schedule={cadence.data.internalAudit} asOf={cadence.data.asOf} />
-            </MetadataListItem>
-            <MetadataListItem label="Management review cadence">
-              <CadenceIntervalText intervalMonths={cadence.data.managementReview.intervalMonths} />
-            </MetadataListItem>
-            <MetadataListItem label="Next management review">
-              <CadenceDueText schedule={cadence.data.managementReview} asOf={cadence.data.asOf} />
-            </MetadataListItem>
-          </>
-        ) : (
-          <MetadataListItem label="Review cadences">
-            <Text color="secondary">Not set</Text>
-          </MetadataListItem>
-        )}
+        <MetadataListItem label="Internal audit cadence">
+          <CadenceIntervalText intervalMonths={cadence.data.internalAudit.intervalMonths} />
+        </MetadataListItem>
+        <MetadataListItem label="Next internal audit">
+          <CadenceDueText schedule={cadence.data.internalAudit} asOf={cadence.data.asOf} />
+        </MetadataListItem>
       </Facts>
     ) : undefined;
 

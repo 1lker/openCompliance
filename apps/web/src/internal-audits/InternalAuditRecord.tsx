@@ -507,7 +507,7 @@ export default function InternalAuditRecord({
                         </InlineRow>
                       ) : canMutate ? (
                         <Button
-                          label="Raise nonconformity"
+                          label="Raise corrective action"
                           variant="ghost"
                           onClick={() => onRaiseNonconformity(detail, finding)}
                         />

@@ -273,7 +273,7 @@ export function NonconformityFormDrawer({
           );
       if (controller.signal.aborted) return;
       requestIdRef.current = createRequestId("nc");
-      onSaved(saved, existing ? "Corrective action updated." : "Nonconformity recorded.");
+      onSaved(saved, existing ? "Corrective action updated." : "Corrective action recorded.");
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
@@ -302,17 +302,17 @@ export function NonconformityFormDrawer({
 
   return (
     <FormDrawer
-      title={existing ? "Edit nonconformity and corrective action" : "Record nonconformity"}
+      title={existing ? "Edit corrective action" : "New corrective action"}
       subtitle={existing && nc
         ? `Saves revision ${nc.revision + 1} of NC-${nc.id}`
         : seed?.sourceLabel
           ? `Linked to ${seed.sourceLabel}`
-          : "Record the nonconformity, immediate containment, root cause, and corrective action."}
+          : "Record the issue, containment, root cause, and corrective action."}
       size="wide"
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel={existing ? "Save revision" : "Record nonconformity"}
+      submitLabel={existing ? "Save revision" : "Create corrective action"}
       isSubmitting={busy}
       isDirty={isDirty}
       disabledReason={missing ?? undefined}
