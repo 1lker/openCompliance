@@ -1317,7 +1317,7 @@ test("shows error with Retry instead of an empty match message when publish draw
   await expect(page.getByRole("option")).toHaveCount(0);
 
   searchMode = "ok";
-  await errorAlert.getByRole("button", { name: "Retry", exact: true }).click();
+  await drawer.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByRole("option", { name: "SOC 2 Type II Report" })).toBeVisible();
   await expect(errorAlert).toHaveCount(0);
 
