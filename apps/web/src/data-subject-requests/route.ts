@@ -99,7 +99,7 @@ export function buildDsrSearch(route: Partial<DsrRoute>): string {
     params.set("request", route.requestId);
     if (route.tab && route.tab !== "overview") params.set("tab", route.tab);
   } else if (route.peekId) {
-    params.set("peek", route.peekId);
+    params.set("peek", `dsr:${route.peekId}`);
   }
   if (route.openNew) params.set("new", "1");
   return `?${params}`;

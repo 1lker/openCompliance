@@ -259,8 +259,8 @@ export default function PolicyRecord({
                 access={access}
                 owner={policy.owner}
                 canChange={canManage && !retired && !disabled}
-                onSave={async (memberId) => {
-                  const owner = await saveOwner(policy, memberId);
+                onSave={async (memberId, requestId) => {
+                  const owner = await saveOwner(policy.id, memberId, requestId);
                   if (owner) vm.showOwner(owner);
                   else vm.reload();
                 }}

@@ -8,25 +8,29 @@ use axum::{
     },
     http::{HeaderMap, StatusCode},
 };
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
     PolicyPage, PolicySummary, bind_actor, bind_session, links::head_revision, record_event,
-    require_policy, summaries, summary, validate_calendar_date,
+    require_policy, revision_number, summaries, summary, validate_calendar_date,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role},
     control_register::{
-        ControlQuery, invalid, not_found, positive_id,
+        ControlQuery, PAGE_SIZE, invalid, not_found, positive_id,
         revisions::{
             OwnerBatchResult, batch_ids, owner_batch_digest, record_owner_batch, replay_owner_batch,
         },
         text,
     },
-    errors, limits, valid_id,
+    errors, limits,
+    people::{self, NamesPeople, PersonRef, person_sql},
+    valid_id,
 };
 
 #[derive(Deserialize, ToSchema)]
@@ -39,6 +43,154 @@ pub struct UpdatePolicyGovernance {
     /// Months between reviews; used for the next review date when an approval does not give one.
     #[serde(default)]
     review_interval_months: Option<i32>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangePolicyOwner {
+    workspace_id: String,
+    member_id: String,
+    request_id: String,
+    /// An active operator in the same workspace.
+    owner_member_id: String,
+}
+
+const GOVERNANCE_REVISION_SELECT: &str = concat!(
+    "SELECT rev.policy_id::text AS policy_id, rev.revision,
+            rev.previous_owner_member_id, ",
+    person_sql!("rev.workspace_id", "rev.previous_owner_member_id"),
+    " AS previous_owner,
+            rev.owner_member_id, ",
+    person_sql!("rev.workspace_id", "rev.owner_member_id"),
+    " AS owner,
+            rev.previous_review_interval_months, rev.review_interval_months,
+            rev.changed_by_member_id, ",
+    person_sql!("rev.workspace_id", "rev.changed_by_member_id"),
+    " AS changed_by,
+            rev.changed_at
+     FROM program_policy_governance_revisions rev
+     WHERE rev.workspace_id = $1 AND rev.policy_id = $2"
+);
+
+#[derive(FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PolicyGovernanceRevision {
+    policy_id: String,
+    revision: i32,
+    previous_owner_member_id: String,
+    #[sqlx(json)]
+    previous_owner: PersonRef,
+    owner_member_id: String,
+    #[sqlx(json)]
+    owner: PersonRef,
+    #[schema(required = true)]
+    previous_review_interval_months: Option<i32>,
+    #[schema(required = true)]
+    review_interval_months: Option<i32>,
+    changed_by_member_id: String,
+    #[sqlx(json)]
+    changed_by: PersonRef,
+    changed_at: DateTime<Utc>,
+}
+
+impl NamesPeople for PolicyGovernanceRevision {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        vec![
+            &mut self.previous_owner,
+            &mut self.owner,
+            &mut self.changed_by,
+        ]
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PolicyGovernanceRevisionPage {
+    access: Member,
+    revisions: Vec<PolicyGovernanceRevision>,
+    #[schema(required = true)]
+    next_before: Option<String>,
+}
+
+fn owner_change_digest(policy_id: i64, owner_member_id: &str) -> Result<[u8; 32], AppError> {
+    let bytes = serde_json::to_vec(&serde_json::json!({
+        "policyId": policy_id,
+        "ownerMemberId": owner_member_id,
+    }))
+    .map_err(|_| invalid())?;
+    let mut hasher = Sha256::new();
+    hasher.update(b"change_policy_owner");
+    hasher.update([0]);
+    hasher.update(bytes);
+    Ok(hasher.finalize().into())
+}
+
+async fn lock_policy_governance(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<(String, Option<i32>, bool), AppError> {
+    sqlx::query_as(
+        "SELECT owner_member_id, review_interval_months, retired_at IS NOT NULL
+         FROM program_policies
+         WHERE workspace_id = $1 AND id = $2
+         FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn record_governance_revision(
+    connection: &mut PgConnection,
+    member: &Member,
+    policy_id: i64,
+    previous_owner_member_id: &str,
+    owner_member_id: &str,
+    previous_review_interval_months: Option<i32>,
+    review_interval_months: Option<i32>,
+    request: Option<(&str, &[u8; 32])>,
+) -> Result<i32, AppError> {
+    let current: i32 = sqlx::query_scalar(
+        "SELECT COALESCE(max(revision), 0)
+         FROM program_policy_governance_revisions
+         WHERE workspace_id = $1 AND policy_id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(policy_id)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let next = current
+        .checked_add(1)
+        .ok_or_else(|| errors::conflict(ErrorCode::RevisionLimitReached))?;
+    sqlx::query(
+        "INSERT INTO program_policy_governance_revisions (
+             workspace_id, policy_id, revision,
+             previous_owner_member_id, owner_member_id,
+             previous_review_interval_months, review_interval_months,
+             changed_by_member_id, request_id, request_digest
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+    )
+    .bind(&member.workspace_id)
+    .bind(policy_id)
+    .bind(next)
+    .bind(previous_owner_member_id)
+    .bind(owner_member_id)
+    .bind(previous_review_interval_months)
+    .bind(review_interval_months)
+    .bind(&member.member_id)
+    .bind(request.map(|(request_id, _)| request_id))
+    .bind(request.map(|(_, digest)| digest.as_slice()))
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_input)?;
+    Ok(next)
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -94,7 +246,11 @@ pub async fn update(
     if !valid_id(&input.owner_member_id) || input.review_interval_months.is_some_and(|m| m < 1) {
         return Err(invalid());
     }
-    require_policy(&mut tx, &member, id, true).await?;
+    let (current_owner, current_interval, retired) =
+        lock_policy_governance(&mut tx, &member, id).await?;
+    if retired {
+        return Err(errors::conflict(ErrorCode::PolicyRetired));
+    }
     match access::require_workspace_role(
         &mut tx,
         &member.workspace_id,
@@ -116,11 +272,192 @@ pub async fn update(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
+    if current_owner != input.owner_member_id || current_interval != input.review_interval_months {
+        record_governance_revision(
+            &mut tx,
+            &member,
+            id,
+            &current_owner,
+            &input.owner_member_id,
+            current_interval,
+            input.review_interval_months,
+            None,
+        )
+        .await?;
+    }
+    if current_owner != input.owner_member_id {
+        let revision = head_revision(&mut tx, &member, id).await?;
+        record_event(&mut tx, &member, id, revision, "policy_owner_changed").await?;
+    }
     let policy = summary(&mut tx, &member, id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(PolicySummaryResponse {
         access: member,
         policy,
+    }))
+}
+
+#[utoipa::path(
+    post, path = "/api/program/policies/{id}/owner", operation_id = "changeProgramPolicyOwner",
+    params(("id" = String, Path, description = "Policy ID")),
+    request_body = ChangePolicyOwner,
+    responses(
+        (status = 200, description = "Original answer for an exact retry, or owner already set", body = PolicySummaryResponse),
+        (status = 201, description = "Policy owner updated without touching the review interval; governance revision and Activity entry recorded", body = PolicySummaryResponse),
+        (status = 400, description = "Invalid owner, policy ID or request ID", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin, session binding or role refused", body = ApiError),
+        (status = 404, description = "Policy or owner unavailable in this scope", body = ApiError),
+        (status = 409, description = "Retired policy, revision limit reached or request ID reused", body = ApiError),
+        (status = 500, description = "Policy owner could not be saved", body = ApiError)
+    )
+)]
+pub async fn change_owner(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<ChangePolicyOwner>, JsonRejection>,
+) -> Result<(StatusCode, Json<PolicySummaryResponse>), AppError> {
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+    let id = positive_id(&id)?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    bind_actor(
+        &member,
+        &input.workspace_id,
+        &input.member_id,
+        &input.request_id,
+    )?;
+    if !valid_id(&input.owner_member_id) {
+        return Err(invalid());
+    }
+    let digest = owner_change_digest(id, &input.owner_member_id)?;
+    let (current_owner, current_interval, retired) =
+        lock_policy_governance(&mut tx, &member, id).await?;
+    if let Some(saved_digest) = sqlx::query_scalar::<_, Option<Vec<u8>>>(
+        "SELECT request_digest FROM program_policy_governance_revisions
+         WHERE workspace_id = $1 AND policy_id = $2
+           AND changed_by_member_id = $3 AND request_id = $4",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(&member.member_id)
+    .bind(&input.request_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    {
+        if saved_digest.as_deref() != Some(digest.as_slice()) {
+            return Err(errors::conflict(ErrorCode::RequestIdReused));
+        }
+        let policy = summary(&mut tx, &member, id).await?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok((
+            StatusCode::OK,
+            Json(PolicySummaryResponse {
+                access: member,
+                policy,
+            }),
+        ));
+    }
+    if retired {
+        return Err(errors::conflict(ErrorCode::PolicyRetired));
+    }
+    access::require_workspace_role(
+        &mut tx,
+        &member.workspace_id,
+        &input.owner_member_id,
+        Role::Operator,
+    )
+    .await?;
+    let status = if current_owner == input.owner_member_id {
+        StatusCode::OK
+    } else {
+        sqlx::query(
+            "UPDATE program_policies SET owner_member_id = $3
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(&input.owner_member_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_input)?;
+        record_governance_revision(
+            &mut tx,
+            &member,
+            id,
+            &current_owner,
+            &input.owner_member_id,
+            current_interval,
+            current_interval,
+            Some((&input.request_id, &digest)),
+        )
+        .await?;
+        let revision = head_revision(&mut tx, &member, id).await?;
+        record_event(&mut tx, &member, id, revision, "policy_owner_changed").await?;
+        StatusCode::CREATED
+    };
+    let policy = summary(&mut tx, &member, id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok((
+        status,
+        Json(PolicySummaryResponse {
+            access: member,
+            policy,
+        }),
+    ))
+}
+
+#[utoipa::path(
+    get, path = "/api/program/policies/{id}/governance/revisions",
+    operation_id = "listProgramPolicyGovernanceRevisions",
+    params(
+        ("id" = String, Path, description = "Policy ID"),
+        ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page")
+    ),
+    responses(
+        (status = 200, description = "Up to 30 policy governance revisions, newest first", body = PolicyGovernanceRevisionPage),
+        (status = 400, description = "Invalid policy ID or revision cursor", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 404, description = "Policy unavailable in this scope", body = ApiError),
+        (status = 500, description = "Policy governance revisions could not be read", body = ApiError)
+    )
+)]
+pub async fn list_revisions(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    query: Result<Query<ControlQuery>, QueryRejection>,
+) -> Result<Json<PolicyGovernanceRevisionPage>, AppError> {
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+    let id = positive_id(&id)?;
+    let Query(query) = query.map_err(|_| invalid())?;
+    let before = query.before.as_deref().map(revision_number).transpose()?;
+    require_policy(&mut tx, &member, id, false).await?;
+    let mut revisions = sqlx::query_as::<_, PolicyGovernanceRevision>(&format!(
+        "{GOVERNANCE_REVISION_SELECT}
+         AND ($3::integer IS NULL OR rev.revision < $3)
+         ORDER BY rev.revision DESC LIMIT $4"
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(before)
+    .bind((PAGE_SIZE + 1) as i64)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let next_before = if revisions.len() > PAGE_SIZE {
+        revisions.truncate(PAGE_SIZE);
+        revisions.last().map(|item| item.revision.to_string())
+    } else {
+        None
+    };
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    people::as_seen_by(member.role, &mut revisions);
+    Ok(Json(PolicyGovernanceRevisionPage {
+        access: member,
+        revisions,
+        next_before,
     }))
 }
 
@@ -411,25 +748,15 @@ pub async fn bulk_reassign_owner(
     )
     .await?;
     let sorted_ids: BTreeSet<i64> = policy_ids.iter().copied().collect();
-    let mut locked: HashMap<i64, (String, bool)> = HashMap::with_capacity(sorted_ids.len());
+    let mut locked: HashMap<i64, (String, Option<i32>, bool)> =
+        HashMap::with_capacity(sorted_ids.len());
     for policy_id in sorted_ids {
-        let row: (String, bool) = sqlx::query_as(
-            "SELECT owner_member_id, retired_at IS NOT NULL
-             FROM program_policies
-             WHERE workspace_id = $1 AND id = $2
-             FOR UPDATE",
-        )
-        .bind(&member.workspace_id)
-        .bind(policy_id)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?
-        .ok_or_else(not_found)?;
+        let row = lock_policy_governance(&mut tx, &member, policy_id).await?;
         locked.insert(policy_id, row);
     }
     let mut result = PolicyOwnerBatch::default();
     for policy_id in policy_ids {
-        let (current_owner, retired) = &locked[&policy_id];
+        let (current_owner, current_interval, retired) = &locked[&policy_id];
         let skipped = if *retired {
             Some(PolicyOwnerSkipReason::Retired)
         } else if current_owner == &input.owner_member_id {
@@ -454,6 +781,17 @@ pub async fn bulk_reassign_owner(
         .execute(&mut *tx)
         .await
         .map_err(errors::database_input)?;
+        record_governance_revision(
+            &mut tx,
+            &member,
+            policy_id,
+            current_owner,
+            &input.owner_member_id,
+            *current_interval,
+            *current_interval,
+            None,
+        )
+        .await?;
         let revision = head_revision(&mut tx, &member, policy_id).await?;
         record_event(
             &mut tx,
