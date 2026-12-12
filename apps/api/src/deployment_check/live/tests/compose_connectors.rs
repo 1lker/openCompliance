@@ -516,6 +516,18 @@ fn compose_google_cloud_overlay_does_not_require_service_account() {
     assert_eq!(config.workspace, "northwind");
 }
 
+fn with_forwarded<'a>(
+    forwarded: &'a BTreeSet<String>,
+    entries: &'a [(&'a str, &'a str)],
+) -> impl Fn(&str) -> Option<String> + 'a {
+    move |key| {
+        forwarded
+            .contains(key)
+            .then(|| lookup(entries)(key))
+            .flatten()
+    }
+}
+
 #[test]
 fn compose_forwarded_env_enables_all_19_connectors() {
     let compose = read_repo_file("compose.yaml");
@@ -532,22 +544,16 @@ fn compose_forwarded_env_enables_all_19_connectors() {
     std::fs::write(&slack_token_path, "xoxp-valid-slack-token\n").unwrap();
     let slack_token_str = slack_token_path.to_str().unwrap().to_owned();
 
-    let with_forwarded = |entries: &[(&str, &str)]| {
-        move |key: &str| {
-            forwarded
-                .contains(key)
-                .then(|| lookup(entries)(key))
-                .flatten()
-        }
-    };
-
     // 1. AWS
     assert!(
         aws_connector::Config::from_settings(
-            with_forwarded(&[
-                ("OPEN_COMPLIANCE_AWS_WORKSPACE", "northwind"),
-                ("OPEN_COMPLIANCE_AWS_ACCOUNT_ID", "111122223333"),
-            ]),
+            with_forwarded(
+                &forwarded,
+                &[
+                    ("OPEN_COMPLIANCE_AWS_WORKSPACE", "northwind"),
+                    ("OPEN_COMPLIANCE_AWS_ACCOUNT_ID", "111122223333"),
+                ],
+            ),
             false,
             true,
         )
@@ -561,25 +567,28 @@ fn compose_forwarded_env_enables_all_19_connectors() {
         crate::azure::Config::from_settings(
             &policy,
             true,
-            with_forwarded(&[
-                ("OPEN_COMPLIANCE_AZURE_WORKSPACE", "northwind"),
-                (
-                    "OPEN_COMPLIANCE_AZURE_TENANT_ID",
-                    "11111111-1111-1111-1111-111111111111",
-                ),
-                (
-                    "OPEN_COMPLIANCE_AZURE_SUBSCRIPTIONS",
-                    "22222222-2222-2222-2222-222222222222",
-                ),
-                (
-                    "OPEN_COMPLIANCE_AZURE_CLIENT_ID",
-                    "33333333-3333-3333-3333-333333333333",
-                ),
-                (
-                    "OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE",
-                    "/run/secrets/azure_client_secret",
-                ),
-            ]),
+            with_forwarded(
+                &forwarded,
+                &[
+                    ("OPEN_COMPLIANCE_AZURE_WORKSPACE", "northwind"),
+                    (
+                        "OPEN_COMPLIANCE_AZURE_TENANT_ID",
+                        "11111111-1111-1111-1111-111111111111",
+                    ),
+                    (
+                        "OPEN_COMPLIANCE_AZURE_SUBSCRIPTIONS",
+                        "22222222-2222-2222-2222-222222222222",
+                    ),
+                    (
+                        "OPEN_COMPLIANCE_AZURE_CLIENT_ID",
+                        "33333333-3333-3333-3333-333333333333",
+                    ),
+                    (
+                        "OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE",
+                        "/run/secrets/azure_client_secret",
+                    ),
+                ],
+            ),
         )
         .unwrap()
         .is_some(),
@@ -591,11 +600,14 @@ fn compose_forwarded_env_enables_all_19_connectors() {
         crate::slack_connector::Config::load_with(
             &policy,
             true,
-            &with_forwarded(&[
-                ("OPEN_COMPLIANCE_SLACK_WORKSPACE", "northwind"),
-                ("OPEN_COMPLIANCE_SLACK_TEAM_ID", "T01234567"),
-                ("OPEN_COMPLIANCE_SLACK_TOKEN_FILE", &slack_token_str),
-            ]),
+            &with_forwarded(
+                &forwarded,
+                &[
+                    ("OPEN_COMPLIANCE_SLACK_WORKSPACE", "northwind"),
+                    ("OPEN_COMPLIANCE_SLACK_TEAM_ID", "T01234567"),
+                    ("OPEN_COMPLIANCE_SLACK_TOKEN_FILE", &slack_token_str),
+                ],
+            ),
             enc,
         )
         .unwrap()
@@ -608,13 +620,16 @@ fn compose_forwarded_env_enables_all_19_connectors() {
         crate::jumpcloud_connector::Config::load_with(
             &policy,
             true,
-            &with_forwarded(&[
-                ("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", "northwind"),
-                (
-                    "OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE",
-                    "/run/secrets/jumpcloud_api_key",
-                ),
-            ]),
+            &with_forwarded(
+                &forwarded,
+                &[
+                    ("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", "northwind"),
+                    (
+                        "OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE",
+                        "/run/secrets/jumpcloud_api_key",
+                    ),
+                ],
+            ),
             enc,
         )
         .unwrap()
@@ -627,14 +642,17 @@ fn compose_forwarded_env_enables_all_19_connectors() {
         crate::supabase::Config::from_settings(
             &policy,
             true,
-            with_forwarded(&[
-                ("OPEN_COMPLIANCE_SUPABASE_WORKSPACE", "northwind"),
-                ("OPEN_COMPLIANCE_SUPABASE_ORG_SLUG", "northwind-org"),
-                (
-                    "OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE",
-                    "/run/secrets/supabase_token",
-                ),
-            ]),
+            with_forwarded(
+                &forwarded,
+                &[
+                    ("OPEN_COMPLIANCE_SUPABASE_WORKSPACE", "northwind"),
+                    ("OPEN_COMPLIANCE_SUPABASE_ORG_SLUG", "northwind-org"),
+                    (
+                        "OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE",
+                        "/run/secrets/supabase_token",
+                    ),
+                ],
+            ),
         )
         .unwrap()
         .is_some(),
@@ -646,14 +664,17 @@ fn compose_forwarded_env_enables_all_19_connectors() {
         crate::vercel::Config::from_settings(
             &policy,
             true,
-            with_forwarded(&[
-                ("OPEN_COMPLIANCE_VERCEL_WORKSPACE", "northwind"),
-                ("OPEN_COMPLIANCE_VERCEL_TEAM_ID", "team_northwind"),
-                (
-                    "OPEN_COMPLIANCE_VERCEL_TOKEN_FILE",
-                    "/run/secrets/vercel_token",
-                ),
-            ]),
+            with_forwarded(
+                &forwarded,
+                &[
+                    ("OPEN_COMPLIANCE_VERCEL_WORKSPACE", "northwind"),
+                    ("OPEN_COMPLIANCE_VERCEL_TEAM_ID", "team_northwind"),
+                    (
+                        "OPEN_COMPLIANCE_VERCEL_TOKEN_FILE",
+                        "/run/secrets/vercel_token",
+                    ),
+                ],
+            ),
         )
         .unwrap()
         .is_some(),
@@ -665,17 +686,20 @@ fn compose_forwarded_env_enables_all_19_connectors() {
         crate::cloudflare::Config::from_settings(
             &policy,
             true,
-            with_forwarded(&[
-                ("OPEN_COMPLIANCE_CLOUDFLARE_WORKSPACE", "northwind"),
-                (
-                    "OPEN_COMPLIANCE_CLOUDFLARE_ACCOUNT_ID",
-                    "0123456789abcdef0123456789abcdef",
-                ),
-                (
-                    "OPEN_COMPLIANCE_CLOUDFLARE_TOKEN_FILE",
-                    "/run/secrets/cloudflare_token",
-                ),
-            ]),
+            with_forwarded(
+                &forwarded,
+                &[
+                    ("OPEN_COMPLIANCE_CLOUDFLARE_WORKSPACE", "northwind"),
+                    (
+                        "OPEN_COMPLIANCE_CLOUDFLARE_ACCOUNT_ID",
+                        "0123456789abcdef0123456789abcdef",
+                    ),
+                    (
+                        "OPEN_COMPLIANCE_CLOUDFLARE_TOKEN_FILE",
+                        "/run/secrets/cloudflare_token",
+                    ),
+                ],
+            ),
         )
         .unwrap()
         .is_some(),
@@ -687,14 +711,17 @@ fn compose_forwarded_env_enables_all_19_connectors() {
         crate::netlify::Config::from_settings(
             &policy,
             true,
-            with_forwarded(&[
-                ("OPEN_COMPLIANCE_NETLIFY_WORKSPACE", "northwind"),
-                ("OPEN_COMPLIANCE_NETLIFY_ACCOUNT_SLUG", "northwind"),
-                (
-                    "OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE",
-                    "/run/secrets/netlify_token",
-                ),
-            ]),
+            with_forwarded(
+                &forwarded,
+                &[
+                    ("OPEN_COMPLIANCE_NETLIFY_WORKSPACE", "northwind"),
+                    ("OPEN_COMPLIANCE_NETLIFY_ACCOUNT_SLUG", "northwind"),
+                    (
+                        "OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE",
+                        "/run/secrets/netlify_token",
+                    ),
+                ],
+            ),
         )
         .unwrap()
         .is_some(),
@@ -706,10 +733,13 @@ fn compose_forwarded_env_enables_all_19_connectors() {
         crate::azure_devops::Config::load_with(
             &policy,
             true,
-            &with_forwarded(&[
-                ("OPEN_COMPLIANCE_AZURE_DEVOPS_WORKSPACE", "northwind"),
-                ("OPEN_COMPLIANCE_AZURE_DEVOPS_MANAGED_IDENTITY", "true"),
-            ]),
+            &with_forwarded(
+                &forwarded,
+                &[
+                    ("OPEN_COMPLIANCE_AZURE_DEVOPS_WORKSPACE", "northwind"),
+                    ("OPEN_COMPLIANCE_AZURE_DEVOPS_MANAGED_IDENTITY", "true"),
+                ],
+            ),
             enc,
         )
         .unwrap()
@@ -722,10 +752,13 @@ fn compose_forwarded_env_enables_all_19_connectors() {
         crate::bitbucket::Config::load_with(
             &policy,
             true,
-            &with_forwarded(&[
-                ("OPEN_COMPLIANCE_BITBUCKET_WORKSPACE", "northwind"),
-                ("OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE", &token_path_str),
-            ]),
+            &with_forwarded(
+                &forwarded,
+                &[
+                    ("OPEN_COMPLIANCE_BITBUCKET_WORKSPACE", "northwind"),
+                    ("OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE", &token_path_str),
+                ],
+            ),
             enc,
         )
         .unwrap()
@@ -738,10 +771,13 @@ fn compose_forwarded_env_enables_all_19_connectors() {
         crate::gitlab::Config::load_with(
             &policy,
             true,
-            &with_forwarded(&[
-                ("OPEN_COMPLIANCE_GITLAB_WORKSPACE", "northwind"),
-                ("OPEN_COMPLIANCE_GITLAB_TOKEN_FILE", &token_path_str),
-            ]),
+            &with_forwarded(
+                &forwarded,
+                &[
+                    ("OPEN_COMPLIANCE_GITLAB_WORKSPACE", "northwind"),
+                    ("OPEN_COMPLIANCE_GITLAB_TOKEN_FILE", &token_path_str),
+                ],
+            ),
             enc,
         )
         .unwrap()
@@ -754,21 +790,24 @@ fn compose_forwarded_env_enables_all_19_connectors() {
         crate::crowdstrike_falcon::Config::from_settings(
             &policy,
             true,
-            with_forwarded(&[
-                ("OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_WORKSPACE", "northwind"),
-                (
-                    "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_BASE_URL",
-                    "https://api.crowdstrike.com",
-                ),
-                (
-                    "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_ID",
-                    "falcon-client-id",
-                ),
-                (
-                    "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE",
-                    "/run/secrets/crowdstrike_falcon_client_secret",
-                ),
-            ]),
+            with_forwarded(
+                &forwarded,
+                &[
+                    ("OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_WORKSPACE", "northwind"),
+                    (
+                        "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_BASE_URL",
+                        "https://api.crowdstrike.com",
+                    ),
+                    (
+                        "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_ID",
+                        "falcon-client-id",
+                    ),
+                    (
+                        "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE",
+                        "/run/secrets/crowdstrike_falcon_client_secret",
+                    ),
+                ],
+            ),
         )
         .unwrap()
         .is_some(),
@@ -780,24 +819,27 @@ fn compose_forwarded_env_enables_all_19_connectors() {
         crate::microsoft_defender_endpoint::Config::from_settings(
             &policy,
             true,
-            with_forwarded(&[
-                (
-                    "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_WORKSPACE",
-                    "northwind",
-                ),
-                (
-                    "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID",
-                    "11111111-1111-1111-1111-111111111111",
-                ),
-                (
-                    "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID",
-                    "33333333-3333-3333-3333-333333333333",
-                ),
-                (
-                    "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE",
-                    "/run/secrets/microsoft_defender_endpoint_client_secret",
-                ),
-            ]),
+            with_forwarded(
+                &forwarded,
+                &[
+                    (
+                        "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_WORKSPACE",
+                        "northwind",
+                    ),
+                    (
+                        "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID",
+                        "11111111-1111-1111-1111-111111111111",
+                    ),
+                    (
+                        "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID",
+                        "33333333-3333-3333-3333-333333333333",
+                    ),
+                    (
+                        "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE",
+                        "/run/secrets/microsoft_defender_endpoint_client_secret",
+                    ),
+                ],
+            ),
         )
         .unwrap()
         .is_some(),
@@ -809,18 +851,21 @@ fn compose_forwarded_env_enables_all_19_connectors() {
         crate::datadog::Config::from_settings(
             &policy,
             true,
-            with_forwarded(&[
-                ("OPEN_COMPLIANCE_DATADOG_WORKSPACE", "northwind"),
-                ("OPEN_COMPLIANCE_DATADOG_SITE", "datadoghq.com"),
-                (
-                    "OPEN_COMPLIANCE_DATADOG_API_KEY_FILE",
-                    "/run/secrets/datadog_api_key",
-                ),
-                (
-                    "OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE",
-                    "/run/secrets/datadog_app_key",
-                ),
-            ]),
+            with_forwarded(
+                &forwarded,
+                &[
+                    ("OPEN_COMPLIANCE_DATADOG_WORKSPACE", "northwind"),
+                    ("OPEN_COMPLIANCE_DATADOG_SITE", "datadoghq.com"),
+                    (
+                        "OPEN_COMPLIANCE_DATADOG_API_KEY_FILE",
+                        "/run/secrets/datadog_api_key",
+                    ),
+                    (
+                        "OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE",
+                        "/run/secrets/datadog_app_key",
+                    ),
+                ],
+            ),
         )
         .unwrap()
         .is_some(),
@@ -832,17 +877,20 @@ fn compose_forwarded_env_enables_all_19_connectors() {
         crate::knowbe4::Config::from_settings(
             &policy,
             true,
-            with_forwarded(&[
-                ("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "northwind"),
-                (
-                    "OPEN_COMPLIANCE_KNOWBE4_BASE_URL",
-                    "https://us.api.knowbe4.com",
-                ),
-                (
-                    "OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE",
-                    "/run/secrets/knowbe4_api_key",
-                ),
-            ]),
+            with_forwarded(
+                &forwarded,
+                &[
+                    ("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "northwind"),
+                    (
+                        "OPEN_COMPLIANCE_KNOWBE4_BASE_URL",
+                        "https://us.api.knowbe4.com",
+                    ),
+                    (
+                        "OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE",
+                        "/run/secrets/knowbe4_api_key",
+                    ),
+                ],
+            ),
         )
         .unwrap()
         .is_some(),
@@ -854,25 +902,28 @@ fn compose_forwarded_env_enables_all_19_connectors() {
         crate::onepassword::Config::from_settings(
             &policy,
             true,
-            with_forwarded(&[
-                ("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind"),
-                (
-                    "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL",
-                    "https://api.1password.com",
-                ),
-                (
-                    "OPEN_COMPLIANCE_ONEPASSWORD_ACCOUNT_ID",
-                    "WX52YXL2MVEPBK43P3R4XMWKXI",
-                ),
-                (
-                    "OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_ID",
-                    "onepassword-client-id",
-                ),
-                (
-                    "OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE",
-                    "/run/secrets/onepassword_client_secret",
-                ),
-            ]),
+            with_forwarded(
+                &forwarded,
+                &[
+                    ("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind"),
+                    (
+                        "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL",
+                        "https://api.1password.com",
+                    ),
+                    (
+                        "OPEN_COMPLIANCE_ONEPASSWORD_ACCOUNT_ID",
+                        "WX52YXL2MVEPBK43P3R4XMWKXI",
+                    ),
+                    (
+                        "OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_ID",
+                        "onepassword-client-id",
+                    ),
+                    (
+                        "OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE",
+                        "/run/secrets/onepassword_client_secret",
+                    ),
+                ],
+            ),
         )
         .unwrap()
         .is_some(),
@@ -884,13 +935,16 @@ fn compose_forwarded_env_enables_all_19_connectors() {
         crate::pagerduty_connector::Config::from_settings(
             &policy,
             true,
-            with_forwarded(&[
-                ("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", "northwind"),
-                (
-                    "OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE",
-                    "/run/secrets/pagerduty_api_key",
-                ),
-            ]),
+            with_forwarded(
+                &forwarded,
+                &[
+                    ("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", "northwind"),
+                    (
+                        "OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE",
+                        "/run/secrets/pagerduty_api_key",
+                    ),
+                ],
+            ),
         )
         .unwrap()
         .is_some(),
@@ -902,14 +956,17 @@ fn compose_forwarded_env_enables_all_19_connectors() {
         crate::jira::Config::from_settings(
             &policy,
             true,
-            with_forwarded(&[
-                ("OPEN_COMPLIANCE_JIRA_WORKSPACE", "northwind"),
-                (
-                    "OPEN_COMPLIANCE_JIRA_CLOUD_ID",
-                    "11111111-1111-1111-1111-111111111111",
-                ),
-                ("OPEN_COMPLIANCE_JIRA_TOKEN_FILE", "/run/secrets/jira_token"),
-            ]),
+            with_forwarded(
+                &forwarded,
+                &[
+                    ("OPEN_COMPLIANCE_JIRA_WORKSPACE", "northwind"),
+                    (
+                        "OPEN_COMPLIANCE_JIRA_CLOUD_ID",
+                        "11111111-1111-1111-1111-111111111111",
+                    ),
+                    ("OPEN_COMPLIANCE_JIRA_TOKEN_FILE", "/run/secrets/jira_token"),
+                ],
+            ),
         )
         .unwrap()
         .is_some(),
@@ -921,15 +978,18 @@ fn compose_forwarded_env_enables_all_19_connectors() {
         crate::linear::Config::from_settings(
             &policy,
             true,
-            with_forwarded(&[
-                ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind"),
-                ("OPEN_COMPLIANCE_LINEAR_ORGANIZATION", "northwind"),
-                ("OPEN_COMPLIANCE_LINEAR_CLIENT_ID", "linear-client-id"),
-                (
-                    "OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE",
-                    "/run/secrets/linear_client_secret",
-                ),
-            ]),
+            with_forwarded(
+                &forwarded,
+                &[
+                    ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind"),
+                    ("OPEN_COMPLIANCE_LINEAR_ORGANIZATION", "northwind"),
+                    ("OPEN_COMPLIANCE_LINEAR_CLIENT_ID", "linear-client-id"),
+                    (
+                        "OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE",
+                        "/run/secrets/linear_client_secret",
+                    ),
+                ],
+            ),
         )
         .unwrap()
         .is_some(),
