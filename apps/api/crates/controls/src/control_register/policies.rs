@@ -659,8 +659,13 @@ pub async fn create(
             insert_revision(&mut tx, &member, id, 1, &title, &content, None).await?,
         )
     } else {
-        let id = sqlx::query_scalar::<_, i64>(
-            "SELECT id FROM program_policies WHERE workspace_id=$1 AND created_by_member_id=$2 AND request_id=$3",
+        let (id, saved_creation_digest): (i64, Option<Vec<u8>>) = sqlx::query_as(
+            "SELECT policy.id, rev.creation_digest
+             FROM program_policies policy
+             JOIN program_policy_revisions rev
+               ON (rev.workspace_id, rev.policy_id, rev.revision) = (policy.workspace_id, policy.id, 1)
+             WHERE policy.workspace_id=$1 AND policy.created_by_member_id=$2 AND policy.request_id=$3
+             FOR SHARE OF policy",
         )
         .bind(&member.workspace_id)
         .bind(&member.member_id)
@@ -669,7 +674,13 @@ pub async fn create(
         .await
         .map_err(errors::database_unavailable)?;
         let saved = revision(&mut tx, &member, id, 1).await?;
-        if saved.title != title || saved.content != content {
+        let matches = if let Some(saved_digest) = saved_creation_digest {
+            let incoming = creation_policy_digest(&title, &content)?;
+            saved_digest.as_slice() == incoming.as_slice()
+        } else {
+            saved.title == title && saved.content == content
+        };
+        if !matches {
             return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
         (StatusCode::OK, saved)
@@ -782,19 +793,16 @@ pub async fn revise(
                 Some(next_change) => Some(next_change),
                 None => current.change.clone(),
             };
-            let initial_creation_digest = if current.revision > 1 {
-                Some(
-                    creation_revision_digest(
-                        id,
-                        current.revision - 1,
-                        &current.title,
-                        &current.content,
-                        current.change.as_ref(),
-                    )?
-                    .to_vec(),
-                )
+            let initial_creation_digest = if current.revision == 1 {
+                creation_policy_digest(&current.title, &current.content)?
             } else {
-                None
+                creation_revision_digest(
+                    id,
+                    current.revision - 1,
+                    &current.title,
+                    &current.content,
+                    current.change.as_ref(),
+                )?
             };
             sqlx::query(
                 "UPDATE program_policy_revisions
@@ -812,7 +820,7 @@ pub async fn revise(
             .bind(&content)
             .bind(effective_change.as_ref().map(|c| c.class.as_str()))
             .bind(effective_change.as_ref().and_then(|c| c.reason.as_deref()))
-            .bind(initial_creation_digest.as_deref())
+            .bind(initial_creation_digest.as_slice())
             .execute(&mut *tx)
             .await
             .map_err(errors::database_input)?;
@@ -1011,6 +1019,19 @@ async fn require_current(
         return Err(errors::conflict(ErrorCode::RevisionChanged));
     }
     Ok(())
+}
+
+fn creation_policy_digest(title: &str, content: &str) -> Result<[u8; 32], AppError> {
+    let bytes = serde_json::to_vec(&serde_json::json!({
+        "title": title,
+        "content": content,
+    }))
+    .map_err(|_| invalid())?;
+    let mut hasher = Sha256::new();
+    hasher.update(b"create_policy");
+    hasher.update([0]);
+    hasher.update(bytes);
+    Ok(hasher.finalize().into())
 }
 
 fn creation_revision_digest(

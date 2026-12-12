@@ -1708,19 +1708,14 @@ async fn in_place_draft_edits_preserve_author_enforce_independence_and_keep_appe
     let bob = sign_in(&pool, &app, &workspace, "bob", Role::Operator).await;
     let carol = sign_in(&pool, &app, &workspace, "carol", Role::Operator).await;
 
-    let (status, created) = call(
-        &app,
-        POLICIES,
-        Some(&alice),
-        Some(json!({
-            "workspaceId": workspace,
-            "memberId": "alice",
-            "requestId": "edit-586-1-create",
-            "title": "Change control policy",
-            "content": "Initial draft by Alice."
-        })),
-    )
-    .await;
+    let create_rev1 = json!({
+        "workspaceId": workspace,
+        "memberId": "alice",
+        "requestId": "edit-586-1-create",
+        "title": "Change control policy",
+        "content": "Initial draft by Alice."
+    });
+    let (status, created) = call(&app, POLICIES, Some(&alice), Some(create_rev1.clone())).await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
     let id = created["revision"]["policyId"].as_str().unwrap().to_owned();
     let id_num = id.parse::<i64>().unwrap();
@@ -1796,6 +1791,34 @@ async fn in_place_draft_edits_preserve_author_enforce_independence_and_keep_appe
     .await;
     assert_eq!(
         (status, reused_1),
+        (StatusCode::CONFLICT, json!({"error": "request_id_reused"}))
+    );
+
+    // After revision 1 in-place edits, an exact replay of Alice's original create request still
+    // returns 200, while a different body under the same request ID (even matching the edited
+    // revision 1 text) returns 409 request_id_reused.
+    let (status, create_replay) = call(&app, POLICIES, Some(&alice), Some(create_rev1)).await;
+    assert_eq!(status, StatusCode::OK, "{create_replay}");
+    assert_eq!(create_replay["revision"]["policyId"], id);
+    assert_eq!(create_replay["revision"]["revision"], 1);
+    assert_eq!(create_replay["revision"]["createdByMemberId"], "alice");
+    assert_eq!(create_replay["revision"]["content"], "Edited V2 by Bob.");
+
+    let (status, create_conflict) = call(
+        &app,
+        POLICIES,
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "edit-586-1-create",
+            "title": "Change control policy",
+            "content": "Edited V2 by Bob."
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, create_conflict),
         (StatusCode::CONFLICT, json!({"error": "request_id_reused"}))
     );
 
