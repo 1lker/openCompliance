@@ -138,6 +138,11 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(trust_center::BODY_LIMIT)),
         )
         .route(
+            "/trust-center/documents/{id}",
+            route_guard::put(Members(MANAGE_PROGRAM), trust_center::update_document)
+                .layer(DefaultBodyLimit::max(trust_center::BODY_LIMIT)),
+        )
+        .route(
             "/trust-center/documents/{id}/withdraw",
             route_guard::post(Members(MANAGE_PROGRAM), trust_center::withdraw_document)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),

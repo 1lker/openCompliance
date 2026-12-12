@@ -141,7 +141,7 @@ export default function EditTrustCenterSettingsDialog({
       isOpen
       title="Edit heading and summary"
       subtitle="Shown at the top of the public Trust Center page."
-      submitLabel="Save heading and summary"
+      submitLabel="Save changes"
       isSubmitting={busy}
       error={serverError.shown || undefined}
       formRef={formRef}
@@ -171,6 +171,7 @@ export default function EditTrustCenterSettingsDialog({
         label="Public summary"
         value={summary}
         rows={4}
+        maxLength={TRUST_CENTER_SUMMARY_MAX_CHARS}
         isOptional
         isDisabled={busy}
         onChange={(value) => {

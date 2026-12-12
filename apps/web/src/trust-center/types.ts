@@ -12,11 +12,22 @@ export type PublishTrustCenterDocumentBody = components["schemas"]["PublishTrust
 export type TrustCenterDocumentResponse = components["schemas"]["TrustCenterDocumentResponse"];
 export type WithdrawTrustCenterDocumentBody = components["schemas"]["WithdrawTrustCenterDocument"];
 
+export type UpdateTrustCenterDocumentBody = components["schemas"]["UpdateTrustCenterDocument"];
+
 export type TrustCenterDocumentFilter = "all" | "published" | "withdrawn";
 
 /** Input accepted by `publishTrustCenterDocument` (scope and request ID are added by the transport). */
 export interface PublishDocumentInput {
   documentId: string;
+  version?: number;
+  publicTitle?: string;
+  publicSummary?: string | null;
+  confirmNonPublicDisclosure?: boolean;
+}
+
+/** Input accepted by `updateTrustCenterDocument` (scope is added by the transport). */
+export interface UpdatePublishedDocumentInput {
+  id: string;
   version?: number;
   publicTitle?: string;
   publicSummary?: string | null;

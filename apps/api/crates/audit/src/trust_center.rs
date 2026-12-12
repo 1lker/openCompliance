@@ -36,6 +36,7 @@ const DIGEST_PREFIX: &str = "sha256:";
 const PUBLICATION_ID_LEN: usize = 32;
 
 const EVENT_DOCUMENT_PUBLISHED: &str = "trust_center_document_published";
+const EVENT_DOCUMENT_UPDATED: &str = "trust_center_document_updated";
 const EVENT_DOCUMENT_WITHDRAWN: &str = "trust_center_document_withdrawn";
 const EVENT_SETTINGS_UPDATED: &str = "trust_center_settings_updated";
 
@@ -81,6 +82,12 @@ pub(crate) struct TrustCenterDocument {
     status: TrustCenterDocumentStatus,
     published_at: DateTime<Utc>,
     published_by: PersonRef,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    updated_at: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    updated_by: Option<PersonRef>,
     #[schema(required = true)]
     withdrawn_at: Option<DateTime<Utc>>,
     #[schema(required = true)]
@@ -175,6 +182,29 @@ pub struct TrustCenterDocumentResponse {
     document: TrustCenterDocument,
 }
 
+/// Request body to update a published Trust Center document's display metadata or publish a newer
+/// version of the same evidence document in place without withdrawing it.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateTrustCenterDocument {
+    workspace_id: String,
+    member_id: String,
+    /// Evidence document version of the same document to publish in place; omitted preserves the current version.
+    #[serde(default)]
+    version: Option<i32>,
+    /// Public display title, up to 160 characters; omitted preserves the current title.
+    #[serde(default)]
+    public_title: Option<String>,
+    /// Optional public description, up to 2,000 characters; null or blank clears it, omitted preserves it.
+    #[serde(default, deserialize_with = "deserialize_optional_nullable")]
+    #[schema(value_type = Option<String>)]
+    public_summary: Option<Option<String>>,
+    /// Explicit operator acknowledgement required before switching to a different version of an
+    /// `internal`, `confidential`, or `restricted` evidence document.
+    #[serde(default)]
+    confirm_non_public_disclosure: bool,
+}
+
 /// Request body to withdraw a published Trust Center document immediately.
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -238,6 +268,9 @@ struct StoredDocument {
     published_at: DateTime<Utc>,
     #[sqlx(json)]
     published_by: PersonRef,
+    updated_at: Option<DateTime<Utc>>,
+    #[sqlx(json(nullable))]
+    updated_by: Option<PersonRef>,
     withdrawn_at: Option<DateTime<Utc>>,
     #[sqlx(json(nullable))]
     withdrawn_by: Option<PersonRef>,
@@ -264,6 +297,8 @@ impl From<StoredDocument> for TrustCenterDocument {
             status,
             published_at: row.published_at,
             published_by: row.published_by,
+            updated_at: row.updated_at,
+            updated_by: row.updated_by,
             withdrawn_at: row.withdrawn_at,
             withdrawn_by: row.withdrawn_by,
         }
@@ -308,7 +343,8 @@ fn document_select_sql() -> String {
                 t.document_version, v.file_name, v.content_type, v.size_bytes,
                 '{DIGEST_PREFIX}' || t.content_digest AS digest,
                 t.public_title, t.public_summary, t.published_at,
-                {published_by} AS published_by, t.withdrawn_at,
+                {published_by} AS published_by, t.updated_at,
+                {updated_by} AS updated_by, t.withdrawn_at,
                 {withdrawn_by} AS withdrawn_by
          FROM trust_center_documents t
          JOIN evidence_documents d
@@ -317,6 +353,7 @@ fn document_select_sql() -> String {
            ON (v.workspace_id, v.document_id, v.version, v.content_digest)
             = (t.workspace_id, t.document_id, t.document_version, t.content_digest)",
         published_by = person_json("t.workspace_id", "t.published_by_member_id"),
+        updated_by = person_json("t.workspace_id", "t.updated_by_member_id"),
         withdrawn_by = person_json("t.workspace_id", "t.withdrawn_by_member_id"),
     )
 }
@@ -805,6 +842,277 @@ pub async fn publish_document(
 }
 
 #[utoipa::path(
+    put, path = "/api/trust-center/documents/{id}",
+    operation_id = "updateTrustCenterDocument",
+    params(("id" = String, Path, description = "Published Trust Center document ID")),
+    request_body = UpdateTrustCenterDocument,
+    responses(
+        (status = 200, description = "Published document updated in place and recorded in Activity", body = TrustCenterDocumentResponse),
+        (status = 400, description = "Invalid document update request", body = ApiError),
+        (status = 404, description = "Published document or requested version not found in this workspace", body = ApiError),
+        (status = 409, description = "Document is withdrawn, non-public disclosure confirmation is required, target version is tombstoned, or target version is already published", body = ApiError),
+        (status = 500, description = "Document could not be updated", body = ApiError)
+    )
+)]
+pub async fn update_document(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<UpdateTrustCenterDocument>, JsonRejection>,
+) -> Result<Json<TrustCenterDocumentResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    if !valid_id(&id) {
+        return Err(not_found());
+    }
+    if input.version.is_some_and(|version| version <= 0) {
+        return Err(invalid());
+    }
+    let requested_title = match input.public_title.as_deref() {
+        Some(raw) => Some(text(raw, TITLE_MAX)?),
+        None => None,
+    };
+    let requested_summary = match input.public_summary {
+        None => None,
+        Some(None) => Some(None),
+        Some(Some(raw)) => Some(optional_text(Some(&raw), TEXT_MAX)?),
+    };
+
+    // Lock the parent evidence document before the publication row so concurrent publishes and
+    // in-place updates acquire locks in the same order and never invert lock order.
+    let parent_document_id: i64 = sqlx::query_scalar(
+        "SELECT document_id
+         FROM trust_center_documents
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
+
+    let (doc_classification,): (String,) = sqlx::query_as(
+        "SELECT classification::text
+         FROM evidence_documents
+         WHERE workspace_id = $1 AND id = $2
+         FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .bind(parent_document_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
+
+    #[derive(FromRow)]
+    struct LockedPublication {
+        document_id: i64,
+        document_version: i32,
+        public_title: String,
+        public_summary: Option<String>,
+        withdrawn_at: Option<DateTime<Utc>>,
+    }
+    let existing: LockedPublication = sqlx::query_as(
+        "SELECT document_id, document_version, public_title, public_summary, withdrawn_at
+         FROM trust_center_documents
+         WHERE workspace_id = $1 AND id = $2
+         FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
+
+    if existing.withdrawn_at.is_some() {
+        return Err(conflict(ErrorCode::Conflict));
+    }
+
+    let next_title = requested_title.unwrap_or_else(|| existing.public_title.clone());
+    let next_summary = match requested_summary {
+        Some(summary) => summary,
+        None => existing.public_summary.clone(),
+    };
+
+    let title_changed = next_title != existing.public_title;
+    let summary_changed = next_summary != existing.public_summary;
+    let version_changed = input
+        .version
+        .is_some_and(|requested| requested != existing.document_version);
+
+    let mut changed_fields: Vec<&'static str> = Vec::new();
+    if title_changed {
+        changed_fields.push("title");
+    }
+    if summary_changed {
+        changed_fields.push("summary");
+    }
+    if version_changed {
+        changed_fields.push("version");
+    }
+
+    if changed_fields.is_empty() {
+        let document = load_document(&mut tx, &member.workspace_id, &id)
+            .await?
+            .ok_or_else(not_found)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok(Json(TrustCenterDocumentResponse {
+            access: member,
+            document,
+        }));
+    }
+
+    if version_changed {
+        let target_version = input.version.unwrap();
+
+        let disclosure = check_disclosure_confirmation(
+            &doc_classification,
+            input.confirm_non_public_disclosure,
+        )?;
+        let (confirmed_by, confirmed_classification) = match disclosure {
+            DisclosureCheck::ConfirmedNonPublic => (
+                Some(member.member_id.as_str()),
+                Some(doc_classification.as_str()),
+            ),
+            DisclosureCheck::NoConfirmationNeeded => (None, None),
+        };
+
+        let (content_digest, tombstoned_at): (String, Option<DateTime<Utc>>) = sqlx::query_as(
+            "SELECT content_digest, tombstoned_at
+             FROM evidence_document_versions
+             WHERE workspace_id = $1 AND document_id = $2 AND version = $3
+             FOR SHARE",
+        )
+        .bind(&member.workspace_id)
+        .bind(existing.document_id)
+        .bind(target_version)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(not_found)?;
+
+        if tombstoned_at.is_some() {
+            return Err(conflict(ErrorCode::EvidenceTombstoned));
+        }
+
+        let already_published: bool = sqlx::query_scalar(
+            "SELECT EXISTS (
+                 SELECT 1 FROM trust_center_documents
+                 WHERE workspace_id = $1 AND document_id = $2 AND document_version = $3
+                   AND id <> $4 AND withdrawn_at IS NULL
+             )",
+        )
+        .bind(&member.workspace_id)
+        .bind(existing.document_id)
+        .bind(target_version)
+        .bind(&id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+        if already_published {
+            return Err(conflict(ErrorCode::DocumentAlreadyPublished));
+        }
+
+        // Preserve the original (published_by_member_id, request_id) so cross-operator edits
+        // never collide on UNIQUE (workspace_id, published_by_member_id, request_id) or break
+        // the original publisher's POST idempotency. Record who edited in updated_by_member_id.
+        sqlx::query(
+            "UPDATE trust_center_documents
+             SET document_version = $3,
+                 content_digest = $4,
+                 public_title = $5,
+                 public_summary = $6,
+                 published_at = statement_timestamp(),
+                 updated_at = statement_timestamp(),
+                 updated_by_member_id = $7,
+                 published_document_classification = $8,
+                 disclosure_confirmed_by_member_id = $9
+             WHERE workspace_id = $1 AND id = $2 AND withdrawn_at IS NULL",
+        )
+        .bind(&member.workspace_id)
+        .bind(&id)
+        .bind(target_version)
+        .bind(&content_digest)
+        .bind(&next_title)
+        .bind(&next_summary)
+        .bind(&member.member_id)
+        .bind(&doc_classification)
+        .bind(confirmed_by)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_input)?;
+
+        sqlx::query(
+            "INSERT INTO access_events
+                 (workspace_id, member_id, kind, document_id, document_version,
+                  trust_center_document_id, disclosure_confirmed_by_member_id,
+                  disclosure_document_classification, trust_center_changed_fields,
+                  trust_center_previous_document_version)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        )
+        .bind(&member.workspace_id)
+        .bind(&member.member_id)
+        .bind(EVENT_DOCUMENT_UPDATED)
+        .bind(existing.document_id)
+        .bind(target_version)
+        .bind(&id)
+        .bind(confirmed_by)
+        .bind(confirmed_classification)
+        .bind(&changed_fields)
+        .bind(existing.document_version)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    } else {
+        sqlx::query(
+            "UPDATE trust_center_documents
+             SET public_title = $3,
+                 public_summary = $4,
+                 updated_at = statement_timestamp(),
+                 updated_by_member_id = $5
+             WHERE workspace_id = $1 AND id = $2 AND withdrawn_at IS NULL",
+        )
+        .bind(&member.workspace_id)
+        .bind(&id)
+        .bind(&next_title)
+        .bind(&next_summary)
+        .bind(&member.member_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_input)?;
+
+        sqlx::query(
+            "INSERT INTO access_events
+                 (workspace_id, member_id, kind, document_id, document_version,
+                  trust_center_document_id, trust_center_changed_fields)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        )
+        .bind(&member.workspace_id)
+        .bind(&member.member_id)
+        .bind(EVENT_DOCUMENT_UPDATED)
+        .bind(existing.document_id)
+        .bind(existing.document_version)
+        .bind(&id)
+        .bind(&changed_fields)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
+
+    let document = load_document(&mut tx, &member.workspace_id, &id)
+        .await?
+        .ok_or_else(not_found)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(TrustCenterDocumentResponse {
+        access: member,
+        document,
+    }))
+}
+
+#[utoipa::path(
     post, path = "/api/trust-center/documents/{id}/withdraw",
     operation_id = "withdrawTrustCenterDocument",
     params(("id" = String, Path, description = "Published Trust Center document ID")),
@@ -1092,6 +1400,48 @@ mod tests {
             set.summary,
             Some(Some("Public assurance documents.".to_owned()))
         );
+    }
+
+    #[test]
+    fn update_document_distinguishes_omitted_null_and_present_fields() {
+        let omitted: UpdateTrustCenterDocument = serde_json::from_value(json!({
+            "workspaceId": "acme",
+            "memberId": "priya"
+        }))
+        .unwrap();
+        assert_eq!(omitted.version, None);
+        assert_eq!(omitted.public_title, None);
+        assert_eq!(omitted.public_summary, None);
+        assert!(!omitted.confirm_non_public_disclosure);
+
+        let cleared: UpdateTrustCenterDocument = serde_json::from_value(json!({
+            "workspaceId": "acme",
+            "memberId": "priya",
+            "publicSummary": null
+        }))
+        .unwrap();
+        assert_eq!(cleared.public_summary, Some(None));
+
+        let full: UpdateTrustCenterDocument = serde_json::from_value(json!({
+            "workspaceId": "acme",
+            "memberId": "priya",
+            "version": 3,
+            "publicTitle": "SOC 2 Type II (2027)",
+            "publicSummary": "Updated report",
+            "confirmNonPublicDisclosure": true
+        }))
+        .unwrap();
+        assert_eq!(full.version, Some(3));
+        assert_eq!(full.public_title.as_deref(), Some("SOC 2 Type II (2027)"));
+        assert_eq!(full.public_summary, Some(Some("Updated report".to_owned())));
+        assert!(full.confirm_non_public_disclosure);
+
+        let unknown = serde_json::from_value::<UpdateTrustCenterDocument>(json!({
+            "workspaceId": "acme",
+            "memberId": "priya",
+            "extra": true
+        }));
+        assert!(unknown.is_err());
     }
 
     #[test]

@@ -1,21 +1,14 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import type { ReactNode } from "react";
-import { PageFailure } from "../../ui/layout";
+import { ContentStack, PageFailure, ProseMeasure } from "../../ui/layout";
 import { PageHeader } from "../../ui/PageHeader";
-import { Region } from "../../ui/Region";
 import { WrittenText } from "../../ui/WrittenText";
 import { PublicDocumentsSection } from "./PublicDocumentsSection";
 import { PublicSubprocessorsSection } from "./PublicSubprocessorsSection";
 import { PublicTrustCenterFacts } from "./PublicTrustCenterFacts";
 import { PublicTrustCenterShell } from "./PublicTrustCenterShell";
 import { PublicTrustCenterSkeleton } from "./PublicTrustCenterSkeleton";
-import type { PublicTrustCenter, PublicTrustCenterState } from "./types";
-
-function defaultDescription(data: PublicTrustCenter): string {
-  return data.subprocessorsEnabled && data.subprocessors.length > 0
-    ? "Published security documents and subprocessors approved for public disclosure."
-    : "Security documents approved for public disclosure.";
-}
+import type { PublicTrustCenterState } from "./types";
 
 /** Anonymous public Trust Center page presenting published documents and optional subprocessor list. */
 export function PublicTrustCenterPage({
@@ -35,14 +28,11 @@ export function PublicTrustCenterPage({
 
   if (state.kind === "not_found") {
     return (
-      <PublicTrustCenterShell
-        appearanceMenu={appearanceMenu}
-        pageHeader={<PageHeader title="Trust Center" />}
-      >
+      <PublicTrustCenterShell appearanceMenu={appearanceMenu}>
         <EmptyState
-          headingLevel={2}
+          headingLevel={1}
           title="Trust Center not found"
-          description="No Trust Center is available at this address. Check the link with the organization that shared it."
+          description="Check the link with the organization that shared it."
         />
       </PublicTrustCenterShell>
     );
@@ -69,14 +59,22 @@ export function PublicTrustCenterPage({
 
   const { data } = state;
   const summary = data.summary?.trim() || null;
+  const hasMultiLineSummary = summary !== null && summary.includes("\n");
 
   return (
     <PublicTrustCenterShell
       appearanceMenu={appearanceMenu}
-      pageHeader={(
+      pageHeader={hasMultiLineSummary ? (
+        <ContentStack>
+          <PageHeader title={data.title} />
+          <ProseMeasure>
+            <WrittenText color="secondary">{summary}</WrittenText>
+          </ProseMeasure>
+        </ContentStack>
+      ) : (
         <PageHeader
           title={data.title}
-          description={defaultDescription(data)}
+          description={summary ?? undefined}
         />
       )}
       notice={state.refreshFailed ? (
@@ -91,14 +89,7 @@ export function PublicTrustCenterPage({
         />
       ) : undefined}
     >
-
-      <PublicTrustCenterFacts data={data} />
-
-      {summary && (
-        <Region title="Overview" level={2}>
-          <WrittenText as="p">{summary}</WrittenText>
-        </Region>
-      )}
+      {data.updatedAt && <PublicTrustCenterFacts data={data} />}
 
       <PublicDocumentsSection documents={data.documents} />
 
