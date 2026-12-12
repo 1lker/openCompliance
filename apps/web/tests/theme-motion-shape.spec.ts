@@ -403,7 +403,7 @@ test("does not replay a saved-row highlight when a filtered-out save mounts afte
   await installSavedRowObserver(page);
 
   await page.getByRole("button", { name: "New control", exact: true }).click();
-  const form = page.getByRole("dialog", { name: "New control definition", exact: true });
+  const form = page.getByRole("dialog", { name: "New control", exact: true });
   await expect(form).toBeVisible();
   await form.getByLabel("Title").fill("Verify backup restores");
   await form.getByLabel("Objective").fill("Backups are restored quarterly.");

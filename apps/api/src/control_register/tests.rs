@@ -100,6 +100,9 @@ fn as_older_snapshot(control: &Value) -> Value {
     let mut snapshot = control.clone();
     snapshot["reviewState"] = Value::Null;
     snapshot["freshness"] = Value::Null;
+    snapshot["latestCheck"] = Value::Null;
+    snapshot["sectionCounts"] = Value::Null;
+    snapshot["frameworks"] = json!([]);
     snapshot
 }
 
@@ -885,9 +888,15 @@ async fn control_evidence_links_are_scoped_idempotent_and_pin_both_revisions() {
         control_history["revisions"][0]["freshness"]["state"],
         "current"
     );
-    let mut latest_without_freshness = without_changes(&control_history["revisions"][0]);
-    latest_without_freshness["freshness"] = updated_control["control"]["freshness"].clone();
-    assert_eq!(latest_without_freshness, updated_control["control"]);
+    assert_eq!(
+        control_history["revisions"][0]["latestCheck"]["checkId"],
+        check_id
+    );
+    let mut latest_without_derived = without_changes(&control_history["revisions"][0]);
+    latest_without_derived["freshness"] = updated_control["control"]["freshness"].clone();
+    latest_without_derived["latestCheck"] = updated_control["control"]["latestCheck"].clone();
+    latest_without_derived["sectionCounts"] = updated_control["control"]["sectionCounts"].clone();
+    assert_eq!(latest_without_derived, updated_control["control"]);
     assert_eq!(
         without_changes(&control_history["revisions"][1]),
         as_older_snapshot(&control["control"])
