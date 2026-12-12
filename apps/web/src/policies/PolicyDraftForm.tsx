@@ -72,15 +72,9 @@ export default function PolicyDraftForm({
     : mode === "revise"
       ? "New draft revision"
       : "New policy";
-  const drawerSubtitle = mode === "edit" && initial
-    ? `Updates revision ${initial.revision} in place`
-    : mode === "revise" && initial
-      ? `Saves revision ${initial.revision + 1} of this policy`
-      : "Saves revision 1 as a draft";
 
   return (
-    <FormDrawer title={drawerTitle} size="wide"
-      subtitle={drawerSubtitle}
+    <FormDrawer title={drawerTitle}
       submitLabel="Save draft" isSubmitting={busy} error={error} disabledReason={disabledReason} onSubmit={submit} onClose={onCancel}
       returnFocusFallbackRef={returnFocusFallbackRef}
       isDirty={
