@@ -223,9 +223,7 @@ function renderImplementationApproval(record: ChangeRecord) {
             state={record.emergencyApprovalStatus === "overdue" ? "overdue" : "due_soon"}
             size="supporting"
           />
-        ) : (
-          <Text type="supporting" color="secondary">No due time configured for this workspace.</Text>
-        )}
+        ) : null}
       </ItemLines>
     );
   }

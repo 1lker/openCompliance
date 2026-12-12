@@ -768,7 +768,7 @@ export default function ChangeRegisterView({
           <InlineRow vAlign="center">
             <Text type="supporting" color="secondary">{windowDescription}</Text>
             {canManage && list.settings?.emergencyApprovalWindowHours === null && (
-              <Button label="Configure window" variant="ghost" onClick={() => setSettingsOpen(true)} />
+              <Button label="Configure window" variant="secondary" onClick={() => setSettingsOpen(true)} />
             )}
           </InlineRow>
         )}
