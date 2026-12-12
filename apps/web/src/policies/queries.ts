@@ -10,7 +10,19 @@ import type { PolicyControlLink } from "./linksTransport";
 export const policyKeys = {
   all: (access: WorkspaceAccess) => ["policies", ...sessionScopeKey(access)] as const,
   lists: (access: WorkspaceAccess) => [...policyKeys.all(access), "list"] as const,
-  list: (access: WorkspaceAccess, q = "") => [...policyKeys.lists(access), q.trim()] as const,
+  list: (
+    access: WorkspaceAccess,
+    q = "",
+    facets?: { state?: readonly string[]; owner?: readonly string[]; review?: readonly string[] },
+  ) => {
+    const state = facets?.state?.length ? [...facets.state].sort().join(",") : "";
+    const owner = facets?.owner?.length ? [...facets.owner].sort().join(",") : "";
+    const review = facets?.review?.length ? [...facets.review].sort().join(",") : "";
+    if (!state && !owner && !review) {
+      return [...policyKeys.lists(access), q.trim()] as const;
+    }
+    return [...policyKeys.lists(access), q.trim(), state, owner, review] as const;
+  },
 };
 
 /** Query keys of policy links and the required-policy list, all scoped to the signed-in session. */

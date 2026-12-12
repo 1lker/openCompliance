@@ -4,7 +4,7 @@ import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { WorkspaceAccess } from "../api";
+import type { ApiError, WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
 import AudienceDirectoryDrawer from "../policy-acknowledgements/AudienceDirectoryDrawer";
 import PolicyAcknowledgements from "../policy-acknowledgements/PolicyAcknowledgements";
@@ -23,11 +23,15 @@ import PolicyComparison from "./PolicyComparison";
 import PolicyControls from "./PolicyControls";
 import { PolicyPublishConfirmation, PolicyReviewForm } from "./PolicyDecisionForm";
 import PolicyDraftForm from "./PolicyDraftForm";
+import {
+  ChangeEffectiveDateDialog,
+  ChangeReviewIntervalDialog,
+  MarkPolicyReviewedDialog,
+} from "./PolicyGovernanceDialogs";
 import PolicyHistory from "./PolicyHistory";
 import PolicyRevisionView from "./PolicyRevisionView";
 import PolicyRosterDrawer from "./PolicyRosterDrawer";
 import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
-import PolicyTimeline from "./PolicyTimeline";
 import type { PolicyRecordTab } from "./policyRoute";
 import { policyExportPath, type PolicyDetail, type PolicyRecipientState } from "./transport";
 import type { PolicyAction, PolicyRecordController } from "./usePolicyRecord";
@@ -71,6 +75,7 @@ export default function PolicyRecord({
   initialTab = "revision",
   initialStatus,
   onRouteChange,
+  onAccessChange,
   notice,
 }: {
   access: WorkspaceAccess;
@@ -80,6 +85,7 @@ export default function PolicyRecord({
   initialTab?: PolicyRecordTab;
   initialStatus?: PolicyRecipientState;
   onRouteChange?: (next: { tab: PolicyRecordTab; status?: PolicyRecipientState }) => void;
+  onAccessChange?: (error?: ApiError) => void;
   /** A banner about how the policy came to be, shown while no refusal or failure takes its place. */
   notice?: ReactNode;
 }) {
@@ -90,6 +96,9 @@ export default function PolicyRecord({
   const [assignOpen, setAssignOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [directoryOpen, setDirectoryOpen] = useState(false);
+  const [intervalDialogOpen, setIntervalDialogOpen] = useState(false);
+  const [markReviewedOpen, setMarkReviewedOpen] = useState(false);
+  const [rescheduleOpen, setRescheduleOpen] = useState(false);
   const [rosterTarget, setRosterTarget] = useState<RosterTarget | null>(null);
   const [distributionVersion, setDistributionVersion] = useState(0);
   const [preferredRoundId, setPreferredRoundId] = useState<string | undefined>(undefined);
@@ -102,7 +111,14 @@ export default function PolicyRecord({
   const actionRef = useRef(action);
   actionRef.current = action;
 
-  const anyOverlayOpen = assignOpen || settingsOpen || directoryOpen || rosterTarget !== null;
+  const anyOverlayOpen =
+    assignOpen
+    || settingsOpen
+    || directoryOpen
+    || intervalDialogOpen
+    || markReviewedOpen
+    || rescheduleOpen
+    || rosterTarget !== null;
   const anyOverlayOpenRef = useRef(anyOverlayOpen);
   anyOverlayOpenRef.current = anyOverlayOpen;
   const wasOverlayOpen = useRef(false);
@@ -157,6 +173,8 @@ export default function PolicyRecord({
   const canReview = reachesSection(access, "reviewPolicy");
   const canPublish = reachesSection(access, "publishPolicy");
   const approved = currentRevision.review?.decision === "approved";
+  const scheduledFuture = currentRevision.state === "approved" && currentRevision.publication !== null;
+  const isDraft = currentRevision.state === "draft";
   const main = mainAction(detail, { canManage, canReview, canPublish });
   const disabled = !vm.canChoose;
   const retired = policy.retiredAt !== null;
@@ -186,6 +204,9 @@ export default function PolicyRecord({
     setAssignOpen(false);
     setSettingsOpen(false);
     setDirectoryOpen(false);
+    setIntervalDialogOpen(false);
+    setMarkReviewedOpen(false);
+    setRescheduleOpen(false);
   }
 
   useEffect(() => {
@@ -209,15 +230,45 @@ export default function PolicyRecord({
     if (trigger && trigger.isConnected) trigger.focus();
     opener.current = trigger ?? opener.current;
     if (next === "submit") vm.submit({ kind: "submit", base: currentRevision });
-    else vm.start(next === "revise" ? "revise" : next);
+    else vm.start(next);
+  }
+
+  function openMenuDialog(openDialog: () => void) {
+    clearOverlays();
+    overlayOpener.current = captureOverlayTrigger(headerMenuButton());
+    openDialog();
   }
 
   const items: DropdownMenuOption[] = [];
-  if (canReview && main?.action !== "review" && currentRevision.state === "draft") {
+  if (canManage && isDraft) {
+    items.push({ label: "Edit draft", isDisabled: disabled || retired, onClick: () => run("edit_draft") });
+  }
+  if (canReview && main?.action !== "review" && isDraft) {
     items.push({ label: "Review revision", isDisabled: disabled, onClick: () => run("review") });
   }
-  if (canManage && main?.action !== "revise") {
+  if (canManage && !isDraft && main?.action !== "revise") {
     items.push({ label: "New draft revision", isDisabled: disabled || retired, onClick: () => run("revise") });
+  }
+  if (canPublish && scheduledFuture && !retired) {
+    items.push({
+      label: "Change effective date",
+      isDisabled: disabled,
+      onClick: () => openMenuDialog(() => setRescheduleOpen(true)),
+    });
+  }
+  if (canManage && !retired) {
+    items.push({
+      label: "Change review interval",
+      isDisabled: disabled,
+      onClick: () => openMenuDialog(() => setIntervalDialogOpen(true)),
+    });
+    if (inForceRevision !== null) {
+      items.push({
+        label: "Mark reviewed",
+        isDisabled: disabled,
+        onClick: () => openMenuDialog(() => setMarkReviewedOpen(true)),
+      });
+    }
   }
   if (approved) {
     items.push({ label: `Export revision ${currentRevision.revision}`, href: policyExportPath(currentRevision) });
@@ -227,20 +278,12 @@ export default function PolicyRecord({
       {
         label: "Distribution settings",
         isDisabled: disabled || retired,
-        onClick: () => {
-          clearOverlays();
-          overlayOpener.current = captureOverlayTrigger(headerMenuButton());
-          setSettingsOpen(true);
-        },
+        onClick: () => openMenuDialog(() => setSettingsOpen(true)),
       },
       {
         label: "Audience directory & exclusions",
         isDisabled: disabled,
-        onClick: () => {
-          clearOverlays();
-          overlayOpener.current = captureOverlayTrigger(headerMenuButton());
-          setDirectoryOpen(true);
-        },
+        onClick: () => openMenuDialog(() => setDirectoryOpen(true)),
       },
     );
   }
@@ -290,7 +333,7 @@ export default function PolicyRecord({
                 {policy.reviewIntervalMonths !== null && (
                   <Text as="span" type="supporting" color="secondary">
                     {" "}
-                    · every {policy.reviewIntervalMonths} months
+                    · every {policy.reviewIntervalMonths} {policy.reviewIntervalMonths === 1 ? "month" : "months"}
                   </Text>
                 )}
               </>
@@ -319,7 +362,6 @@ export default function PolicyRecord({
     >
       <Tab value="revision" label="Revision" />
       <Tab value="acknowledgements" label="Acknowledgements" />
-      <Tab value="timeline" label="Timeline" />
       <Tab value="controls" label="Controls" />
       <Tab value="history" label="History" />
     </TabList>
@@ -335,14 +377,18 @@ export default function PolicyRecord({
             placeholders={vm.refusal}
             subject="draft"
             isOpen
-            description="It cannot be submitted for review until each one is replaced in a new draft revision."
+            description={
+              isDraft
+                ? "It cannot be submitted for review until each one is replaced in the draft."
+                : "It cannot be submitted for review until each one is replaced in a new draft revision."
+            }
             endContent={
               canManage ? (
                 <Button
-                  label="New draft revision"
+                  label={isDraft ? "Edit draft" : "New draft revision"}
                   variant="secondary"
                   isDisabled={disabled || retired}
-                  onClick={(event) => run("revise", event)}
+                  onClick={(event) => run(isDraft ? "edit_draft" : "revise", event)}
                 />
               ) : undefined
             }
@@ -376,6 +422,43 @@ export default function PolicyRecord({
   const overlays = (
     <>
       <PolicyFormDrawers access={access} detail={detail} vm={vm} />
+      <OverlayPresence value={canManage && !retired && intervalDialogOpen}>
+        <ChangeReviewIntervalDialog
+          access={access}
+          policy={policy}
+          isOpen
+          onClose={() => setIntervalDialogOpen(false)}
+          onSaved={(updated) => {
+            vm.showPolicy(updated);
+            if (scheduledFuture) vm.reload();
+          }}
+          onScopeError={vm.rejectScope}
+        />
+      </OverlayPresence>
+      <OverlayPresence value={canManage && !retired && markReviewedOpen && inForceRevision ? inForceRevision : null}>
+        {(activeInForceRevision) => (
+          <MarkPolicyReviewedDialog
+            access={access}
+            policy={policy}
+            inForceRevision={activeInForceRevision}
+            isOpen
+            onClose={() => setMarkReviewedOpen(false)}
+            onSaved={(updated) => vm.showPolicy(updated)}
+            onScopeError={vm.rejectScope}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={canPublish && scheduledFuture && !retired && rescheduleOpen}>
+        <ChangeEffectiveDateDialog
+          access={access}
+          policy={policy}
+          revision={currentRevision}
+          isOpen
+          onClose={() => setRescheduleOpen(false)}
+          onSaved={vm.reload}
+          onScopeError={vm.rejectScope}
+        />
+      </OverlayPresence>
       <OverlayPresence value={showAssign && inForceRevision && assignOpen ? inForceRevision : null}>
         {(activeInForceRevision) => (
           <PolicyAssignDrawer
@@ -458,7 +541,7 @@ export default function PolicyRecord({
     >
       {tab === "revision" && (
         <ContentStack as="section" aria-label="Current revision">
-          <PolicyRevisionView revision={currentRevision} headingLevel={2} showStatus={false} />
+          <PolicyRevisionView revision={currentRevision} policy={policy} headingLevel={2} showStatus={false} />
           {inForceRevision && inForceRevision.revision !== currentRevision.revision && (
             <PolicyComparison
               access={access}
@@ -488,33 +571,27 @@ export default function PolicyRecord({
           onScopeError={vm.rejectScope}
         />
       )}
-      {tab === "timeline" && (
-        <PolicyTimeline
-          access={access}
-          policy={policy}
-          onOpenRoster={(revision, effectiveFrom, initialAsOf) => {
-            const trigger = captureOverlayTrigger();
-            clearOverlays();
-            overlayOpener.current = trigger;
-            setRosterTarget({ revision, effectiveFrom, initialAsOf });
-          }}
-          onScopeError={vm.rejectScope}
-        />
-      )}
       {tab === "controls" && (
         <PolicyControls
           access={access}
           policy={policy}
           canWrite={!disabled}
           canManage={canManage}
+          onAccessError={vm.rejectScope}
+          onAccessChange={onAccessChange}
         />
       )}
       {tab === "history" && (
         <PolicyHistory
           access={access}
-          policyId={policy.id}
+          policy={policy}
           onOpenAcknowledgements={() => selectTab("acknowledgements")}
-          onOpenTimeline={() => selectTab("timeline")}
+          onOpenRoster={(revision, effectiveFrom, initialAsOf) => {
+            const trigger = captureOverlayTrigger();
+            clearOverlays();
+            overlayOpener.current = trigger;
+            setRosterTarget({ revision, effectiveFrom, initialAsOf });
+          }}
           onAccessError={vm.rejectScope}
         />
       )}
@@ -523,20 +600,39 @@ export default function PolicyRecord({
 }
 
 function PolicyFormDrawers({ access, detail, vm }: { access: WorkspaceAccess; detail: PolicyDetail; vm: ViewModel }) {
-  const { currentRevision } = detail;
-  const { action, error, writing } = vm;
-  const active = action === "revise" || action === "review" || action === "publish" ? action : null;
+  const { policy, currentRevision } = detail;
+  const { action, error, errorCode, writing } = vm;
+  const active =
+    action === "edit_draft" || action === "revise" || action === "review" || action === "publish"
+      ? action
+      : null;
+  const hasPublished = policy.latestPublishedRevision !== null;
   return (
     <OverlayPresence value={active}>
       {(activeAction) => {
+        if (activeAction === "edit_draft") {
+          return (
+            <PolicyDraftForm
+              initial={currentRevision}
+              mode="edit"
+              requiresChangeClass={hasPublished && currentRevision.revision > 1}
+              busy={writing}
+              error={error}
+              onCancel={vm.cancel}
+              onSave={(draft, change) => vm.submit({ kind: "edit_draft", base: currentRevision, draft, change })}
+            />
+          );
+        }
         if (activeAction === "revise") {
           return (
             <PolicyDraftForm
               initial={currentRevision}
+              mode="revise"
+              requiresChangeClass={hasPublished}
               busy={writing}
               error={error}
               onCancel={vm.cancel}
-              onSave={(draft, change) => change && vm.submit({ kind: "revise", base: currentRevision, draft, change })}
+              onSave={(draft, change) => vm.submit({ kind: "revise", base: currentRevision, draft, change })}
             />
           );
         }
@@ -546,6 +642,7 @@ function PolicyFormDrawers({ access, detail, vm }: { access: WorkspaceAccess; de
               revision={currentRevision}
               busy={writing}
               error={error}
+              errorCode={errorCode}
               refusal={vm.refusal}
               onCancel={vm.cancel}
               memberId={access.memberId}

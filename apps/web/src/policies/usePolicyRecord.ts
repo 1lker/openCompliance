@@ -25,7 +25,7 @@ import {
   type PolicyWrite,
 } from "./transport";
 
-export type PolicyAction = "revise" | "review" | "publish";
+export type PolicyAction = "edit_draft" | "revise" | "review" | "publish";
 export type PolicyRecordWrite = Exclude<PolicyWrite, { kind: "create" }>;
 
 type Address = {
@@ -41,6 +41,7 @@ export type PolicyRecordState =
   | { kind: "ready"; detail: PolicyDetail };
 
 const confirmations: Record<PolicyRecordWrite["kind"], (revision: number) => string> = {
+  edit_draft: (revision) => `Draft revision ${revision} updated.`,
   revise: (revision) => `Draft revision ${revision} saved.`,
   submit: (revision) => `Revision ${revision} submitted for review.`,
   review: (revision) => `Review recorded for revision ${revision}.`,
@@ -52,11 +53,13 @@ function pinRecordWrite(write: PolicyRecordWrite) {
     write.kind,
     write.base.policyId,
     write.base.revision,
-    write.kind === "publish" || write.kind === "submit"
+    write.kind === "submit"
       ? null
-      : write.kind === "review"
-        ? write.review
-        : [write.draft, write.change],
+      : write.kind === "publish"
+        ? [write.effectiveFrom ?? null, write.nextReviewOn ?? null]
+        : write.kind === "review"
+          ? write.review
+          : [write.draft, write.change ?? null],
   ]);
 }
 
@@ -87,6 +90,7 @@ export function usePolicyRecord(
   const [action, setAction] = useState<PolicyAction>();
   const [writing, setWriting] = useState(false);
   const [error, setError] = useState("");
+  const [errorCode, setErrorCode] = useState("");
   /** The placeholders the server listed when it refused to submit the open draft. */
   const [refusal, setRefusal] = useState<string[]>();
   const queryClient = useQueryClient();
@@ -117,6 +121,7 @@ export function usePolicyRecord(
     setWriting(false);
     setAction(undefined);
     setError("");
+    setErrorCode("");
     setRefusal(undefined);
   }, []);
 
@@ -149,6 +154,7 @@ export function usePolicyRecord(
     writePending.current = mutation;
     setWriting(mutation);
     setError("");
+    setErrorCode("");
     setRefusal(undefined);
     void operation(controller.signal).catch((failure: unknown) => {
       if (controller.signal.aborted) return;
@@ -229,7 +235,8 @@ export function usePolicyRecord(
       invalidatePolicyData(queryClient, access);
       pendingRequest.current = undefined;
       const receipt = { revision, message: confirmations[write.kind](revision.revision) };
-      const address: Address = { id: revision.policyId, minimum: revision.revision, receipt, publication };
+      const nextPublication = knownPublication(revision) ?? publication;
+      const address: Address = { id: revision.policyId, minimum: revision.revision, receipt, publication: nextPublication };
       setAction(undefined);
       setState({ ...address, kind: "loading" });
       try {
@@ -253,6 +260,7 @@ export function usePolicyRecord(
         return;
       }
       const code = apiErrorCode(failure);
+      setErrorCode(code ?? "");
       const placeholders = refusedPlaceholders(failure);
       if (placeholders) {
         setRefusal(placeholders);
@@ -297,6 +305,7 @@ export function usePolicyRecord(
     writing,
     canChoose,
     error,
+    errorCode,
     refusal,
     submit,
     rejectScope,
@@ -313,23 +322,32 @@ export function usePolicyRecord(
         ? { kind: "ready", detail: { ...current.detail, policy: { ...current.detail.policy, owner, ownerMemberId: owner.id } } }
         : current));
     },
+    /** Shows the policy summary returned by a governance or periodic-review mutation in place. */
+    showPolicy: (policy: PolicyDetail["policy"]) => {
+      setState((current) => (current.kind === "ready" && current.detail.policy.id === policy.id
+        ? { kind: "ready", detail: { ...current.detail, policy } }
+        : current));
+    },
     start: (next: PolicyAction) => {
       if (state.kind !== "ready" || !canChoose || action) return;
       const revisionState = stateOfRevision(state.detail.currentRevision);
       const scheduled = state.detail.currentRevision.publication !== null;
       if (
-        (next === "review" && revisionState !== "draft" && revisionState !== "in_review")
+        (next === "edit_draft" && revisionState !== "draft")
+        || (next === "review" && revisionState !== "draft" && revisionState !== "in_review")
         || (next === "publish" && (revisionState !== "approved" || scheduled))
       ) {
         return;
       }
       setError("");
+      setErrorCode("");
       setRefusal(undefined);
       setAction(next);
     },
     cancel: () => {
       if (writePending.current) return;
       setError("");
+      setErrorCode("");
       setRefusal(undefined);
       setAction(undefined);
     },

@@ -15,7 +15,7 @@ use utoipa::ToSchema;
 use super::{bind_actor, record_event, require_policy, revision_number};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
-    access::{self, Member, Role},
+    access::{self, Member},
     check_review,
     control_register::{ControlQuery, PAGE_SIZE, invalid, not_found, positive_id},
     errors,
@@ -338,11 +338,11 @@ pub async fn assign(
         match assigned_by_request(&mut tx, &member, &input.request_id).await? {
             Some(saved) => (Some(saved), Ok(())),
             None => {
-                let eligible = match access::require_workspace_role(
+                let eligible = match access::require_admitted_member(
                     &mut tx,
                     &member.workspace_id,
                     &input.recipient_member_id,
-                    Role::Participant,
+                    &crate::route_guard::ANY_MEMBER,
                 )
                 .await
                 {

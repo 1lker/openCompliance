@@ -531,13 +531,15 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       // The live check opens the exception's renewal, which names its owner; the exception's own
       // revision is read-only history.
       return item.checkId ? renewalHref(item.checkId, item.id) : views.evidence.href;
-    case "policy_acknowledgement":
-      if (access && isRoleRestricted(access, "assigned-policies")) {
+    case "policy_acknowledgement": {
+      const isOwn = !access || item.owner == null || item.owner.id === access.memberId;
+      if (!isOwn || (access && isRoleRestricted(access, "assigned-policies"))) {
         return item.parentId
           ? policyRecordHref(item.parentId, { tab: "acknowledgements" })
           : views.policies.href;
       }
       return workspaceHref("assigned-policies", { assignment: item.id });
+    }
     case "finding":
       return hrefForViewSearch(buildFindingsSearch(
         item.id,
