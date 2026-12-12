@@ -292,7 +292,7 @@ test("a stale create requires a deliberate current revision reload and keeps ear
   await expect(panel).toContainText(control.title);
   await expect(panel).toContainText("Revision 1");
   await panel.getByRole("button", { name: "Request evidence", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Request evidence", exact: true })).toContainText(`${changed.title} · Revision 2`);
+  await expect(page.getByRole("dialog", { name: "Request evidence", exact: true })).toContainText(`${changed.title} (Revision 2)`);
   expect(writes.map(({ expectedRevision }) => expectedRevision)).toEqual([1]);
   expect(reloads).toBe(1);
 });

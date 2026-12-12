@@ -206,7 +206,7 @@ function NarrowRow({
   const owner = request.assigneeActive ? personName(request.assignee) : NO_OWNER_LABEL;
   return (
     <ItemLines>
-      <InlineRow justify="between" vAlign="start">
+      <InlineRow justify="between" vAlign="start" wrap="nowrap" fill="start">
         <Link
           href={peekHref}
           hasUnderline={false}

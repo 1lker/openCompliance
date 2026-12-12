@@ -77,7 +77,7 @@ export default function ControlManualEvidence({
       )}
       <OverlayPresence value={formVisible}>
         <ManualEvidenceForm
-          subtitle={`${control.title} · Revision ${control.revision}`}
+          subtitle={`${control.title} (Revision ${control.revision})`}
           busy={vm.busy}
           error={vm.error}
           onRecord={vm.record}
