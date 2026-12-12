@@ -344,18 +344,18 @@ ol.oc-rows:has(> .oc-list-row-item) {
     row-gap: var(--spacing-0-5);
   }
 
-  .oc-list-row-title {
+  .oc-list-row-head > .oc-list-row-title {
     flex: 1 1 0;
     white-space: normal;
     overflow-wrap: break-word;
   }
 
-  .oc-list-row-status {
+  .oc-list-row-head > .oc-list-row-status {
     order: 1;
     flex-basis: 100%;
   }
 
-  .oc-list-row-menu {
+  .oc-list-row-head > .oc-list-row-menu {
     margin-inline-start: auto;
   }
 
