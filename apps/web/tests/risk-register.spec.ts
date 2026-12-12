@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type { Risk as DecodedRisk, RiskException } from "../src/risk-register/transport";
@@ -406,7 +407,7 @@ test("loses old risks when the next page lacks authority and makes no public or 
     active = restricted;
     await page.goto("/?view=risk-register");
     await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-    if (page.viewportSize()!.width < 1024) await page.getByRole("button", { name: "Open navigation" }).press("Enter");
+    if (page.viewportSize()!.width < 1024) await navigationToggle(page).press("Enter");
     await expect(page.getByRole("link", { name: "Risks", exact: true })).toHaveCount(0);
   }
   expect(reads).toBe(operatorReads);

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { Overview, WorkspaceAccess } from "../src/api";
 import type { MyWork, WorkAction, WorkGroup, WorkItem, WorkKind, WorkScope } from "../src/my-work/transport";
 import { scanAccessibility } from "./support/accessibility";
@@ -190,7 +191,7 @@ async function openNavigation(page: Page): Promise<Locator> {
     await expect(sidebar).toBeVisible();
     return sidebar;
   }
-  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+  await navigationToggle(page).click();
   const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
   await expect(drawer).toBeVisible();
   return drawer;

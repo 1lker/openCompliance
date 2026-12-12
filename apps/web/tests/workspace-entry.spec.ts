@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 
 const project = process.env.OPEN_COMPLIANCE_EXAMPLE_TEST_PROJECT;
 const origin = process.env.OPEN_COMPLIANCE_BASE_URL;
@@ -37,7 +38,7 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
   await page.goto("/");
   const signIn = page.getByRole("heading", { name: signInTitle, exact: true });
   const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  const navigationToggle = page.getByRole("button", { name: "Open navigation", exact: true });
+  const navigationToggle = navigationToggle(page);
   const checks = page.getByRole("table", { name: "Checks", exact: true });
   const accessCode = page.getByLabel("Access code");
   const heading = (name: string) => page.getByRole("heading", { name, exact: true, level: 1 });
