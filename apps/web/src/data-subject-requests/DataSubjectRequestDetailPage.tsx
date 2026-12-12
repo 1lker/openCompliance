@@ -440,19 +440,12 @@ export function DataSubjectRequestDetailPage({
       )}
       overlays={overlays}
     >
-      <DsrDetailDeadlineSection
-        request={request}
-        canManage={canManage}
-        onPauseClock={() => setDialog("pause")}
-        onResumeClock={() => setDialog("resume")}
-        onExtendDeadline={() => setDialog("extend")}
-      />
+      <DsrDetailDeadlineSection request={request} />
 
       <DsrDetailRequesterSection
         request={request}
         canReadRequesterDetails={canReadRequesterDetails}
         canManage={canManage}
-        onVerifyIdentity={() => setDialog("identity")}
         onEditRequest={canManage && !closed ? () => setEditing(true) : undefined}
       />
 

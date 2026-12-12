@@ -137,15 +137,11 @@ export function CatalogFacts({
             {mark ? <Mark kind={mark.kind} id={mark.id} size="lg">{heading}</Mark> : heading}
             <Text as="p" color="secondary">
               From the starter catalog, checked on <DateText value={vendor.lastChecked} />.
-              {context === "form" ? " For reference; it is not saved with the vendor." : " For reference."}
             </Text>
           </TightStack>
           {factItems.length > 0 && <Facts placement="stack" items={factItems} />}
           {vendor.legalEntities.length > 1 && (
             <Section title="Legal entities">
-              {context === "form" && (
-                <Text color="secondary">Use Contracting entity above to choose the one you contract with.</Text>
-              )}
               <DividerRows>
                 {vendor.legalEntities.map((entity, index) => <LegalEntity key={index} entity={entity} />)}
               </DividerRows>
