@@ -1429,7 +1429,10 @@ test("IAN-847: linked record pickers search server-side without Escape traps, De
   // Trigger a background refetch of the incident while the drawer is open; unsaved selection must stay checked.
   const getsBeforeRefetch = detailGets;
   current = { ...current, timelineCount: current.timelineCount + 1 };
-  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("focus"));
+  });
   await expect.poll(() => detailGets).toBeGreaterThan(getsBeforeRefetch);
   await expect(riskCheckbox).toBeChecked();
 
