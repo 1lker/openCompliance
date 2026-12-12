@@ -416,7 +416,7 @@ test("displays a distinct plain refusal message for every API upload rejection",
       buffer: Buffer.from("[]", "utf8"),
     });
     await drawer.getByRole("button", { name: "Import scan" }).click();
-    const alert = drawer.getByRole("alert");
+    const alert = drawer.locator('[role="alert"]:not([data-astryx-modal-live-region])');
     await expect(alert, refusal.name).toBeVisible();
     const message = (await alert.innerText()).trim();
     expect(message.length, refusal.name).toBeGreaterThan(0);
@@ -565,7 +565,7 @@ test("reads and updates Prowler import settings and respects account lock and 40
     expectedServices: ["s3"],
   });
   await drawer.getByRole("button", { name: "Save settings" }).click();
-  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawer.locator('[role="alert"]:not([data-astryx-modal-live-region])')).toBeVisible();
   await expect(drawer.getByLabel("AWS account ID")).toBeDisabled();
 
   // Subsequent save while locked omits awsAccountId.
@@ -848,5 +848,5 @@ test("rejects malformed scopeAssessments entries returned by POST /api/prowler-i
   await drawer.getByRole("button", { name: "Import scan" }).click();
 
   await expect(drawer).toBeVisible();
-  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawer.locator('[role="alert"]:not([data-astryx-modal-live-region])')).toBeVisible();
 });
