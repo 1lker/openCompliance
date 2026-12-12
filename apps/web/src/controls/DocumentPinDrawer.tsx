@@ -54,8 +54,8 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
     onClose,
     label = "Pin document",
     subtitle = "The control keeps this exact version, even after newer ones are uploaded.",
-    submitLabel = "Pin version",
-    uploadSubmitLabel = submitLabel === "Link version" ? "Upload and link" : "Upload and pin",
+    submitLabel = "Pin document",
+    uploadSubmitLabel = submitLabel === "Link document" || submitLabel === "Link version" ? "Upload and link" : "Upload and pin",
     initialMode = "existing",
     periodRange,
     size,
@@ -133,7 +133,7 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
         {showDateField && (
           <DateField
             label="Evidence date"
-            description={periodRange ? undefined : "The date or period end this document is evidence for."}
+            description={periodRange ? undefined : "The date or period end this evidence covers."}
             value={evidenceOn}
             onChange={setEvidenceOn}
             status={submitted && dateProblem ? { type: "error", message: dateProblem } : undefined}

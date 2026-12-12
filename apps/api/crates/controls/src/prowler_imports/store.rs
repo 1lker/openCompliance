@@ -30,6 +30,7 @@ use crate::{
     connector_contract::imported,
     control_register::{
         LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE,
+        retirement::require_not_retired,
         revisions::{current_revision, require_control},
         starter_controls::library,
     },
@@ -2887,6 +2888,7 @@ pub async fn decide_framework_suggestion(
             };
 
             require_control(&mut *connection, member, target.control_id, true).await?;
+            require_not_retired(&mut *connection, member, target.control_id).await?;
             let current_rev = current_revision(&mut *connection, member, target.control_id).await?;
             if current_rev != target.expected_revision {
                 return Err(conflict(ErrorCode::RevisionChanged));

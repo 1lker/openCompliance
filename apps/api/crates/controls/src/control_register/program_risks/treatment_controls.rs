@@ -172,7 +172,7 @@ pub async fn list(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or session binding refused", body = ApiError),
         (status = 404, description = "Risk or control revision unavailable in this scope", body = ApiError),
-        (status = 409, description = "The current risk revision changed", body = ApiError),
+        (status = 409, description = "The current risk revision changed, the risk is closed, or the control is retired", body = ApiError),
         (status = 500, description = "The treatment control could not be linked", body = ApiError)
     )
 )]
@@ -188,8 +188,8 @@ pub async fn attach(
     let control_id = input.validate(&member)?;
     require_risk(&mut tx, &member, id, false).await?;
     // Take the control's foreign-key lock before holding the risk row.
-    sqlx::query_scalar::<_, bool>(
-        "SELECT true FROM program_controls control
+    let retired = sqlx::query_scalar::<_, bool>(
+        "SELECT control.retired_at IS NOT NULL FROM program_controls control
          WHERE control.workspace_id=$1 AND control.id=$2 AND ($3::integer=1 OR EXISTS (
              SELECT 1 FROM program_control_revisions revision
              WHERE (revision.workspace_id,revision.control_id,revision.revision)=(control.workspace_id,control.id,$3)
@@ -202,6 +202,9 @@ pub async fn attach(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
+    if retired {
+        return Err(errors::conflict(ErrorCode::ControlRetired));
+    }
     require_risk(&mut tx, &member, id, true).await?;
     let existing = sqlx::query_as::<_, TreatmentControlLink>(&format!(
         "SELECT {FIELDS} FROM risk_treatment_controls link {CONTROL_JOIN}

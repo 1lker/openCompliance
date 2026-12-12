@@ -20,6 +20,7 @@ use super::{
     control_derived_joins, control_fields, due_soon_days,
     evidence_schedule::{EvidenceCadence, EvidenceInterval},
     finish_write, record_activity,
+    retirement::{require_active_control, require_not_retired},
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -452,6 +453,7 @@ pub async fn append(
     }
 
     let head = current_head(&mut tx, &member, id).await?;
+    require_not_retired(&mut tx, &member, id).await?;
     if head.revision != request.expected_revision {
         return Err(conflict(ErrorCode::RevisionChanged));
     }
@@ -692,7 +694,7 @@ pub async fn bulk_reassign_owner(
     .await?;
     let sorted_ids: BTreeSet<i64> = control_ids.iter().copied().collect();
     for control_id in sorted_ids {
-        require_control(&mut tx, &member, control_id, true).await?;
+        require_active_control(&mut tx, &member, control_id).await?;
     }
     let mut result = BulkOwnerResult::default();
     for control_id in control_ids {
@@ -740,6 +742,7 @@ pub async fn reassign_owner_revision(
     owner_member_id: &str,
     request_id: &str,
 ) -> Result<Option<i32>, AppError> {
+    require_not_retired(connection, member, control_id).await?;
     let mut head = current_head(&mut *connection, member, control_id).await?;
     if head.definition.owner_member_id == owner_member_id {
         return Ok(None);
@@ -781,6 +784,7 @@ pub async fn move_next_review_revision(
     next_review_on: NaiveDate,
     request_id: &str,
 ) -> Result<i32, AppError> {
+    require_not_retired(connection, member, control_id).await?;
     let mut head = current_head(&mut *connection, member, control_id).await?;
     let next_rev = head
         .revision
@@ -983,7 +987,7 @@ pub(crate) async fn require_own_control(
     };
     let owner = sqlx::query_scalar::<_, Option<String>>(&format!(
         "SELECT current.definition->>'ownerMemberId' FROM ({}) current WHERE current.id=$2",
-        super::current_control_definitions()
+        super::current_control_definitions_including_retired()
     ))
     .bind(&member.workspace_id)
     .bind(id)
@@ -1068,6 +1072,8 @@ mod tests {
             review_due_on: None,
             review_state: None,
             freshness: None,
+            health: None,
+            retirement: None,
             latest_check: None,
             frameworks: Vec::new(),
             section_counts: None,

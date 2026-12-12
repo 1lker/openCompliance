@@ -27,6 +27,7 @@ use crate::{
     control_register::{
         ControlActivity, ControlDefinition, LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, invalid,
         not_found, positive_id, record_activity,
+        retirement::require_not_retired,
         revisions::{current_head, insert_revision, require_control},
     },
     errors,
@@ -167,6 +168,7 @@ async fn adopted(
          ) u ON TRUE
          WHERE e.workspace_id = $1 AND e.library_entry IS NOT NULL
            AND ($2::bigint IS NULL OR e.control_id = $2)
+           AND (c.retired_at IS NULL OR $2::bigint IS NOT NULL)
          ORDER BY e.control_id"
     ))
     .bind(&member.workspace_id)
@@ -516,6 +518,7 @@ pub async fn apply(
             },
         ));
     }
+    require_not_retired(connection, &member, control_id).await?;
     if input.library_version != library.version {
         return Err(errors::conflict(ErrorCode::LibraryChanged));
     }

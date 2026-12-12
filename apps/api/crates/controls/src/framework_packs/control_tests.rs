@@ -208,6 +208,7 @@ pub async fn read(
          ) snapshot
          WHERE m.workspace_id = $1 AND req.pack_id = $2 AND req.identifier = $3
            AND m.unmapped_at IS NULL
+           AND c.retired_at IS NULL
          ORDER BY m.id"
     ))
     .bind(&member.workspace_id)
