@@ -21,7 +21,7 @@ import { readControlTests, type PackKey } from "./transport";
  * The tests of the controls mapped to a requirement, apart from its automated tests.
  */
 export default function RequirementControlTests({
-  access, pack, identifier, controlIds, frameworkLoadedAt, onAccessChange, onFrameworkChanged, onOpenControl,
+  access, pack, identifier, controlIds, frameworkLoadedAt, onAccessChange, onFrameworkChanged, canOpenControls = true, peekedControlId, onOpenControl,
 }: {
   access: WorkspaceAccess;
   pack: PackKey;
@@ -31,6 +31,8 @@ export default function RequirementControlTests({
   frameworkLoadedAt: number;
   onAccessChange: (error?: ApiError) => void;
   onFrameworkChanged: () => void;
+  canOpenControls?: boolean;
+  peekedControlId?: string;
   onOpenControl?: (controlId: string, options?: { revision?: number }) => void;
 }) {
   const queryClient = useQueryClient();
@@ -114,18 +116,21 @@ export default function RequirementControlTests({
                   {test.controls.map((control, index) => (
                     <Fragment key={control.controlId}>
                       {index > 0 && ", "}
-                      <Link
-                        href={controlRecordHref(control.controlId, { revision: control.controlRevision })}
-                        type="inherit"
-                        color="inherit"
-                        onClick={onOpenControl ? (event) => {
-                          if (!isPlainLinkClick(event)) return;
-                          event.preventDefault();
-                          onOpenControl(control.controlId, { revision: control.controlRevision });
-                        } : undefined}
-                      >
-                        {control.title}
-                      </Link>
+                      {canOpenControls ? (
+                        <Link
+                          href={controlRecordHref(control.controlId, { revision: control.controlRevision })}
+                          type="inherit"
+                          color="inherit"
+                          aria-current={peekedControlId === control.controlId ? "true" : undefined}
+                          onClick={onOpenControl ? (event) => {
+                            if (!isPlainLinkClick(event)) return;
+                            event.preventDefault();
+                            onOpenControl(control.controlId, { revision: control.controlRevision });
+                          } : undefined}
+                        >
+                          {control.title}
+                        </Link>
+                      ) : control.title}
                     </Fragment>
                   ))}
                 </Text>

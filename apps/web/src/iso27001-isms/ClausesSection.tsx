@@ -1,7 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -18,7 +17,6 @@ import {
   PageFailure,
   Region,
   RegisterTable,
-  RowHoverActions,
   TableRowButton,
   TightStack,
 } from "../ui/layout";
@@ -175,24 +173,6 @@ export default function ClausesSection({
         </Text>
       ),
     },
-    ...(canManageObjectives ? [{
-      key: "actions",
-      header: "Actions",
-      width: pixel(88),
-      align: "end" as const,
-      renderCell: (obj: IsmsObjective) => (
-        <RowHoverActions>
-          <MoreMenu
-            label={`Actions for ${obj.title}`}
-            alignment="end"
-            items={[{
-              label: "Edit",
-              onClick: () => setDrawerMode({ kind: "edit", objective: obj }),
-            }]}
-          />
-        </RowHoverActions>
-      ),
-    }] : []),
   ];
 
   const narrowObjectiveColumns: TableColumn<IsmsObjective>[] = [
@@ -227,24 +207,6 @@ export default function ClausesSection({
         />
       ),
     },
-    ...(canManageObjectives ? [{
-      key: "actions",
-      header: "Actions",
-      width: pixel(88),
-      align: "end" as const,
-      renderCell: (obj: IsmsObjective) => (
-        <RowHoverActions>
-          <MoreMenu
-            label={`Actions for ${obj.title}`}
-            alignment="end"
-            items={[{
-              label: "Edit",
-              onClick: () => setDrawerMode({ kind: "edit", objective: obj }),
-            }]}
-          />
-        </RowHoverActions>
-      ),
-    }] : []),
   ];
 
   function renderClauseLinks(clause: IsmsClauseStatus, supporting = false) {

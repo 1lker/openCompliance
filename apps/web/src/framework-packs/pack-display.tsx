@@ -2,6 +2,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { hrefForViewSearch } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import type { StatusTextSize } from "../ui/status/StatusMark";
 import { REQUIREMENT_FACETS, type RequirementFacetFilters } from "./requirementDetails";
 import { packKey, type PackKey, type PackSummary } from "./transport";
 
@@ -59,7 +60,7 @@ const SHIPPED_EDITION_LABELS: Record<string, Record<string, string>> = {
   "eu-gdpr": { "2016-679": "2016/679" },
   "tr-kvkk": { "6698-2024": "Law 6698 (2024)" },
   "tr-big-rehberi": { "1.1-2026-03": "v1.1 (Mar 2026)" },
-  "au-essential-eight": { "2023-11-ism-2026.09.4": "Nov 2023 · ISM 2026.09" },
+  "au-essential-eight": { "2023-11-ism-2026.09.4": "Nov 2023 (ISM 2026.09)" },
   "eu-nis2": { "2022-2555-2024-2690": "2022/2555 & 2024/2690" },
   "eu-dora": { "2022-2554-l2-2024-2025": "2022/2554 & Level 2" },
   "eu-ai-act": { "2024-1689-2026-07-27": "2024/1689 (Jul 2026)" },
@@ -95,8 +96,8 @@ export function OriginLabel({ pack }: { pack: Pick<PackSummary, "origin" | "assi
 }
 
 /** Record lifecycle: on while the framework is active, a plain word otherwise. */
-export function PackStatus({ pack }: { pack: Pick<PackSummary, "active" | "activation"> }) {
-  return <LifecycleText kind="framework" state={pack.active ? "active" : "not_active"} />;
+export function PackStatus({ pack, size }: { pack: Pick<PackSummary, "active" | "activation">; size?: StatusTextSize }) {
+  return <LifecycleText kind="framework" state={pack.active ? "active" : "not_active"} size={size} />;
 }
 
 export function ActiveSince({ pack }: { pack: Pick<PackSummary, "active" | "activation"> }) {

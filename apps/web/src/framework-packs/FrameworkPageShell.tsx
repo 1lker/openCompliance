@@ -463,7 +463,13 @@ export default function FrameworkPageShell({
                 { label: "Frameworks", href: workspaceHref("frameworks") },
                 { label: packSummary.name, href: isoSectionHref("overview") },
               ]}
-            breadcrumbSuffix={activeIsoSection === "overview" ? packSummary.name : activeIsoSectionLabel}
+            breadcrumbSuffix={
+              activeIsoSection === "overview"
+                ? packSummary.name
+                : activeIsoSection === "requirements"
+                  ? undefined
+                  : activeIsoSectionLabel
+            }
           >
             {activeIsoSection === "requirements" ? (
               <GapView
@@ -472,6 +478,7 @@ export default function FrameworkPageShell({
                 search={search}
                 section="requirements"
                 sectionTitle={activeIsoSectionLabel}
+                packOverviewHref={isoSectionHref("overview")}
                 requirement={params.get("requirement")}
                 missing={parseMissingPart(params.get("missing"))}
                 period={params.get("period")}

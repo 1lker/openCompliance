@@ -4,10 +4,11 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { TreeList, type TreeListItemData } from "@astryxdesign/core/TreeList";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { ApiError, isAuthError } from "../shared/apiError";
-import { ContentStack, Facts, InlineFacts, MachineText, PageFailure, TightStack } from "../ui/layout";
+import { ControlScopeError } from "../controls/transport";
+import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
+import { ContentStack, Facts, FilterBar, InlineFacts, MachineText, PageFailure, TightStack } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -17,7 +18,6 @@ import { formatPackEdition, OriginLabel, packHref } from "./pack-display";
 import { packAttributions } from "./packAttributions";
 import { previewGapsQuery } from "./queries";
 import type { PackSummary, Requirement } from "./transport";
-import { isScopeFailure } from "./useFrameworkPacks";
 
 function buildPreviewTreeItems(requirements: readonly Requirement[], query: string): {
   items: TreeListItemData[];
@@ -93,12 +93,23 @@ export function InactivePackPreviewBody({
     setQuery("");
   }, [pack.origin, pack.framework, pack.edition]);
 
-  const scopeFailure = preview.error && isScopeFailure(preview.error) ? preview.error : undefined;
-  useEffect(() => {
-    if (scopeFailure && !isAuthError(scopeFailure)) {
-      onAccessChange(scopeFailure instanceof ApiError ? scopeFailure : undefined);
+  const reportedScopeError = useRef<unknown>(null);
+  useLayoutEffect(() => {
+    if (!(preview.error instanceof ControlScopeError)) {
+      reportedScopeError.current = null;
+      return;
     }
-  }, [scopeFailure, onAccessChange]);
+    if (reportedScopeError.current === preview.error) return;
+    reportedScopeError.current = preview.error;
+    onAccessChange();
+  }, [onAccessChange, preview.error]);
+
+  const unavailable = preview.isError && (
+    preview.error instanceof ControlScopeError
+    || isNotFoundError(preview.error)
+    || isAuthError(preview.error)
+    || (preview.error instanceof ApiError && preview.error.status === 400)
+  );
 
   const { items, matchCount, totalCount } = useMemo(
     () => buildPreviewTreeItems(preview.data?.requirements ?? [], query),
@@ -121,9 +132,12 @@ export function InactivePackPreviewBody({
               ]}
             />
             {attribution ? (
-              <Text type="supporting">
-                Adapted from {attribution.source}, {attribution.edition} · {attribution.licence}
-              </Text>
+              <InlineFacts
+                items={[
+                  `Adapted from ${attribution.source}, ${attribution.edition}`,
+                  attribution.licence,
+                ]}
+              />
             ) : (
               <InlineFacts items={[<OriginLabel key="origin" pack={pack} />, pack.sourceNote, pack.licenceNote]} />
             )}
@@ -134,6 +148,13 @@ export function InactivePackPreviewBody({
       <PeekBlock title="Requirements preview">
         {preview.isPending && !preview.data ? (
           <RegionSkeleton label="Loading requirements preview" rows={6} />
+        ) : unavailable && !preview.data ? (
+          <EmptyState
+            headingLevel={3}
+            isCompact
+            title="Framework unavailable"
+            description="This framework is not available in the current workspace."
+          />
         ) : preview.isError && !preview.data ? (
           <PageFailure
             kind="load"
@@ -150,20 +171,24 @@ export function InactivePackPreviewBody({
           />
         ) : (
           <ContentStack>
-            <TextInput
-              label="Search requirements preview"
-              isLabelHidden
-              placeholder="Search requirements"
-              startIcon="search"
-              hasClear
-              value={query}
-              onChange={setQuery}
-            />
-            <Text type="supporting" role="status" hasTabularNumbers>
-              {query.trim()
-                ? `${matchCount} of ${totalCount} ${totalCount === 1 ? "requirement" : "requirements"}`
-                : `${totalCount} ${totalCount === 1 ? "requirement" : "requirements"}`}
-            </Text>
+            <FilterBar
+              label="Filter requirements preview"
+              count={
+                query.trim()
+                  ? `${matchCount} of ${totalCount} ${totalCount === 1 ? "requirement" : "requirements"}`
+                  : `${totalCount} ${totalCount === 1 ? "requirement" : "requirements"}`
+              }
+            >
+              <TextInput
+                label="Search requirements preview"
+                isLabelHidden
+                placeholder="Search requirements"
+                startIcon="search"
+                hasClear
+                value={query}
+                onChange={setQuery}
+              />
+            </FilterBar>
             {items.length === 0 ? (
               <EmptyState
                 headingLevel={3}

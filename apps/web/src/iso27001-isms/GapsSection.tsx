@@ -6,6 +6,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -128,7 +129,7 @@ export default function GapsSection({
     {
       key: "reference",
       header: "Reference",
-      width: pixel(88),
+      width: pixel(120),
       renderCell: (gap) => (
         gap.referenceCode ? <MachineText>{gap.referenceCode}</MachineText> : <Text color="secondary">—</Text>
       ),
@@ -145,8 +146,8 @@ export default function GapsSection({
     },
     ...(hasInlinePolicyAction ? [{
       key: "actions",
-      header: "Actions",
-      width: pixel(88),
+      header: <VisuallyHidden>Actions</VisuallyHidden>,
+      width: pixel(56),
       align: "end" as const,
       renderCell: (gap: IsmsGap) => (
         gap.kind === "required_policy_not_in_force" && gap.targetKind === "control" && gap.targetId ? (
@@ -188,8 +189,8 @@ export default function GapsSection({
     },
     ...(hasInlinePolicyAction ? [{
       key: "actions",
-      header: "Actions",
-      width: pixel(88),
+      header: <VisuallyHidden>Actions</VisuallyHidden>,
+      width: pixel(56),
       align: "end" as const,
       renderCell: (gap: IsmsGap) => (
         gap.kind === "required_policy_not_in_force" && gap.targetKind === "control" && gap.targetId ? (
@@ -232,12 +233,16 @@ export default function GapsSection({
     <ContentStack as="section" aria-label="ISO 27001 ISMS gaps">
       <FilterBar
         label="Filter ISMS gaps"
-        count={`Showing ${filteredGaps.length} of ${gaps.length} open ${gaps.length === 1 ? "gap" : "gaps"}`}
+        count={
+          hasFilters
+            ? `${filteredGaps.length} of ${gaps.length} ${gaps.length === 1 ? "gap" : "gaps"}`
+            : `${gaps.length} ${gaps.length === 1 ? "gap" : "gaps"}`
+        }
       >
         <TextInput
           label="Search gaps"
           isLabelHidden
-          placeholder="Search code, title, or detail"
+          placeholder="Search gaps"
           type="search"
           startIcon="search"
           hasClear

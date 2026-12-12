@@ -6,6 +6,7 @@ import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/Segme
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -24,7 +25,6 @@ import { FrameworkCoverage } from "./FrameworkCoverage";
 import { FrameworkNotFound } from "./FrameworkNotFound";
 import FrameworkPageShell, { isIso27001Pack } from "./FrameworkPageShell";
 import { FrameworkPreviewPeek } from "./FrameworkPreviewPeek";
-import { readinessWords } from "./Readiness";
 import { ActiveSince, formatPackEdition, OriginLabel, PackStatus, packHref } from "./pack-display";
 import { packKeys, packsQuery } from "./queries";
 import { packKey, parsePackKey, setActivation, type PackSummary } from "./transport";
@@ -80,7 +80,7 @@ const COLUMN_WIDTHS = {
   status: proportional(1.5, { minWidth: 0 }),
   readiness: proportional(1.2, { minWidth: 0 }),
   coverage: proportional(2.1, { minWidth: 0 }),
-  actions: pixel(88),
+  actions: pixel(56),
 } as const;
 
 export default function FrameworkPacks({ access, search, onNavigateSearch, onAccessChange, onAddStarter, additions }: Props) {
@@ -144,23 +144,28 @@ export default function FrameworkPacks({ access, search, onNavigateSearch, onAcc
   );
 }
 
-function resultCount(shown: number, total: number) {
+function resultCount(shown: number, total: number, active: number) {
   const noun = total === 1 ? "framework" : "frameworks";
-  return shown === total ? `${total} ${noun}` : `${shown} of ${total} ${noun}`;
-}
-
-/** The header's one line: how many frameworks are active, short enough to stay one line at every width. */
-export function frameworksSummary(all: readonly Pick<PackSummary, "active">[]) {
-  const active = all.filter((pack) => pack.active).length;
-  if (active === 0) return "No framework is active.";
-  return `${active} of ${all.length} ${all.length === 1 ? "framework" : "frameworks"} active.`;
+  const base = shown === total ? `${total} ${noun}` : `${shown} of ${total} ${noun}`;
+  return `${base}, ${active} active`;
 }
 
 /** An active framework's readiness as the list shows it: the percentage, always with its count. */
 export function ReadinessCell({ pack }: { pack: Pick<PackSummary, "active" | "readiness"> }) {
   if (!pack.active) return <Text color="secondary">—</Text>;
   if (!pack.readiness) return <Text color="secondary">Not available</Text>;
-  return <Text hasTabularNumbers>{readinessWords(pack.readiness, "short")}</Text>;
+  if (pack.readiness.percent === null || pack.readiness.percent === undefined) {
+    return <Text color="secondary">No requirement applies</Text>;
+  }
+  return (
+    <InlineFacts
+      tone="body"
+      items={[
+        <Text key="pct" as="span" hasTabularNumbers>{pack.readiness.percent}%</Text>,
+        <Text key="met" as="span" hasTabularNumbers>{pack.readiness.met} of {pack.readiness.applicable}</Text>,
+      ]}
+    />
+  );
 }
 
 function PackCatalogue({ access, search, onNavigateSearch, onAccessChange }: Pick<Props, "access" | "search" | "onNavigateSearch" | "onAccessChange">) {
@@ -178,7 +183,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange }: Pic
   const toastFrame = useRef<number | null>(null);
 
   const commitQuery = useCallback((nextQuery: string) => {
-    onNavigateSearch(catalogueSearch(nextQuery, stateFilter, peekedPackKey || undefined), { replace: true });
+    onNavigateSearch(catalogueSearch(nextQuery, stateFilter, peekedPackKey || undefined), { replace: true, settled: true });
   }, [onNavigateSearch, peekedPackKey, stateFilter]);
   const searchField = useDebouncedSearch(committedQuery, commitQuery);
 
@@ -232,7 +237,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange }: Pic
       onSuccess: (updated) => {
         setActivating(undefined);
         if (peekedPackKey === packKey(updated)) {
-          onNavigateSearch(catalogueSearch(searchField.takeCommittedDraft(), stateFilter), { replace: true });
+          onNavigateSearch(catalogueSearch(searchField.takeCommittedDraft(), stateFilter), { unwindPeek: true, settled: true });
         }
         showToastAfterDialogClose(() => toast.done(`${updated.name} activated.`, { href: packHref(updated) }));
       },
@@ -295,19 +300,22 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange }: Pic
     : undefined;
   const updateStateFilter = (nextState: StateFilter) => {
     const q = searchField.takeCommittedDraft();
-    onNavigateSearch(catalogueSearch(q, nextState, peekedPackKey || undefined), { replace: true });
+    onNavigateSearch(catalogueSearch(q, nextState, peekedPackKey || undefined), { replace: true, settled: true });
   };
   const clearFilters = () => {
     searchField.reset("");
-    onNavigateSearch(catalogueSearch("", "all", peekedPackKey || undefined), { replace: true });
+    onNavigateSearch(catalogueSearch("", "all", peekedPackKey || undefined), { replace: true, settled: true });
   };
   const openPreview = (pack: PackSummary) => {
     const q = searchField.takeCommittedDraft();
-    onNavigateSearch(catalogueSearch(q, stateFilter, packKey(pack)), { settled: true });
+    onNavigateSearch(catalogueSearch(q, stateFilter, packKey(pack)), {
+      replace: Boolean(peekedPackKey),
+      settled: true,
+    });
   };
   const closePreview = () => {
     const q = searchField.takeCommittedDraft();
-    onNavigateSearch(catalogueSearch(q, stateFilter), { replace: true });
+    onNavigateSearch(catalogueSearch(q, stateFilter), { unwindPeek: true, settled: true });
   };
 
   const name = (pack: PackSummary) => (
@@ -365,20 +373,24 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange }: Pic
     </RowHoverActions>
   );
   /**
-   * Below 640 px a row stacks its name with mark, short meta line, and status without wrapping
-   * dot-separated clauses; the trailing "⋯" menu sits in its own end-aligned column.
+   * Below 640 px a row stays within three layers (title, one short meta line, one status/readiness line);
+   * the trailing "⋯" menu sits in its own end-aligned column.
    */
   const narrowNameCell = (pack: PackSummary) => (
     <TightStack>
       {name(pack)}
       {supporting(pack)}
-      <PackStatus pack={pack} />
-      {pack.active && pack.readiness && (
-        <Text type="supporting" color="secondary" hasTabularNumbers>
-          Readiness {readinessWords(pack.readiness, "short")}
-        </Text>
-      )}
-      {pack.active && <FrameworkCoverage pack={pack} />}
+      <InlineFacts
+        items={[
+          <PackStatus key="status" pack={pack} size="supporting" />,
+          pack.active && pack.readiness && pack.readiness.percent !== null && pack.readiness.percent !== undefined
+            ? `${pack.readiness.percent}% ready`
+            : undefined,
+          pack.requirementCount > 0 && (pack.active || pack.mappedRequirementCount > 0)
+            ? `${pack.mappedRequirementCount} of ${pack.requirementCount} mapped`
+            : undefined,
+        ]}
+      />
     </TightStack>
   );
   const desktopNameCell = (pack: PackSummary) => (
@@ -402,7 +414,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange }: Pic
     renderCell: (pack) => <FrameworkCoverage pack={pack} />,
   };
   const actions: TableColumn<PackRow> = {
-    key: "action", header: "Actions", width: COLUMN_WIDTHS.actions, align: "end",
+    key: "action", header: <VisuallyHidden>Actions</VisuallyHidden>, width: COLUMN_WIDTHS.actions, align: "end",
     renderCell: (pack) => rowAction(pack),
   };
   const narrowColumns: TableColumn<PackRow>[] = [
@@ -424,11 +436,11 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange }: Pic
     />
   ) : undefined;
 
+  const activeCount = all.filter((pack) => pack.active).length;
   const toolbar = (
     <FilterBar
       label="Filter frameworks"
-      count={resultCount(rows.length, all.length)}
-      endContent={<Text type="supporting" color="secondary">{frameworksSummary(all)}</Text>}
+      count={resultCount(rows.length, all.length, activeCount)}
     >
       <TextInput
         label="Search frameworks"

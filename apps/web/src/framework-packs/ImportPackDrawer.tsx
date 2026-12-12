@@ -187,16 +187,16 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
       {format === "csv" && (
         <>
           <TextInput label="Framework identifier" description="Lowercase letters, digits and . _ -"
-            placeholder="northwind-vendor-security" value={framework}
+            value={framework}
             isDisabled={busy} onChange={(value) => { setFramework(value); changed(); }} />
-          <TextInput label="Framework name" placeholder="Northwind vendor security standard" value={name} isDisabled={busy}
+          <TextInput label="Framework name" value={name} isDisabled={busy}
             onChange={(value) => { setName(value); changed(); }} />
           <TextInput label="Edition" description="Lowercase letters, digits and . _ -"
-            placeholder="2026" value={edition}
+            value={edition}
             isDisabled={busy} onChange={(value) => { setEdition(value); changed(); }} />
-          <TextInput label="Source note" placeholder="Written by Northwind security" value={sourceNote} isDisabled={busy}
+          <TextInput label="Source note" value={sourceNote} isDisabled={busy}
             onChange={(value) => { setSourceNote(value); changed(); }} />
-          <TextInput label="Licence note" placeholder="Internal use" value={licenceNote} isDisabled={busy}
+          <TextInput label="Licence note" value={licenceNote} isDisabled={busy}
             onChange={(value) => { setLicenceNote(value); changed(); }} />
         </>
       )}

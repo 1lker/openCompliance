@@ -739,7 +739,7 @@ test(
 
     await setViewportAndWait(page, COMPACT);
     await expect(page.getByRole("tree")).toHaveCount(0);
-    await expect(page.getByRole("navigation", { name: "Requirement navigation" }).getByRole("link", { name: "Requirements", exact: true })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Framework navigation" }).getByRole("link", { name: "Requirements", exact: true })).toBeVisible();
     await expectSplitResizeControl(page, "Resize selected requirement", COMPACT.width);
 
     await setViewportAndWait(page, DESKTOP);
@@ -748,7 +748,7 @@ test(
     await expectSplitResizeControl(page, "Resize selected requirement", DESKTOP.width);
 
     // Without a selected requirement, the tree stays visible and keeps search focus across 1024 px.
-    await page.getByRole("navigation", { name: "Requirement navigation" }).getByRole("link", { name: "Requirements", exact: true }).click();
+    await page.getByRole("navigation", { name: "Framework navigation" }).getByRole("link", { name: "Requirements", exact: true }).click();
     await expect(page.getByRole("heading", { level: 2, name: /A\.5\.15 Access control/ })).toHaveCount(0);
 
     const requirementsSearch = page.getByRole("textbox", { name: "Search requirements", exact: true });
@@ -787,7 +787,7 @@ test(
       .click();
     await expect(page.getByRole("separator", { name: "Resize selected requirement", exact: true })).toHaveCount(0);
     await expect(page.getByRole("tree")).toHaveCount(0);
-    const backLink = page.getByRole("navigation", { name: "Requirement navigation" }).getByRole("link", { name: "Requirements", exact: true });
+    const backLink = page.getByRole("navigation", { name: "Framework navigation" }).getByRole("link", { name: "Requirements", exact: true });
     await expect(backLink).toBeVisible();
     const detailBox = await page.getByRole("complementary", { name: "Selected requirement" }).boundingBox();
     expect(detailBox?.width ?? 0).toBeGreaterThanOrEqual(320);
@@ -838,7 +838,7 @@ test(
     await expect(detail.getByText("Not met", { exact: true })).toBeInViewport({ ratio: 1 });
     await expect(search).toBeHidden();
 
-    await detail.getByRole("navigation", { name: "Requirement navigation" }).getByRole("link", { name: "Requirements", exact: true }).click();
+    await page.getByRole("navigation", { name: "Framework navigation" }).getByRole("link", { name: "Requirements", exact: true }).click();
     await expect(search).toBeVisible();
     await expect(node).toBeFocused();
   },

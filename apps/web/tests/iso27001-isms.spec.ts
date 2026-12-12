@@ -2518,9 +2518,13 @@ test("AC 6 & C5.1-C5.4: Unified gaps filtering and ISO 27001 framework journey (
       }),
     }));
 
-  // AC 6: Unified gaps register (single link per row) + filtering by ?gapKind=
+  // AC 6: Unified gaps register stays in desktop column layout (Reference fits) + filtering by ?gapKind=
   await page.goto("/iso-27001?section=gaps");
+  await expect(page.getByRole("status").filter({ hasText: /^5 gaps$/ })).toBeVisible();
   const gapsTable = page.getByRole("table", { name: "ISO 27001 ISMS gaps" });
+  await expect(gapsTable.getByRole("columnheader", { name: "Gap", exact: true })).toBeVisible();
+  await expect(gapsTable.getByRole("columnheader", { name: "Reference", exact: true })).toBeVisible();
+  await expect(gapsTable.getByRole("columnheader", { name: "Gap kind", exact: true })).toBeVisible();
   await expect(gapsTable).toContainText("Annex A unlinked");
   await expect(gapsTable).toContainText("Evidence not defined");
   await expect(gapsTable).toContainText("Untreated risk");
@@ -2701,7 +2705,8 @@ test("AC 6 & C5.1-C5.4: Unified gaps filtering and ISO 27001 framework journey (
   await expect(page.getByText("2 of 100", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Open ISO 27001 ISMS workspace", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Open ISO 27001 ISMS workspace" })).toHaveCount(0);
-  await expect(page.getByText("0% ready · 0 of 100 requirements met")).toBeVisible();
+  await expect(page.getByText("0% ready")).toBeVisible();
+  await expect(page.getByText("0 of 100 requirements met")).toBeVisible();
   await expect(page.getByText("Evidence not defined").first()).toBeVisible();
   await expect(page.getByRole("link", { name: controlUnconfigured.title }).first()).toHaveAttribute(
     "href",

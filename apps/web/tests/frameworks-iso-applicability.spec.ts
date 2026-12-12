@@ -391,7 +391,7 @@ test("clicking Requirements in active ISO requirement navigation breadcrumb stay
   expect(new URL(page.url()).searchParams.get("section")).toBe("requirements");
   await expect(page.getByRole("heading", { level: 2, name: /A\.5\.1 Policies for information security/ })).toBeVisible();
 
-  const requirementNav = page.getByRole("navigation", { name: "Requirement navigation", exact: true });
+  const requirementNav = page.getByRole("navigation", { name: "Framework navigation", exact: true });
   const reqCrumb = requirementNav.getByRole("link", { name: "Requirements", exact: true });
   await expect(reqCrumb).toHaveAttribute("href", /section=requirements/);
   await reqCrumb.click();

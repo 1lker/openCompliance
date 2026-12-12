@@ -6,7 +6,7 @@ import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/Segme
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef } from "react";
 import { controlRecordHref } from "../controls/links";
 import { packHref } from "../framework-packs/pack-display";
 import { policyRecordHref } from "../policies/policyRoute";
@@ -191,7 +191,7 @@ export default function TraceabilitySection({
         const count = totalInForcePolicies(row);
         return (
           <Text hasTabularNumbers color={count === 0 ? "secondary" : undefined}>
-            {count === 0 ? "None" : `${count} ${count === 1 ? "policy" : "policies"}`}
+            {count === 0 ? "—" : `${count} ${count === 1 ? "policy" : "policies"}`}
           </Text>
         );
       },
@@ -311,7 +311,7 @@ export default function TraceabilitySection({
             <TextInput
               label="Search traceability"
               isLabelHidden
-              placeholder="Search risk, control, or break"
+              placeholder="Search risks"
               type="search"
               startIcon="search"
               hasClear
@@ -383,7 +383,7 @@ export default function TraceabilitySection({
             returnFocusFallbackRef={traceFocusFallbackRef}
             wholeTimes
             title={activeRow.riskTitle}
-            subtitle={`Risk revision ${activeRow.riskRevision} · Reduce (Mitigate)`}
+            subtitle={`Risk revision ${activeRow.riskRevision}, Reduce (Mitigate)`}
             footer={(
               <Button
                 label="Open risk record"
@@ -407,7 +407,7 @@ export default function TraceabilitySection({
                 )}
                 <MetadataListItem label="Trace breaks">
                   {activeRow.traceGaps.length === 0 ? (
-                    <Text color="secondary">None detected</Text>
+                    <Text color="secondary">No break detected</Text>
                   ) : (
                     <TightStack>
                       {activeRow.traceGaps.map((code) => (
@@ -480,20 +480,24 @@ export default function TraceabilitySection({
                           ) : (
                             <TightStack>
                               {ctrl.annexACodes.map((ref) => (
-                                <Text key={`${ref.edition}:${ref.code}`}>
-                                  {ref.edition === "2022" ? (
-                                    <Link href={packHref(ISO27001_PACK_KEY, ref.code)} color="inherit">
-                                      <MachineText as="span">{ref.code}</MachineText> (ISO 27001:{ref.edition})
-                                    </Link>
-                                  ) : (
-                                    <>
-                                      <MachineText as="span">{ref.code}</MachineText> (ISO 27001:{ref.edition})
-                                    </>
-                                  )}{" "}
-                                  <Text type="supporting" color="secondary">
-                                    · {ref.source === "pack" ? "Pack mapping" : "Control citation"}
-                                  </Text>
-                                </Text>
+                                <InlineFacts
+                                  key={`${ref.edition}:${ref.code}`}
+                                  tone="body"
+                                  items={[
+                                    ref.edition === "2022" ? (
+                                      <Link key="code" href={packHref(ISO27001_PACK_KEY, ref.code)} color="inherit">
+                                        <MachineText as="span">{ref.code}</MachineText> (ISO 27001:{ref.edition})
+                                      </Link>
+                                    ) : (
+                                      <Text key="code" as="span">
+                                        <MachineText as="span">{ref.code}</MachineText> (ISO 27001:{ref.edition})
+                                      </Text>
+                                    ),
+                                    <Text key="source" as="span" type="supporting" color="secondary">
+                                      {ref.source === "pack" ? "Pack mapping" : "Control citation"}
+                                    </Text>,
+                                  ]}
+                                />
                               ))}
                             </TightStack>
                           )}
@@ -505,23 +509,31 @@ export default function TraceabilitySection({
                           ) : (
                             <TightStack>
                               {ctrl.inForcePolicies.map((policy) => (
-                                <Text key={`${policy.policyId}:${policy.revision}`}>
-                                  <Link href={policyRecordHref(policy.policyId)} color="inherit">
-                                    {policy.title}
-                                  </Link>{" "}
-                                  <Text type="supporting" color="secondary">
-                                    · Revision {policy.revision} · Effective <DateText value={policy.effectiveFrom} />
-                                  </Text>
-                                </Text>
+                                <ItemLines
+                                  key={`${policy.policyId}:${policy.revision}`}
+                                  lead={(
+                                    <Link href={policyRecordHref(policy.policyId)} color="inherit">
+                                      {policy.title}
+                                    </Link>
+                                  )}
+                                  supporting={(
+                                    <InlineFacts
+                                      items={[
+                                        `Revision ${policy.revision}`,
+                                        <Fragment key="effective">
+                                          Effective <DateText value={policy.effectiveFrom} />
+                                        </Fragment>,
+                                      ]}
+                                    />
+                                  )}
+                                />
                               ))}
                             </TightStack>
                           )}
                         </MetadataListItem>
 
-                        <MetadataListItem label="Required evidence items">
-                          {ctrl.evidence.requiredItems.length === 0 ? (
-                            <Text color="secondary">None</Text>
-                          ) : (
+                        {ctrl.evidence.requiredItems.length > 0 && (
+                          <MetadataListItem label="Required evidence items">
                             <TightStack>
                               {ctrl.evidence.requiredItems.map((item) => (
                                 <ItemLines
@@ -543,13 +555,11 @@ export default function TraceabilitySection({
                                 />
                               ))}
                             </TightStack>
-                          )}
-                        </MetadataListItem>
+                          </MetadataListItem>
+                        )}
 
-                        <MetadataListItem label="Pinned checks">
-                          {ctrl.evidence.checks.length === 0 ? (
-                            <Text color="secondary">None</Text>
-                          ) : (
+                        {ctrl.evidence.checks.length > 0 && (
+                          <MetadataListItem label="Pinned checks">
                             <TightStack>
                               {ctrl.evidence.checks.map((chk) => (
                                 <ItemLines
@@ -572,49 +582,69 @@ export default function TraceabilitySection({
                                 />
                               ))}
                             </TightStack>
-                          )}
-                        </MetadataListItem>
+                          </MetadataListItem>
+                        )}
 
-                        <MetadataListItem label="Pinned documents">
-                          {ctrl.evidence.documents.length === 0 ? (
-                            <Text color="secondary">None</Text>
-                          ) : (
+                        {ctrl.evidence.documents.length > 0 && (
+                          <MetadataListItem label="Pinned documents">
                             <TightStack>
                               {ctrl.evidence.documents.map((doc) => (
-                                <Text key={`${doc.documentId}:${doc.version}`}>
-                                  <Link
-                                    href={workspaceHref("evidence", { section: "documents", document: doc.documentId })}
-                                    color="inherit"
-                                  >
-                                    {doc.title}
-                                  </Link>{" "}
-                                  <Text type="supporting" color="secondary">
-                                    · Version {doc.version} · Dated <DateText value={doc.evidenceOn} />
-                                  </Text>
-                                </Text>
+                                <ItemLines
+                                  key={`${doc.documentId}:${doc.version}`}
+                                  lead={(
+                                    <Link
+                                      href={workspaceHref("evidence", { section: "documents", document: doc.documentId })}
+                                      color="inherit"
+                                    >
+                                      {doc.title}
+                                    </Link>
+                                  )}
+                                  supporting={(
+                                    <InlineFacts
+                                      items={[
+                                        `Version ${doc.version}`,
+                                        <Fragment key="dated">
+                                          Dated <DateText value={doc.evidenceOn} />
+                                        </Fragment>,
+                                      ]}
+                                    />
+                                  )}
+                                />
                               ))}
                             </TightStack>
-                          )}
-                        </MetadataListItem>
+                          </MetadataListItem>
+                        )}
 
-                        <MetadataListItem label="Manual evidence">
-                          {ctrl.evidence.manualEvidence.length === 0 ? (
-                            <Text color="secondary">None</Text>
-                          ) : (
+                        {ctrl.evidence.manualEvidence.length > 0 && (
+                          <MetadataListItem label="Manual evidence">
                             <TightStack>
                               {ctrl.evidence.manualEvidence.map((item) => (
-                                <Text key={item.id}>
-                                  <Link href={controlRecordHref(item.controlId, { tab: "evidence" })} color="inherit">
-                                    {item.title}
-                                  </Link>{" "}
-                                  <Text type="supporting" color="secondary">
-                                    · Dated <DateText value={item.evidenceOn} />
-                                  </Text>
-                                </Text>
+                                <ItemLines
+                                  key={item.id}
+                                  lead={(
+                                    <Link href={controlRecordHref(item.controlId, { tab: "evidence" })} color="inherit">
+                                      {item.title}
+                                    </Link>
+                                  )}
+                                  supporting={(
+                                    <Text type="supporting" color="secondary">
+                                      Dated <DateText value={item.evidenceOn} />
+                                    </Text>
+                                  )}
+                                />
                               ))}
                             </TightStack>
-                          )}
-                        </MetadataListItem>
+                          </MetadataListItem>
+                        )}
+
+                        {ctrl.evidence.requiredItems.length === 0
+                          && ctrl.evidence.checks.length === 0
+                          && ctrl.evidence.documents.length === 0
+                          && ctrl.evidence.manualEvidence.length === 0 && (
+                            <MetadataListItem label="Evidence">
+                              <Text color="secondary">No evidence linked</Text>
+                            </MetadataListItem>
+                        )}
                       </Facts>
                     </ContentStack>
                   ))}

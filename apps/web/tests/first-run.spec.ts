@@ -249,12 +249,12 @@ test("a link to a step opens it and is then removed, and a step needs a chosen f
 test("the Frameworks page says what is active, counts requirements with a control and activates after confirming", async ({ page }) => {
   await mockWorkspace(page);
   await page.goto("/frameworks");
-  await expect(page.getByText(/^No framework is active\./)).toBeVisible();
+  await expect(page.getByText(/^3 frameworks, 0 active$/)).toBeVisible();
   await page.getByRole("button", { name: "Actions for GDPR" }).click();
   await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
   const confirm = page.getByRole("alertdialog", { name: "Activate GDPR?" });
   await confirm.getByRole("button", { name: "Activate GDPR" }).click();
-  await expect(page.getByText(/^1 of 3 frameworks active\./)).toBeVisible();
+  await expect(page.getByText(/^3 frameworks, 1 active$/)).toBeVisible();
   await expect(page.getByText("0 of 43 have a control")).toBeVisible();
   await expect(page.getByText(/^43 of 43$/)).toBeVisible();
   expect(new URL(page.url()).searchParams.has("pack")).toBe(false);
@@ -487,7 +487,7 @@ test("an activation made in the flow stays when the flow is cancelled, with no q
   expect(state.writes.map((write) => write.path)).toEqual(["activation:iso-iec-27001"]);
   await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(0);
   await page.goto("/frameworks");
-  await expect(page.getByText(/^1 of 3 frameworks active\./)).toBeVisible();
+  await expect(page.getByText(/^3 frameworks, 1 active$/)).toBeVisible();
 });
 
 test("a link to the review opens it without a result, and a workspace with every starter control adopted offers none", async ({ page }) => {
@@ -528,7 +528,7 @@ test("403 and 404 when activating or deactivating from the Frameworks list close
   for (const code of [403, 404] as const) {
     status = code;
     await page.goto("/frameworks");
-    await expect(page.getByText(/^1 of 3 frameworks active\./)).toBeVisible();
+    await expect(page.getByText(/^3 frameworks, 1 active$/)).toBeVisible();
     await page.getByRole("button", { name: "Actions for ISO/IEC 27001" }).click();
     await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
     const activateConfirm = page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" });
@@ -537,7 +537,7 @@ test("403 and 404 when activating or deactivating from the Frameworks list close
     await expect(activateConfirm, `activate ${code}`).toBeHidden();
 
     await page.goto("/frameworks");
-    await expect(page.getByText(/^1 of 3 frameworks active\./)).toBeVisible();
+    await expect(page.getByText(/^3 frameworks, 1 active$/)).toBeVisible();
     await page.getByRole("button", { name: "Actions for GDPR" }).click();
     await page.getByRole("menuitem", { name: "Deactivate" }).click();
     const deactivateConfirm = page.getByRole("alertdialog", { name: "Deactivate GDPR?" });
