@@ -308,7 +308,7 @@ export function CloseIncidentDrawer({
             title="Complete breach notification decisions before closing"
             description={missingBreach.join(" ")}
             endContent={!onOpenBreachAssessment ? (
-              <Link href={incidentDetailHref(incident.id, { tab: "breach" })} hasUnderline>
+              <Link href={incidentDetailHref(incident.id, { tab: "breach" })} color="inherit">
                 Open breach assessment
               </Link>
             ) : undefined}
@@ -349,7 +349,6 @@ export function CloseIncidentDrawer({
         <>
           <TextArea
             label="Root cause"
-            description="Underlying technical, process, or control cause identified during review."
             value={rootCause}
             onChange={(value) => { setRootCause(value); clearField("rootCause"); }}
             onBlur={() => { if (rootCause.trim()) setProblem((current) => current ?? validateRootCause()); }}
@@ -362,7 +361,6 @@ export function CloseIncidentDrawer({
 
           <TextArea
             label="Corrective actions"
-            description="Summary of remediation completed or committed to prevent recurrence."
             value={correctiveActions}
             onChange={(value) => { setCorrectiveActions(value); clearField("correctiveActions"); }}
             onBlur={() => { if (correctiveActions.trim()) setProblem((current) => current ?? validateCorrectiveActions()); }}
@@ -374,7 +372,6 @@ export function CloseIncidentDrawer({
 
           <TextArea
             label="Lessons learned"
-            description="What worked well, detection or response gaps, and playbook improvements."
             value={lessonsLearned}
             onChange={(value) => { setLessonsLearned(value); clearField("lessonsLearned"); }}
             onBlur={() => { if (lessonsLearned.trim()) setProblem((current) => current ?? validateLessonsLearned()); }}
