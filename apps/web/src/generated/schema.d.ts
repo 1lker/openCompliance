@@ -25886,9 +25886,10 @@ export interface components {
             memberId: string;
             /**
              * Format: date
-             * @description A future UTC date.
+             * @description A future UTC date. Omit when the policy has a review interval so the server computes the
+             *     next review date from today (UTC) plus that interval.
              */
-            nextReviewOn: string;
+            nextReviewOn?: string | null;
             note: string;
             requestId: string;
             workspaceId: string;
@@ -27584,13 +27585,14 @@ export interface components {
             workspaceId: string;
         };
         RevisePolicy: {
-            /** @description Material changes require re-acknowledgement; minor changes need a reason. */
-            changeClass: components["schemas"]["PolicyChangeClass"];
+            changeClass?: null | components["schemas"]["PolicyChangeClass"];
             changeReason?: string | null;
             /** @description Plain text, up to 16,000 Unicode characters. */
             content: string;
             /** Format: int32 */
             expectedRevision: number;
+            /** @description When true, updates the current unpublished draft revision in place without bumping the revision number. */
+            inPlace?: boolean;
             memberId: string;
             requestId: string;
             title: string;
@@ -30359,11 +30361,12 @@ export interface components {
         };
         UpdatePolicyGovernance: {
             memberId: string;
-            /** @description An operator in the same workspace. */
-            ownerMemberId: string;
+            /** @description An operator in the same workspace. Omit to keep the current owner unchanged. */
+            ownerMemberId?: string | null;
             /**
              * Format: int32
-             * @description Months between reviews; used for the next review date when an approval does not give one.
+             * @description Months between reviews; null clears the interval. Used by the server to compute the next
+             *     review date for an in-force revision.
              */
             reviewIntervalMonths?: number | null;
             workspaceId: string;
@@ -65917,6 +65920,12 @@ export interface operations {
                 before?: string;
                 /** @description Case-insensitive text search across policy titles */
                 q?: string;
+                /** @description Comma-separated lifecycle states: draft, in_review, changes_requested, approved, in_force, superseded, retired */
+                state?: string;
+                /** @description Comma-separated owner member IDs */
+                owner?: string;
+                /** @description Comma-separated review schedule buckets: overdue, scheduled, none */
+                review?: string;
             };
             header?: never;
             path?: never;
@@ -65933,7 +65942,7 @@ export interface operations {
                     "application/json": components["schemas"]["PolicyPage"];
                 };
             };
-            /** @description Invalid cursor or search */
+            /** @description Invalid cursor, search or filter */
             400: {
                 headers: {
                     [name: string]: unknown;
