@@ -8468,7 +8468,10 @@ mod routes {
         .0;
         let key_json = serde_json::to_value(&key_resp).unwrap();
         assert_eq!(key_json["credential"], "accepted");
-        assert_eq!(key_json["identity"], super::fake_google::ACCOUNT);
+        assert_eq!(
+            key_json["identity"],
+            super::fake_google::SENTINEL_CLIENT_EMAIL
+        );
         assert!(key_json.get("sourceIdentity").is_none());
 
         server.abort();
