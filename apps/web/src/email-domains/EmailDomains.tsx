@@ -440,7 +440,7 @@ export default function EmailDomains({ access, onAccessChange }: {
 
   if (vm.status === "unavailable") {
     return (
-      <Page type="connection" mark={EMAIL_MARK} actions={null}>
+      <Page type="connection" mark={EMAIL_MARK} description="" actions={null}>
         <EmptyState
           title="Email domains unavailable"
           headingLevel={2}
@@ -453,7 +453,7 @@ export default function EmailDomains({ access, onAccessChange }: {
   if (!state && vm.status === "loading") return <WorkspacePending view="email-domains" />;
   if (!state) {
     return (
-      <Page type="connection" mark={EMAIL_MARK} actions={null}>
+      <Page type="connection" mark={EMAIL_MARK} description="" actions={null}>
         <PageFailure
           kind="load"
           headingLevel={2}
@@ -512,6 +512,7 @@ export default function EmailDomains({ access, onAccessChange }: {
       <Page
         type="connection"
         mark={EMAIL_MARK}
+        description=""
         overlays={drawers}
       >
         <Region title="Domains">
@@ -603,6 +604,7 @@ export default function EmailDomains({ access, onAccessChange }: {
     <Page
       type="connection"
       mark={EMAIL_MARK}
+      description=""
       status={emailDomainsHeaderStatus(state)}
       primaryAction={!lastRun ? runButton : undefined}
       secondaryActions={!lastRun ? secondaryHeaderActions : undefined}
