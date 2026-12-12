@@ -3256,16 +3256,18 @@ test("file-copy redaction upload, non-latest version targeting, redaction error/
   await page.goto("/data-subject-requests?request=201");
   await page.getByRole("region", { name: "Evidence erasure and legal basis" }).getByRole("button", { name: "Execute erasure" }).click();
   const erasureDrawer = page.getByRole("dialog", { name: "Execute evidence erasure" });
-  await erasureDrawer.getByLabel("Record ID").fill("8:v1");
+  await erasureDrawer.getByRole("checkbox", { name: /External access audit bundle/ }).check();
+  await erasureDrawer.getByRole("combobox", { name: "Version" }).click();
+  await page.getByRole("option", { name: /Version 1/ }).click();
   await erasureDrawer.getByRole("button", { name: "Execute erasure" }).click();
   await expect(erasureDrawer.getByRole("alert")).toContainText("did not list the retained items");
 
   // Long held record IDs in DSR 409 warning banners are middle-truncated and open_remediation blockers decode cleanly.
   await erasureDrawer.getByRole("combobox", { name: "Evidence class" }).click();
   await page.getByRole("option", { name: "Connector receipts", exact: true }).click();
-  await erasureDrawer.getByLabel("Record ID").fill(UNKNOWN_LONG_CHECK_ID);
+  await erasureDrawer.getByRole("checkbox", { name: /Production change approval/ }).check();
   await erasureDrawer.getByRole("button", { name: "Execute erasure" }).click();
-  const longHeldBanner = erasureDrawer.getByRole("status").filter({ hasText: /\S/ });
+  const longHeldBanner = erasureDrawer.getByRole("status").filter({ hasText: /Held record/ });
   await expect(longHeldBanner).toContainText(truncateMiddle(UNKNOWN_LONG_CHECK_ID));
   await expect(longHeldBanner).not.toContainText(UNKNOWN_LONG_CHECK_ID);
   await expect(longHeldBanner).toContainText("Remediation task #7");

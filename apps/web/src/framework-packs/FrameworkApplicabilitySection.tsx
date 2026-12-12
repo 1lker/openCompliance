@@ -2,6 +2,7 @@ import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { useMemo } from "react";
 import type { WorkspaceAccess } from "../api";
 import ApplicabilityStatements, {
+  WORKSPACE_APPLICABILITY_DESCRIPTION,
   type ApplicabilityStatementsHost,
   type ApplicabilityStatementsRoutes,
 } from "../applicability-statements/ApplicabilityStatements";
@@ -11,8 +12,6 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 import { packKey, type PackKey, type PackSummary } from "./transport";
 
 const PEEK_PREFIX = "statement:";
-const WORKSPACE_APPLICABILITY_DESCRIPTION =
-  "Workspace-wide applicability statements shared across your active frameworks.";
 const APPLICABILITY_EMPTY_DESCRIPTION =
   "Document which controls apply to your program and why others are excluded.";
 
@@ -59,7 +58,7 @@ export default function FrameworkApplicabilitySection({
     () => ({
       title: pack.name,
       mark: { kind: "framework", id: pack.framework },
-      description: "",
+      description: WORKSPACE_APPLICABILITY_DESCRIPTION,
       emptyDescription: APPLICABILITY_EMPTY_DESCRIPTION,
       breadcrumbs: (
         <Breadcrumbs label="Framework navigation">
@@ -67,8 +66,8 @@ export default function FrameworkApplicabilitySection({
           <BreadcrumbItem isCurrent>{pack.name}</BreadcrumbItem>
         </Breadcrumbs>
       ),
-      listDocumentTitle: `Applicability · ${pack.name}`,
-      detailListLabel: "Applicability",
+      listDocumentTitle: `Applicability statements · ${pack.name}`,
+      detailListLabel: "Applicability statements",
       routes: applicabilityRoutes(pack),
     }),
     [pack],

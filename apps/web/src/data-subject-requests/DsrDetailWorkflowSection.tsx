@@ -18,6 +18,7 @@ import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
 import {
+  Actions,
   ContentStack,
   Facts,
   InlineFact,
@@ -393,6 +394,7 @@ export type DsrDetailWorkflowSectionProps = {
   access: WorkspaceAccess;
   request: DataSubjectRequestDetail;
   canManage: boolean;
+  onEditRequest?: () => void;
   onOpenTask: (taskId: string) => void;
   onReassignSystemTask: (system: DsrAffectedSystem) => void;
   onCloseSystemTask: (system: DsrAffectedSystem) => void;
@@ -408,6 +410,7 @@ export function DsrDetailWorkflowSection({
   access,
   request,
   canManage,
+  onEditRequest,
   onOpenTask,
   onReassignSystemTask,
   onCloseSystemTask,
@@ -431,7 +434,7 @@ export function DsrDetailWorkflowSection({
       : !isIdentityVerifiedForAcceptance(request.identityVerificationStatus)
         ? "Verify the requester's identity before accepting this request to open per-system remediation tasks."
         : request.affectedSystems.length === 0
-          ? "Link affected systems via Edit request before accepting this request."
+          ? "Link affected systems before accepting this request."
           : null
     : null;
 
@@ -507,9 +510,18 @@ export function DsrDetailWorkflowSection({
           )}
           {acceptanceHint && <Text color="secondary">{acceptanceHint}</Text>}
           {request.affectedSystems.length === 0 ? (
-            <Text color="secondary">
-              No program scope systems linked yet. Link in-scope systems via Edit request to track execution.
-            </Text>
+            <ContentStack>
+              <Text color="secondary">
+                {!closed && canManage
+                  ? "No affected systems linked yet."
+                  : "No affected systems recorded."}
+              </Text>
+              {!closed && canManage && onEditRequest && (
+                <Actions>
+                  <Button label="Link affected systems" variant="secondary" onClick={onEditRequest} />
+                </Actions>
+              )}
+            </ContentStack>
           ) : (
             <Rows aria-label="Affected systems">
               {request.affectedSystems.map((system) => {
@@ -556,16 +568,13 @@ export function DsrDetailWorkflowSection({
                           <TightStack>
                             <InlineRow>
                               <Text>{system.name}</Text>
-                              <DsrSystemExecutionText status={system.executionStatus} />
+                              <RemediationStatusText
+                                status={task.status}
+                                closedByDecision={task.status === "verified" && Boolean(task.closureNote)}
+                              />
                             </InlineRow>
                             <InlineFacts>
                               <InlineFact>{scopeKindLabel(system.kind)}</InlineFact>
-                              <InlineFact>
-                                <RemediationStatusText
-                                  status={task.status}
-                                  closedByDecision={task.status === "verified" && Boolean(task.closureNote)}
-                                />
-                              </InlineFact>
                               <InlineFact>
                                 <Person
                                   person={taskOpen && task.unowned ? null : task.owner}

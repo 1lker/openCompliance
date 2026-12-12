@@ -245,8 +245,8 @@ test("active non-ISO framework hosts Requirements and Applicability in place wit
   const main = page.getByRole("main");
   await expect(main.getByRole("link", { name: "Requirements", exact: true })).toHaveAttribute("aria-current", "page");
 
-  // Switch to Applicability tab in place on the SOC 2 framework page.
-  await main.getByRole("link", { name: "Applicability", exact: true }).click();
+  // Switch to Applicability statements tab in place on the SOC 2 framework page.
+  await main.getByRole("link", { name: "Applicability statements", exact: true }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("tab")).toBe("applicability");
   expect(new URL(page.url()).searchParams.get("pack")).toBe(SOC2_PACK_KEY);
   await expect(page.getByRole("button", { name: "New statement", exact: true })).toBeVisible();
@@ -342,7 +342,7 @@ test("failed requirements load keeps framework heading, breadcrumbs, tabs, and c
   await expect(breadcrumb).toContainText("SOC 2 Security");
 
   const main = page.getByRole("main");
-  const applicabilityTab = main.getByRole("link", { name: "Applicability", exact: true });
+  const applicabilityTab = main.getByRole("link", { name: "Applicability statements", exact: true });
   await expect(applicabilityTab).toBeVisible();
   await applicabilityTab.click();
   await expect.poll(() => new URL(page.url()).searchParams.get("tab")).toBe("applicability");
