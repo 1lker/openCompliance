@@ -36,7 +36,8 @@ import { useDialogExitTransition } from "./useDialogExitTransition";
 import { useDiscardOnClose } from "./useDiscardOnClose";
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
 
-const DIALOG_WIDTH = 480;
+/** Every dialog is as wide as claude.ai's: the theme's `--oc-dialog-width` (520 px). */
+const DIALOG_WIDTH = "var(--oc-dialog-width)";
 
 function useManagedDialog(
   effectiveOpen: boolean,
@@ -153,7 +154,7 @@ export type FormDialogProps = {
 
 /**
  * Standard form dialog (LAYOUT-SPEC §2 and §3, [B:DialogFormDialog:38, 56, 68, 77]):
- * `Dialog purpose="form" width={480}`, `Layout` with `DialogHeader`, `LayoutContent` (`gap={4}` + `FormLayout`),
+ * `Dialog purpose="form"` at the theme dialog width, `Layout` with `DialogHeader`, `LayoutContent` (`gap={4}` + `FormLayout`),
  * and `LayoutFooter` holding end-aligned `Actions`. Keeps content visible through its exit transition.
  */
 export function FormDialog({
@@ -330,8 +331,6 @@ export function FormDialog({
   );
 }
 
-const ALERT_DIALOG_WIDTH = 400;
-
 export type ConfirmDialogProps = {
   isOpen?: boolean;
   onClose: () => void;
@@ -350,7 +349,7 @@ export type ConfirmDialogProps = {
 };
 
 /**
- * Confirmation dialog built on Astryx `Dialog` (`role="alertdialog"`, `purpose="form"`, width 400;
+ * Confirmation dialog built on Astryx `Dialog` (`role="alertdialog"`, `purpose="form"`, the theme dialog width;
  * LAYOUT-SPEC §2 and §3, DESIGN 1.8 & Pattern 11). Destructive and hard-to-undo actions confirm
  * through this wrapper only, keeping the dialog open with an error `Banner` above the actions on failure.
  */
@@ -410,7 +409,7 @@ export function ConfirmDialog({
       ref={setDialogNode}
       isOpen={effectiveOpen}
       onOpenChange={(open) => { if (!open && !isBusy && !isClosing) onClose(); }}
-      width={ALERT_DIALOG_WIDTH}
+      width={DIALOG_WIDTH}
       purpose="form"
       role="alertdialog"
       aria-labelledby={renderedOpen ? titleId : undefined}
@@ -500,7 +499,7 @@ export type ReasonDialogProps = {
 
 /**
  * Destructive or recorded-decision dialog that captures a reason (LAYOUT-SPEC §2 and §3, DESIGN 1.8).
- * Composes `FormDialog` (`purpose="form" width={480}`) with a `TextArea` and destructive action button.
+ * Composes `FormDialog` (`purpose="form"`) with a `TextArea` and destructive action button.
  */
 export function ReasonDialog({
   isOpen = true,
@@ -576,7 +575,7 @@ export type InfoDialogProps = {
 };
 
 /**
- * Read-only or one-time-secret dialog (LAYOUT-SPEC §2 and §3, width 480):
+ * Read-only or one-time-secret dialog (LAYOUT-SPEC §2 and §3):
  * used by About, New API token value, and One-time sign-in code dialogs.
  */
 export function InfoDialog({
