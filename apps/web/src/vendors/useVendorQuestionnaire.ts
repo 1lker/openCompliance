@@ -121,13 +121,15 @@ export function useVendorQuestionnaire({
     questions: [],
     gateIds: new Set(),
   }));
-  const [selectedDomain, setSelectedDomain] = useState<string>("all");
+  const [selectedDomain, setSelectedDomain] = useState<string | null>(null);
   const [excludedRuleIds, setExcludedRuleIds] = useState<Set<string>>(() => new Set());
   const [attachedDocument, setAttachedDocumentState] = useState<DocumentVersionChoice | null>(null);
   const [hydratedScope, setHydratedScope] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<DraftSaveState>("empty");
   const [isClearingDraft, setIsClearingDraft] = useState(false);
   const [clearFailed, setClearFailed] = useState(false);
+  const [endedDuringSession, setEndedDuringSession] = useState(false);
+  const effectivelyEnded = isVendorEnded || endedDuringSession;
 
   const saveStateRef = useRef<DraftSaveState>(saveState);
   saveStateRef.current = saveState;
@@ -157,8 +159,8 @@ export function useVendorQuestionnaire({
   vendorIdRef.current = vendorId;
   const draftScopeRef = useRef(draftScope);
   draftScopeRef.current = draftScope;
-  const isVendorEndedRef = useRef(isVendorEnded);
-  isVendorEndedRef.current = isVendorEnded;
+  const isVendorEndedRef = useRef(effectivelyEnded);
+  isVendorEndedRef.current = effectivelyEnded;
   const onAccessChangeRef = useRef(onAccessChange);
   onAccessChangeRef.current = onAccessChange;
 
@@ -181,13 +183,14 @@ export function useVendorQuestionnaire({
     if (prevDraftScopeRef.current === draftScope) return;
     prevDraftScopeRef.current = draftScope;
     setAnswers({});
-    setSelectedDomain("all");
+    setSelectedDomain(null);
     setExcludedRuleIds(new Set());
     setAttachedDocumentState(null);
     setHydratedScope(null);
     updateSaveState("empty");
     setIsClearingDraft(false);
     updateClearFailed(false);
+    setEndedDuringSession(false);
     desiredSeqRef.current = 0;
     savedSeqRef.current = 0;
     inFlightPromiseRef.current = null;
@@ -196,7 +199,7 @@ export function useVendorQuestionnaire({
 
   const draftQuery = useQuery({
     ...vendorQuestionnaireDraftQuery(access, vendorId),
-    enabled: enabled && !isVendorEnded,
+    enabled,
   });
 
   const draftTerminalAuthOrMissing = Boolean(
@@ -210,22 +213,22 @@ export function useVendorQuestionnaire({
   );
 
   const draftRetriableErrorScopeRef = useRef<string | null>(null);
-  if (isVendorEnded || draftTerminalAuthOrMissing || draftFreshlySettled) {
+  if (effectivelyEnded || draftTerminalAuthOrMissing || draftFreshlySettled) {
     draftRetriableErrorScopeRef.current = null;
   } else if (draftQuery.isError) {
     draftRetriableErrorScopeRef.current = draftScope;
   }
-  const isRetryingDraftFailure = !isVendorEnded
+  const isRetryingDraftFailure = !effectivelyEnded
     && !draftTerminalAuthOrMissing
     && hydratedScope !== draftScope
     && draftQuery.isFetching
     && draftRetriableErrorScopeRef.current === draftScope;
   const draftLoadFailed = Boolean(
-    !isVendorEnded
+    !effectivelyEnded
     && hydratedScope !== draftScope
     && ((draftQuery.isError && !draftTerminalAuthOrMissing) || isRetryingDraftFailure),
   );
-  draftLoadBlockedRef.current = !enabled || isVendorEnded || hydratedScope !== draftScope;
+  draftLoadBlockedRef.current = !enabled || effectivelyEnded || hydratedScope !== draftScope;
 
   useEffect(() => {
     if (draftQuery.error && isAuthError(draftQuery.error)) {
@@ -233,9 +236,10 @@ export function useVendorQuestionnaire({
     }
   }, [draftQuery.error]);
 
-  // Hydrate local form state once per vendor/session scope only from a settled, fresh server read.
+  // Hydrate local form state once per vendor/session scope from a settled, fresh server read
+  // (including read-only hydration for ended vendors so any previously saved answers remain visible).
   useEffect(() => {
-    if (!enabled || isVendorEnded || hydratedScope === draftScope) return;
+    if (!enabled || hydratedScope === draftScope) return;
     if (!draftFreshlySettled || !draftQuery.data) return;
     const saved = draftQuery.data.draft;
     const nextAnswers: QuestionnaireAnswers = saved ? { ...saved.answers } : {};
@@ -252,7 +256,7 @@ export function useVendorQuestionnaire({
     setAttachedDocumentState(nextDoc);
     updateSaveState(hasSnapshotContent(nextSnapshot) ? "saved" : "empty");
     setHydratedScope(draftScope);
-  }, [enabled, isVendorEnded, draftScope, hydratedScope, draftFreshlySettled, draftQuery.data, updateSaveState]);
+  }, [enabled, draftScope, hydratedScope, draftFreshlySettled, draftQuery.data, updateSaveState]);
 
   const pumpSaveQueue = useCallback((): Promise<boolean> => {
     if (inFlightPromiseRef.current) {
@@ -309,6 +313,13 @@ export function useVendorQuestionnaire({
       } catch (failure) {
         if (failure instanceof ApiError && isAuthError(failure)) {
           onAccessChangeRef.current(failure);
+          return false;
+        }
+        if (failure instanceof ApiError && failure.status === 409 && failure.reason === "vendor_ended") {
+          if (mountedRef.current && draftScopeRef.current === scopeAtStart) {
+            setEndedDuringSession(true);
+            updateSaveState("failed");
+          }
           return false;
         }
         if (mountedRef.current && draftScopeRef.current === scopeAtStart) {
@@ -443,12 +454,14 @@ export function useVendorQuestionnaire({
   }, [revisionScope, settledData]);
 
   const setAnswer = useCallback((questionId: string, value: QuestionnaireAnswerValue) => {
+    if (isVendorEndedRef.current) return;
     const nextAnswers = { ...snapshotRef.current.answers, [questionId]: value };
     setAnswers(nextAnswers);
     enqueueSnapshot({ ...snapshotRef.current, answers: nextAnswers });
   }, [enqueueSnapshot]);
 
   const clearAnswer = useCallback((questionId: string) => {
+    if (isVendorEndedRef.current) return;
     if (!(questionId in snapshotRef.current.answers)) return;
     const nextAnswers = { ...snapshotRef.current.answers };
     delete nextAnswers[questionId];
@@ -457,6 +470,7 @@ export function useVendorQuestionnaire({
   }, [enqueueSnapshot]);
 
   const toggleRuleIncluded = useCallback((questionId: string) => {
+    if (isVendorEndedRef.current) return;
     const nextExcluded = new Set(snapshotRef.current.excludedRuleIds);
     if (nextExcluded.has(questionId)) nextExcluded.delete(questionId);
     else nextExcluded.add(questionId);
@@ -465,6 +479,7 @@ export function useVendorQuestionnaire({
   }, [enqueueSnapshot]);
 
   const setAttachedDocument = useCallback((next: DocumentVersionChoice | null) => {
+    if (isVendorEndedRef.current) return;
     setAttachedDocumentState(next);
     enqueueSnapshot({ ...snapshotRef.current, attachedDocument: next });
   }, [enqueueSnapshot]);
@@ -552,6 +567,12 @@ export function useVendorQuestionnaire({
           onAccessChangeRef.current(failure);
           return false;
         }
+        if (failure instanceof ApiError && failure.status === 409 && failure.reason === "vendor_ended") {
+          if (mountedRef.current && draftScopeRef.current === scopeAtStart) {
+            setEndedDuringSession(true);
+          }
+          return false;
+        }
         if (mountedRef.current && draftScopeRef.current === scopeAtStart && desiredSeqRef.current === seqAtClearStart) {
           updateClearFailed(true);
         }
@@ -600,7 +621,7 @@ export function useVendorQuestionnaire({
     if (!isDraftFetching) void refetchDraft();
   }, [isDraftFetching, refetchDraft]);
 
-  const needsInitialDraft = enabled && !isVendorEnded && hydratedScope !== draftScope;
+  const needsInitialDraft = enabled && !effectivelyEnded && hydratedScope !== draftScope;
 
   const phase: QuestionnairePhase = useMemo(() => {
     if ((query.error && isAuthError(query.error)) || (draftQuery.error && isAuthError(draftQuery.error))) {
@@ -646,8 +667,10 @@ export function useVendorQuestionnaire({
   );
 
   const activeDomain = useMemo(() => {
-    if (!data || selectedDomain === "all") return "all";
-    return data.domains.some((domain) => domain.id === selectedDomain) ? selectedDomain : "all";
+    if (!data) return "all";
+    if (selectedDomain === "all") return "all";
+    if (selectedDomain && data.domains.some((domain) => domain.id === selectedDomain)) return selectedDomain;
+    return data.domains[0]?.id ?? "all";
   }, [data, selectedDomain]);
 
   const visibleDomains: QuestionDomain[] = useMemo(() => {
@@ -655,6 +678,16 @@ export function useVendorQuestionnaire({
     if (activeDomain === "all") return data.domains;
     return data.domains.filter((domain) => domain.id === activeDomain);
   }, [data, activeDomain]);
+
+  const activeDomainIndex = useMemo(() => {
+    if (!data || activeDomain === "all") return -1;
+    return data.domains.findIndex((domain) => domain.id === activeDomain);
+  }, [data, activeDomain]);
+
+  const previousDomainId = activeDomainIndex > 0 ? data?.domains[activeDomainIndex - 1]?.id ?? null : null;
+  const nextDomainId = data && activeDomainIndex >= 0 && activeDomainIndex + 1 < data.domains.length
+    ? data.domains[activeDomainIndex + 1]?.id ?? null
+    : null;
 
   const questionsByDomain = useMemo(() => {
     const grouped = new Map<string, ReviewQuestion[]>();
@@ -666,6 +699,19 @@ export function useVendorQuestionnaire({
     }
     return grouped;
   }, [data]);
+
+  const answeredByDomain = useMemo(() => {
+    const counts = new Map<string, number>();
+    if (!data) return counts;
+    for (const question of data.questions) {
+      const value = answers[question.id];
+      if (value === undefined) continue;
+      if (Array.isArray(value) ? value.length > 0 : value.trim().length > 0) {
+        counts.set(question.domain, (counts.get(question.domain) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [data, answers]);
 
   const answeredCount = useMemo(() => {
     if (!data) return 0;
@@ -715,9 +761,15 @@ export function useVendorQuestionnaire({
     setAnswer,
     clearAnswer,
     activeDomain,
+    activeDomainIndex,
+    previousDomainId,
+    nextDomainId,
     setSelectedDomain,
     visibleDomains,
     questionsByDomain,
+    answeredByDomain,
+    effectivelyEnded,
+    endedDuringSession,
     triggeredRules,
     triggeredById,
     isRuleIncluded,

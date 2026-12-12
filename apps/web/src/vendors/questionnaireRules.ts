@@ -141,11 +141,21 @@ export function hasAnyAnswer(answers: Readonly<QuestionnaireAnswers>): boolean {
   );
 }
 
-/** Clamps text to at most `maxCodePoints` Unicode scalar values, matching server validation limits. */
+/** Clamps text to at most `maxCodePoints` Unicode scalar values on a word boundary when possible. */
 function clampCodePoints(value: string, maxCodePoints: number): string {
   const chars = [...value.trim()];
   if (chars.length <= maxCodePoints) return chars.join("");
-  return `${chars.slice(0, Math.max(0, maxCodePoints - 1)).join("").trimEnd()}…`;
+  const slice = chars.slice(0, Math.max(0, maxCodePoints - 1)).join("");
+  const lastSpace = slice.lastIndexOf(" ");
+  const cut = lastSpace >= Math.floor(maxCodePoints * 0.6) ? slice.slice(0, lastSpace) : slice;
+  return `${cut.trimEnd().replace(/[,;:.?!-]+$/, "")}…`;
+}
+
+/** Prefers the shipped concise finding title, falling back to a word-boundary shortened title. */
+function suggestedFindingTitle(question: ReviewQuestion): string {
+  const explicit = question.findingTitle?.trim();
+  if (explicit) return clampCodePoints(explicit, TITLE_MAX);
+  return clampCodePoints(question.text, 80);
 }
 
 function answerTriggersRule(
@@ -204,7 +214,7 @@ export function evaluateTriggeredFindingRules(
     const raw = answers[question.id];
     if (!answerTriggersRule(question, raw, questionSet.tier, todayUtc, gateIds)) continue;
     const answerDisplay = formatAnswerLabel(question, raw);
-    const suggestedTitle = clampCodePoints(question.text, TITLE_MAX);
+    const suggestedTitle = suggestedFindingTitle(question);
     const suggestedDescription = clampCodePoints(
       `Answer: ${answerDisplay}. Rule: ${question.findingTrigger}`,
       TEXT_MAX,

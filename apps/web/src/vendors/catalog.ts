@@ -161,21 +161,26 @@ function sameHttpsLink(a: string, b: string): boolean {
   }
 }
 
+/** The display country of one catalog legal entity, or empty when none is stated. */
+export function entityCountryName(entity: CatalogVendor["legalEntities"][number] | undefined): string {
+  const code = entity?.country?.trim().toUpperCase() ?? "";
+  return code ? countryName(code) : "";
+}
+
 /**
- * What picking a vendor puts in the form: its name, its service, its first legal entity, its website and its trust
- * page, security page (when distinct from the trust page), agreement and subprocessor list links and, only when every
- * legal entity it lists is in one country, that country. A vendor with entities in several countries, or with one that
- * states none, leaves the country empty for the operator, because the catalog does not pick one for them.
+ * What picking a vendor puts in the form: its name, its service, the chosen legal entity (defaulting to the first)
+ * and that entity's country, its website, trust page, security page (when distinct from the trust page), agreement
+ * and subprocessor list links. When the chosen entity names no country, the country stays empty for the operator.
  */
-export function catalogFill(vendor: CatalogVendor) {
-  const country = soleCountry(vendor);
+export function catalogFill(vendor: CatalogVendor, entityIndex = 0) {
+  const entity = vendor.legalEntities[entityIndex] ?? vendor.legalEntities[0];
   const trustPageUrl = linkOrEmpty(vendor.trustPageUrl);
   const securityPageUrl = linkOrEmpty(vendor.securityPageUrl);
   return {
     name: vendor.name,
     service: vendor.service,
-    country: country ? countryName(country) : "",
-    legalEntity: vendor.legalEntities[0]?.name ?? "",
+    country: entityCountryName(entity),
+    legalEntity: entity?.name ?? "",
     website: linkOrEmpty(vendor.website),
     trustPageUrl,
     securityPageUrl: sameHttpsLink(trustPageUrl, securityPageUrl) ? "" : securityPageUrl,

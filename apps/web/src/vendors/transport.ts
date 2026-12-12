@@ -102,7 +102,8 @@ export const changeLabels: Record<VendorChange, string> = {
   approved: "Approved",
   in_use: "Marked in use",
   reviewed: "Review recorded",
-  ended: "Offboarded",
+  ended: "Ended",
+  reopened: "Reopened",
 };
 
 async function readJson(response: Response): Promise<unknown> {
@@ -114,7 +115,7 @@ const VALID_TIERS: readonly VendorTier[] = ["low", "medium", "high"];
 const VALID_DATA_SHARED: readonly DataShared[] = ["none", "internal", "personal", "special_category"];
 const VALID_PROCESSING_ROLES: readonly ProcessingRole[] = ["none", "processor", "subprocessor"];
 const VALID_STATUSES: readonly VendorStatus[] = ["proposed", "approved", "in_use", "ended"];
-const VALID_CHANGES: readonly VendorChange[] = ["created", "edited", "tiered", "approved", "in_use", "reviewed", "ended"];
+const VALID_CHANGES: readonly VendorChange[] = ["created", "edited", "tiered", "approved", "in_use", "reviewed", "ended", "reopened"];
 const VALID_DISPOSITIONS: readonly DataDisposition[] = ["returned", "deleted"];
 const VALID_REVIEW_STATES: readonly components["schemas"]["ReviewState"][] = ["not_scheduled", "upcoming", "due_soon", "overdue"];
 const VALID_CERTIFICATE_STATES: readonly components["schemas"]["CertificateState"][] = ["no_certificate", "valid", "expiring", "expired"];
@@ -219,6 +220,7 @@ function decodeVendor(value: unknown): Vendor {
     || !isNullableString(value.tierAssessedOn)
     || !isNullableString(value.trustPageUrl)
     || !isNullableString(value.website)
+    || (value.certificateDocumented !== undefined && typeof value.certificateDocumented !== "boolean")
   ) {
     throw new ApiError(500);
   }
@@ -238,6 +240,7 @@ function decodeVendor(value: unknown): Vendor {
     processingRole: value.processingRole,
     reviewState: value.reviewState,
     certificateState: value.certificateState,
+    ...(typeof value.certificateDocumented === "boolean" ? { certificateDocumented: value.certificateDocumented } : {}),
     change: value.change,
     tier: value.tier,
     dataDisposition: value.dataDisposition,
@@ -411,6 +414,7 @@ function decodeVendorReview(value: unknown): VendorReview {
     || !isOneOf(VALID_DECISIONS, value.decision)
     || !isNullableString(value.decisionNotes)
     || !isNonNegativeSafeInteger(value.documentsNotShared)
+    || (value.questionnaireAnswerCount !== undefined && !isNonNegativeSafeInteger(value.questionnaireAnswerCount))
     || !Array.isArray(value.findings)
   ) {
     throw new ApiError(500);
@@ -428,6 +432,7 @@ function decodeVendorReview(value: unknown): VendorReview {
     documentsNotShared: value.documentsNotShared,
     report: value.report === null ? null : decodeExaminedDocument(value.report),
     questionnaire: value.questionnaire === null ? null : decodeExaminedDocument(value.questionnaire),
+    ...(typeof value.questionnaireAnswerCount === "number" ? { questionnaireAnswerCount: value.questionnaireAnswerCount } : {}),
     certificate: value.certificate === null ? null : decodeVendorCertificate(value.certificate),
     findings: value.findings.map(decodeVendorFinding),
   };
@@ -724,6 +729,7 @@ function decodeReviewQuestion(value: unknown): ReviewQuestion {
     || !isTierArray(value.requiredForTiers)
     || typeof value.evidenceExpected !== "string"
     || typeof value.findingTrigger !== "string"
+    || (value.findingTitle !== undefined && typeof value.findingTitle !== "string")
     || !isStringArray(value.starterControls)
     || !Array.isArray(value.sources)
   ) {
@@ -745,6 +751,7 @@ function decodeReviewQuestion(value: unknown): ReviewQuestion {
     conditionalOn: decodeQuestionCondition(value.conditionalOn),
     evidenceExpected: value.evidenceExpected,
     findingTrigger: value.findingTrigger,
+    ...(typeof value.findingTitle === "string" ? { findingTitle: value.findingTitle } : {}),
     starterControls: value.starterControls,
     frameworkRequirements: decodeFrameworkRequirements(value.frameworkRequirements),
     sources: value.sources.map(decodeQuestionSource),
@@ -954,7 +961,7 @@ export async function clearVendorQuestionnaireDraft(
 }
 
 /** The write actions on one vendor, each a new revision. */
-export type VendorAction = "revisions" | "tier" | "approval" | "use" | "offboarding" | "reviews";
+export type VendorAction = "revisions" | "tier" | "approval" | "use" | "offboarding" | "reviews" | "owner" | "reopen";
 
 async function post(path: string, body: Record<string, unknown>, signal: AbortSignal): Promise<unknown> {
   return readJson(await fetch(path, {
@@ -999,7 +1006,8 @@ export const reviewFieldReasons: readonly string[] = ["review_date_in_future", "
 export const reasonMessages: Record<string, string> = {
   dpa_reference_required: "This vendor receives personal data. Add the data processing agreement reference, or record why there is none.",
   revision_changed: "The vendor changed since you opened it. Reload it and try again.",
-  vendor_ended: "This vendor has been offboarded and can no longer change.",
+  vendor_ended: "This vendor has ended and can no longer change.",
+  vendor_not_ended: "Only an ended vendor can be reopened.",
   vendor_not_proposed: "This vendor already has an approval decision.",
   approval_required: "Approve the vendor before marking it in use.",
   tier_required: "Answer the tier questions before recording a review.",

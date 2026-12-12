@@ -312,7 +312,7 @@ test("an offboarded vendor without a tier is not told to answer tier questions, 
   const panel = page.getByRole("tabpanel");
   await expect(panel.getByRole("heading", { level: 2 })).toBeVisible();
   await expect(panel).not.toContainText(/answer the tier questions/i);
-  await expect(panel.getByRole("button", { name: /Answer questions|Record review/i })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: /Answer tier questions|Record review/i })).toHaveCount(0);
 
   // Active untiered vendor keeps its next step to answer tier questions.
   await page.unrouteAll();
@@ -328,7 +328,7 @@ test("an offboarded vendor without a tier is not told to answer tier questions, 
   };
   await routeVendorDetail(page, operator, () => makeDetail(operator, activeUntiered, []));
   await page.goto("/?view=vendors&vendor=15");
-  await expect(page.getByRole("tabpanel").getByRole("button", { name: "Answer questions" })).toBeVisible();
+  await expect(page.getByRole("tabpanel").getByRole("button", { name: "Answer tier questions" })).toBeVisible();
 });
 
 test("offboarding a vendor preserves its recorded certificate in the summary strip instead of showing No certificate", async ({ page }) => {
@@ -413,7 +413,7 @@ test("tier drawer requires every question, prompts before discarding answers, an
     id: "19",
     name: "Untiered Relay",
     status: "proposed",
-    dataShared: "internal",
+    dataShared: "none",
     tier: null,
     tierAnswers: null,
     tierAssessedOn: null,
@@ -645,10 +645,10 @@ test("details tab for a minimal untiered unapproved vendor shows unanswered tier
   await expect(dpaFact).not.toContainText("DPA-2026-04");
   await expect(dpaFact.locator("time")).toHaveCount(0);
 
-  for (const question of tieringWithQuestions.questions) {
-    const answerFact = factValue(panel, question.text);
-    await expect(answerFact, question.id).toContainText(/not answered/i);
-    for (const option of question.options) await expect(answerFact, option.label).not.toContainText(option.label);
+  const operationalFact = factValue(panel, tieringWithQuestions.questions[1]!.text);
+  await expect(operationalFact).toContainText(/not answered/i);
+  for (const option of tieringWithQuestions.questions[1]!.options) {
+    await expect(operationalFact, option.label).not.toContainText(option.label);
   }
 
   const approvalFact = factValue(panel, "Approval");

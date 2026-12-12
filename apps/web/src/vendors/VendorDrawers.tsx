@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -7,22 +8,19 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
-import { packsQuery } from "../framework-packs/queries";
-import { listRisks, type Risk } from "../risk-register/transport";
 import { ApiError } from "../shared/apiError";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { DateField } from "../ui/DateField";
-import { Actions, ContentStack, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
-import { reachesSection } from "../workspace-session/capabilities";
-import { characterCount, isHttpsLink } from "./catalog";
+import { characterCount, countryName, entityCountryName, isHttpsLink } from "./catalog";
 import { CatalogFacts } from "./CatalogFacts";
 import {
   DocumentField,
@@ -34,7 +32,6 @@ import {
 } from "./DocumentField";
 import { vendorKeys } from "./queries";
 import type { ReviewFindingDraft } from "./questionnaireRules";
-import { activeTierQuestionReferences } from "./tierQuestionReferences";
 import {
   changeVendor,
   createVendor,
@@ -56,9 +53,11 @@ import {
   type Vendor,
   type VendorAction,
   type VendorFields,
+  type VendorTier,
 } from "./transport";
 import { useCatalogPick } from "./useCatalogPick";
 import { VendorCatalogPicker } from "./VendorCatalogPicker";
+import { VendorRiskPicker } from "./VendorRiskPicker";
 import {
   canUploadDocuments,
   DocumentVersionPickerFields,
@@ -76,7 +75,7 @@ function dateValue(value: string | null | undefined): DateInputProps["value"] {
   return value && isoDate.test(value) ? value as DateInputProps["value"] : undefined;
 }
 
-export type VendorTask = "add" | "edit" | "tier" | "approve" | "use" | "review" | "offboard";
+export type VendorTask = "add" | "edit" | "tier" | "approve" | "use" | "review" | "offboard" | "reopen";
 
 const titles: Record<VendorTask, string> = {
   add: "Add vendor",
@@ -86,6 +85,7 @@ const titles: Record<VendorTask, string> = {
   use: "Mark in use",
   review: "Record review",
   offboard: "Offboard vendor",
+  reopen: "Reopen vendor",
 };
 
 const submitLabels: Record<VendorTask, string> = {
@@ -96,6 +96,7 @@ const submitLabels: Record<VendorTask, string> = {
   use: "Mark in use",
   review: "Record review",
   offboard: "Offboard",
+  reopen: "Reopen vendor",
 };
 
 function options<T extends string>(labels: Record<T, string>) {
@@ -231,6 +232,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
   };
   // A vendor already in the register opens at once, unless the operator would lose what they entered: then they choose.
   const [registered, setRegistered] = useState<Vendor | null>(null);
+  const [entityIndex, setEntityIndex] = useState(0);
   const dirty = useRef(false);
   // A catalog vendor fills what the catalog knows about the vendor. What the operator knows about their own use of it stays empty.
   const pick = useCatalogPick({
@@ -240,6 +242,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
       else onOpenExisting?.(existing);
     },
     onFill: (fill) => {
+      setEntityIndex(0);
       setFields((previous) => ({ ...previous, ...fill, dataShared: "", processingRole: "" }));
       setShownBadLinks({});
     },
@@ -305,12 +308,43 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
   const isDirty = (Object.keys(opened) as (keyof FormFields)[]).some((key) => (fields[key] ?? "") !== (opened[key] ?? ""))
     || reason !== (vendor?.dpaExemptionReason ?? "");
   dirty.current = isDirty;
+  const submitMissing = missing ?? (vendor && !isDirty ? "Make a change to save." : null);
+  const entityOptions = !vendor && pick.chosen && pick.chosen.legalEntities.length > 1
+    ? pick.chosen.legalEntities.map((entity, index) => {
+      const code = entity.country?.trim().toUpperCase();
+      return {
+        value: String(index),
+        label: code ? `${entity.name} (${countryName(code)})` : entity.name,
+      };
+    })
+    : [];
   return (
-    <Shell task={vendor ? "edit" : "add"} subtitle={vendor ? `Changes revision ${vendor.revision}` : undefined}
-      size="wide" busy={write.busy} waiting={pick.checking} error={write.error} missing={missing}
+    <Shell task={vendor ? "edit" : "add"} subtitle={vendor ? `Saves revision ${vendor.revision + 1}` : undefined}
+      size="wide" busy={write.busy} waiting={pick.checking} error={write.error} missing={submitMissing}
       isDirty={isDirty} formRef={formRef} onClose={onClose} onSubmit={submit}>
       {!vendor && <VendorCatalogPicker access={access} pick={pick} isDisabled={write.busy} />}
       <TextInput label="Name" value={fields.name} onChange={set("name")} isDisabled={locked} />
+      {entityOptions.length > 0 && pick.chosen && (
+        <Selector
+          label="Contracting entity"
+          description="Updates the legal entity and country below."
+          value={String(entityIndex)}
+          options={entityOptions}
+          isDisabled={locked}
+          onChange={(value) => {
+            if (!value || !pick.chosen) return;
+            const nextIndex = Number.parseInt(value, 10);
+            const chosenEntity = pick.chosen.legalEntities[nextIndex];
+            if (!chosenEntity) return;
+            setEntityIndex(nextIndex);
+            setFields((previous) => ({
+              ...previous,
+              legalEntity: chosenEntity.name,
+              country: entityCountryName(chosenEntity),
+            }));
+          }}
+        />
+      )}
       <TextInput label="Legal entity" isOptional description="The company you contract with." value={fields.legalEntity}
         onChange={set("legalEntity")} isDisabled={locked}
         status={legalEntityTooLong ? { type: "error", message: `Use ${TITLE_MAX} characters or fewer.` } : undefined} />
@@ -362,45 +396,79 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
   );
 }
 
+const TIER_RANK: Record<VendorTier, number> = { low: 0, medium: 1, high: 2 };
+
+function higherTier(left: VendorTier, right: VendorTier): VendorTier {
+  return TIER_RANK[right] > TIER_RANK[left] ? right : left;
+}
+
 export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, onClose, onSaved, onAccessChange }: {
   access: WorkspaceAccess; vendor: Vendor; tiering: Tiering; returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onClose: () => void; onSaved: (message: string) => void; onAccessChange: (error?: ApiError) => void;
 }) {
   const [answers, setAnswers] = useState<Record<string, string>>(() => ({ ...(vendor.tierAnswers ?? {}) }));
   const write = useWrite(onAccessChange);
-  const packs = useQuery({
-    ...packsQuery(access),
-    enabled: access.workspaceId !== "demo" && reachesSection(access, "frameworkCounts"),
-  });
-  const activePacks = useMemo(
-    () => (packs.data ?? []).filter((pack) => pack.active),
-    [packs.data],
+  const baselineTier: VendorTier = tiering.dataShared.tiers[vendor.dataShared] ?? "low";
+  const applicableQuestions = tiering.questions.filter((question) =>
+    question.options.some((option) => TIER_RANK[option.tier] > TIER_RANK[baselineTier]),
   );
-  const missing = tiering.questions.some((question) => !answers[question.id]) ? "Answer every question." : null;
-  const isDirty = tiering.questions.some((question) => (answers[question.id] ?? "") !== (vendor.tierAnswers?.[question.id] ?? ""));
+  const distinctIntervals = new Set(tiering.tiers.map((rule) => rule.reviewInterval)).size > 1;
+  const missing = applicableQuestions.some((question) => !answers[question.id]) ? "Answer every question." : null;
+  const isDirty = applicableQuestions.some((question) => (answers[question.id] ?? "") !== (vendor.tierAnswers?.[question.id] ?? ""));
+  const resultingTier: VendorTier | null = missing
+    ? null
+    : tiering.questions.reduce<VendorTier>((current, question) => {
+      const chosen = question.options.find((option) => option.id === answers[question.id]);
+      return chosen ? higherTier(current, chosen.tier) : current;
+    }, baselineTier);
+  const resultingRule = resultingTier ? tiering.tiers.find((rule) => rule.id === resultingTier) : undefined;
+  const requiredEvidence = resultingRule
+    ? resultingRule.reviewMustExamineOneOf.length > 0
+      ? (() => {
+        const formatted = orList.format(resultingRule.reviewMustExamineOneOf.map((kind) => examinedKindNouns[kind]));
+        return `${formatted.charAt(0).toUpperCase()}${formatted.slice(1)}`;
+      })()
+      : "None required"
+    : null;
+  const submitAnswers = Object.fromEntries(
+    Object.entries(answers).filter(([questionId, optionId]) => {
+      const question = tiering.questions.find((item) => item.id === questionId);
+      return Boolean(question?.options.some((option) => option.id === optionId));
+    }),
+  );
   return (
     <Shell task="tier" subtitle={`${vendor.name} · ${dataSharedLabels[vendor.dataShared]}`} size="wide" busy={write.busy}
       error={write.error} missing={missing} isDirty={isDirty} returnFocusFallbackRef={returnFocusFallbackRef} onClose={onClose}
-      onSubmit={() => { if (!missing) void write.run((requestId, signal) => changeVendor(access, vendor, "tier", requestId, { answers }, signal), () => onSaved(`Tier set for ${vendor.name}.`)); }}>
+      onSubmit={() => { if (!missing) void write.run((requestId, signal) => changeVendor(access, vendor, "tier", requestId, { answers: submitAnswers }, signal), () => onSaved(`Tier set for ${vendor.name}.`)); }}>
       <Text color="secondary">
-        The tier is the highest of the data shared and your answers. It sets the review interval and what a review must examine.
+        {applicableQuestions.length === 0
+          ? `${dataSharedLabels[vendor.dataShared]} sets this vendor to ${tierLabels[baselineTier]} tier. No additional questions can raise it further.`
+          : distinctIntervals
+            ? "The tier is the highest of the data shared and your answers. It sets the review interval and what a review must examine."
+            : "The tier is the highest of the data shared and your answers. It sets what a review must examine."}
       </Text>
-      {tiering.questions.map((question) => {
+      {applicableQuestions.map((question) => {
         const help = question.help?.trim() || undefined;
-        const references = activeTierQuestionReferences(question.source, activePacks);
         return (
-          <TightStack key={question.id}>
-            <RadioList label={question.text} description={help}
-              value={answers[question.id] ?? ""} isDisabled={write.busy}
-              onChange={(value) => setAnswers((previous) => ({ ...previous, [question.id]: value }))}>
-              {question.options.map((option) => <RadioListItem key={option.id} value={option.id} label={option.label} />)}
-            </RadioList>
-            {references && (
-              <Text type="supporting" color="secondary">{references}</Text>
-            )}
-          </TightStack>
+          <RadioList key={question.id} label={question.text} description={help}
+            value={answers[question.id] ?? ""} isDisabled={write.busy}
+            onChange={(value) => setAnswers((previous) => ({ ...previous, [question.id]: value }))}>
+            {question.options.map((option) => <RadioListItem key={option.id} value={option.id} label={option.label} />)}
+          </RadioList>
         );
       })}
+      <Facts
+        placement="stack"
+        items={[
+          {
+            label: "Resulting tier",
+            value: resultingTier
+              ? <Text weight="semibold">{tierLabels[resultingTier]}</Text>
+              : <Text color="secondary">Answer the questions above</Text>,
+          },
+          ...(requiredEvidence ? [{ label: "Review must examine", value: <Text>{requiredEvidence}</Text> }] : []),
+        ]}
+      />
     </Shell>
   );
 }
@@ -441,21 +509,9 @@ export function StartUseDrawer({ access, vendor, onClose, onSaved, onAccessChang
   return (
     <Shell task="use" subtitle={vendor.name} busy={write.busy} error={write.error} missing={null} isDirty={false} onClose={onClose}
       onSubmit={() => void write.run((requestId, signal) => changeVendor(access, vendor, "use", requestId, {}, signal), () => onSaved(`${vendor.name} is in use.`))}>
-      <Text>The vendor was approved and the organisation now depends on it.</Text>
+      <Text>The vendor was approved and the organization now depends on it.</Text>
     </Shell>
   );
-}
-
-function useRiskChoices(access: WorkspaceAccess) {
-  const [risks, setRisks] = useState<Array<{ value: string; label: string }>>([]);
-  useEffect(() => {
-    const controller = new AbortController();
-    listRisks(access, null, controller.signal).then((page) => {
-      setRisks(page.items.map((risk: Risk) => ({ value: risk.id, label: risk.title })));
-    }, () => setRisks([]));
-    return () => controller.abort();
-  }, [access]);
-  return risks;
 }
 
 const orList = new Intl.ListFormat("en", { type: "disjunction" });
@@ -480,6 +536,7 @@ export function ReviewDrawer({
   today,
   initialQuestionnaire = null,
   initialFindings = [],
+  draftAnswerCount = 0,
   returnFocusFallbackRef,
   onClose,
   onSaved,
@@ -491,17 +548,19 @@ export function ReviewDrawer({
   today: string;
   initialQuestionnaire?: DocumentVersionChoice | null;
   initialFindings?: readonly ReviewFindingDraft[];
+  /** Number of saved in-app questionnaire answers available to include as questionnaire evidence. */
+  draftAnswerCount?: number;
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onClose: () => void;
   onSaved: (message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const queryClient = useQueryClient();
-  const risks = useRiskChoices(access);
   const canUpload = canUploadDocuments(access);
   const [reviewedOn, setReviewedOn] = useState<string | null>(today);
   const [report, setReport] = useState<DocumentVersionChoice | null>(null);
   const [questionnaire, setQuestionnaire] = useState<DocumentVersionChoice | null>(initialQuestionnaire);
+  const [includeDraftAnswers, setIncludeDraftAnswers] = useState(draftAnswerCount > 0);
   const [certificateDocument, setCertificateDocument] = useState<DocumentVersionChoice | null>(null);
   const [picker, setPicker] = useState<{ kind: ReviewDocumentKind; mode: DocumentPickerMode } | null>(null);
   const [certificateName, setCertificateName] = useState("");
@@ -544,7 +603,7 @@ export function ReviewDrawer({
   const required: ExaminedKind[] = rule?.reviewMustExamineOneOf ?? [];
   const provided: Record<ExaminedKind, boolean> = {
     report: report !== null,
-    questionnaire: questionnaire !== null,
+    questionnaire: questionnaire !== null || (draftAnswerCount > 0 && includeDraftAnswers),
     certificate: Boolean(certificateName.trim() && certificateExpiresOn && certificateDocument),
   };
   const nouns = required.map((kind) => examinedKindNouns[kind]);
@@ -574,6 +633,7 @@ export function ReviewDrawer({
       reviewedOn,
       report: report && { documentId: report.documentId, version: report.version },
       questionnaire: questionnaire && { documentId: questionnaire.documentId, version: questionnaire.version },
+      ...(draftAnswerCount > 0 && includeDraftAnswers ? { useQuestionnaireDraft: true } : {}),
       certificate: certificateName.trim() ? {
         name: certificateName.trim(), expiresOn: certificateExpiresOn,
         document: certificateDocument && { documentId: certificateDocument.documentId, version: certificateDocument.version },
@@ -596,7 +656,8 @@ export function ReviewDrawer({
       const initial = initialFindings[index];
       return !initial || item.title !== initial.title || item.riskId !== (initial.riskId ?? "");
     });
-  const isDirty = reviewedOn !== today || decision !== OPENING_REVIEW_DECISION || report !== null || questionnaireChanged || certificateName !== ""
+  const isDirty = reviewedOn !== today || decision !== OPENING_REVIEW_DECISION || report !== null || questionnaireChanged
+    || (draftAnswerCount > 0 && !includeDraftAnswers) || certificateName !== ""
     || certificateExpiresOn !== null || certificateDocument !== null || notes !== "" || finding !== "" || riskId !== ""
     || prefilledFindingsChanged;
   async function confirmDocument() {
@@ -637,7 +698,7 @@ export function ReviewDrawer({
       onClose={picker ? () => setPicker(null) : onClose}
       onSubmit={pickerUploadUnavailable ? undefined : (picker ? () => void confirmDocument() : submit)}
       submitLabel={pickerUploadUnavailable ? undefined : (picker ? (documentPicker.mode === "upload" ? "Upload and use" : "Use this version") : submitLabels.review)}
-      cancelLabel={pickerUploadUnavailable ? "Close" : "Cancel"}
+      cancelLabel={picker ? (pickerUploadUnavailable ? "Close" : "Back") : "Cancel"}
       isSubmitting={picker ? documentPicker.uploading : write.busy}
       isSubmitDisabled={picker ? documentPicker.isSubmitDisabled : false}
       isDirty={picker ? documentPicker.isDirty : isDirty}
@@ -660,6 +721,20 @@ export function ReviewDrawer({
             status={evidenceStatus("report")} onChoose={() => setPicker({ kind: "report", mode: "existing" })}
             onUpload={canUpload ? () => setPicker({ kind: "report", mode: "upload" }) : undefined}
             onClear={() => { setReport(null); write.clearFieldReason(); }} />
+          {draftAnswerCount > 0 && (
+            <CheckboxInput
+              label={`Include in-app questionnaire answers (${draftAnswerCount} ${draftAnswerCount === 1 ? "answer" : "answers"})`}
+              description={required.includes("questionnaire")
+                ? "Counts as examined questionnaire evidence for this tier."
+                : "Recorded with this review. High-tier reviews still require a report or a certificate with its document."}
+              value={includeDraftAnswers}
+              isDisabled={write.busy}
+              onChange={(checked) => {
+                setIncludeDraftAnswers(checked);
+                write.clearFieldReason();
+              }}
+            />
+          )}
           <DocumentField id={reviewFieldIds.questionnaire} label="Questionnaire" value={questionnaire} isDisabled={write.busy}
             status={evidenceStatus("questionnaire")} onChoose={() => setPicker({ kind: "questionnaire", mode: "existing" })}
             onUpload={canUpload ? () => setPicker({ kind: "questionnaire", mode: "upload" }) : undefined}
@@ -702,14 +777,14 @@ export function ReviewDrawer({
                   />
                   {entry.description && <Text color="secondary">{entry.description}</Text>}
                   {entry.title.trim() && (
-                    <Selector
+                    <VendorRiskPicker
+                      access={access}
                       label={`Linked risk for finding ${index + 1}`}
-                      isOptional
                       value={entry.riskId}
-                      options={[{ value: "", label: "No linked risk" }, ...risks]}
                       isDisabled={write.busy}
                       onChange={(next) => setPrefilledFindings((current) =>
-                        current.map((item) => (item.key === entry.key ? { ...item, riskId: next ?? "" } : item)))}
+                        current.map((item) => (item.key === entry.key ? { ...item, riskId: next } : item)))}
+                      onAccessChange={onAccessChange}
                     />
                   )}
                   <Actions align="end">
@@ -736,8 +811,14 @@ export function ReviewDrawer({
               : undefined}
           />
           {finding.trim() && (
-            <Selector label="Linked risk" isOptional value={riskId} options={[{ value: "", label: "No linked risk" }, ...risks]}
-              onChange={(value) => setRiskId(value ?? "")} isDisabled={write.busy} />
+            <VendorRiskPicker
+              access={access}
+              label="Linked risk"
+              value={riskId}
+              isDisabled={write.busy}
+              onChange={setRiskId}
+              onAccessChange={onAccessChange}
+            />
           )}
         </>
       )}
@@ -771,14 +852,35 @@ export function OffboardDrawer({ access, vendor, today, onClose, onSaved, onAcce
         isOpen={confirming}
         onClose={() => setConfirming(false)}
         title={`Offboard ${vendor.name}?`}
-        description="The vendor ends and can no longer change. Its reviews and history stay."
+        description="The vendor ends and can no longer change until reopened. Its reviews and history stay."
         actionLabel="Offboard vendor"
         isBusy={write.busy}
         onConfirm={() => void write.run((requestId, signal) => changeVendor(access, vendor, "offboarding", requestId, {
           endedOn, dataDisposition: disposition, confirmation: confirmation.trim(),
-        }, signal), () => { setConfirming(false); onSaved(`${vendor.name} offboarded.`); })}
+        }, signal), () => { setConfirming(false); onSaved(`${vendor.name} ended.`); })}
       />
     </>
+  );
+}
+
+export function ReopenVendorDialog({ access, vendor, onClose, onSaved, onAccessChange }: {
+  access: WorkspaceAccess; vendor: Vendor; onClose: () => void;
+  onSaved: (message: string) => void; onAccessChange: (error?: ApiError) => void;
+}) {
+  const write = useWrite(onAccessChange);
+  return (
+    <ConfirmDialog
+      isOpen
+      onClose={onClose}
+      title={`Reopen ${vendor.name}?`}
+      description={write.error ?? "The vendor returns to Proposed so you can edit details, resume review questionnaires, and approve it again. Its prior reviews and history stay."}
+      actionLabel="Reopen vendor"
+      isBusy={write.busy}
+      onConfirm={() => void write.run(
+        (requestId, signal) => changeVendor(access, vendor, "reopen", requestId, {}, signal),
+        () => onSaved(`${vendor.name} reopened.`),
+      )}
+    />
   );
 }
 

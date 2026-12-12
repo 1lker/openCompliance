@@ -227,7 +227,7 @@ test("picking review documents keeps one drawer open, disables Use this version 
   await expect(questionnairePicker).toBeVisible();
   await expect(questionnairePicker.getByRole("button", { name: "Use this version", exact: true })).toBeDisabled();
   await expect(questionnairePicker.getByRole("status").filter({ hasText: /\S/ })).toBeVisible();
-  await questionnairePicker.getByRole("button", { name: "Cancel", exact: true }).click();
+  await questionnairePicker.getByRole("button", { name: "Back", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(1);
   await expect(reviewDrawer).toBeVisible();
 
@@ -304,7 +304,7 @@ test("cancelling the document picker preserves review form state and keeps disca
   await reviewDrawer.getByRole("button", { name: "Choose report received" }).click();
   const picker = page.getByRole("dialog", { name: "Choose report", exact: true });
   await expect(picker).toBeVisible();
-  await picker.getByRole("button", { name: "Cancel", exact: true }).click();
+  await picker.getByRole("button", { name: "Back", exact: true }).click();
   await expect(discard).toHaveCount(0);
   await expect(reviewDrawer).toBeVisible();
   await expect(notes).toHaveValue("Draft notes before picking");
@@ -314,7 +314,7 @@ test("cancelling the document picker preserves review form state and keeps disca
   await picker.getByRole("combobox", { name: "Document" }).click();
   await page.getByRole("option", { name: reportDocument.title, exact: true }).click();
   await expect(picker.getByRole("button", { name: "Use this version", exact: true })).toBeEnabled();
-  await picker.getByRole("button", { name: "Cancel", exact: true }).click();
+  await picker.getByRole("button", { name: "Back", exact: true }).click();
 
   await expect(discard).toBeVisible();
   await discard.getByRole("button", { name: "Keep editing", exact: true }).click();
@@ -322,7 +322,7 @@ test("cancelling the document picker preserves review form state and keeps disca
   await expect(picker).toBeVisible();
   await expect(picker.getByRole("button", { name: "Use this version", exact: true })).toBeEnabled();
 
-  await picker.getByRole("button", { name: "Cancel", exact: true }).click();
+  await picker.getByRole("button", { name: "Back", exact: true }).click();
   await discard.getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(discard).toBeHidden();
   await expect(picker).toHaveCount(0);
@@ -375,4 +375,76 @@ test("the in-drawer document picker retries a failed document load and restores 
   await expect(picker).toHaveCount(0);
   await expect(reviewDrawer).toBeVisible();
   await expect(chooseReport).toBeFocused();
+});
+
+test("finding risk picker queries /api/program/risks?q= to link risks beyond page 1", async ({ page }) => {
+  const riskQueries: Array<string | null> = [];
+  const writes: Array<Record<string, unknown>> = [];
+  const searchedRisk: components["schemas"]["Risk"] = {
+    id: "risk-42",
+    title: "Unnotified subprocessor change",
+    riskStatement: "A subprocessor changes without prior notice.",
+    ownerMemberId: "priya",
+    owner: person("priya", "Priya Shah"),
+    ownerActive: true,
+    scopeEntries: [],
+    likelihood: "medium",
+    impact: "high",
+    residualLikelihood: null,
+    residualImpact: null,
+    treatment: { strategy: "mitigate", rationale: "Require 30-day advance notice." },
+    annexACodes: [],
+    exceptions: [],
+    acceptance: null,
+    ownerAcceptance: null,
+    revision: 1,
+    createdAt: "2026-11-01T09:00:00Z",
+    createdByMemberId: "priya",
+    createdBy: person("priya", "Priya Shah"),
+    revisedAt: "2026-11-01T09:00:00Z",
+    revisedByMemberId: "priya",
+    revisedBy: person("priya", "Priya Shah"),
+  };
+
+  await openVendorRecord(page);
+  await routeStandardDocuments(page);
+  await page.unroute(/\/api\/program\/risks(?:\?|$)/);
+  await page.route(/\/api\/program\/risks(?:\?|$)/, (route) => {
+    const q = new URL(route.request().url()).searchParams.get("q");
+    riskQueries.push(q);
+    return route.fulfill({
+      json: {
+        access: operator,
+        risks: q && q.toLowerCase().includes("subproc") ? [searchedRisk] : [],
+        nextBefore: null,
+      },
+    });
+  });
+  await page.route("**/api/vendors/9/reviews", (route) => {
+    writes.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({ status: 201, json: { access: operator, vendor: { ...payroll, revision: 6, change: "reviewed" } } });
+  });
+
+  await page.getByRole("button", { name: "Record review", exact: true }).first().click();
+  const reviewDrawer = page.getByRole("dialog", { name: "Record review", exact: true });
+  await reviewDrawer.getByRole("button", { name: "Choose report received" }).click();
+  const reportPicker = page.getByRole("dialog", { name: "Choose report", exact: true });
+  await reportPicker.getByRole("combobox", { name: "Document" }).click();
+  await page.getByRole("option", { name: reportDocument.title, exact: true }).click();
+  await reportPicker.getByRole("button", { name: "Use this version", exact: true }).click();
+
+  await reviewDrawer.getByRole("textbox", { name: /^Finding/ }).fill("Missing subprocessor notice");
+  const riskInput = reviewDrawer.getByRole("combobox", { name: /^Linked risk/ });
+  await riskInput.click();
+  await riskInput.fill("subproc");
+  await expect(page.getByRole("option", { name: searchedRisk.title, exact: true })).toBeVisible();
+  await page.getByRole("option", { name: searchedRisk.title, exact: true }).click();
+  expect(riskQueries).toContain("subproc");
+
+  await reviewDrawer.getByRole("button", { name: "Record review", exact: true }).click();
+  await expect(reviewDrawer).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({
+    findings: [{ title: "Missing subprocessor notice", riskId: "risk-42" }],
+  });
 });

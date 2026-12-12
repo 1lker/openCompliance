@@ -1,10 +1,11 @@
+import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery } from "@tanstack/react-query";
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { ContentStack, DividerRows, Facts, InlineFacts, TightStack, type FactItem } from "../ui/layout";
@@ -77,11 +78,22 @@ function Certification({ certification }: { certification: CatalogCertification 
  * usually handles, every legal entity when it lists more than one, and what it states about its certifications. It sits
  * under the form, apart from it, and is not saved with the vendor.
  */
-export function CatalogFacts({ access, vendor }: { access: WorkspaceAccess; vendor: CatalogVendor }) {
+export function CatalogFacts({
+  access,
+  vendor,
+  showDivider = true,
+  defaultOpen = false,
+}: {
+  access: WorkspaceAccess;
+  vendor: CatalogVendor;
+  showDivider?: boolean;
+  defaultOpen?: boolean;
+}) {
   const catalog = useQuery({ ...catalogQuery(access), enabled: vendor.parent !== null });
   const parent = parentName(vendor.parent, catalog.data?.vendors ?? []);
   const mark = catalogMark(vendor);
   const headingId = useId();
+  const [open, setOpen] = useState(defaultOpen);
   const heading = <Heading level={3} accessibilityLevel={2} id={headingId}>{vendor.name}</Heading>;
   const factItems: FactItem[] = [
     ...(parent ? [{ label: "Part of", value: parent }] : []),
@@ -92,36 +104,56 @@ export function CatalogFacts({ access, vendor }: { access: WorkspaceAccess; vend
       }]
       : []),
   ];
+  const summaryParts = [
+    vendor.legalEntities.length > 1 ? `${vendor.legalEntities.length} legal entities` : null,
+    vendor.certifications.length > 0
+      ? `${vendor.certifications.length} stated ${vendor.certifications.length === 1 ? "certification" : "certifications"}`
+      : null,
+  ].filter(Boolean).join(" · ");
   return (
     <>
-      <Divider />
-      <ContentStack as="section" aria-labelledby={headingId}>
-        <TightStack>
-          {mark ? <Mark kind={mark.kind} id={mark.id} size="lg">{heading}</Mark> : heading}
-          <Text as="p" color="secondary">
-            From the starter catalog, checked on <DateText value={vendor.lastChecked} />. For reference; it is not saved
-            with the vendor.
-          </Text>
-        </TightStack>
-        {factItems.length > 0 && <Facts placement="stack" items={factItems} />}
-        {vendor.legalEntities.length > 1 && (
-          <Section title="Legal entities">
-            <Text color="secondary">The form takes the first; change it to the one you contract with.</Text>
-            <DividerRows>
-              {vendor.legalEntities.map((entity, index) => <LegalEntity key={index} entity={entity} />)}
-            </DividerRows>
-          </Section>
+      {showDivider && <Divider />}
+      <Collapsible
+        isOpen={open}
+        onOpenChange={setOpen}
+        trigger={(
+          <InlineFacts
+            tone="body"
+            items={[
+              <Text key="toggle" as="span" weight="medium">{open ? "Hide catalog details" : "View catalog details"}</Text>,
+              summaryParts ? <Text key="summary" as="span" type="supporting" color="secondary">{summaryParts}</Text> : false,
+            ]}
+          />
         )}
-        <Section title="Certifications">
-          {vendor.certifications.length > 0
-            ? (
+      >
+        <ContentStack as="section" aria-labelledby={headingId}>
+          <TightStack>
+            {mark ? <Mark kind={mark.kind} id={mark.id} size="lg">{heading}</Mark> : heading}
+            <Text as="p" color="secondary">
+              From the starter catalog, checked on <DateText value={vendor.lastChecked} />. For reference; it is not saved
+              with the vendor.
+            </Text>
+          </TightStack>
+          {factItems.length > 0 && <Facts placement="stack" items={factItems} />}
+          {vendor.legalEntities.length > 1 && (
+            <Section title="Legal entities">
+              <Text color="secondary">Use Contracting entity above to choose the one you contract with.</Text>
               <DividerRows>
-                {vendor.certifications.map((certification, index) => <Certification key={index} certification={certification} />)}
+                {vendor.legalEntities.map((entity, index) => <LegalEntity key={index} entity={entity} />)}
               </DividerRows>
-            )
-            : <Text color="secondary">None listed</Text>}
-        </Section>
-      </ContentStack>
+            </Section>
+          )}
+          <Section title="Certifications">
+            {vendor.certifications.length > 0
+              ? (
+                <DividerRows>
+                  {vendor.certifications.map((certification, index) => <Certification key={index} certification={certification} />)}
+                </DividerRows>
+              )
+              : <Text color="secondary">None listed</Text>}
+          </Section>
+        </ContentStack>
+      </Collapsible>
     </>
   );
 }

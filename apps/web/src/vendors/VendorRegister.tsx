@@ -13,6 +13,7 @@ import { useVendors } from "./useVendors";
 import {
   ApproveDrawer,
   OffboardDrawer,
+  ReopenVendorDialog,
   ReviewDrawer,
   StartUseDrawer,
   TierDrawer,
@@ -82,11 +83,17 @@ export default function VendorRegister({
   const openId = route.vendorId ?? route.peekId;
   const detail = openId !== null && vm.detail.data?.vendor.id === openId ? vm.detail.data : null;
 
-  function saved(message: string, vendorId?: string) {
+  function saved(message: string, vendorId?: string, openIn: "peek" | "record" = "record") {
     setTask(null);
     toast.done(message);
     if (vendorId && vendorId !== route.vendorId && vendorId !== route.peekId) {
-      navigate({ vendorId, peekId: null, tab: "reviews", questionnaire: false });
+      if (openIn === "peek" && route.vendorId === null) {
+        markSaved(vendorId);
+        navigate({ vendorId: null, peekId: vendorId, questionnaire: false });
+        vm.reload();
+      } else {
+        navigate({ vendorId, peekId: null, tab: "reviews", questionnaire: false });
+      }
     } else {
       if (route.vendorId === null) {
         markSaved(vendorId ?? route.peekId);
@@ -115,8 +122,8 @@ export default function VendorRegister({
         const props = { access, onClose: () => setTask(null), onAccessChange };
         if (active.kind === "add") {
           return (
-            <VendorFormDrawer {...props} vendor={null} onSaved={(id, message) => saved(message, id)}
-              onOpenExisting={(existing) => saved(`${existing.name} is already in the register.`, existing.id)} />
+            <VendorFormDrawer {...props} vendor={null} onSaved={(id, message) => saved(message, id, "peek")}
+              onOpenExisting={(existing) => saved(`${existing.name} is already in the register.`, existing.id, "record")} />
           );
         }
         const vendor = active.detail.vendor;
@@ -131,6 +138,7 @@ export default function VendorRegister({
               today={todayUtc()} onSaved={done} />
           );
           case "offboard": return <OffboardDrawer {...props} vendor={vendor} today={todayUtc()} onSaved={done} />;
+          case "reopen": return <ReopenVendorDialog {...props} vendor={vendor} onSaved={done} />;
           default: return null;
         }
       }}
@@ -189,6 +197,7 @@ export default function VendorRegister({
       <OverlayPresence value={activePeek}>
         {(active) => (
           <VendorPeek
+            access={access}
             route={active.route}
             summary={active.summary}
             state={active.state}
@@ -199,8 +208,13 @@ export default function VendorRegister({
             onClose={closePeek}
             onStep={stepPeek}
             onRetry={vm.reload}
+            onOwnerSaved={() => {
+              markSaved(active.route.peekId);
+              vm.reload();
+            }}
             onTask={setTask}
             onNavigate={onNavigate}
+            onAccessChange={onAccessChange}
           />
         )}
       </OverlayPresence>
@@ -221,6 +235,7 @@ export default function VendorRegister({
       overlays={overlays}
       recentlySavedRowId={recentlySavedRowId}
       onRecentlySavedEnd={clearSaved}
+      onAdd={canManage ? () => setTask("add") : undefined}
       onRetry={vm.reload}
       onRoute={navigate}
     />

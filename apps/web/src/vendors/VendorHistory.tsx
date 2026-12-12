@@ -157,12 +157,13 @@ function Absent() {
 }
 
 function Revision({ revision, previous, rows }: { revision: Vendor; previous: Vendor | undefined; rows: FieldRow[] }) {
+  const [expanded, setExpanded] = useState(false);
   const changed = previous ? rows.filter((row) => row.read(revision) !== row.read(previous)) : [];
   const unchanged = rows.filter((row) => !changed.includes(row) && row.read(revision) !== null);
   return (
     <ContentStack>
       <TightStack>
-        <Heading level={2}>Revision {revision.revision} · {changeLabels[revision.change]}</Heading>
+        <Heading level={4} accessibilityLevel={2}>Revision {revision.revision} · {changeLabels[revision.change]}</Heading>
         <Person person={revision.revisedBy} secondary={<DateText value={revision.revisedAt} withTime />} inline />
       </TightStack>
       {previous && changed.length > 0 && (
@@ -181,8 +182,14 @@ function Revision({ revision, previous, rows }: { revision: Vendor; previous: Ve
         />
       )}
       {unchanged.length > 0 && (
-        <Collapsible defaultIsOpen={false} trigger={<Text as="span">Show full revision</Text>}>
-          <RevisionFacts vendor={revision} rows={unchanged} />
+        <Collapsible
+          isOpen={expanded}
+          onOpenChange={setExpanded}
+          trigger={<Text as="span">{expanded ? "Hide full revision" : "Show full revision"}</Text>}
+        >
+          <ContentStack>
+            <RevisionFacts vendor={revision} rows={unchanged} />
+          </ContentStack>
         </Collapsible>
       )}
     </ContentStack>
