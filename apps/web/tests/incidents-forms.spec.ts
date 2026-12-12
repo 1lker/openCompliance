@@ -1238,7 +1238,7 @@ test("IAN-847: linked record pickers search server-side without Escape traps, De
         createdByMemberId: "priya-shah",
         createdBy: priya,
         evidenceCadence: "continuous_automated",
-        nextReviewOn: null,
+        nextReviewOn: "2027-01-15",
         reviewIntervalMonths: null,
       },
       {
@@ -1260,7 +1260,7 @@ test("IAN-847: linked record pickers search server-side without Escape traps, De
         createdByMemberId: "priya-shah",
         createdBy: priya,
         evidenceCadence: "continuous_automated",
-        nextReviewOn: null,
+        nextReviewOn: "2027-01-15",
         reviewIntervalMonths: null,
       },
     ];
@@ -1360,6 +1360,7 @@ test("IAN-847: linked record pickers search server-side without Escape traps, De
   await controlSearch.fill("OIDC");
   await controlSearch.press("Enter");
   await expect.poll(() => controlQueries.at(-1)).toBe("OIDC");
+  await expect(createDrawer.getByRole("checkbox", { name: /Rotate CI deploy tokens automatically/ })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(createDrawer).toBeHidden();
 
