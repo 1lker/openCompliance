@@ -14,7 +14,6 @@ import { ConfirmDialog } from "../../ui/overlay/Dialogs";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { Region } from "../../ui/Region";
 import { PageSkeleton } from "../../ui/states/PageSkeleton";
-import { LifecycleText } from "../../ui/status/LifecycleText";
 import { WrittenText } from "../../ui/WrittenText";
 import type { NavigateSearchOptions } from "../../workspace-session/useWorkspaceNavigation";
 import type { PublishDocumentInput, TrustCenterDocument, TrustCenterDocumentFilter } from "../types";
@@ -346,7 +345,6 @@ export default function TrustCenterView({
     ? publicUrl
     : new URL(publicUrl, window.location.origin).href;
   const publicSummary = overview.settings.summary?.trim() || null;
-  const hasVisibleSubprocessors = overview.settings.subprocessorsEnabled && overview.subprocessors.length > 0;
   const filteredDocuments = route.status === "all"
     ? overview.documents
     : overview.documents.filter((doc) => doc.status === route.status);
@@ -392,19 +390,10 @@ export default function TrustCenterView({
               announce="Copied public Trust Center link"
               onCopyFailed={() => toast.failed("Could not copy the public link.")}
             >
-              <Link href={publicUrl} target="_blank" rel="noopener noreferrer" hasUnderline>
+              <Link href={publicUrl} target="_blank" rel="noopener noreferrer">
                 <BreakAtSeparators value={fullPublicUrl} />
               </Link>
             </CopyInline>
-          </MetadataListItem>
-          <MetadataListItem label="Subprocessor list">
-            {hasVisibleSubprocessors ? (
-              <LifecycleText kind="trust_center_subprocessors" state="shown" />
-            ) : overview.settings.subprocessorsEnabled ? (
-              <Text color="secondary">Ready · no in-use subprocessors</Text>
-            ) : (
-              <LifecycleText kind="trust_center_subprocessors" state="hidden" />
-            )}
           </MetadataListItem>
         </Facts>
       )}

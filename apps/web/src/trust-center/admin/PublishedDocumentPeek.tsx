@@ -1,3 +1,4 @@
+import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -144,6 +145,13 @@ function PublishedDocumentPeekBody({
         />
       ) : undefined}
       focusKey={documentId}
+      footer={activeDocument ? (
+        <Button
+          label="Open in Evidence"
+          variant="secondary"
+          href={workspaceHref("evidence", { section: "documents", document: activeDocument.documentId })}
+        />
+      ) : undefined}
     >
       {!activeDocument ? (
         <ContentStack id={TRUST_CENTER_PEEK_ID}>
@@ -220,25 +228,16 @@ function PublishedDocumentPeekBody({
               </MetadataListItem>
             </Facts>
           </PeekBlock>
-          <PeekBlock>
-            <TightStack>
-              {published && (
-                <Link
-                  href={publicDocumentDownloadHref(slug, activeDocument.id)}
-                  download={activeDocument.fileName}
-                  hasUnderline
-                >
-                  Download public copy
-                </Link>
-              )}
+          {published && (
+            <PeekBlock>
               <Link
-                href={workspaceHref("evidence", { section: "documents", document: activeDocument.documentId })}
-                hasUnderline
+                href={publicDocumentDownloadHref(slug, activeDocument.id)}
+                download={activeDocument.fileName}
               >
-                Open in Evidence
+                Download public copy
               </Link>
-            </TightStack>
-          </PeekBlock>
+            </PeekBlock>
+          )}
         </>
       )}
     </PeekPanel>

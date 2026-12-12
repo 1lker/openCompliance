@@ -125,7 +125,6 @@ export default function CadenceDialog({
         inputMode="numeric"
         value={auditMonths}
         onChange={setAuditMonths}
-        isOptional
         isDisabled={busy}
         status={!parsedAuditMonths.valid ? { type: "error", message: "Enter a whole number of 1 or greater." } : undefined}
       />
@@ -133,7 +132,6 @@ export default function CadenceDialog({
         label="Next internal audit due (UTC)"
         value={toDateValue(auditNextDue)}
         onChange={(value) => setAuditNextDue(value ?? "")}
-        isOptional
         isDisabled={busy}
       />
       <TextInput
@@ -142,7 +140,6 @@ export default function CadenceDialog({
         inputMode="numeric"
         value={reviewMonths}
         onChange={setReviewMonths}
-        isOptional
         isDisabled={busy}
         status={!parsedReviewMonths.valid ? { type: "error", message: "Enter a whole number of 1 or greater." } : undefined}
       />
@@ -150,7 +147,6 @@ export default function CadenceDialog({
         label="Next management review due (UTC)"
         value={toDateValue(reviewNextDue)}
         onChange={(value) => setReviewNextDue(value ?? "")}
-        isOptional
         isDisabled={busy}
       />
       <TextInput
@@ -159,7 +155,6 @@ export default function CadenceDialog({
         inputMode="numeric"
         value={effectDays}
         onChange={setEffectDays}
-        isOptional
         isDisabled={busy}
         status={!parsedEffectDays.valid ? { type: "error", message: "Enter a whole number of 1 or greater." } : undefined}
       />

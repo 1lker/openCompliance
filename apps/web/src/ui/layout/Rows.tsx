@@ -146,7 +146,7 @@ export type ListRowProps = {
   metaTitle?: string;
   /** Full-width body content below the metadata line (written text, attachments, secondary links). */
   body?: ReactNode;
-  /** Optional row overflow menu (`MoreMenu`) placed on the title line; never a repeated text button. */
+  /** Optional trailing control on the title line: a `MoreMenu` for several actions, or one quiet button for a single action; shown on hover and focus. Never a repeated text button on every row. */
   menu?: ReactNode;
   /** Click handler for the row's single main action. */
   onActivate?: () => void;
