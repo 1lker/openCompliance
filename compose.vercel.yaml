@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_VERCEL_TOKEN_FILE: /run/secrets/vercel_token
+    secrets:
+      - vercel_token
+
+secrets:
+  vercel_token:
+    file: "${OPEN_COMPLIANCE_VERCEL_TOKEN_FILE:?Set the host path to the Vercel Team-scoped Access Token}"

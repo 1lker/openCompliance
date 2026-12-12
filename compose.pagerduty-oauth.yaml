@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE: /run/secrets/pagerduty_client_secret
+    secrets:
+      - pagerduty_client_secret
+
+secrets:
+  pagerduty_client_secret:
+    file: "${OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE:?Set the host path to the PagerDuty OAuth client secret}"

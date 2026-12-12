@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_LINEAR_TOKEN_FILE: /run/secrets/linear_token
+    secrets:
+      - linear_token
+
+secrets:
+  linear_token:
+    file: "${OPEN_COMPLIANCE_LINEAR_TOKEN_FILE:?Set the host path to the Linear OAuth bearer token}"

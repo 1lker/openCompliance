@@ -7,7 +7,7 @@ services:
       OPEN_COMPLIANCE_GCP_WORKSPACE: "${OPEN_COMPLIANCE_GCP_WORKSPACE:?Set the workspace that receives the Google Cloud results}"
       OPEN_COMPLIANCE_GCP_PROJECTS: "${OPEN_COMPLIANCE_GCP_PROJECTS:-}"
       OPEN_COMPLIANCE_GCP_ORGANIZATION_ID: "${OPEN_COMPLIANCE_GCP_ORGANIZATION_ID:-}"
-      OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT: "${OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT:?Set the read-only service account to impersonate}"
+      OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT: "${OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT:-}"
       GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/google_cloud_adc
     secrets:
       - google_cloud_adc

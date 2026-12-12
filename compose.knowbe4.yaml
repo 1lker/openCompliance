@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE: /run/secrets/knowbe4_api_key
+    secrets:
+      - knowbe4_api_key
+
+secrets:
+  knowbe4_api_key:
+    file: "${OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE:?Set the host path to the KnowBe4 Reporting API token}"
