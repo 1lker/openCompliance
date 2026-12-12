@@ -106,6 +106,13 @@ When deploying behind the bundled HTTPS proxy (`deploy/nginx/open-compliance.con
 | --- | --- | --- |
 | `OPEN_COMPLIANCE_CONNECTOR_RESPONSE_MAX_BYTES` | unset | Optional maximum HTTP response body size, in whole bytes greater than zero, applied across connector HTTP readers and OIDC discovery/token reads. When unset, readers with a built-in limit keep their built-in limit and uncapped readers stay uncapped. When set, it replaces built-in reader limits; invalid values stop startup. A response larger than the limit ends that read as incomplete (`insufficient_evidence`) with a stored reason explaining that the response was larger than the deployment allows, while other reads in the run continue. |
 
+## Outbound destination address guard
+
+Outbound notification destinations (Slack, Microsoft Teams Workflows, custom webhooks), UI-configured SMTP relays, and signed artifact downloads validate both literal IP addresses and resolved DNS records before connecting, pin HTTP connections to the validated addresses without falling back to system DNS, disable HTTP redirects, and ignore `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` environment proxies.
+
+- **IPv4:** refuses loopback, RFC 1918 private networks, CGNAT (`100.64.0.0/10`), link-local / cloud metadata (`169.254.0.0/16`), IETF protocol assignments (`192.0.0.0/24`), documentation ranges, deprecated 6to4 relay anycast (`192.88.99.0/24`), benchmarking (`198.18.0.0/15`), multicast, and reserved / broadcast space.
+- **IPv6:** admits only IANA Global Unicast (`2000::/3`) minus non-global sub-ranges (`2001::/23`, `2001:db8::/32`, `2002::/16`, `3fff::/20`), plus unwrapped IPv4-mapped IPv6 (`::ffff:0:0/96`) and the RFC 6052 well-known NAT64 prefix (`64:ff9b::/96`) **only when the embedded IPv4 address is public** so IPv6-only clusters using DNS64 can reach public IPv4 endpoints while private, loopback, link-local, metadata, and local-use NAT64 (`64:ff9b:1::/48`) targets remain refused.
+
 ## Structured logs and request IDs
 
 Logs are written to `stderr`, one event per line.

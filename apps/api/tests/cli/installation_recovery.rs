@@ -877,7 +877,7 @@ async fn verify_recovery_verifies_notification_sealed_secrets_and_detects_tamper
                  (workspace_id, id, name, kind, target_hint, sealed_url, sealed_signing_secret,
                   events, created_by_member_id, updated_by_member_id)
                  VALUES ($1, $2, 'Security alerts', 'slack', 'hooks.slack.com/services/.../XXX',
-                         $3, NULL, ARRAY['check_failed'], 'admin', 'admin')",
+                         $3, NULL, ARRAY['failed_checks'], 'admin', 'admin')",
             )
             .bind(workspace)
             .bind(slack_id)
@@ -904,7 +904,7 @@ async fn verify_recovery_verifies_notification_sealed_secrets_and_detects_tamper
                  (workspace_id, id, name, kind, target_hint, sealed_url, sealed_signing_secret,
                   events, created_by_member_id, updated_by_member_id)
                  VALUES ($1, $2, 'Pager bridge', 'webhook', 'hooks.example.com/compliance',
-                         $3, $4, ARRAY['check_failed', 'connector_attention'], 'admin', 'admin')",
+                         $3, $4, ARRAY['failed_checks', 'connector_health'], 'admin', 'admin')",
             )
             .bind(workspace)
             .bind(webhook_id)
