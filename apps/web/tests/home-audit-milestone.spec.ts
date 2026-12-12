@@ -47,9 +47,6 @@ async function routeHome(page: Page, access: WorkspaceAccess, nextAuditMilestone
   await page.route("**/api/my-work", (route) => route.fulfill({ json: { ...emptyMyWork, access } }));
   await page.route("**/api/framework-packs", (route) => route.fulfill({ json: { access, packs: [] } }));
   await page.route("**/api/workspace/activity*", (route) => route.fulfill({ json: { access, events: [], nextBefore: null } }));
-  await page.route("**/api/workspace/readiness/evidence-requests*", (route) => route.fulfill({
-    json: { access, scope: "mine", asOf: "2026-12-09", totalOverdue: 0, requests: [], nextAfter: null },
-  }));
   await page.route(/\/api\/program\/scope(?:\?|$)/, (route) => route.fulfill({ json: { access, entries: [], nextBefore: null } }));
   await page.route("**/api/connectors/github/coverage", (route) => route.fulfill({
     json: {
@@ -130,6 +127,37 @@ test("formats a point-in-time audit milestone and updates when access end is nea
   await expect(main).toContainText("Q1 ISO 27001 audit");
   await expect(main).toContainText("10 Feb 2027");
   await expect(main).not.toContainText("SOC 2 Type 1 readiness");
+});
+
+test("opens the engagement from the Next audit tile for a member who can open engagements, and only names it for one who cannot", async ({ page }) => {
+  const milestone: NextAuditMilestone = {
+    engagementId: "eng-2026-soc2",
+    engagementTitle: "2026 SOC 2 Type 2",
+    kind: "period_ends",
+    date: "2027-01-01",
+  };
+  await routeHome(page, operator, milestone);
+  await page.goto("/");
+  const coverage = page.getByRole("region", { name: "Coverage", exact: true });
+  await expect(coverage.getByRole("link", { name: "Next audit: 2026 SOC 2 Type 2, Period ends 31 Dec 2026", exact: true }))
+    .toHaveAttribute("href", "/audits/engagements?engagement=eng-2026-soc2");
+  await coverage.getByRole("link", { name: /^Next audit:/ }).click();
+  await expect(page).toHaveURL(/\/audits\/engagements\?engagement=eng-2026-soc2$/);
+
+  // A control owner cannot open engagements: the tile still names the audit and its date, with no link.
+  const controlOwner: WorkspaceAccess = {
+    ...operator,
+    memberId: "sam-owner",
+    presets: ["control_owner"],
+    capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  };
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await routeHome(page, controlOwner, milestone);
+  await page.goto("/");
+  const ownerCoverage = page.getByRole("region", { name: "Coverage", exact: true });
+  await expect(ownerCoverage).toContainText("2026 SOC 2 Type 2");
+  await expect(ownerCoverage).toContainText("31 Dec 2026");
+  await expect(ownerCoverage.getByRole("link", { name: /^Next audit:/ })).toHaveCount(0);
 });
 
 test("falls back cleanly with a quiet title-only header when no open audit engagement milestone is returned", async ({ page }) => {
