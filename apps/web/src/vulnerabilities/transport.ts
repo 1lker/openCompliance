@@ -586,6 +586,23 @@ export async function updateVulnerability(
   return { status: assertWriteStatus(status), access, vulnerability: decodeVulnerability(payload.vulnerability) };
 }
 
+/** Change only a vulnerability's owner (operator) without resending other editable fields. */
+export async function changeVulnerabilityOwner(
+  access: WorkspaceAccess,
+  id: string,
+  ownerMemberId: string,
+  requestId: string,
+  signal?: AbortSignal,
+): Promise<VulnerabilityWriteResult> {
+  const { payload, status } = await postJson(
+    `${BASE_PATH}/${encodeURIComponent(id)}/owner`,
+    { workspaceId: access.workspaceId, memberId: access.memberId, requestId, ownerMemberId },
+    signal,
+  );
+  requireMatchingScope(payload, access, ["operator"]);
+  return { status: assertWriteStatus(status), access, vulnerability: decodeVulnerability(payload.vulnerability) };
+}
+
 /** 5. Mark vulnerability fixed with closure evidence. */
 export async function fixVulnerability(
   access: WorkspaceAccess,
