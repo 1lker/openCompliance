@@ -339,12 +339,19 @@ test("outside wide stackable registers, long URLs and baseline titles wrap witho
 
   await page.goto("/connectors");
   const connectorsTable = page.getByRole("table", { name: "Connectors" });
-  await expect(connectorsTable).toContainText("https://gitlab.internal.northwind-holdings.example");
+  const gitlabRow = connectorsTable.getByRole("row").filter({ hasText: "https://gitlab.internal.northwind-holdings.example" });
+  await expect(gitlabRow).toBeVisible();
   await settleLayout(page);
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
     "ConnectorTable with a long URL before · must not overflow 360 px",
   ).toBeLessThanOrEqual(360);
+  expect(
+    await gitlabRow.evaluate((row) =>
+      [...row.querySelectorAll<HTMLElement>("td")].some((cell) => cell.scrollWidth > cell.clientWidth + 1),
+    ),
+    "ConnectorTable GitLab cell must wrap a long URL before · without overflowing or clipping",
+  ).toBe(false);
   await expect(connectorsTable.locator(".oc-whole-unit")).toHaveCount(0);
 
   await openPolicies(page, {
@@ -360,7 +367,7 @@ test("outside wide stackable registers, long URLs and baseline titles wrap witho
   await expect(policies.locator(".oc-whole-unit")).toHaveCount(0);
 });
 
-test("JSX-interpolated numbered labels stay whole in wide registers and email reviewers wrap in DispositionText", async ({ page }) => {
+async function openIso27001(page: Page, section: "overview" | "soa" | "clauses") {
   const activeIsoPack: PackSummary = {
     origin: "shipped",
     framework: "iso-iec-27001",
@@ -374,7 +381,7 @@ test("JSX-interpolated numbered labels stay whole in wide registers and email re
     activation: { active: true, recordedByMemberId: actor.memberId, recordedAt: "2026-12-01T00:00:00Z" },
     recorded: { recordedByMemberId: actor.memberId, recordedAt: "2026-12-01T00:00:00Z" },
   };
-  const soaVersion: Iso27001SoaHeader = {
+  const soaVersion2: Iso27001SoaHeader = {
     id: "2",
     versionNumber: 2,
     status: "approved",
@@ -402,6 +409,16 @@ test("JSX-interpolated numbered labels stay whole in wide registers and email re
     notImplementedCount: 0,
     unlinkedApplicableCount: 0,
   };
+  const soaVersion1: Iso27001SoaHeader = {
+    ...soaVersion2,
+    id: "1",
+    versionNumber: 1,
+    title: "Initial Statement of Applicability",
+    createdAt: "2026-11-08T10:00:00Z",
+    updatedAt: "2026-11-08T10:00:00Z",
+    approvedAt: "2026-11-08T11:00:00Z",
+    contentDigest: "b".repeat(64),
+  };
   const readiness: Iso27001IsmsReadinessResponse = {
     access: actor,
     packActivated: true,
@@ -414,9 +431,9 @@ test("JSX-interpolated numbered labels stay whole in wide registers and email re
       annexASummary: { total: 93, met: 9, dueSoon: 0, notMet: 84, notApplicable: 0 },
     },
     soaSummary: {
-      latestApproved: soaVersion,
+      latestApproved: soaVersion2,
       activeDraft: null,
-      approvedCount: 1,
+      approvedCount: 2,
       canSeedFromAdopted: false,
       adoptedIsoControlCount: 65,
     },
@@ -476,10 +493,10 @@ test("JSX-interpolated numbered labels stay whole in wide registers and email re
   );
   await page.route(/\/api\/iso-27001\/readiness(?:\?|$)/, (route) => route.fulfill({ json: readiness }));
   await page.route(/\/api\/iso-27001\/soa-versions(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: actor, versions: [soaVersion], nextBefore: null } }),
+    route.fulfill({ json: { access: actor, versions: [soaVersion2, soaVersion1], nextBefore: null } }),
   );
-  await page.route(/\/api\/iso-27001\/soa-versions\/2(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: actor, version: soaVersion, entries: [] } }),
+  await page.route(/\/api\/iso-27001\/soa-versions\/\d+$/, (route) =>
+    route.fulfill({ json: { access: actor, version: soaVersion2, entries: [] } }),
   );
   await page.route(/\/api\/iso-27001\/objectives(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: actor, objectives: [], nextBefore: null } }),
@@ -495,7 +512,22 @@ test("JSX-interpolated numbered labels stay whole in wide registers and email re
   );
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/iso-27001?section=overview");
+  await page.goto(`/iso-27001?section=${section}`);
+}
+
+test("JSX-interpolated numbered labels stay whole in wide registers", async ({ page }) => {
+  await openIso27001(page, "soa");
+  const versionHistory = page.getByRole("table", { name: "Statement of Applicability version history" });
+  await expect(versionHistory.locator("tbody tr")).toHaveCount(2);
+  await settleLayout(page);
+  const versionReport = await measurePhrases(versionHistory, ["Version 2"]);
+  expect(versionReport.columns).toBeGreaterThan(1);
+  expect(versionReport.linesByPhrase["Version 2"]).toBe(1);
+  await expect(versionHistory.locator(".oc-whole-unit", { hasText: "Version 2" })).toHaveCount(1);
+});
+
+test("email reviewers in DispositionText wrap at separators without collapsing wide registers or nesting whole units", async ({ page }) => {
+  await openIso27001(page, "overview");
   const dispTable = page.getByRole("table", { name: "External reviewer dispositions" });
   await expect(dispTable.locator("tbody tr")).toHaveCount(2);
   await settleLayout(page);
@@ -505,13 +537,4 @@ test("JSX-interpolated numbered labels stay whole in wide registers and email re
     dispTable.locator(".oc-break-at-separators", { hasText: "external.lead.auditor@northwind-compliance-holdings.example" }),
   ).toHaveCount(1);
   await expect(dispTable.locator(".oc-person-whole .oc-whole-unit")).toHaveCount(0);
-
-  await page.goto("/iso-27001?section=soa");
-  const versionHistory = page.getByRole("table", { name: "Statement of Applicability version history" });
-  await expect(versionHistory.locator("tbody tr")).toHaveCount(1);
-  await settleLayout(page);
-  const versionReport = await measurePhrases(versionHistory, ["Version 2"]);
-  expect(versionReport.columns).toBeGreaterThan(1);
-  expect(versionReport.linesByPhrase["Version 2"]).toBe(1);
-  await expect(versionHistory.locator(".oc-whole-unit", { hasText: "Version 2" })).toHaveCount(1);
 });
