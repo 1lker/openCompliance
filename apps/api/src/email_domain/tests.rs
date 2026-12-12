@@ -3148,8 +3148,9 @@ async fn updating_a_domain_validates_input_and_isolates_workspaces() {
 
 #[tokio::test]
 async fn failed_spf_inherited_dmarc_and_dnssec_source_report_plain_reasons() {
-    let mut resolver = Recorded::new(&[("_dmarc.example.com", &["v=DMARC1; p=reject; sp=reject;"])])
-        .signed(Dnssec::NotSigned);
+    let mut resolver =
+        Recorded::new(&[("_dmarc.example.com", &["v=DMARC1; p=reject; sp=reject;"])])
+            .signed(Dnssec::NotSigned);
     resolver.answers.insert(
         "sub.example.com".to_owned(),
         Ok(Answer {

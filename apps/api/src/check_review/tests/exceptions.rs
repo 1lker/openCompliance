@@ -557,8 +557,13 @@ async fn proposer_withdraws_pending_exception_records_activity_and_can_propose_a
         "requestId": "withdraw-ok-1",
         "evidenceRevisionDigest": digest,
     });
-    let (status, withdrawn) =
-        call(&app, &withdraw_route, &proposer, Some(withdraw_body.clone())).await;
+    let (status, withdrawn) = call(
+        &app,
+        &withdraw_route,
+        &proposer,
+        Some(withdraw_body.clone()),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{withdrawn}");
     assert_eq!(withdrawn["exception"]["state"], "withdrawn");
     assert_eq!(

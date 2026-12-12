@@ -209,9 +209,7 @@ pub fn explain(snapshot: &ApprovalSnapshot, number: NonZeroU64) -> String {
                     "Review history and dismissal history for pull request #{number} could not be read completely."
                 )
             } else if !snapshot.reviews_complete {
-                format!(
-                    "Review history for pull request #{number} could not be read completely."
-                )
+                format!("Review history for pull request #{number} could not be read completely.")
             } else if !snapshot.dismissal_history_complete {
                 format!(
                     "Review dismissal history for pull request #{number} could not be read completely, so approval validity before merge cannot be verified."
@@ -233,8 +231,12 @@ pub fn explain(snapshot: &ApprovalSnapshot, number: NonZeroU64) -> String {
                 let approved_other = review.state == Some(ReviewState::Approved)
                     && review.commit_sha.as_ref().is_some()
                     && review.commit_sha.as_ref() != snapshot.head_sha.as_ref();
-                (is_independent && before_merge && approved_other)
-                    .then(|| (reviewer_label(review), short_sha(review.commit_sha.as_ref().unwrap())))
+                (is_independent && before_merge && approved_other).then(|| {
+                    (
+                        reviewer_label(review),
+                        short_sha(review.commit_sha.as_ref().unwrap()),
+                    )
+                })
             }) {
                 return format!(
                     "Pull request #{number} merged commit {head_label} without approval of that commit; independent reviewer {who} approved earlier commit {approved_sha}."

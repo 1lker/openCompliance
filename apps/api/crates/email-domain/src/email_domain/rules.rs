@@ -278,7 +278,10 @@ fn spf_published(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
     });
     match tally.context.reads.get(domain).map(|entry| &entry.read) {
         Some(Ok(answer)) => match spf_records(answer).len() {
-            1 => (Outcome::Passed, format!("One SPF record is published at {domain}.")),
+            1 => (
+                Outcome::Passed,
+                format!("One SPF record is published at {domain}."),
+            ),
             0 if answer.nonexistent => (
                 Outcome::Failed,
                 format!("No SPF record is published at {domain} (the DNS name does not exist)."),
@@ -296,14 +299,15 @@ fn spf_published(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
             ),
             count => (
                 Outcome::Failed,
-                format!(
-                    "{domain} publishes {count} SPF records; receivers require exactly one."
-                ),
+                format!("{domain} publishes {count} SPF records; receivers require exactly one."),
             ),
         },
         Some(Err(reason)) => (
             Outcome::InsufficientEvidence,
-            format!("Could not read the SPF record for {domain}: {}.", reason.describe()),
+            format!(
+                "Could not read the SPF record for {domain}: {}.",
+                reason.describe()
+            ),
         ),
         None => (
             Outcome::InsufficientEvidence,
@@ -357,7 +361,9 @@ fn spf_fails_unapproved(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String
         ),
         SpfAll::NoRecord(name) => (
             Outcome::Failed,
-            format!("No SPF record is published at {name}, so unapproved senders are not rejected."),
+            format!(
+                "No SPF record is published at {name}, so unapproved senders are not rejected."
+            ),
         ),
         SpfAll::Several(name) => (
             Outcome::Failed,
@@ -441,7 +447,9 @@ fn spf_lookup_limit(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
             );
             (
                 Outcome::NotApplicable,
-                format!("No SPF record is published at {domain}, so there are no DNS lookups to count."),
+                format!(
+                    "No SPF record is published at {domain}, so there are no DNS lookups to count."
+                ),
             )
         }
         SpfCount::MissingTarget(name) | SpfCount::Several(name) => {
@@ -591,14 +599,20 @@ fn dkim_key_published(tally: &mut Tally<'_>, domain: &Domain) -> (Outcome, Strin
                         problems.push(format!("selector {selector} is in testing mode (t=y)"));
                     }
                 }
-                _ => problems.push(format!("selector {selector} publishes multiple DKIM records")),
+                _ => problems.push(format!(
+                    "selector {selector} publishes multiple DKIM records"
+                )),
             },
         }
     }
     if !problems.is_empty() {
         (
             Outcome::Failed,
-            format!("DKIM key check failed for {}: {}.", domain.name, problems.join("; ")),
+            format!(
+                "DKIM key check failed for {}: {}.",
+                domain.name,
+                problems.join("; ")
+            ),
         )
     } else if unreadable {
         (
@@ -733,7 +747,10 @@ fn dmarc_published(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
         Some(DmarcLookup::Found { at, record, .. }) => {
             if let Some(policy) = record.policy() {
                 let summary = if at == domain {
-                    format!("DMARC record published at {domain} (p={}).", policy.as_str())
+                    format!(
+                        "DMARC record published at {domain} (p={}).",
+                        policy.as_str()
+                    )
                 } else {
                     format!(
                         "Inherited DMARC record from {at} (p={}) — no record at {domain}.",
@@ -825,7 +842,9 @@ fn dmarc_policy(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
                 let mut causes = Vec::new();
                 if weak {
                     match policy {
-                        Some(p) => causes.push(format!("policy is {} instead of reject", p.as_str())),
+                        Some(p) => {
+                            causes.push(format!("policy is {} instead of reject", p.as_str()))
+                        }
                         None => causes.push("policy tag is missing".to_owned()),
                     }
                 }
@@ -835,14 +854,19 @@ fn dmarc_policy(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
                 if record.testing() {
                     causes.push("testing flag t=y is set".to_owned());
                 }
-                (Outcome::Failed, format!("{origin} fails: {}.", causes.join(", ")))
+                (
+                    Outcome::Failed,
+                    format!("{origin} fails: {}.", causes.join(", ")),
+                )
             } else {
                 (Outcome::Passed, format!("{origin} enforces reject."))
             }
         }
         Some(DmarcLookup::Several { at, .. }) => (
             Outcome::Failed,
-            format!("{at} publishes multiple DMARC records, so no reject policy applies to {domain}."),
+            format!(
+                "{at} publishes multiple DMARC records, so no reject policy applies to {domain}."
+            ),
         ),
         Some(DmarcLookup::Missing { .. }) => (
             Outcome::Failed,
@@ -877,10 +901,16 @@ fn dmarc_subdomain_policy(tally: &mut Tally<'_>, domain: &str) -> (Outcome, Stri
                 format!("Inherited DMARC record from {at}")
             };
             let mut weak_tags = Vec::new();
-            if let Some(sp) = record.subdomain_policy().filter(|p| *p < MINIMUM_DMARC_POLICY) {
+            if let Some(sp) = record
+                .subdomain_policy()
+                .filter(|p| *p < MINIMUM_DMARC_POLICY)
+            {
                 weak_tags.push(format!("sp={}", sp.as_str()));
             }
-            if let Some(np) = record.non_existent_policy().filter(|p| *p < MINIMUM_DMARC_POLICY) {
+            if let Some(np) = record
+                .non_existent_policy()
+                .filter(|p| *p < MINIMUM_DMARC_POLICY)
+            {
                 weak_tags.push(format!("np={}", np.as_str()));
             }
             if weaker(record.subdomain_policy()) || weaker(record.non_existent_policy()) {
@@ -911,7 +941,9 @@ fn dmarc_subdomain_policy(tally: &mut Tally<'_>, domain: &str) -> (Outcome, Stri
             );
             (
                 Outcome::NotApplicable,
-                format!("No DMARC record covers {domain}, so there is no subdomain policy to check."),
+                format!(
+                    "No DMARC record covers {domain}, so there is no subdomain policy to check."
+                ),
             )
         }
         Some(DmarcLookup::Unreadable { .. }) | None => (
@@ -965,7 +997,9 @@ fn dmarc_address(tally: &mut Tally<'_>, domain: &str, aggregate: bool) -> (Outco
             );
             (
                 Outcome::Failed,
-                format!("No DMARC record covers {domain}, so no {kind} report ({tag}) address is set."),
+                format!(
+                    "No DMARC record covers {domain}, so no {kind} report ({tag}) address is set."
+                ),
             )
         }
         Some(DmarcLookup::Unreadable { .. }) | None => (
@@ -996,7 +1030,9 @@ fn dmarc_report_authorised(tally: &mut Tally<'_>, domain: &str) -> (Outcome, Str
             );
             (
                 Outcome::NotApplicable,
-                format!("No DMARC record covers {domain}, so there are no report destinations to authorise."),
+                format!(
+                    "No DMARC record covers {domain}, so there are no report destinations to authorise."
+                ),
             )
         }
         DmarcLookup::Found { at, .. } => {
@@ -1072,7 +1108,9 @@ fn dmarc_report_authorised(tally: &mut Tally<'_>, domain: &str) -> (Outcome, Str
             } else if unreadable {
                 (
                     Outcome::InsufficientEvidence,
-                    format!("Could not verify DMARC report destination authorisation for {domain}."),
+                    format!(
+                        "Could not verify DMARC report destination authorisation for {domain}."
+                    ),
                 )
             } else {
                 (
@@ -1114,7 +1152,9 @@ fn parked_domain(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
     match (spf, dmarc_ok) {
         (Some(false), Some(false)) => (
             Outcome::Failed,
-            format!("Parked domain {domain} is missing both v=spf1 -all and a DMARC reject policy."),
+            format!(
+                "Parked domain {domain} is missing both v=spf1 -all and a DMARC reject policy."
+            ),
         ),
         (Some(false), _) => (
             Outcome::Failed,

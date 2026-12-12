@@ -1818,8 +1818,7 @@ async fn check_redaction_download_returns_masked_json_headers_and_enforces_acces
     let (status, _, _) =
         raw_request(&app, Method::GET, &dl_path, &reviewer, None, Vec::new()).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
-    let (status, _, _) =
-        raw_request(&app, Method::GET, &dl_path, &foreign, None, Vec::new()).await;
+    let (status, _, _) = raw_request(&app, Method::GET, &dl_path, &foreign, None, Vec::new()).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 
     // Tombstoned redacted copy returns 409 evidence_tombstoned.

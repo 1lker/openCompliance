@@ -1348,7 +1348,8 @@ async fn earlier_github_tasks_and_exceptions_keep_their_records_in_the_shared_mo
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn failed_github_change_approval_check_assigns_on_shared_remediation_path_with_meaningful_holder() {
+async fn failed_github_change_approval_check_assigns_on_shared_remediation_path_with_meaningful_holder()
+ {
     use std::num::NonZeroU64;
 
     let f = fixture().await;
@@ -1424,7 +1425,13 @@ async fn failed_github_change_approval_check_assigns_on_shared_remediation_path_
         .call(
             "/api/remediations",
             &operator,
-            Some(assignment(&w, "assign-gh-102", &stored.check_id, "owner", &due)),
+            Some(assignment(
+                &w,
+                "assign-gh-102",
+                &stored.check_id,
+                "owner",
+                &due,
+            )),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{task}");
