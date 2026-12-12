@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
-import { DropdownMenu, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
@@ -546,20 +545,19 @@ export default function FocusedControl({
   ) : nextAction?.kind === "connect" ? (
     <Button label={nextAction.label} variant="primary" isDisabled={headerBusy} href={nextAction.href} />
   ) : evidenceAddInHeader ? (
-    <DropdownMenu
-      button={{ label: "Add evidence", variant: "primary", isDisabled: headerBusy }}
-      alignment="end"
-    >
-      <DropdownMenuItem label="Add item" onClick={() => openEvidenceAction("add_item")} />
-      <DropdownMenuItem label="Pin document" onClick={() => openEvidenceAction("pin_doc")} />
-      <DropdownMenuItem label="Link check" onClick={() => openEvidenceAction("link_check")} />
-      <DropdownMenuItem label="Record manual evidence" onClick={() => openEvidenceAction("record_manual")} />
-    </DropdownMenu>
+    <Button label="Add evidence" variant="primary" isDisabled={headerBusy} onClick={() => openEvidenceAction("add_item")} />
   ) : nextAction?.kind === "edit" ? (
     <Button label="Edit control" variant="primary" isDisabled={headerBusy} onClick={() => setEditing(control)} />
   ) : undefined;
 
   const menuItems = [
+    ...(evidenceAddInHeader
+      ? [
+        { label: "Pin document", isDisabled: headerBusy, onClick: () => openEvidenceAction("pin_doc") },
+        { label: "Link check", isDisabled: headerBusy, onClick: () => openEvidenceAction("link_check") },
+        { label: "Record manual evidence", isDisabled: headerBusy, onClick: () => openEvidenceAction("record_manual") },
+      ]
+      : []),
     ...(canChange && nextAction?.kind !== "edit"
       ? [{ label: "Edit control", isDisabled: headerBusy, onClick: () => setEditing(control) }]
       : []),

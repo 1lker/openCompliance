@@ -460,7 +460,6 @@ test(
       await clickStageAction(page, "Evidence", /\/controls$/);
       await openRecord(page, controlTitle);
       await page.getByRole("button", { name: "Add evidence", exact: true }).click();
-      await page.getByRole("menuitem", { name: "Add item", exact: true }).click();
       const itemDrawer = page.getByRole("dialog", { name: "Add evidence item", exact: true });
       await expect(itemDrawer).toBeVisible();
       await itemDrawer.getByLabel(/^Name/).fill(evidenceItemName);
