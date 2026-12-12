@@ -665,7 +665,6 @@ export default function ControlRegister({
           value={route.framework ?? null}
           placeholder="Framework"
           hasClear
-          isOptional
           onChange={(value) => updateFilters({ framework: parseFrameworkFilter(value) })}
         />
       )}
@@ -676,7 +675,6 @@ export default function ControlRegister({
         value={route.owner ?? null}
         placeholder="Owner"
         hasClear
-        isOptional
         onChange={(value) => updateFilters({ owner: value ?? undefined })}
       />
       <Selector
@@ -686,7 +684,6 @@ export default function ControlRegister({
         value={route.review ?? null}
         placeholder="Review"
         hasClear
-        isOptional
         onChange={(value) => updateFilters({ review: isReviewState(value) ? value : undefined })}
       />
       <Selector
@@ -696,7 +693,6 @@ export default function ControlRegister({
         value={route.freshness ?? null}
         placeholder="Evidence"
         hasClear
-        isOptional
         onChange={(value) => updateFilters({ freshness: isFreshnessState(value) ? value : undefined })}
       />
       <Selector
@@ -706,7 +702,6 @@ export default function ControlRegister({
         value={route.evidence ?? null}
         placeholder="Evidence type"
         hasClear
-        isOptional
         onChange={(value) => updateFilters({ evidence: parseEvidenceTypeValue(value) })}
       />
       <Selector
@@ -716,7 +711,6 @@ export default function ControlRegister({
         value={route.applicability ?? null}
         placeholder="Applicability"
         hasClear
-        isOptional
         onChange={(value) => updateFilters({ applicability: isControlApplicability(value) ? value : undefined })}
       />
     </>

@@ -178,11 +178,11 @@ test("filters the controls register by framework, shows the total, and opens an 
   await expect(page.getByText("1–30 of 82", { exact: true })).toBeVisible();
 
   // Filter by ISO/IEC 27001:2022, verify reload persistence, and see the overdue control first on page 1.
-  const frameworkFilter = page.getByRole("combobox", { name: "Framework" });
+  const frameworkFilter = page.getByRole("combobox", { name: "Framework", exact: true });
   await expect(frameworkFilter).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Owner" })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Review" })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Evidence state" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Owner", exact: true })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Review", exact: true })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Evidence state", exact: true })).toBeVisible();
   await frameworkFilter.click();
   await page.getByRole("option", { name: iso27001.name, exact: true }).click();
 
@@ -219,12 +219,14 @@ test("filters the controls register by framework, shows the total, and opens an 
   await expect(page.getByRole("heading", { level: 1, name: overdueControl.title })).toBeVisible();
 });
 
-test("keeps the bulk request evidence draft open on 403, 401, and scope errors until retried or dismissed", async ({ page }) => {
+test("keeps the bulk request evidence draft open on 403 and 401 until retried and reloads session on scope mismatch", async ({ page }) => {
   let sessionStatus: 200 | 401 = 200;
+  let sessionReads = 0;
   let postMode: "403" | "401" | "scope" | "201" = "403";
   const submittedPayloads: Array<Record<string, unknown>> = [];
 
   await page.route("**/api/session", (route) => {
+    sessionReads += 1;
     if (sessionStatus === 401) {
       return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
     }
@@ -318,24 +320,18 @@ test("keeps the bulk request evidence draft open on 403, 401, and scope errors u
   await expect(drawer.getByLabel("Evidence requested")).toHaveValue("Provide Q4 privileged access export.");
   await expect(drawer.getByLabel("Due date (UTC)")).toHaveValue("20 Jan 2030");
 
-  // 2. 401 keeps the drawer open with typed input intact.
+  // 2. 401 keeps the drawer open with typed input intact without leaving for sign-in.
   sessionStatus = 401;
   postMode = "401";
   await drawer.getByRole("button", { name: "Send 2 requests", exact: true }).click();
   await expect(drawer).toBeVisible();
   await expect(formAlert).toBeVisible();
+  await expect(page.getByLabel("Access code")).toHaveCount(0);
   await expect(drawer.getByLabel("Evidence requested")).toHaveValue("Provide Q4 privileged access export.");
   await expect(drawer.getByLabel("Due date (UTC)")).toHaveValue("20 Jan 2030");
 
-  // 3. Scope error keeps the drawer open with typed input intact.
+  // 3. Retrying once access is valid sends the preserved draft cleanly.
   sessionStatus = 200;
-  postMode = "scope";
-  await drawer.getByRole("button", { name: "Send 2 requests", exact: true }).click();
-  await expect(drawer).toBeVisible();
-  await expect(drawer.getByLabel("Evidence requested")).toHaveValue("Provide Q4 privileged access export.");
-  await expect(drawer.getByLabel("Due date (UTC)")).toHaveValue("20 Jan 2030");
-
-  // 4. Retrying once access is valid sends the preserved draft cleanly.
   postMode = "201";
   await drawer.getByRole("button", { name: "Send 2 requests", exact: true }).click();
   await expect(drawer).toHaveCount(0);
@@ -345,4 +341,18 @@ test("keeps the bulk request evidence draft open on 403, 401, and scope errors u
     prompt: "Provide Q4 privileged access export.",
     dueOn: "2030-01-20",
   });
+
+  // 4. A mismatched workspace scope refreshes the session scope cleanly without closing into stale data.
+  await table.getByRole("checkbox", { name: overdueControl.title }).check();
+  await page.getByRole("button", { name: "Request evidence", exact: true }).click();
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("combobox", { name: /^Assignee\b/ }).click();
+  await page.getByRole("option", { name: /^Priya Shah/ }).click();
+  await drawer.getByLabel("Evidence requested").fill("Verify cross-workspace scope reset.");
+  await drawer.getByLabel("Due date (UTC)").fill("2030-01-20");
+  const readsBeforeScope = sessionReads;
+  postMode = "scope";
+  await drawer.getByRole("button", { name: "Send 1 request", exact: true }).click();
+  await expect.poll(() => sessionReads).toBeGreaterThan(readsBeforeScope);
+  await expect(drawer).toHaveCount(0);
 });
