@@ -4,6 +4,7 @@ import type { components, paths } from "../src/generated/schema";
 import { discardDialog } from "./support/discard";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
+import { documentSlotTrigger, pickDocument } from "./support/documentSlot";
 
 type Vendor = components["schemas"]["Vendor"];
 type VendorDetail = components["schemas"]["VendorDetail"];
@@ -183,7 +184,7 @@ test("picking review documents keeps one drawer open, disables Use this version 
   await reviewDrawer.getByRole("textbox", { name: /^Finding/ }).fill("Missing subprocessor notice");
 
   // Report picker replaces the open drawer view instead of stacking a second dialog.
-  await reviewDrawer.getByRole("button", { name: "Choose report received" }).click();
+  await pickDocument(page, reviewDrawer, "report received", "Choose document");
   await expect(page.getByRole("dialog")).toHaveCount(1);
   await expect(reviewDrawer).toHaveCount(0);
   const reportPicker = page.getByRole("dialog", { name: "Choose report", exact: true });
@@ -212,7 +213,7 @@ test("picking review documents keeps one drawer open, disables Use this version 
   await expect(reportPicker).toHaveCount(0);
   await expect(reviewDrawer).toBeVisible();
   await expect(reviewDrawer.getByRole("group", { name: "Report received" })).toContainText(`${reportDocument.title}, version 1`);
-  await expect(reviewDrawer.getByRole("button", { name: "Change report received" })).toBeFocused();
+  await expect(reviewDrawer.getByRole("button", { name: "Change document for report received" })).toBeFocused();
 
   // Every previously entered review field stays intact.
   await expect(reviewDrawer.getByRole("textbox", { name: /^Certificate(?! expires)/ })).toHaveValue("ISO/IEC 27001");
@@ -221,7 +222,7 @@ test("picking review documents keeps one drawer open, disables Use this version 
   await expect(reviewDrawer.getByRole("textbox", { name: /^Finding/ })).toHaveValue("Missing subprocessor notice");
 
   // Questionnaire picker also keeps one dialog open and disables Use this version until chosen.
-  await reviewDrawer.getByRole("button", { name: "Choose questionnaire" }).click();
+  await pickDocument(page, reviewDrawer, "questionnaire", "Choose document");
   await expect(page.getByRole("dialog")).toHaveCount(1);
   const questionnairePicker = page.getByRole("dialog", { name: "Choose questionnaire", exact: true });
   await expect(questionnairePicker).toBeVisible();
@@ -232,7 +233,7 @@ test("picking review documents keeps one drawer open, disables Use this version 
   await expect(reviewDrawer).toBeVisible();
 
   // Certificate document picker keeps one dialog open, requires a chosen version, and fills the field.
-  await reviewDrawer.getByRole("button", { name: "Choose certificate document" }).click();
+  await pickDocument(page, reviewDrawer, "certificate document", "Choose document");
   await expect(page.getByRole("dialog")).toHaveCount(1);
   const certPicker = page.getByRole("dialog", { name: "Choose certificate document", exact: true });
   await expect(certPicker).toBeVisible();
@@ -301,7 +302,7 @@ test("cancelling the document picker preserves review form state and keeps disca
   await notes.fill("Draft notes before picking");
 
   // Leaving an untouched picker returns immediately to Record review without a discard prompt.
-  await reviewDrawer.getByRole("button", { name: "Choose report received" }).click();
+  await pickDocument(page, reviewDrawer, "report received", "Choose document");
   const picker = page.getByRole("dialog", { name: "Choose report", exact: true });
   await expect(picker).toBeVisible();
   await picker.getByRole("button", { name: "Back", exact: true }).click();
@@ -310,7 +311,7 @@ test("cancelling the document picker preserves review form state and keeps disca
   await expect(notes).toHaveValue("Draft notes before picking");
 
   // Leaving a picker with a chosen document asks before discarding only the picker selection.
-  await reviewDrawer.getByRole("button", { name: "Choose report received" }).click();
+  await pickDocument(page, reviewDrawer, "report received", "Choose document");
   await picker.getByRole("combobox", { name: "Document" }).click();
   await page.getByRole("option", { name: reportDocument.title, exact: true }).click();
   await expect(picker.getByRole("button", { name: "Use this version", exact: true })).toBeEnabled();
@@ -357,8 +358,10 @@ test("the in-drawer document picker retries a failed document load and restores 
 
   await page.getByRole("button", { name: "Record review", exact: true }).first().click();
   const reviewDrawer = page.getByRole("dialog", { name: "Record review", exact: true });
-  const chooseReport = reviewDrawer.getByRole("button", { name: "Choose report received" });
+  const chooseReport = documentSlotTrigger(reviewDrawer, "report received");
   await chooseReport.focus();
+  // Enter opens the slot's menu; Enter again takes its first action, Choose document.
+  await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
 
   const picker = page.getByRole("dialog", { name: "Choose report", exact: true });
@@ -427,7 +430,7 @@ test("finding risk picker queries /api/program/risks?q= to link risks beyond pag
 
   await page.getByRole("button", { name: "Record review", exact: true }).first().click();
   const reviewDrawer = page.getByRole("dialog", { name: "Record review", exact: true });
-  await reviewDrawer.getByRole("button", { name: "Choose report received" }).click();
+  await pickDocument(page, reviewDrawer, "report received", "Choose document");
   const reportPicker = page.getByRole("dialog", { name: "Choose report", exact: true });
   await reportPicker.getByRole("combobox", { name: "Document" }).click();
   await page.getByRole("option", { name: reportDocument.title, exact: true }).click();

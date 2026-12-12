@@ -126,10 +126,9 @@ test("validates, saves 0 and positive counts, clears back to unset, and omits Co
   const row = settingsTable.getByRole("row").filter({ hasText: settingLabel });
   await expect(row).toContainText("Not set");
 
-  // Menu offers Change (and never Confirm none for count settings).
-  await row.getByRole("button", { name: `More actions for ${settingLabel.toLowerCase()}` }).click();
-  await expect(page.getByRole("menuitem", { name: "Confirm none" })).toHaveCount(0);
-  await page.getByRole("menuitem", { name: `Change ${settingLabel.toLowerCase()}` }).click();
+  // The row opens the change dialog; an unset count setting has no menu, so it never offers Confirm none.
+  await expect(row.getByRole("button", { name: /^More actions for/ })).toHaveCount(0);
+  await row.getByRole("button", { name: `Change ${settingLabel.toLowerCase()}` }).click();
 
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
@@ -156,9 +155,11 @@ test("validates, saves 0 and positive counts, clears back to unset, and omits Co
   });
   await expect(row).toContainText("0");
 
-  // Update to a positive whole number.
+  // Update to a positive whole number; the menu of a set count setting never offers Confirm none either.
   await row.getByRole("button", { name: `More actions for ${settingLabel.toLowerCase()}` }).click();
-  await page.getByRole("menuitem", { name: `Change ${settingLabel.toLowerCase()}` }).click();
+  await expect(page.getByRole("menuitem", { name: "Confirm none" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await row.getByRole("button", { name: `Change ${settingLabel.toLowerCase()}` }).click();
   await expect(dialog.getByRole("textbox", { name: "Count" })).toHaveValue("0");
   await dialog.getByRole("textbox", { name: "Count" }).fill("15");
   await dialog.getByRole("button", { name: "Save setting" }).click();
@@ -192,8 +193,7 @@ test("handles 400 validation refusal, 401 session expiry, and read-only access f
 
   // 400 keeps the dialog open with an error banner.
   api.failNext(400);
-  await row.getByRole("button", { name: `More actions for ${settingLabel.toLowerCase()}` }).click();
-  await page.getByRole("menuitem", { name: `Change ${settingLabel.toLowerCase()}` }).click();
+  await row.getByRole("button", { name: `Change ${settingLabel.toLowerCase()}` }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox", { name: "Count" }).fill("5");
   await dialog.getByRole("button", { name: "Save setting" }).click();

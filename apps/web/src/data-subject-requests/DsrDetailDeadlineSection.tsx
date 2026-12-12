@@ -1,8 +1,6 @@
-import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
 import {
   ContentStack,
@@ -76,10 +74,6 @@ function PauseEntry({ pause }: { pause: DsrClockPause }) {
 
 export type DsrDetailDeadlineSectionProps = {
   request: DataSubjectRequestDetail;
-  canManage: boolean;
-  onPauseClock: () => void;
-  onResumeClock: () => void;
-  onExtendDeadline: () => void;
 };
 
 /**
@@ -87,45 +81,25 @@ export type DsrDetailDeadlineSectionProps = {
  * Shows receipt date, initial due date, calendar rule summary, Art. 12(3) extension record,
  * identity-verification pause log, and permanent late mark.
  */
-export function DsrDetailDeadlineSection({
-  request,
-  canManage,
-  onPauseClock,
-  onResumeClock,
-  onExtendDeadline,
-}: DsrDetailDeadlineSectionProps) {
+export function DsrDetailDeadlineSection({ request }: DsrDetailDeadlineSectionProps) {
   const closed = isDsrClosed(request);
   const dueDateForDisplay = closed && request.effectiveDueOnAtClose
     ? request.effectiveDueOnAtClose
     : request.effectiveDueOn;
-  const canPause =
-    !request.clockPaused
-    && request.identityVerificationStatus !== "verified"
-    && request.identityVerificationStatus !== "not_needed";
+  const meta = request.clockPaused
+    ? "Clock paused for verification"
+    : request.extensionApplied
+      ? `Extended +${request.extensionMonths} ${request.extensionMonths === 1 ? "month" : "months"}`
+      : "One-month statutory clock";
 
-  const meta = request.answeredLate
-    ? "Answered after deadline"
-    : request.clockPaused
-      ? "Clock paused for verification"
-      : request.extensionApplied
-        ? `Extended +${request.extensionMonths} ${request.extensionMonths === 1 ? "month" : "months"}`
-        : "One-month statutory clock";
-
-  const actions = canManage && !closed && (request.clockPaused || canPause || !request.extensionApplied) ? (
-    <>
-      {request.clockPaused ? (
-        <Button label="Resume clock" variant="secondary" onClick={onResumeClock} />
-      ) : canPause ? (
-        <Button label="Pause for ID wait" variant="secondary" onClick={onPauseClock} />
-      ) : null}
-      {!request.extensionApplied && (
-        <Button label="Extend deadline" variant="secondary" onClick={onExtendDeadline} />
-      )}
-    </>
-  ) : undefined;
+  const showInitialDue = request.initialDueOn !== request.effectiveDueOn;
+  const showPauses = request.clockPaused || request.pauses.length > 0;
+  const showDeadlineAtClose = closed
+    && Boolean(request.effectiveDueOnAtClose)
+    && request.effectiveDueOnAtClose !== request.effectiveDueOn;
 
   return (
-    <Region title="Deadline and statutory clock" meta={meta} actions={actions}>
+    <Region title="Deadline and statutory clock" meta={meta}>
       <ContentStack>
         {request.answeredLate && (
           <StatusMark
@@ -141,36 +115,31 @@ export function DsrDetailDeadlineSection({
           <MetadataListItem label="Received on">
             <DateText value={request.receivedOn} />
           </MetadataListItem>
-          <MetadataListItem label="Initial due date">
-            <DateText value={request.initialDueOn} />
-          </MetadataListItem>
-          <MetadataListItem label="Extension">
-            {request.extensionApplied
-              ? `+${request.extensionMonths} ${request.extensionMonths === 1 ? "month" : "months"}`
-              : "Not extended"}
-          </MetadataListItem>
-          <MetadataListItem label="Verification pauses">
-            {pauseSummaryText(request)}
-          </MetadataListItem>
-          {closed && request.effectiveDueOnAtClose && (
+          {showInitialDue && (
+            <MetadataListItem label="Initial due date">
+              <DateText value={request.initialDueOn} />
+            </MetadataListItem>
+          )}
+          {request.extensionApplied && (
+            <MetadataListItem label="Extension">
+              {`+${request.extensionMonths} ${request.extensionMonths === 1 ? "month" : "months"}`}
+            </MetadataListItem>
+          )}
+          {showPauses && (
+            <MetadataListItem label="Verification pauses">
+              {pauseSummaryText(request)}
+            </MetadataListItem>
+          )}
+          {showDeadlineAtClose && request.effectiveDueOnAtClose && (
             <MetadataListItem label="Deadline at close">
               <DateText value={request.effectiveDueOnAtClose} />
             </MetadataListItem>
           )}
         </Facts>
 
-        <ItemLines>
-          <Text color="secondary">
-            Due 1 calendar month after receipt; extendable once by up to 2 months if the requester is notified in the first month, excluding identity-check waits.
-          </Text>
-          <Text type="supporting" color="secondary">
-            GDPR Art. 12(3)
-          </Text>
-        </ItemLines>
-
         {request.extensionApplied && (
           <TightStack>
-            <Heading level={3}>Extension record</Heading>
+            <Heading level={3} weight="semibold">Extension record</Heading>
             <Facts placement="page">
               <MetadataListItem label="Additional period">
                 {request.extensionMonths === 1 ? "1 calendar month" : `${request.extensionMonths} calendar months`}
@@ -196,7 +165,7 @@ export function DsrDetailDeadlineSection({
 
         {request.pauses.length > 0 && (
           <TightStack>
-            <Heading level={3}>Identity-verification pause log</Heading>
+            <Heading level={3} weight="semibold">Identity-verification pause log</Heading>
             <Rows kind="log" aria-label="Identity-verification pauses">
               {request.pauses.map((pause) => (
                 <PauseEntry key={pause.id} pause={pause} />

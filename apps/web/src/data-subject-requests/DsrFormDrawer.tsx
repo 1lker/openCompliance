@@ -414,7 +414,6 @@ function DsrFormDrawerBody({
         ? request.requesterRef
         : "One-month statutory deadline starts on the receipt date."}
       size="wide"
-      controlSize="lg"
       isOpen={isOpen}
       onClose={onClose}
       onSubmit={() => void submit()}

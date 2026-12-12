@@ -77,7 +77,6 @@ export default function ConnectorList({ connectors, hasFrameworks, opened, onOpe
     <Mark kind="connector" id={connector.provider}>
       <Link
         href={connectorPeekHref(connector.provider)}
-        hasUnderline
         aria-current={connector.provider === opened ? "true" : undefined}
         onClick={onOpen ? (event) => {
           if (!isPlainLinkClick(event)) return;
@@ -112,7 +111,7 @@ export default function ConnectorList({ connectors, hasFrameworks, opened, onOpe
     { key: "lastRun", header: "Last complete run", renderCell: (connector) => <LastCompleteRun connector={connector} /> },
   ];
   return (
-    <Region title="Connectors" meta={connectors.length === 1 ? "1 connector" : `${connectors.length} connectors`}>
+    <Region title="Connectors">
       <ContentStack>
         <FilterBar label="Filter connectors" count={countText}>
           <TextInput

@@ -16,10 +16,6 @@ import type {
   DsrVerificationStatus,
 } from "./types";
 
-/** DESIGN.md 4.7: one-sentence description under the Data subject requests title (<= 90 chars). */
-export const DSR_VIEW_DESCRIPTION =
-  "Log GDPR rights requests, track statutory deadlines, and export pseudonymized proof.";
-
 /** Web field limits mirroring the imported API constants (`control_register::*`, `audit_engagement::MAX_SELECTIONS`). */
 export const DSR_TITLE_MAX = TITLE_MAX;
 export const DSR_TEXT_MAX = TEXT_MAX;
