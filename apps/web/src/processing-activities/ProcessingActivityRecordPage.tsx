@@ -160,15 +160,16 @@ function DetailsTab({
               </ItemLines>
             </MetadataListItem>
             <MetadataListItem label="Current revision">
-              <InlineRow>
-                <Text>Revision {activity.revision}</Text>
-                <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
-                <Person person={activity.revisedBy} inline />
-                <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
+              <ItemLines>
+                <InlineRow>
+                  <Text>Revision {activity.revision}</Text>
+                  <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
+                  <Person person={activity.revisedBy} inline />
+                </InlineRow>
                 <Text type="supporting" color="secondary">
                   <DateText value={activity.revisedAt} withTime />
                 </Text>
-              </InlineRow>
+              </ItemLines>
             </MetadataListItem>
           </Facts>
 
