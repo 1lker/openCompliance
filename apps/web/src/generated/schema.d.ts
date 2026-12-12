@@ -10058,8 +10058,7 @@ export interface components {
             memberId: string;
             ownerMemberId: string;
             requestId: string;
-            /** @description How urgent the fix is. Fixed when the task is first recorded. */
-            severity: components["schemas"]["Severity"];
+            severity?: null | components["schemas"]["Severity"];
             /** @description The failed check, the check with the noted exception, the finding, or the vendor finding. */
             sourceId: string;
             sourceKind: components["schemas"]["SourceKind"];
@@ -13015,6 +13014,13 @@ export interface components {
         ControlReviewScheduleResponse: {
             access: components["schemas"]["Member"];
             schedule: components["schemas"]["ControlReviewSchedule"];
+        };
+        /** @description The control and review a control-review task was opened from. */
+        ControlReviewSource: {
+            controlId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            reviewId: string;
         };
         /**
          * @description How close a control is to its next review.
@@ -26742,6 +26748,11 @@ export interface components {
             recordedAt: string;
             severity?: null | components["schemas"]["Severity"];
         };
+        /**
+         * @description Optional status filter on `GET /api/remediations`.
+         * @enum {string}
+         */
+        RemediationListStatus: "open" | "closed";
         /** @description A member by name; `active` is false once they left the workspace. */
         RemediationPerson: {
             active: boolean;
@@ -26777,6 +26788,7 @@ export interface components {
              * @description When the task's connector was disconnected; null while connected or for non-connector tasks.
              */
             connectorDisconnectedAt?: string | null;
+            controlReview?: null | components["schemas"]["ControlReviewSource"];
             dataSubjectRequest?: null | components["schemas"]["DataSubjectRequestSource"];
             /**
              * Format: date
@@ -26812,6 +26824,8 @@ export interface components {
             proofCheckId?: string | null;
             /** Format: date-time */
             proofCheckedAt?: string | null;
+            /** @description The GitHub scheduled check run that proved the task fixed, when verified against a scheduled run. */
+            proofRunId?: string | null;
             /**
              * @description The check's connector provider (`github` for GitHub checks); absent for self-reported
              *     checks, checks without a recorded provider, and findings.
@@ -31542,12 +31556,12 @@ export interface components {
             observedAt: string;
             proofCheckId: string;
             proofEvidenceRevisionDigest: string;
-            proofRunId: string;
+            proofRunId?: string | null;
             remediationId: string;
             /** Format: date-time */
             verifiedAt: string;
-            verifiedBy: components["schemas"]["PersonRef"];
-            verifiedByMemberId: string;
+            verifiedBy?: null | components["schemas"]["PersonRef"];
+            verifiedByMemberId?: string | null;
         };
         VerifyConnectionRequest: {
             memberId: string;
@@ -75251,6 +75265,8 @@ export interface operations {
                 sourceKind?: components["schemas"]["SourceKind"];
                 /** @description Only the tasks of this source's subject */
                 sourceId?: string;
+                /** @description Filter by lifecycle state: open (open or awaiting fix verification) or closed (verified or closed without proof) */
+                status?: components["schemas"]["RemediationListStatus"];
             };
             header?: never;
             path?: never;

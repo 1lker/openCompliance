@@ -53985,6 +53985,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Filter by lifecycle state: open (open or awaiting fix verification) or closed (verified or closed without proof)",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/RemediationListStatus"
+            }
           }
         ],
         "responses": {
@@ -65510,8 +65519,7 @@
           "requestId",
           "sourceKind",
           "sourceId",
-          "ownerMemberId",
-          "severity"
+          "ownerMemberId"
         ],
         "properties": {
           "dueOn": {
@@ -65539,8 +65547,15 @@
             "type": "string"
           },
           "severity": {
-            "$ref": "#/components/schemas/Severity",
-            "description": "How urgent the fix is. Fixed when the task is first recorded."
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Severity",
+                "description": "How urgent the fix is. Required when opening a new task and fixed once recorded; omitted\nwhen reassigning a migrated GitHub task that carries no severity."
+              }
+            ]
           },
           "sourceId": {
             "type": "string",
@@ -75946,6 +75961,27 @@
           },
           "schedule": {
             "$ref": "#/components/schemas/ControlReviewSchedule"
+          }
+        }
+      },
+      "ControlReviewSource": {
+        "type": "object",
+        "description": "The control and review a control-review task was opened from.",
+        "required": [
+          "controlId",
+          "controlRevision",
+          "reviewId"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reviewId": {
+            "type": "string"
           }
         }
       },
@@ -126427,6 +126463,14 @@
           }
         }
       },
+      "RemediationListStatus": {
+        "type": "string",
+        "description": "Optional status filter on `GET /api/remediations`.",
+        "enum": [
+          "open",
+          "closed"
+        ]
+      },
       "RemediationPerson": {
         "type": "object",
         "description": "A member by name; `active` is false once they left the workspace.",
@@ -126549,6 +126593,17 @@
             "format": "date-time",
             "description": "When the task's connector was disconnected; null while connected or for non-connector tasks."
           },
+          "controlReview": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ControlReviewSource",
+                "description": "The control and review a control-review task was opened from."
+              }
+            ]
+          },
           "dataSubjectRequest": {
             "oneOf": [
               {
@@ -126656,6 +126711,13 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "proofRunId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The GitHub scheduled check run that proved the task fixed, when verified against a scheduled run."
           },
           "provider": {
             "type": [
@@ -143305,13 +143367,10 @@
         "type": "object",
         "required": [
           "remediationId",
-          "proofRunId",
           "proofCheckId",
           "proofEvidenceRevisionDigest",
           "observedAt",
           "verifiedAt",
-          "verifiedByMemberId",
-          "verifiedBy",
           "linkedAt",
           "linkedByMemberId",
           "linkedBy"
@@ -143338,7 +143397,10 @@
             "type": "string"
           },
           "proofRunId": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "remediationId": {
             "type": "string"
@@ -143348,10 +143410,20 @@
             "format": "date-time"
           },
           "verifiedBy": {
-            "$ref": "#/components/schemas/PersonRef"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
           },
           "verifiedByMemberId": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
