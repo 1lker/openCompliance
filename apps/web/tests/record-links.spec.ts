@@ -474,7 +474,8 @@ test("on the control page section forms open in drawers from level-2 sections", 
   await page.getByRole("button", { name: "Mappings", exact: true }).click();
   const references = page.getByRole("region", { name: "Framework requirements", exact: true });
   await expect(references.getByRole("heading", { level: 2, name: "Framework requirements" })).toBeVisible();
-  await references.getByRole("button", { name: "Add external reference", exact: true }).click();
+  await references.getByRole("button", { name: "Add mapping", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Add external reference", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Add external reference", exact: true })).toBeVisible();
 });
 

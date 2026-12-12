@@ -279,9 +279,10 @@ test("automated evidence items covered by linked checks are not missing and expo
   const coveredRow = region.getByRole("listitem").filter({ hasText: "Automated approval check" });
   const uncoveredRow = region.getByRole("listitem").filter({ hasText: "Branch protection settings" });
 
-  // Covered automated item renders its covering check and date, and is not missing.
+  // Covered automated item renders its evidence date and its check count, and is not missing;
+  // the check itself is listed under Linked checks.
   await expect(coveredRow.locator('time[datetime="2026-12-10"]')).toBeVisible();
-  await expect(coveredRow.locator('time[datetime="2026-12-10T10:00:00Z"]')).toBeVisible();
+  await expect(coveredRow).toContainText("1 check");
   await expect(coveredRow.getByText("Missing", { exact: true })).toHaveCount(0);
 
   // Clicking the uncovered automated row opens Link check directly (and MoreMenu carries it too).

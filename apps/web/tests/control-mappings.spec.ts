@@ -309,7 +309,8 @@ test("maps and unmaps active framework requirements from the Mappings tab and re
   await expect(mappedList).toContainText("CC8.1");
 
   // Open the requirement picker drawer; only active frameworks are offered, not inactive GDPR.
-  await section.getByRole("button", { name: "Map requirement", exact: true }).click();
+  await section.getByRole("button", { name: "Add mapping", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Map requirement", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Map requirement", exact: true });
   await drawer.getByRole("combobox", { name: /^Framework/ }).click();
   await expect(page.getByRole("option", { name: /SOC 2/ })).toBeVisible();
@@ -469,7 +470,8 @@ test("reconciles 404 on unmap, syncs partial multi-mapping failures, and hides a
   const section = page.getByRole("region", { name: "Framework requirements", exact: true });
 
   // Open the picker before controls/12/requirements has finished loading: CC8.1 is still excluded.
-  await section.getByRole("button", { name: "Map requirement", exact: true }).click();
+  await section.getByRole("button", { name: "Add mapping", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Map requirement", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Map requirement", exact: true });
   const picker = drawer.getByRole("table", { name: "Requirements", exact: true });
   await expect(picker.getByRole("checkbox", { name: /CC6\.1/ })).toBeVisible();

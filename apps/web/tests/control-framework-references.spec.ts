@@ -73,7 +73,8 @@ async function openMappingsTab(page: Page) {
 }
 
 async function addCitation(page: Page, section: Locator, framework: string, edition: string, code: string) {
-  await section.getByRole("button", { name: "Add external reference", exact: true }).click();
+  await section.getByRole("button", { name: "Add mapping", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Add external reference", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Add external reference", exact: true });
   await form.getByRole("combobox", { name: "Framework" }).click();
   await page.getByRole("option", { name: framework, exact: true }).click();
@@ -182,7 +183,8 @@ test("requires explicit reload and re-entry on a changed revision and preserves 
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   await page.getByRole("button", { name: "Mappings", exact: true }).click();
   await section.getByRole("button", { name: "Reload control revision" }).click();
-  await section.getByRole("button", { name: "Add external reference", exact: true }).click();
+  await section.getByRole("button", { name: "Add mapping", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Add external reference", exact: true }).click();
   form = page.getByRole("dialog", { name: "Add external reference", exact: true });
   await expect(form).toContainText(control.title);
   await expect(form.getByRole("textbox", { name: /^Edition/ })).toBeEmpty();

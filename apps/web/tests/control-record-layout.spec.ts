@@ -250,7 +250,8 @@ test("renders breadcrumbs preserving register filters, one facts strip of at mos
   await expect(references).toBeVisible();
   await expect(page.getByRole("region", { name: "Policies", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Scope assignments", exact: true })).toBeVisible();
-  await references.getByRole("button", { name: "Add external reference", exact: true }).click();
+  await references.getByRole("button", { name: "Add mapping", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Add external reference", exact: true }).click();
   const refDrawer = page.getByRole("dialog", { name: "Add external reference", exact: true });
   await expect(refDrawer).toBeVisible();
   await expect(refDrawer.getByRole("button", { name: "Save external reference" })).toBeVisible();
