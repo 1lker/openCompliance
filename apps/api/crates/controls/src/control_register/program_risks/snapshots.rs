@@ -563,6 +563,7 @@ async fn freeze_workspace_risks(
                ON (c.workspace_id, c.id) = (item.workspace_id, item.control_id)
              {latest_control}
              WHERE item.workspace_id = $1
+               AND item.cancelled_at IS NULL
              ORDER BY item.risk_id ASC, item.due_on ASC, item.id ASC"
         ),
         latest_control = LATEST_CONTROL_REVISION

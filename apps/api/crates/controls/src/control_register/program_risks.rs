@@ -8,7 +8,7 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, PgConnection, Postgres, Transaction};
+use sqlx::{FromRow, PgConnection, Postgres, Transaction, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
@@ -24,11 +24,12 @@ use crate::{
         undecidable::{Listed, settle},
     },
     errors, limits,
-    people::{PersonRef, person_sql},
+    people::{PersonRef, person_json, person_sql},
     valid_id,
 };
 
 pub mod acceptances;
+pub mod closure;
 pub mod method;
 pub mod revisions;
 pub mod snapshots;
@@ -71,7 +72,7 @@ macro_rules! risk_fields_head {
 }
 
 macro_rules! risk_fields_tail {
-    ($item_filter:expr) => {
+    ($item_filter:expr, $control_filter:expr, $closure_filter:expr) => {
         concat!(
             "
     ), '[]'::jsonb) AS exceptions, ",
@@ -91,16 +92,34 @@ macro_rules! risk_fields_tail {
      ) FROM program_risk_treatment_items item
      WHERE (item.workspace_id, item.risk_id) = (risk.workspace_id, risk.id)",
             $item_filter,
-            ") AS treatment_item_counts"
+            ") AS treatment_item_counts,
+    (SELECT count(*)::bigint
+     FROM risk_treatment_controls link
+     WHERE (link.workspace_id, link.risk_id) = (risk.workspace_id, risk.id)",
+            $control_filter,
+            ") AS treatment_control_count, ",
+            closure::closure_sql!($closure_filter),
+            " AS closure"
         )
     };
 }
 
-const FIELDS: &str = concat!(risk_fields_head!(), risk_fields_tail!(""));
+const FIELDS: &str = concat!(
+    risk_fields_head!(),
+    risk_fields_tail!(
+        " AND item.cancelled_at IS NULL",
+        " AND link.unlinked_at IS NULL",
+        ""
+    )
+);
 const OWNER_ACCEPTED_FIELDS: &str = concat!(
     risk_fields_head!(),
     " AND p.proposed_at <= $4",
-    risk_fields_tail!(" AND item.created_at <= $4")
+    risk_fields_tail!(
+        " AND item.created_at <= $4 AND (item.cancelled_at IS NULL OR item.cancelled_at > $4)",
+        " AND link.linked_at <= $4 AND (link.unlinked_at IS NULL OR link.unlinked_at > $4)",
+        " OR risk.closed_at > $4"
+    )
 );
 const SCOPE_JOIN: &str = "LEFT JOIN LATERAL (
     SELECT jsonb_agg(jsonb_build_object('id', entry.id::text, 'kind', entry.kind, 'name', entry.name)
@@ -256,6 +275,13 @@ struct ProgramRisk {
     #[schema(required = false)]
     #[sqlx(json)]
     treatment_item_counts: TreatmentItemCounts,
+    /// Active (non-unlinked) treatment controls linked to this risk.
+    #[schema(required = false)]
+    treatment_control_count: i64,
+    /// Set while the risk is closed; null when the risk is active.
+    #[schema(required = true)]
+    #[sqlx(json(nullable))]
+    closure: Option<closure::RiskClosure>,
     created_at: DateTime<Utc>,
     created_by_member_id: String,
     revision: i32,
@@ -343,6 +369,113 @@ pub struct ProgramRiskResponse {
     risk: ProgramRisk,
 }
 
+/// Treatment strategy filter on the risk register.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RiskTreatmentFilter {
+    Mitigate,
+    Accept,
+    Avoid,
+    Transfer,
+    NotSet,
+}
+
+impl RiskTreatmentFilter {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Mitigate => "mitigate",
+            Self::Accept => "accept",
+            Self::Avoid => "avoid",
+            Self::Transfer => "transfer",
+            Self::NotSet => "not_set",
+        }
+    }
+}
+
+/// Lifecycle / acceptance status filter on the risk register.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RiskStatusFilter {
+    Open,
+    Closed,
+    Accepted,
+    PendingAcceptance,
+    ReviewDue,
+    NeedsAcceptance,
+}
+
+impl RiskStatusFilter {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Closed => "closed",
+            Self::Accepted => "accepted",
+            Self::PendingAcceptance => "pending_acceptance",
+            Self::ReviewDue => "review_due",
+            Self::NeedsAcceptance => "needs_acceptance",
+        }
+    }
+}
+
+/// Peak inherent rating filter on the risk register.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RiskRatingFilter {
+    High,
+    Medium,
+    Low,
+    NotAssessed,
+}
+
+impl RiskRatingFilter {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::High => "high",
+            Self::Medium => "medium",
+            Self::Low => "low",
+            Self::NotAssessed => "not_assessed",
+        }
+    }
+}
+
+/// Sort order of the risk register page.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RiskSort {
+    /// Newest risks first (by risk ID descending).
+    #[default]
+    Newest,
+    /// Risk title A to Z (case-insensitive), then newest ID first.
+    TitleAsc,
+    /// Risk title Z to A (case-insensitive), then newest ID first.
+    TitleDesc,
+    /// Highest inherent rating first (unassessed last), then newest ID first.
+    RatingDesc,
+    /// Lowest inherent rating first (unassessed last), then newest ID first.
+    RatingAsc,
+}
+
+impl RiskSort {
+    const fn order_sql(self) -> &'static str {
+        match self {
+            Self::Newest => "risk.id DESC",
+            Self::TitleAsc => "lower(snapshot.title) ASC, snapshot.title ASC, risk.id DESC",
+            Self::TitleDesc => "lower(snapshot.title) DESC, snapshot.title DESC, risk.id DESC",
+            Self::RatingDesc => "(CASE snapshot.likelihood WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END \
+                + CASE snapshot.impact WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END) DESC, \
+                CASE snapshot.impact WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END DESC, \
+                CASE snapshot.likelihood WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END DESC, \
+                risk.id DESC",
+            Self::RatingAsc => "(snapshot.likelihood IS NULL AND snapshot.impact IS NULL) ASC, \
+                (CASE snapshot.likelihood WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END \
+                + CASE snapshot.impact WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END) ASC, \
+                CASE snapshot.impact WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END ASC, \
+                CASE snapshot.likelihood WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END ASC, \
+                risk.id DESC",
+        }
+    }
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ProgramRiskPage {
@@ -350,24 +483,41 @@ pub struct ProgramRiskPage {
     risks: Vec<ProgramRisk>,
     #[schema(required = true)]
     next_before: Option<String>,
+    /// Whether another page follows under the active filters and sort.
+    has_more: bool,
+    /// Distinct owners of readable risks in this scope, sorted by display name then ID, for the
+    /// owner filter.
+    owners: Vec<PersonRef>,
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RiskListQuery {
     before: Option<String>,
     q: Option<String>,
+    owner: Option<String>,
+    treatment: Option<RiskTreatmentFilter>,
+    status: Option<RiskStatusFilter>,
+    rating: Option<RiskRatingFilter>,
+    sort: Option<RiskSort>,
+    page: Option<String>,
 }
 
 #[utoipa::path(
     get, path = "/api/program/risks", operation_id = "listProgramRisks",
     params(
-        ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page"),
-        ("q" = Option<String>, Query, description = "Case-insensitive text search across risk title and risk statement")
+        ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page (default newest order only; cannot be combined with page)"),
+        ("q" = Option<String>, Query, description = "Case-insensitive text search across risk title and risk statement"),
+        ("owner" = Option<String>, Query, description = "Only risks whose current revision names this owner"),
+        ("treatment" = inline(Option<RiskTreatmentFilter>), Query, description = "Only risks with this treatment strategy; not_set for risks without a strategy"),
+        ("status" = inline(Option<RiskStatusFilter>), Query, description = "Only risks in this lifecycle or acceptance status"),
+        ("rating" = inline(Option<RiskRatingFilter>), Query, description = "Only risks with this peak inherent rating"),
+        ("sort" = inline(Option<RiskSort>), Query, description = "Order of the page: newest (default), title_asc, title_desc, rating_desc or rating_asc"),
+        ("page" = Option<String>, Query, description = "1-based page number; cannot be combined with before")
     ),
     responses(
-        (status = 200, description = "Up to 30 retained risks readable by the active member, newest first (all workspace risks with program management; owned risks and risks with acceptance proposals with approval; owned risks for other internal members)", body = ProgramRiskPage),
-        (status = 400, description = "Invalid page cursor or search", body = ApiError),
+        (status = 200, description = "Up to 30 retained risks readable by the active member, ordered by sort (newest first by default)", body = ProgramRiskPage),
+        (status = 400, description = "Invalid page cursor, search, filter, sort or page", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role not allowed", body = ApiError),
         (status = 404, description = "Program risks unavailable for this role", body = ApiError),
@@ -382,7 +532,18 @@ pub async fn list(
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let scope = member.risk_read_scope()?;
     let Query(query) = query.map_err(|_| invalid())?;
+    let sort = query.sort.unwrap_or_default();
     let before = query.before.as_deref().map(positive_id).transpose()?;
+    let page = query.page.as_deref().map(positive_id).transpose()?;
+    if before.is_some() && (page.is_some() || sort != RiskSort::Newest) {
+        return Err(invalid());
+    }
+    let offset = match page {
+        Some(number) => (number - 1)
+            .checked_mul(PAGE_SIZE as i64)
+            .ok_or_else(invalid)?,
+        None => 0,
+    };
     let search = query
         .q
         .as_deref()
@@ -392,25 +553,34 @@ pub async fn list(
     {
         return Err(invalid());
     }
+    if query.owner.as_deref().is_some_and(|owner| !valid_id(owner)) {
+        return Err(invalid());
+    }
     let (owner_scope, include_acceptances) = match scope {
         RiskReadScope::Workspace => (None, false),
         RiskReadScope::OwnedOrAcceptance(owner) => (Some(owner), true),
         RiskReadScope::Owned(owner) => (Some(owner), false),
     };
+    let order = sort.order_sql();
+    let acceptance_sql = acceptances::ACCEPTANCE_SQL;
     let mut risks = sqlx::query_as::<_, ProgramRisk>(&format!(
         "SELECT {FIELDS} FROM (
              SELECT risk.id
              FROM program_risks risk
              JOIN LATERAL (
-                 SELECT owner_member_id, title, risk_statement FROM program_risk_snapshots
+                 SELECT revision, owner_member_id, title, risk_statement, likelihood, impact, treatment_strategy
+                 FROM program_risk_snapshots
                  WHERE (workspace_id,risk_id)=(risk.workspace_id,risk.id)
                  ORDER BY revision DESC LIMIT 1
-             ) head ON TRUE
+             ) snapshot ON TRUE
+             CROSS JOIN LATERAL (
+                 SELECT ({acceptance_sql})->>'state' AS state
+             ) acc_state
              WHERE risk.workspace_id=$1
                AND ($2::bigint IS NULL OR risk.id < $2)
                AND (
                    $4::text IS NULL
-                   OR head.owner_member_id = $4
+                   OR snapshot.owner_member_id = $4
                    OR ($5 AND EXISTS (
                        SELECT 1 FROM program_risk_acceptances acceptance
                        WHERE (acceptance.workspace_id, acceptance.risk_id)
@@ -419,10 +589,40 @@ pub async fn list(
                )
                AND (
                    $6::text IS NULL
-                   OR strpos(lower(head.title), lower($6)) > 0
-                   OR strpos(lower(head.risk_statement), lower($6)) > 0
+                   OR strpos(lower(snapshot.title), lower($6)) > 0
+                   OR strpos(lower(snapshot.risk_statement), lower($6)) > 0
                )
-             ORDER BY risk.id DESC LIMIT $3
+               AND ($7::text IS NULL OR snapshot.owner_member_id = $7)
+               AND (
+                   $8::text IS NULL
+                   OR ($8 = 'not_set' AND snapshot.treatment_strategy IS NULL)
+                   OR ($8 <> 'not_set' AND snapshot.treatment_strategy::text = $8)
+               )
+               AND (
+                   $9::text IS NULL
+                   OR ($9 = 'open' AND risk.closed_at IS NULL)
+                   OR ($9 = 'closed' AND risk.closed_at IS NOT NULL)
+                   OR ($9 = 'accepted' AND risk.closed_at IS NULL AND snapshot.treatment_strategy = 'accept' AND acc_state.state = 'approved')
+                   OR ($9 = 'pending_acceptance' AND risk.closed_at IS NULL AND snapshot.treatment_strategy = 'accept' AND acc_state.state = 'pending')
+                   OR ($9 = 'review_due' AND risk.closed_at IS NULL AND snapshot.treatment_strategy = 'accept' AND acc_state.state = 'review_due')
+                   OR ($9 = 'needs_acceptance' AND risk.closed_at IS NULL AND snapshot.treatment_strategy = 'accept'
+                       AND (acc_state.state IS NULL OR acc_state.state IN ('superseded', 'withdrawn', 'rejected', 'lapsed')))
+               )
+               AND (
+                   $10::text IS NULL
+                   OR ($10 = 'high' AND (snapshot.likelihood = 'high' OR snapshot.impact = 'high'))
+                   OR ($10 = 'medium'
+                       AND (snapshot.likelihood = 'medium' OR snapshot.impact = 'medium')
+                       AND COALESCE(snapshot.likelihood::text, '') <> 'high'
+                       AND COALESCE(snapshot.impact::text, '') <> 'high')
+                   OR ($10 = 'low'
+                       AND (snapshot.likelihood = 'low' OR snapshot.impact = 'low')
+                       AND COALESCE(snapshot.likelihood::text, '') NOT IN ('high', 'medium')
+                       AND COALESCE(snapshot.impact::text, '') NOT IN ('high', 'medium'))
+                   OR ($10 = 'not_assessed' AND snapshot.likelihood IS NULL AND snapshot.impact IS NULL)
+               )
+             ORDER BY {order}
+             LIMIT $3 OFFSET $11
          ) page
          JOIN program_risks risk ON (risk.workspace_id,risk.id)=($1,page.id)
          JOIN LATERAL (
@@ -430,7 +630,7 @@ pub async fn list(
              WHERE (workspace_id,risk_id)=(risk.workspace_id,risk.id)
              ORDER BY revision DESC LIMIT 1
          ) snapshot ON TRUE
-         {SCOPE_JOIN} ORDER BY risk.id DESC"
+         {SCOPE_JOIN} ORDER BY {order}"
     ))
     .bind(&member.workspace_id)
     .bind(before)
@@ -438,21 +638,64 @@ pub async fn list(
     .bind(owner_scope)
     .bind(include_acceptances)
     .bind(search)
+    .bind(query.owner.as_deref())
+    .bind(query.treatment.map(RiskTreatmentFilter::as_str))
+    .bind(query.status.map(RiskStatusFilter::as_str))
+    .bind(query.rating.map(RiskRatingFilter::as_str))
+    .bind(offset)
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    let next_before = if risks.len() > PAGE_SIZE {
+    let has_more = risks.len() > PAGE_SIZE;
+    if has_more {
         risks.truncate(PAGE_SIZE);
-        risks.last().map(|risk| risk.id.clone())
-    } else {
-        None
-    };
+    }
+    let next_before = (has_more && sort == RiskSort::Newest)
+        .then(|| risks.last().map(|risk| risk.id.clone()))
+        .flatten();
+    let owners = sqlx::query_scalar::<_, DbJson<PersonRef>>(&format!(
+        "SELECT person FROM (
+             SELECT {owner} AS person
+             FROM (
+                 SELECT DISTINCT head.owner_member_id
+                 FROM program_risks risk
+                 JOIN LATERAL (
+                     SELECT owner_member_id FROM program_risk_snapshots
+                     WHERE (workspace_id,risk_id)=(risk.workspace_id,risk.id)
+                     ORDER BY revision DESC LIMIT 1
+                 ) head ON TRUE
+                 WHERE risk.workspace_id = $1
+                   AND (
+                       $2::text IS NULL
+                       OR head.owner_member_id = $2
+                       OR ($3 AND EXISTS (
+                           SELECT 1 FROM program_risk_acceptances acceptance
+                           WHERE (acceptance.workspace_id, acceptance.risk_id)
+                               = (risk.workspace_id, risk.id)
+                       ))
+                   )
+             ) held
+         ) named
+         ORDER BY lower(named.person->>'displayName') ASC, named.person->>'id' ASC",
+        owner = person_json("$1", "held.owner_member_id"),
+    ))
+    .bind(&member.workspace_id)
+    .bind(owner_scope)
+    .bind(include_acceptances)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .into_iter()
+    .map(|DbJson(person)| person)
+    .collect();
     settle_exceptions(&state, &mut tx, &member.workspace_id, &mut risks).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ProgramRiskPage {
         access: member,
         risks,
         next_before,
+        has_more,
+        owners,
     }))
 }
 
