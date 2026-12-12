@@ -160,13 +160,15 @@ test("keeps search, applicability, owner, review and sort filters in the URL acr
   await expect(page.getByRole("link", { name: dueSoonControl.title })).toBeVisible();
 
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
-  await page.getByRole("combobox", { name: "Sort" }).click();
-  await page.getByRole("option", { name: "Title A–Z", exact: true }).click();
+  await page.getByRole("button", { name: /^Sort: / }).click();
+  await page.getByRole("menuitemradio", { name: "Title A–Z", exact: true }).click();
   await expect(page).toHaveURL(/[?&]sort=title_asc(?:&|$)/);
   expect(requests.at(-1)?.get("sort")).toBe("title_asc");
+  // The order stays readable without opening the menu.
+  await expect(page.getByRole("button", { name: "Sort: Title A–Z", exact: true })).toHaveText("Title A–Z");
 
-  await page.getByRole("combobox", { name: "Sort" }).click();
-  await page.getByRole("option", { name: "Newest", exact: true }).click();
+  await page.getByRole("button", { name: /^Sort: / }).click();
+  await page.getByRole("menuitemradio", { name: "Newest", exact: true }).click();
   await expect(page).toHaveURL(/[?&]sort=newest(?:&|$)/);
   expect(requests.at(-1)?.get("sort")).toBeNull();
 
@@ -174,8 +176,8 @@ test("keeps search, applicability, owner, review and sort filters in the URL acr
   await expect(page).toHaveURL(/[?&]sort=newest(?:&|$)/);
   expect(requests.at(-1)?.get("sort")).toBeNull();
 
-  await page.getByRole("combobox", { name: "Sort" }).click();
-  await page.getByRole("option", { name: "Due first", exact: true }).click();
+  await page.getByRole("button", { name: /^Sort: / }).click();
+  await page.getByRole("menuitemradio", { name: "Due first", exact: true }).click();
   await expect(page).not.toHaveURL(/[?&]sort=/);
   expect(requests.at(-1)?.get("sort")).toBe("next_review_asc");
 });
