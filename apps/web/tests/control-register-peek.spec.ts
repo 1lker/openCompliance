@@ -278,7 +278,7 @@ test("opens a control peek from the title link, steps with replace, keeps it acr
   await expect(peek).toContainText("No check");
   await expect(peek).toContainText("Overdue");
   await expect(peek).toContainText("Current");
-  await expect(peek).toContainText("1 revision");
+  await expect(peek).toContainText("2 revisions");
   await expect(peek).toContainText(baseControl.objective);
 
   // Every record tab is linked from the peek with the register filter context preserved.

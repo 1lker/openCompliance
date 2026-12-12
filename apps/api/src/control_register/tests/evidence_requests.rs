@@ -349,13 +349,30 @@ async fn bulk_evidence_requests_creates_for_selected_controls_and_replays_idempo
             "nextReviewOn": "2028-01-01",
         })
     };
-    let (_, c1) = call(&app, CONTROLS, Some(&manager), Some(make(&workspace, "manager", "bulk-c1", "Control one"))).await;
-    let (_, c2) = call(&app, CONTROLS, Some(&manager), Some(make(&workspace, "manager", "bulk-c2", "Control two"))).await;
+    let (_, c1) = call(
+        &app,
+        CONTROLS,
+        Some(&manager),
+        Some(make(&workspace, "manager", "bulk-c1", "Control one")),
+    )
+    .await;
+    let (_, c2) = call(
+        &app,
+        CONTROLS,
+        Some(&manager),
+        Some(make(&workspace, "manager", "bulk-c2", "Control two")),
+    )
+    .await;
     let (_, foreign_c) = call(
         &app,
         CONTROLS,
         Some(&foreign_op),
-        Some(make(&foreign_workspace, "foreign", "bulk-fc1", "Foreign control")),
+        Some(make(
+            &foreign_workspace,
+            "foreign",
+            "bulk-fc1",
+            "Foreign control",
+        )),
     )
     .await;
     let id1 = c1["control"]["id"].as_str().unwrap().to_owned();

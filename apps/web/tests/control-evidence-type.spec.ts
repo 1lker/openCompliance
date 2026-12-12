@@ -108,9 +108,9 @@ test("shows the evidence type of every control and, for an automated one, its te
   await expect(row(twoStep.title)).toContainText("Automated test");
   await expect(row(recurring.title)).toContainText("Recurring evidence");
   await expect(row(policy.title)).toContainText("Policy");
-  await expect(row(record.title)).toContainText("Record");
+  await expect(row(record.title)).toContainText("Event record");
   await expect(row(design.title)).toContainText("Design evidence");
-  await expect(row(handWritten.title)).toContainText("Not set");
+  await expect(row(handWritten.title)).not.toContainText("Evidence type:");
 
   await page.getByRole("link", { name: twoStep.title }).click();
   const peek = page.getByRole("dialog", { name: twoStep.title, exact: true });

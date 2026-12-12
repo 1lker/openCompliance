@@ -1161,12 +1161,7 @@ async fn listing_controls_filters_by_framework_and_reports_totals_checks_and_cou
     let later_day = utc_day(&pool, 120).await;
 
     let create = |req: &str, title: &str, next_review: &str| {
-        control_payload(
-            &workspace,
-            req,
-            title,
-            json!({"nextReviewOn": next_review}),
-        )
+        control_payload(&workspace, req, title, json!({"nextReviewOn": next_review}))
     };
     let (_, c1_body) = call(
         &app,
@@ -1301,7 +1296,13 @@ async fn listing_controls_filters_by_framework_and_reports_totals_checks_and_cou
     .execute(&pool)
     .await
     .unwrap();
-    let (status, review) = call(&app, &format!("/api/checks/{check_id}/review"), Some(&alice), None).await;
+    let (status, review) = call(
+        &app,
+        &format!("/api/checks/{check_id}/review"),
+        Some(&alice),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{review}");
     let (status, linked) = call(
         &app,
@@ -1337,7 +1338,13 @@ async fn listing_controls_filters_by_framework_and_reports_totals_checks_and_cou
     assert_eq!(status, StatusCode::CREATED, "{req}");
 
     // Unfiltered list: totalCount = 3, active workspace frameworks = [SOC 2], next_review_asc puts overdue c1 first.
-    let (status, all) = call(&app, &format!("{CONTROLS}?sort=next_review_asc"), Some(&alice), None).await;
+    let (status, all) = call(
+        &app,
+        &format!("{CONTROLS}?sort=next_review_asc"),
+        Some(&alice),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{all}");
     assert_eq!(all["totalCount"], 3);
     assert_eq!(
@@ -1384,7 +1391,13 @@ async fn listing_controls_filters_by_framework_and_reports_totals_checks_and_cou
 
     // Inactive pack or foreign workspace pack yields 0 controls.
     for pack in [inactive_pack, foreign_pack] {
-        let (status, empty) = call(&app, &format!("{CONTROLS}?framework={pack}"), Some(&alice), None).await;
+        let (status, empty) = call(
+            &app,
+            &format!("{CONTROLS}?framework={pack}"),
+            Some(&alice),
+            None,
+        )
+        .await;
         assert_eq!(status, StatusCode::OK, "{empty}");
         assert_eq!(empty["totalCount"], 0);
         assert_eq!(empty["controls"], json!([]));
@@ -1392,7 +1405,13 @@ async fn listing_controls_filters_by_framework_and_reports_totals_checks_and_cou
 
     // Malformed framework query parameter returns 400.
     for bad in ["not-a-number", "0", "-5"] {
-        let (status, err) = call(&app, &format!("{CONTROLS}?framework={bad}"), Some(&alice), None).await;
+        let (status, err) = call(
+            &app,
+            &format!("{CONTROLS}?framework={bad}"),
+            Some(&alice),
+            None,
+        )
+        .await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
     }
 }
@@ -1415,7 +1434,13 @@ async fn creating_control_with_review_interval_stores_schedule_and_validates_bou
     assert_eq!(created["control"]["reviewIntervalMonths"], 6);
     let id = created["control"]["id"].as_str().unwrap();
 
-    let (status, reviews) = call(&app, &format!("{CONTROLS}/{id}/reviews"), Some(&alice), None).await;
+    let (status, reviews) = call(
+        &app,
+        &format!("{CONTROLS}/{id}/reviews"),
+        Some(&alice),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{reviews}");
     assert_eq!(reviews["schedule"]["intervalMonths"], 6);
 

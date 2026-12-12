@@ -303,7 +303,7 @@ test("edit drawer names the next revision, uses formatted DateField, and shows A
   await page.goto("/controls/12");
   await page.getByRole("button", { name: "Edit control", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Edit control", exact: true });
-  await expect(form).toContainText(control.title);
+  await expect(form).toContainText(automatedControl.title);
   // DateField formats ISO dates with the shared product date format instead of raw ISO.
   await expect(form.getByLabel("Next review date")).toHaveValue("1 Mar 2027");
   // IAN-325: Applicable control hides Applicability rationale.

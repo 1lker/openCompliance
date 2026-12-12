@@ -496,15 +496,19 @@ export function useControlRegister(
     }
   }
 
-  const shown = useMemo<State>(() => (state.kind === "ready"
-    ? {
+  const shown = useMemo<State>(() => {
+    if (state.kind !== "ready") return state;
+    const filteredControls = state.controls.filter((control) => matchesEvidenceTypeFilter(control, evidenceCadence)
+      && (!applicability || control.applicability === applicability)
+      && (!owner || control.ownerMemberId === owner)
+      && (!needsServerRelist || state.listed.has(listedKey(control)) || state.awaiting.has(listedKey(control))));
+    const removed = state.controls.length - filteredControls.length;
+    return {
       ...state,
-      controls: state.controls.filter((control) => matchesEvidenceTypeFilter(control, evidenceCadence)
-        && (!applicability || control.applicability === applicability)
-        && (!owner || control.ownerMemberId === owner)
-        && (!needsServerRelist || state.listed.has(listedKey(control)) || state.awaiting.has(listedKey(control)))),
-    }
-    : state), [state, evidenceCadence, applicability, owner, needsServerRelist]);
+      controls: filteredControls,
+      totalCount: Math.max(filteredControls.length, state.totalCount - removed),
+    };
+  }, [state, evidenceCadence, applicability, owner, needsServerRelist]);
 
   const findControl = useCallback(
     (id: string | undefined) => {

@@ -4,7 +4,6 @@ import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import type { MyWork, WorkGroup } from "../src/my-work/transport";
 import { routeChecks } from "./support/checkRoutes";
-import { fieldError } from "./support/fields";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 import { notifications } from "./support/toast";

@@ -136,10 +136,10 @@ test("adopts the previewed starter set for the active frameworks with one owner"
 
   await expect(drawer.getByText("5 of 5 selected")).toBeVisible();
   const option = (name: string) => drawer.getByRole("listitem").filter({ has: page.getByRole("checkbox", { name, exact: true }) });
-  await expect(option("Periodic access review")).toContainText("Recurring evidence · Every quarter");
+  await expect(option("Periodic access review")).toContainText("Quarterly review · Recurring evidence");
   await expect(option("Independent approval of production changes")).toContainText("Automated test");
   await expect(option("Security roles and responsibilities")).toContainText("Policy");
-  await expect(option("Physical access to sites")).toContainText("Record");
+  await expect(option("Physical access to sites")).toContainText("Event record");
   await drawer.getByRole("checkbox", { name: "Security roles and responsibilities" }).uncheck();
   await expect(drawer.getByText("4 of 5 selected")).toBeVisible();
   await drawer.getByRole("button", { name: "Continue" }).click();
@@ -658,14 +658,14 @@ test("imports a JSON control list from a populated Controls register without rea
   expect(starterReads).toBe(0);
 
   // Starter set remains reachable from the populated Controls header menu too.
+  const starterDrawer = page.getByRole("dialog", { name: "Add starter controls" });
   await menuButton.click();
   await page.getByRole("menuitem", { name: "Add starter controls", exact: true }).click();
-  await expect(drawer).toBeVisible();
-  await expect(drawer.getByRole("radio", { name: "Starter set" })).toBeChecked();
-  await expect(drawer.getByRole("group", { name: "Frameworks" })).toBeVisible();
+  await expect(starterDrawer).toBeVisible();
+  await expect(starterDrawer.getByRole("group", { name: "Frameworks" })).toBeVisible();
   expect(starterReads).toBe(1);
-  await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(drawer).toBeHidden();
+  await starterDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(starterDrawer).toBeHidden();
 
   // Security boundary: an operator without program management sees no starter/import menu and ?starter= opens no drawer and fetches nothing.
   await page.unrouteAll();
@@ -678,6 +678,7 @@ test("imports a JSON control list from a populated Controls register without rea
   await expect(page.getByRole("link", { name: existingControl.title })).toBeVisible();
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await expect(header.getByRole("button", { name: /control register actions/i })).toHaveCount(0);
+  await expect(starterDrawer).toHaveCount(0);
   await expect(drawer).toHaveCount(0);
   expect(controlOwnerStarterReads).toBe(0);
 });

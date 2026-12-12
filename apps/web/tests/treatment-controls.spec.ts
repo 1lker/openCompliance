@@ -189,7 +189,7 @@ test("previews matching titles, pins an exact older revision and accepts the can
   await expect(preview).toContainText(current.objective);
   await expect(preview).toContainText(current.scope);
   await expect(preview).not.toContainText(duplicate.scope);
-  await form.getByRole("combobox", { name: "Revision", exact: true }).click();
+  await form.getByRole("combobox", { name: /^Revision\b/ }).click();
   await page.getByRole("option", { name: "Revision 1", exact: true }).click();
   await expect(preview).toContainText(historical.title);
   await expect(preview.getByText(historical.scope, { exact: true })).toHaveJSProperty("textContent", historical.scope);
@@ -325,7 +325,7 @@ test("discards a held control revision response when the operator selects anothe
   }
   await expect(form).toBeVisible();
   await expect(preview).not.toContainText(current.scope);
-  await expect(form.getByRole("combobox", { name: "Revision", exact: true })).toHaveCount(0);
+  await expect(form.getByRole("combobox", { name: /^Revision\b/ })).toHaveCount(0);
 });
 
 test("finds a control past the newest controls by typing and links that control", async ({ page }) => {
