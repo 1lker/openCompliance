@@ -264,8 +264,9 @@ test("renders queue states, keeps filters in the URL across reload, and clears f
   await expect(table).toContainText("1 Dec 2026");
   await expect(table).not.toContainText("2026-12-01");
 
-  // Filter via facts strip link to Overdue and verify URL persistence across reload.
-  await page.getByRole("link", { name: /^Overdue:/ }).click();
+  // Filter by the State dropdown to Overdue and verify URL persistence across reload.
+  await page.getByRole("combobox", { name: "Queue state" }).click();
+  await page.getByRole("option", { name: /^Overdue/ }).click();
   await expect(page).toHaveURL(/queueState=overdue/);
   await expect(table).toContainText("DSR-2026-001");
   await expect(table).not.toContainText("DSR-2026-002");
@@ -548,9 +549,11 @@ test("hides due-soon queue controls and retention run when unset, and saves or c
   });
 
   await page.goto("/data-subject-requests");
-  // Without a notification due-soon window, the Due soon fact is absent.
-  await expect(page.getByRole("link", { name: /^Due soon:/ })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /^Overdue:/ })).toBeVisible();
+  // Without a notification due-soon window, the Due soon option is absent.
+  await page.getByRole("combobox", { name: "Queue state" }).click();
+  await expect(page.getByRole("option", { name: /^Due soon/ })).toHaveCount(0);
+  await expect(page.getByRole("option", { name: /^Overdue/ })).toBeVisible();
+  await page.keyboard.press("Escape");
 
   // Without a retention period configured, Run retention anonymization is hidden from the header menu.
   await page.getByRole("button", { name: "More data subject request actions", exact: true }).click();

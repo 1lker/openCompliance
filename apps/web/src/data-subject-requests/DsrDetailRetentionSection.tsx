@@ -405,7 +405,6 @@ export function DsrDetailRetentionSection({
       {showErasureSection && (
         <Region
           title="Evidence erasure and legal basis"
-          description="Remove stored evidence and keep a deletion receipt, or record the legal basis for items that must be kept."
           actions={canExecuteErasure ? (
             <Button
               label="Execute erasure"
@@ -420,7 +419,7 @@ export function DsrDetailRetentionSection({
           <ContentStack>
             {erasureTombstones.length > 0 && (
               <TightStack>
-                <Heading level={3}>Removed evidence receipts</Heading>
+                <Heading level={3} weight="semibold">Removed evidence receipts</Heading>
                 <Rows aria-label="Erasure tombstones">
                   {erasureTombstones.map((tombstone) => (
                     <ListItem
@@ -455,7 +454,7 @@ export function DsrDetailRetentionSection({
 
             {erasureRetainedItems.length > 0 && (
               <TightStack>
-                <Heading level={3}>Retained with recorded legal basis</Heading>
+                <Heading level={3} weight="semibold">Retained with recorded legal basis</Heading>
                 <Rows aria-label="Retained items with legal basis">
                   {erasureRetainedItems.map((item) => {
                     const hasLegalHold = item.holdBlockers.some((blocker) => blocker.kind === "legal_hold");
@@ -498,9 +497,7 @@ export function DsrDetailRetentionSection({
             )}
 
             {erasureTombstones.length === 0 && erasureRetainedItems.length === 0 && (
-              <Text color="secondary">
-                No evidence records have been erased or retained with a legal basis under this request yet.
-              </Text>
+              <Text color="secondary">Nothing erased or retained yet</Text>
             )}
           </ContentStack>
 
@@ -548,16 +545,13 @@ export function DsrDetailRetentionSection({
                 <StatusMark form="plain" label="Active request" />
               )}
             </MetadataListItem>
-            <MetadataListItem label="Deadline audit trail">
-              Kept permanently
-            </MetadataListItem>
             <MetadataListItem label={request.anonymisedAt ? "Anonymized by" : "Logged by"}>
               <Person person={request.anonymisedAt ? request.anonymisedBy : request.createdBy} />
             </MetadataListItem>
           </Facts>
 
           <TightStack>
-            <Heading level={3}>Audit timeline</Heading>
+            <Heading level={3} weight="semibold">Audit timeline</Heading>
             {currentCursor !== null && eventsQuery.isError && (
               <PageFailure
                 kind="refresh"

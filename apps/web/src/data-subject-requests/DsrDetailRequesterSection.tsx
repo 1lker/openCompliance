@@ -3,7 +3,7 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
-import { Actions, ContentStack, Facts, MachineText, Region, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, Region, TightStack } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
 import {
   hasIdentifyingValues,
@@ -49,9 +49,6 @@ export function DsrDetailRequesterSection({
     <Region title="Requester and identity verification" meta={meta} actions={actions}>
       <ContentStack>
         <Facts placement="page">
-          <MetadataListItem label="Requester reference">
-            <MachineText>{request.requesterRef}</MachineText>
-          </MetadataListItem>
           <MetadataListItem label="Requester category">
             {requesterTypeLabel(request.requesterType)}
           </MetadataListItem>
@@ -69,7 +66,7 @@ export function DsrDetailRequesterSection({
         </Facts>
 
         <TightStack>
-          <Heading level={3}>Restricted identifying details</Heading>
+          <Heading level={3} weight="semibold">Restricted identifying details</Heading>
           {request.anonymisedAt ? (
             <Text color="secondary">
               Identifying details were permanently anonymized on <DateText value={request.anonymisedAt} withTime />.

@@ -1,7 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -12,12 +11,10 @@ import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from "@t
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { myWorkKeys } from "../my-work/queries";
-import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
-  Facts,
   FilterBar,
   InlineFact,
   InlineFacts,
@@ -29,8 +26,8 @@ import {
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { OwnerField } from "../ui/people/OwnerField";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
+import { Person } from "../ui/Person";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { dsrKeys, hasPrivacyAccess, listDataSubjectRequests } from "./api";
@@ -50,7 +47,6 @@ import {
   DSR_QUEUE_STATES,
   DSR_RIGHT_TYPES,
   DSR_VERIFICATION_STATUSES,
-  DSR_VIEW_DESCRIPTION,
   dsrDisplayTitle,
   dsrFullTitle,
   intakeChannelLabel,
@@ -63,7 +59,6 @@ import {
   verificationStatusLabel,
   type DsrPrimaryActionKind,
 } from "./format";
-import { useDsrOwnerSave } from "./ownerSave";
 import {
   buildDsrSearch,
   dsrApiQuery,
@@ -74,13 +69,12 @@ import {
   hasActiveDsrFilters,
   parseDsrRoute,
 } from "./route";
-import { DsrDeadlineText, DsrQueueStateText, DsrVerificationText } from "./DsrStatus";
+import { DsrDeadlineText, DsrQueueStateText } from "./DsrStatus";
 import type {
   DataSubjectRequestDetail,
   DataSubjectRequestDetailResponse,
   DataSubjectRequestPage,
   DataSubjectRequestSummary,
-  DsrCounts,
   DsrListFilters,
   DsrOutcome,
   DsrQueueState,
@@ -128,55 +122,6 @@ function latestCachedDsrPage(
   };
 }
 
-/** Unframed multi-column facts strip (<= 5 items) aligned on the left content line per Astryx `table-page`. */
-function DsrFactsStrip({
-  counts,
-  filters,
-  hasDueSoonWindow,
-  onSelectQueueState,
-}: {
-  counts: DsrCounts;
-  filters: DsrListFilters;
-  hasDueSoonWindow: boolean;
-  onSelectQueueState: (state: DsrQueueState) => void;
-}) {
-  const items: Array<{ state: DsrQueueState; label: string; count: number }> = [
-    { state: "overdue", label: "Overdue", count: counts.overdue },
-    ...(hasDueSoonWindow ? [{ state: "due_soon" as const, label: "Due soon", count: counts.dueSoon }] : []),
-    { state: "on_track", label: "On track", count: counts.onTrack },
-    { state: "closed_on_time", label: "Closed on time", count: counts.closedOnTime },
-    { state: "closed_late", label: "Closed late", count: counts.closedLate },
-  ];
-
-  return (
-    <Facts placement="page" aria-label="Request deadline summary">
-      {items.map(({ state, label, count }) => {
-        const active = filters.queueState === state;
-        return (
-          <MetadataListItem key={state} label={label}>
-            <Link
-              href={dsrListHref({ ...filters, queueState: active ? "" : state })}
-              aria-label={`${label}: ${requestCountLabel(count)}`}
-              aria-current={active ? "true" : undefined}
-              color="primary"
-              weight={active ? "semibold" : undefined}
-              onClick={(event) => {
-                if (!isPlainLinkClick(event)) return;
-                event.preventDefault();
-                onSelectQueueState(state);
-              }}
-            >
-              <Text as="span" color="inherit" hasTabularNumbers weight={active ? "semibold" : undefined}>
-                {count}
-              </Text>
-            </Link>
-          </MetadataListItem>
-        );
-      })}
-    </Facts>
-  );
-}
-
 /**
  * DESIGN.md Pattern 1 (Register list and record detail):
  * Data subject requests register with URL-persisted filters, cursor paging, `PeekPanel` peek,
@@ -193,7 +138,6 @@ export function DataSubjectRequestsPage({
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const wide = !useIsCompact();
   const queryClient = useQueryClient();
   const toast = useActionToast();
 
@@ -270,19 +214,6 @@ export function DataSubjectRequestsPage({
   const requests = page?.requests ?? [];
   const canManage = page ? page.canManage : hasPrivacyAccess(access);
   const canReadRequesterDetails = page ? page.canReadRequesterDetails : hasPrivacyAccess(access);
-  const ownerSave = useDsrOwnerSave(access);
-  // The owner of an open request changes where the record's own "Change owner" would: managers, before closing.
-  const ownerField = (row: DataSubjectRequestSummary, size?: "supporting") => (
-    <OwnerField
-      access={access}
-      owner={row.owner}
-      canChange={canManage && !isDsrClosed(row)}
-      onSave={(memberId) => ownerSave.save(row.id, memberId)}
-      onReload={() => ownerSave.reload(row.id)}
-      size={size}
-      onAuthFailure={onAccessChange}
-    />
-  );
   const filtered = hasActiveDsrFilters(filters);
 
   const navigateRoute = useCallback(
@@ -343,16 +274,33 @@ export function DataSubjectRequestsPage({
     : undefined;
 
   const countMeta = page
-    ? `${requests.length === page.total ? requestCountLabel(page.total) : `${requests.length} of ${requestCountLabel(page.total)}`} · newest first`
+    ? [
+      requests.length === page.total ? requestCountLabel(page.total) : `${requests.length} of ${requestCountLabel(page.total)}`,
+      ...(page.counts.overdue > 0 ? [`${page.counts.overdue} overdue`] : []),
+      "newest first",
+    ].join(" · ")
     : undefined;
 
   const hasDueSoonWindow = page ? page.settings.dueSoonDays !== null : false;
   const retentionConfigured = page ? page.settings.retentionDays !== null : false;
 
   const queueFilterOptions = useMemo(() => {
-    if (hasDueSoonWindow || filters.queueState === "due_soon") return QUEUE_FILTER_OPTIONS;
-    return QUEUE_FILTER_OPTIONS.filter((option) => option.value !== "due_soon");
-  }, [filters.queueState, hasDueSoonWindow]);
+    const counts = page?.counts;
+    const countFor: Record<DsrQueueState, number | null> = {
+      overdue: counts?.overdue ?? null,
+      due_soon: counts?.dueSoon ?? null,
+      on_track: counts?.onTrack ?? null,
+      closed_on_time: counts?.closedOnTime ?? null,
+      closed_late: counts?.closedLate ?? null,
+    };
+    const visible = hasDueSoonWindow || filters.queueState === "due_soon"
+      ? QUEUE_FILTER_OPTIONS
+      : QUEUE_FILTER_OPTIONS.filter((option) => option.value !== "due_soon");
+    return visible.map((option) => {
+      const count = countFor[option.value];
+      return count === null ? option : { ...option, label: `${option.label} · ${count}` };
+    });
+  }, [filters.queueState, hasDueSoonWindow, page?.counts]);
 
   const headerMenuItems = canManage && page
     ? [
@@ -369,6 +317,15 @@ export function DataSubjectRequestsPage({
         : []),
     ]
     : [];
+
+  const requestMeta = (row: DataSubjectRequestSummary) => (
+    <InlineFacts>
+      <InlineFact>{processingRoleLabel(row.processingRole)}</InlineFact>
+      <InlineFact>{intakeChannelLabel(row.intakeChannel)}</InlineFact>
+      <InlineFact>Received <DateText value={row.receivedOn} /></InlineFact>
+      <InlineFact>{verificationStatusLabel(row.identityVerificationStatus)}</InlineFact>
+    </InlineFacts>
+  );
 
   const narrowColumns: TableColumn<DataSubjectRequestSummary>[] = [
     {
@@ -390,14 +347,14 @@ export function DataSubjectRequestsPage({
           >
             {dsrDisplayTitle(row)}
           </Link>
+          {requestMeta(row)}
           <InlineRow>
-            {ownerField(row, "supporting")}
+            <DsrQueueStateText state={row.queueState} clockPaused={row.clockPaused} />
             <InlineFacts>
               <InlineFact>Due <DateText value={row.effectiveDueOn} /></InlineFact>
-              <InlineFact>{verificationStatusLabel(row.identityVerificationStatus)}</InlineFact>
+              <InlineFact><Person person={row.owner} size="supporting" inline /></InlineFact>
             </InlineFacts>
           </InlineRow>
-          <DsrQueueStateText state={row.queueState} clockPaused={row.clockPaused} />
         </ItemLines>
       ),
     },
@@ -423,17 +380,7 @@ export function DataSubjectRequestsPage({
           >
             {dsrDisplayTitle(row)}
           </Link>
-          <InlineFacts>
-            <InlineFact>{processingRoleLabel(row.processingRole)}</InlineFact>
-            <InlineFact>{intakeChannelLabel(row.intakeChannel)}</InlineFact>
-            <InlineFact>Received <DateText value={row.receivedOn} /></InlineFact>
-            {!wide && (
-              <InlineFact>Verification: {verificationStatusLabel(row.identityVerificationStatus)}</InlineFact>
-            )}
-          </InlineFacts>
-          {row.summary && (
-            <Text color="secondary">{row.summary}</Text>
-          )}
+          {requestMeta(row)}
         </ItemLines>
       ),
     },
@@ -441,7 +388,7 @@ export function DataSubjectRequestsPage({
       key: "owner",
       header: "Owner",
       width: proportional(1.1, { minWidth: 0 }),
-      renderCell: (row) => ownerField(row),
+      renderCell: (row) => <Person person={row.owner} />,
     },
     {
       key: "queueState",
@@ -455,16 +402,6 @@ export function DataSubjectRequestsPage({
       width: proportional(1.1, { minWidth: 0 }),
       renderCell: (row) => <DsrDeadlineText request={row} />,
     },
-    ...(wide
-      ? [{
-        key: "verification",
-        header: "Verification",
-        width: proportional(1.2, { minWidth: 0 }),
-        renderCell: (row: DataSubjectRequestSummary) => (
-          <DsrVerificationText status={row.identityVerificationStatus} />
-        ),
-      }]
-      : []),
   ];
 
   const notice = listQuery.isError && !scopeError ? (
@@ -486,17 +423,6 @@ export function DataSubjectRequestsPage({
         onRetry={() => void listQuery.refetch()}
       />
     )
-  ) : undefined;
-
-  const facts = page ? (
-    <DsrFactsStrip
-      counts={page.counts}
-      filters={filters}
-      hasDueSoonWindow={hasDueSoonWindow}
-      onSelectQueueState={(state) =>
-        updateFilter("queueState", filters.queueState === state ? "" : state)
-      }
-    />
   ) : undefined;
 
   const closePeekAction = useCallback(() => {
@@ -708,13 +634,6 @@ export function DataSubjectRequestsPage({
     <Page
       type="register"
       title="Data subject requests"
-      description={
-        access.role === "reviewer"
-          ? "Pseudonymized data subject requests selected for your open audit engagements."
-          : canManage
-            ? DSR_VIEW_DESCRIPTION
-            : "Track statutory deadlines and export pseudonymized proof for GDPR rights requests."
-      }
       primaryAction={
         canManage ? (
           <Button
@@ -739,7 +658,6 @@ export function DataSubjectRequestsPage({
       )}
       toolbar={toolbar}
       notice={notice}
-      facts={facts}
       overlays={overlays}
     >
       {!page && listQuery.isPending ? (
