@@ -185,7 +185,7 @@ test("at 1440 px /tests returns to wide columns when active frameworks load and 
   });
 
   await page.route(/\/api\/test-catalog(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, entries: [entry], unknownRules: [] } }),
+    route.fulfill({ json: { access: operator, entries: [entry], unknown: [] } }),
   );
   await page.route(/\/api\/test-catalog\/custom-rules(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, rules: [], total: 0 } }),

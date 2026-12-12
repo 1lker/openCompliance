@@ -506,7 +506,7 @@ test("retires an entry from its detail with a required reason and lists open req
   const retiringRow = table.getByRole("row").filter({ hasText: environment.name });
   await expect(retiringRow).toContainText("Retires on");
   await expect(retiringRow.locator(".oc-status-badge", { hasText: "Retires on" }).locator("time")).toHaveCount(0);
-  await expect(retiringRow.locator('[data-status-form="progress"] time')).toHaveCount(1);
+  await expect(retiringRow.locator('[data-status-form="plain"] time')).toHaveCount(1);
 
   await page.getByRole("combobox", { name: /^Show/ }).click();
   await page.getByRole("option", { name: "Retired", exact: true }).click();
