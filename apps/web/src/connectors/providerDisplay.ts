@@ -268,6 +268,12 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     category: "security",
     setup: { href: workspaceHref("snyk"), label: "Open Snyk", guideAnchor: "snyk-setup" },
   },
+  sophos_central: {
+    label: "Sophos Central",
+    resources: "Endpoints",
+    category: "security",
+    setup: { href: null, label: "Open setup guide", guideAnchor: "sophos-central-setup" },
+  },
   people_joins: {
     label: "People joins",
     resources: "HR roster, screening and training imports",

@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 65,
+  "version": 66,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -3839,7 +3839,8 @@
         "crowdstrike-falcon-sensor-coverage@1",
         "crowdstrike-falcon-edr-telemetry-coverage@1",
         "crowdstrike-falcon-sensor-uninstall-protection@1",
-        "microsoft-defender-endpoint-sensor-coverage@1"
+        "microsoft-defender-endpoint-sensor-coverage@1",
+        "sophos-central-sensor-coverage@1"
       ],
       "mappings": [
         {

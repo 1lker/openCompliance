@@ -227,6 +227,10 @@ async fn only_an_operator_reads_the_setup_check_for_its_own_workspace() {
         status_of(&own, "snyk_connection"),
         ("skipped", "not_enabled")
     );
+    assert_eq!(
+        status_of(&own, "sophos_central_connection"),
+        ("skipped", "not_enabled")
+    );
     assert_eq!(status_of(&own, "tls_certificate").0, "skipped");
     assert_eq!(status_of(&own, "clock_skew").0, "ok");
     assert_eq!(own["ready"], true);
@@ -366,6 +370,7 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        sophos_central: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -607,6 +612,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
+            sophos_central: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -650,6 +656,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        sophos_central: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -989,6 +996,7 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
+            sophos_central: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1032,6 +1040,7 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        sophos_central: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1230,6 +1239,7 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
+            sophos_central: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1273,6 +1283,7 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        sophos_central: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1425,6 +1436,7 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
+            sophos_central: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1468,6 +1480,7 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        sophos_central: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1618,6 +1631,7 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
+            sophos_central: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1661,6 +1675,7 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        sophos_central: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1807,6 +1822,7 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
+            sophos_central: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1850,6 +1866,7 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        sophos_central: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -2011,6 +2028,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
             jira: live::jira::load_with(&policy, true, find(&jira_entries)),
             linear: live::linear::load_with(&policy, true, find(&linear_entries)),
             snyk: ConnectorSetup::Disabled,
+            sophos_central: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -2054,6 +2072,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        sophos_central: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -2208,6 +2227,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
                     .find_map(|(name, value)| (*name == key).then(|| (*value).to_owned()))
             }),
             snyk: ConnectorSetup::Disabled,
+            sophos_central: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -2376,6 +2396,7 @@ async fn snyk_setup_check_probes_scope_to_workspace_and_never_leak_secrets() {
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             snyk,
+            sophos_central: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -2436,4 +2457,151 @@ async fn snyk_setup_check_probes_scope_to_workspace_and_never_leak_secrets() {
     let own_text = own_json.to_string();
     assert!(!own_text.contains(snyk_secret));
     assert!(!own_text.contains(snyk_file.to_str().unwrap()));
+}
+
+#[tokio::test]
+async fn sophos_central_setup_check_probes_scope_to_workspace_and_never_leak_secrets() {
+    let url = crate::test_support::test_database_url();
+    let other_workspace = format!(
+        "sophos-setup-other-{}",
+        Utc::now().timestamp_nanos_opt().unwrap()
+    );
+    let _temp = ScratchDatabase::run_scratch(&url, "oc_setup_sophos", |pool| async move {
+        MIGRATOR.run(&pool).await.unwrap();
+        let (workspace, member, _role) = crate::access::tests::seed_workspace_and_member(
+            &pool,
+            "priya",
+            crate::access::Role::Operator,
+        )
+        .await;
+        crate::access::tests::seed_named_workspace(&pool, &other_workspace, "Other Corp").await;
+        let state = app_state(pool.clone()).await;
+        let headers = signed_in_headers(&pool, &state, &workspace, &member).await;
+        let dir = tempfile::tempdir().unwrap();
+        let secret_file = dir.path().join("sophos-secret");
+        let secret_sentinel = "sophos-setup-sentinel-secret-never-print";
+        std::fs::write(&secret_file, format!("{secret_sentinel}\n")).unwrap();
+        let policy = state.access.clone();
+        let make_target = |owner_workspace: Option<&str>| {
+            let sophos_central = match owner_workspace {
+                Some(owner) => {
+                    let entries = [
+                        ("OPEN_COMPLIANCE_SOPHOS_CENTRAL_WORKSPACE", owner.to_owned()),
+                        (
+                            "OPEN_COMPLIANCE_SOPHOS_CENTRAL_CLIENT_ID",
+                            "client-id-1".to_owned(),
+                        ),
+                        (
+                            "OPEN_COMPLIANCE_SOPHOS_CENTRAL_CLIENT_SECRET_FILE",
+                            secret_file.to_str().unwrap().to_owned(),
+                        ),
+                    ];
+                    live::sophos_central::load_with(&policy, true, move |key| {
+                        entries
+                            .iter()
+                            .find_map(|(k, v)| (*k == key).then(|| v.clone()))
+                    })
+                }
+                None => ConnectorSetup::Disabled,
+            };
+            live::Target {
+                origin: "https://compliance.example.com".to_owned(),
+                public_demo: false,
+                oidc: live::Setup::Disabled,
+                github: live::Setup::Disabled,
+                google: live::Setup::Disabled,
+                google_cloud: live::Setup::Disabled,
+                aws: Ok(None),
+                prowler_workspace: live::Setup::Disabled,
+                azure: live::Setup::Disabled,
+                entra: ConnectorSetup::Disabled,
+                okta: ConnectorSetup::Disabled,
+                rippling: ConnectorSetup::Disabled,
+                jumpcloud: ConnectorSetup::Disabled,
+                supabase: ConnectorSetup::Disabled,
+                vercel: ConnectorSetup::Disabled,
+                cloudflare: ConnectorSetup::Disabled,
+                netlify: ConnectorSetup::Disabled,
+                heroku: ConnectorSetup::Disabled,
+                render: ConnectorSetup::Disabled,
+                digitalocean: ConnectorSetup::Disabled,
+                mongodb_atlas: ConnectorSetup::Disabled,
+                intune: ConnectorSetup::Disabled,
+                jamf_pro: ConnectorSetup::Disabled,
+                kandji: ConnectorSetup::Disabled,
+                azure_devops: ConnectorSetup::Disabled,
+                bitbucket: ConnectorSetup::Disabled,
+                gitlab: ConnectorSetup::Disabled,
+                crowdstrike_falcon: ConnectorSetup::Disabled,
+                microsoft_defender_endpoint: ConnectorSetup::Disabled,
+                datadog: ConnectorSetup::Disabled,
+                knowbe4: ConnectorSetup::Disabled,
+                onepassword: ConnectorSetup::Disabled,
+                pagerduty: ConnectorSetup::Disabled,
+                bamboohr: ConnectorSetup::Disabled,
+                deel: ConnectorSetup::Disabled,
+                jira: ConnectorSetup::Disabled,
+                linear: ConnectorSetup::Disabled,
+                snyk: ConnectorSetup::Disabled,
+                sophos_central,
+                evidence_directory: None,
+                thresholds: Thresholds::from_environment(),
+            }
+        };
+        let serve = |target| {
+            route_guard_app::serving(
+                &state.access,
+                Method::GET,
+                "/workspace/setup-check",
+                check(&state, &headers, target),
+            )
+        };
+
+        let disabled = make_target(None);
+        let other = make_target(Some(&other_workspace));
+        let Ok(without) = serve(&disabled).await else {
+            panic!("operator reads setup check");
+        };
+        let Ok(with_other) = serve(&other).await else {
+            panic!("operator reads setup check");
+        };
+        let probe = |report: &SetupCheck| {
+            serde_json::to_value(
+                report
+                    .probes
+                    .iter()
+                    .find(|probe| probe.id == ProbeId::SophosCentralConnection)
+                    .unwrap(),
+            )
+            .unwrap()
+        };
+        assert_eq!(probe(&with_other), probe(&without));
+        assert!(
+            !with_other
+                .probes
+                .iter()
+                .any(|probe| probe.id == ProbeId::SophosCentralWorkspace)
+        );
+        let other_text = serde_json::to_value(&with_other).unwrap().to_string();
+        assert!(!other_text.contains(&other_workspace));
+        assert!(!other_text.contains(secret_sentinel));
+
+        let own = make_target(Some(&workspace));
+        let Ok(with_own) = serve(&own).await else {
+            panic!("operator reads setup check");
+        };
+        let own_json = serde_json::to_value(&with_own).unwrap();
+        assert_eq!(
+            status_of(&own_json, "sophos_central_connection"),
+            ("ok", "configured")
+        );
+        assert_eq!(
+            status_of(&own_json, "sophos_central_workspace"),
+            ("ok", "workspace_exists")
+        );
+        let own_text = own_json.to_string();
+        assert!(!own_text.contains(secret_sentinel));
+        assert!(!own_text.contains(secret_file.to_str().unwrap()));
+    })
+    .await;
 }

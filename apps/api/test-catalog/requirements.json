@@ -20003,6 +20003,38 @@
       ]
     },
     {
+      "rule": "sophos-central-sensor-coverage",
+      "source": {
+        "file": "docs/connector-setup.md",
+        "test": "sophos-central-sensor-coverage"
+      },
+      "review": "Evidences that every in-scope managed computer on the workspace's device roster matches a Sophos Central endpoint (GET /endpoint/v1/endpoints) reporting health.overall good within the operator's last-seen window. Directly evidences endpoint protection deployment and central health monitoring (CC6.8, A.8.1, A.8.7, 3.1.5.1) and omits signature-currency and active-engine clauses.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.8"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.1",
+            "A.8.7"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.5.1"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "supabase-auth-mfa-enabled",
       "source": {
         "file": "tests-supabase.json",

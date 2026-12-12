@@ -60,6 +60,7 @@ pub(crate) mod pagerduty;
 pub(crate) mod render;
 pub(crate) mod rippling;
 pub(crate) mod snyk;
+pub(crate) mod sophos_central;
 pub(crate) mod supabase;
 mod tls;
 pub(crate) mod vercel;
@@ -152,6 +153,8 @@ pub(crate) enum ProbeId {
     LinearWorkspace,
     SnykConnection,
     SnykWorkspace,
+    SophosCentralConnection,
+    SophosCentralWorkspace,
     TlsCertificate,
     EvidenceDirectory,
     ClockSkew,
@@ -370,6 +373,8 @@ pub(crate) struct Target {
     pub(crate) jira: ConnectorSetup<Arc<crate::jira::Config>, jira::Issue>,
     pub(crate) linear: ConnectorSetup<Arc<crate::linear::Config>, linear::Issue>,
     pub(crate) snyk: ConnectorSetup<Arc<crate::snyk::Config>, snyk::Issue>,
+    pub(crate) sophos_central:
+        ConnectorSetup<Arc<crate::sophos_central::Config>, sophos_central::Issue>,
     pub(crate) evidence_directory: Option<PathBuf>,
     pub(crate) thresholds: Thresholds,
 }
@@ -420,6 +425,7 @@ impl Target {
             jira: jira::load(policy, shared_oidc),
             linear: linear::load(policy, shared_oidc),
             snyk: snyk::load(policy, shared_oidc),
+            sophos_central: sophos_central::load(policy, shared_oidc),
             evidence_directory: setting("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY").map(PathBuf::from),
             thresholds: Thresholds::from_environment(),
         }
@@ -515,6 +521,7 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         jira,
         linear,
         snyk,
+        sophos_central,
         tls,
         evidence,
         clock,
@@ -566,6 +573,7 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         jira::probes(&target.jira, scope),
         linear::probes(&target.linear, scope),
         snyk::probes(&target.snyk, scope),
+        sophos_central::probes(&target.sophos_central, scope),
         tls::certificate(&target.origin, target.thresholds.tls_warning_days),
         evidence::directory(
             target.evidence_directory.as_deref(),
@@ -612,6 +620,7 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
     probes.extend(jira);
     probes.extend(linear);
     probes.extend(snyk);
+    probes.extend(sophos_central);
     probes.extend(workspaces);
     probes.push(evidence);
     probes.push(clock);

@@ -446,7 +446,13 @@ impl TestHarness {
             &workspace,
             crate::snyk::Region::Us01,
             Some(crate::snyk::test_support::ORG_NORTHWIND_ID),
+            synthetic_origin.clone(),
+            secret_path.clone(),
+        )))
+        .layer(Extension(crate::sophos_central::Config::fixture(
+            &workspace,
             synthetic_origin,
+            crate::sophos_central::test_support::CLIENT_ID,
             secret_path,
         )));
 

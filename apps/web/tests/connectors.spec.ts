@@ -1400,7 +1400,7 @@ test("the public demo operator opens Connectors, sees every connector as not ena
   await page.goto("/?view=connectors");
   await expect(page.getByRole("heading", { name: "Connectors", level: 1 })).toBeVisible();
   const links = page.getByRole("table", { name: "Connectors" }).getByRole("row").getByRole("link");
-  await expect(links).toHaveCount(contractProviders.length - 1);
+  await expect(links).toHaveCount(contractProviders.length - 2);
   await expect(page.getByRole("table", { name: "Connectors" }).getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
   await expect(page.getByText("No server-configured connectors are enabled on this server yet.", { exact: false })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Actions for|^Validate/ })).toHaveCount(0);
