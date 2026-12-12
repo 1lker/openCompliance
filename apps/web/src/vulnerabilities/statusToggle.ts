@@ -1,6 +1,6 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { WorkspaceAccess } from "../api";
+import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
@@ -31,19 +31,66 @@ export function editablePayloadFrom(vulnerability: Vulnerability): UpdateVulnera
   };
 }
 
+interface FreshnessCandidate {
+  vulnerability: Vulnerability;
+  updatedAtMs: number;
+  dataUpdatedAt: number;
+  invalidated: boolean;
+}
+
+function parseUpdatedAt(value: string): number {
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : Number.NEGATIVE_INFINITY;
+}
+
+function isFresherCandidate(candidate: FreshnessCandidate, current: FreshnessCandidate): boolean {
+  if (candidate.updatedAtMs !== current.updatedAtMs) {
+    return candidate.updatedAtMs > current.updatedAtMs;
+  }
+  if (candidate.dataUpdatedAt !== current.dataUpdatedAt) {
+    return candidate.dataUpdatedAt > current.dataUpdatedAt;
+  }
+  return !candidate.invalidated && current.invalidated;
+}
+
 function freshestVulnerability(
   queryClient: QueryClient,
   access: WorkspaceAccess,
   fallback: Vulnerability,
 ): Vulnerability {
-  const detail = queryClient.getQueryData<VulnerabilityDetail>(vulnerabilityKeys.detail(access, fallback.id));
-  if (detail?.vulnerability) return detail.vulnerability;
-  const lists = queryClient.getQueriesData<VulnerabilityListPage>({ queryKey: vulnerabilityKeys.lists(access) });
-  for (const [, page] of lists) {
-    const match = page?.vulnerabilities.find((item) => item.id === fallback.id);
-    if (match) return match;
+  let best: FreshnessCandidate = {
+    vulnerability: fallback,
+    updatedAtMs: parseUpdatedAt(fallback.updatedAt),
+    dataUpdatedAt: -1,
+    invalidated: true,
+  };
+
+  const consider = (vulnerability: Vulnerability, dataUpdatedAt: number, invalidated: boolean) => {
+    const candidate: FreshnessCandidate = {
+      vulnerability,
+      updatedAtMs: parseUpdatedAt(vulnerability.updatedAt),
+      dataUpdatedAt,
+      invalidated,
+    };
+    if (isFresherCandidate(candidate, best)) {
+      best = candidate;
+    }
+  };
+
+  const detailState = queryClient.getQueryState<VulnerabilityDetail>(vulnerabilityKeys.detail(access, fallback.id));
+  if (detailState?.data?.vulnerability) {
+    consider(detailState.data.vulnerability, detailState.dataUpdatedAt, detailState.isInvalidated);
   }
-  return fallback;
+
+  for (const entry of queryClient.getQueryCache().findAll({ queryKey: vulnerabilityKeys.lists(access) })) {
+    const page = entry.state.data as VulnerabilityListPage | undefined;
+    const match = page?.vulnerabilities.find((item) => item.id === fallback.id);
+    if (match) {
+      consider(match, entry.state.dataUpdatedAt, entry.state.isInvalidated);
+    }
+  }
+
+  return best.vulnerability;
 }
 
 function statusToastMessage(status: VulnerabilityEditableStatus): string {
@@ -53,15 +100,19 @@ function statusToastMessage(status: VulnerabilityEditableStatus): string {
 /**
  * Immediate work-status toggle (`open` <-> `in_progress`) with an Undo toast (DESIGN.md §1.8).
  * Reads the freshest cached record before writing so concurrent edits (such as owner saves) survive Undo,
- * guards against overlapping writes per vulnerability ID, and hands auth/scope failures to the shared boundary.
+ * guards against overlapping writes per vulnerability ID, hands 401/403 errors to `useQuerySessionScope`,
+ * and re-checks access via `onAccessChange` on `ControlScopeError`.
  */
 export function useVulnerabilityStatusToggle(
   access: WorkspaceAccess,
+  onAccessChange: (error?: ApiError) => void,
   onUpdated?: (vulnerability: Vulnerability) => void,
 ) {
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const { mutateAsync } = useVulnerabilityMutations(access).update;
+  const onAccessChangeRef = useRef(onAccessChange);
+  onAccessChangeRef.current = onAccessChange;
   const onUpdatedRef = useRef(onUpdated);
   onUpdatedRef.current = onUpdated;
 
@@ -130,7 +181,14 @@ export function useVulnerabilityStatusToggle(
       }
     } catch (failure) {
       if (!mountedRef.current) return;
-      if (isAuthError(failure) || failure instanceof ControlScopeError) return;
+      if (isAuthError(failure)) return;
+      if (failure instanceof ControlScopeError) {
+        toast.failed(
+          vulnerabilityErrorMessage("session_binding_mismatch", "Your session changed. Reload and try again."),
+        );
+        onAccessChangeRef.current();
+        return;
+      }
       const code = vulnerabilityFailureCode(failure);
       if (code === "vulnerability_not_open" || code === "not_found" || isNotFoundError(failure)) {
         reload(latest.id);

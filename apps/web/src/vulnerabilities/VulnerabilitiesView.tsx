@@ -205,7 +205,7 @@ export default function VulnerabilitiesView({
   ].filter(Boolean).length;
   const fromSearch = useMemo(() => serializeRegisterFrom(route), [route]);
   const ownerSave = useVulnerabilityOwnerSave(access);
-  const statusToggle = useVulnerabilityStatusToggle(access, (updated) => {
+  const statusToggle = useVulnerabilityStatusToggle(access, onAccessChange, (updated) => {
     markSaved(updated.id);
     list.patchVulnerabilityInLists(updated);
     list.invalidateLists();
