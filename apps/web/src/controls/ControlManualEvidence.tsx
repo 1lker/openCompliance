@@ -105,8 +105,9 @@ export default function ControlManualEvidence({
               <InlineRow>
                 <MemberPerson person={item.submittedBy} secondary="Submitted by" inline />
                 <InlineFacts
+                  separator="space"
                   items={[
-                    `Control revision ${item.controlRevision}`,
+                    <Text key="rev" as="span" type="supporting">Control revision {item.controlRevision}</Text>,
                     <EvidenceDates key="dates" evidence={item} />,
                   ]}
                 />

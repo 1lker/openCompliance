@@ -15,10 +15,11 @@ export default function ManualEvidenceMetadata({ evidence, canDownload }: { evid
       <TightStack>
         <Text type="label">{evidence.title}</Text>
         <InlineFacts
+          separator="space"
           items={[
-            `Control revision ${evidence.controlRevision}`,
-            <>Evidence date <CalendarDate value={evidence.evidenceOn} /></>,
-            <>Uploaded <CheckTimestamp value={evidence.recordedAt} /></>,
+            <Text key="rev" as="span" type="supporting" color="secondary">Control revision {evidence.controlRevision}</Text>,
+            <Text key="date" as="span" type="supporting" color="secondary">Evidence date <CalendarDate value={evidence.evidenceOn} /></Text>,
+            <Text key="uploaded" as="span" type="supporting" color="secondary">Uploaded <CheckTimestamp value={evidence.recordedAt} /></Text>,
           ]}
         />
       </TightStack>

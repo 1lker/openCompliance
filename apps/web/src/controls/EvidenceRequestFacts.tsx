@@ -147,13 +147,20 @@ export default function EvidenceRequestFacts({ request, hideSubmission, canDownl
   return (
     <ContentStack>
       <TightStack>
-        <Text type="supporting">{request.controlTitle} · Revision {request.controlRevision}</Text>
+        <Text type="supporting">{request.controlTitle}</Text>
+        <Text type="supporting" color="secondary">Revision {request.controlRevision}</Text>
         <EvidenceRequestStatus request={request} />
         {request.period && (
-          <Text type="supporting">
-            Covers <DateText value={request.period.start} /> – <DateText value={request.period.end} />
-            {request.period.reassignedFromMemberId && " · Asked of the control owner because the named assignee is no longer an active operator"}
-          </Text>
+          <TightStack>
+            <Text type="supporting">
+              Covers <DateText value={request.period.start} /> – <DateText value={request.period.end} />
+            </Text>
+            {request.period.reassignedFromMemberId && (
+              <Text type="supporting" color="secondary">
+                Asked of the control owner because the named assignee is no longer an active operator.
+              </Text>
+            )}
+          </TightStack>
         )}
         <MemberPerson person={request.assignee} secondary="Assignee" operator={request.assigneeActive} inline />
         <RecordedBy label="Requested" person={request.requestedBy} member={request.requestedByMemberId} timestamp={request.requestedAt} />

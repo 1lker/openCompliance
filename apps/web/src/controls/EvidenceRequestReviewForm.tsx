@@ -80,7 +80,7 @@ export default function EvidenceRequestReviewForm({ access, request, busy, error
         <WrittenText as="p" color="secondary">{request.prompt}</WrittenText>
         <Text as="p" weight="semibold">{evidence.title}</Text>
         <SubmittedBy submission={submission} />
-        <ManualEvidenceDetails evidence={evidence} file={submission.document} canDownload={access.role === "operator"} />
+        <ManualEvidenceDetails evidence={evidence} file={submission.document} canDownload={access.role === "operator"} hideControlRevision />
       </TightStack>
       <RequestHistory request={request} canDownload={access.role === "operator"} level={3} />
       <RadioList label="Decision" value={decision} isDisabled={busy}

@@ -1500,7 +1500,8 @@ test("a control owner requests and reviews evidence only on controls they own, a
     { controlId: ownControl.id, assigneeMemberId: jonas.id, prompt: "Provide the Q1 access export.", dueOn: "2030-01-15" },
   ]);
 
-  await ownPanel.getByRole("button", { name: "Review submission", exact: true }).click();
+  await ownPanel.getByRole("button", { name: `More actions for ${ownSubmitted.prompt}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Review submission", exact: true }).click();
   const reviewDrawer = page.getByRole("dialog", { name: "Review evidence", exact: true });
   await reviewDrawer.getByLabel("Review reason").fill("Complete and signed.");
   await reviewDrawer.getByRole("button", { name: "Record review", exact: true }).click();

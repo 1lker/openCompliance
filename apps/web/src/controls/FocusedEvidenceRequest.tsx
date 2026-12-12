@@ -23,7 +23,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { Actions, Facts, InlineFacts, Page, PageFailure, PageHeaderMenu, Region, TightStack } from "../ui/layout";
+import { Facts, ListRow, Page, PageFailure, PageHeaderMenu, Region, Rows, TightStack } from "../ui/layout";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -79,23 +79,20 @@ function RequestFacts({ control, request }: { control: Control; request: Evidenc
       </MetadataListItem>
       <MetadataListItem label="Control">
         <TightStack>
-          <InlineFacts
-            tone="body"
-            items={[
-              controlChanged
-                ? request.controlTitle
-                : <Link key="control" href={controlHref(control.id)} hasUnderline>{request.controlTitle}</Link>,
-              `Revision ${request.controlRevision}`,
-            ]}
-          />
+          {controlChanged ? (
+            <Text>{request.controlTitle}</Text>
+          ) : (
+            <Link href={controlHref(control.id)} hasUnderline={false} color="primary">{request.controlTitle}</Link>
+          )}
+          <Text type="supporting" color="secondary">Revision {request.controlRevision}</Text>
           {controlChanged && (
-            <InlineFacts
-              items={[
-                "Current control",
-                <Link key="current" href={controlHref(control.id)} hasUnderline>{control.title}</Link>,
-                `Revision ${control.revision}`,
-              ]}
-            />
+            <TightStack>
+              <Text type="supporting" color="secondary">
+                Current control:{" "}
+                <Link href={controlHref(control.id)} hasUnderline={false} color="primary">{control.title}</Link>
+              </Text>
+              <Text type="supporting" color="secondary">Revision {control.revision}</Text>
+            </TightStack>
           )}
         </TightStack>
       </MetadataListItem>
@@ -638,18 +635,20 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
       )}
       {hasRelated && (
         <Region title="Related requests" level={2}>
-          <Actions>
+          <Rows aria-label="Related requests">
             {request.review?.followUpRequestId && (
-              <Link href={evidenceRequestHref(request.controlId, request.review.followUpRequestId)} hasUnderline>
-                Open follow-up request
-              </Link>
+              <ListRow
+                title="Open follow-up request"
+                href={evidenceRequestHref(request.controlId, request.review.followUpRequestId)}
+              />
             )}
             {request.followsUpOn && (
-              <Link href={evidenceRequestHref(request.controlId, request.followsUpOn.requestId)} hasUnderline>
-                Open parent request
-              </Link>
+              <ListRow
+                title="Open parent request"
+                href={evidenceRequestHref(request.controlId, request.followsUpOn.requestId)}
+              />
             )}
-          </Actions>
+          </Rows>
         </Region>
       )}
       <RequestHistory request={request} canDownload={access.role === "operator"} level={2} />

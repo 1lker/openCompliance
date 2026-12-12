@@ -197,7 +197,8 @@ test("an operator reviews a resubmission beside its history and sees why a self-
   await page.goto(`/controls/${control.id}`);
   const panel = page.getByRole("region", { name: "Evidence requests", exact: true });
   await expect(panel.getByRole("region", { name: "History" })).toContainText(returnedReview.reason);
-  await panel.getByRole("button", { name: "Review submission", exact: true }).click();
+  await panel.getByRole("button", { name: `More actions for ${open.prompt}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Review submission", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Review evidence", exact: true });
   await expect(drawer).toContainText("access-review.pdf");
   await expect(drawer.getByRole("link", { name: "Download access-review.pdf, version 1" }).first())

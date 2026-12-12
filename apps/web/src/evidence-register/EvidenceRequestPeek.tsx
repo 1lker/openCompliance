@@ -38,7 +38,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Actions, Facts, InlineFacts, PageFailure, TightStack } from "../ui/layout";
+import { Facts, ListRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -388,6 +388,7 @@ export default function EvidenceRequestPeek({
   const drawerActive = action?.kind === "submit" || (action?.kind === "review" && Boolean(reviewSubject));
 
   const title = request?.prompt ?? summary?.prompt ?? "Evidence request";
+  const subtitle = request ? `Revision ${request.controlRevision}` : undefined;
   const hasRelated = Boolean(request?.review?.followUpRequestId || request?.followsUpOn);
 
   const headerMenu = canManage ? (
@@ -419,6 +420,7 @@ export default function EvidenceRequestPeek({
     <>
       <PeekPanel
         title={title}
+        subtitle={subtitle}
         isOpen={isOpen && !drawerActive}
         isBusy={busy}
         wholeTimes
@@ -460,13 +462,7 @@ export default function EvidenceRequestPeek({
               <EvidenceRequestStatus request={request} />
               <Facts placement="peek" aria-label="Evidence request facts">
                 <MetadataListItem label="Control">
-                  <InlineFacts
-                    tone="body"
-                    items={[
-                      <Link key="control" href={controlHref(request.controlId)} hasUnderline>{request.controlTitle}</Link>,
-                      `Revision ${request.controlRevision}`,
-                    ]}
-                  />
+                  <Link href={controlHref(request.controlId)} hasUnderline={false} color="primary">{request.controlTitle}</Link>
                 </MetadataListItem>
                 <MetadataListItem label="Assignee">
                   <MemberPerson person={request.assignee} operator={request.assigneeActive} inline />
@@ -495,6 +491,7 @@ export default function EvidenceRequestPeek({
                     evidence={request.submission.evidence}
                     file={request.submission.document}
                     canDownload={access.role === "operator"}
+                    hideControlRevision
                   />
                 </TightStack>
               </PeekBlock>
@@ -508,22 +505,20 @@ export default function EvidenceRequestPeek({
 
             {hasRelated && (
               <PeekBlock title="Related requests">
-                <Actions>
+                <Rows aria-label="Related requests">
                   {request.review?.followUpRequestId && (
-                    <Button
-                      label="Open follow-up request"
-                      variant="secondary"
-                      onClick={() => onSelectRequest({ controlId: request.controlId, id: request.review!.followUpRequestId! })}
+                    <ListRow
+                      title="Open follow-up request"
+                      onActivate={() => onSelectRequest({ controlId: request.controlId, id: request.review!.followUpRequestId! })}
                     />
                   )}
                   {request.followsUpOn && (
-                    <Button
-                      label="Open parent request"
-                      variant="secondary"
-                      onClick={() => onSelectRequest({ controlId: request.controlId, id: request.followsUpOn!.requestId })}
+                    <ListRow
+                      title="Open parent request"
+                      onActivate={() => onSelectRequest({ controlId: request.controlId, id: request.followsUpOn!.requestId })}
                     />
                   )}
-                </Actions>
+                </Rows>
               </PeekBlock>
             )}
 

@@ -1,5 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
@@ -15,6 +16,7 @@ import {
 } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -48,10 +50,11 @@ import {
   InlineFact,
   InlineFacts,
   InlineRow,
+  ItemLines,
   Page,
   PageFailure,
   RegisterTable,
-  RowWithAction,
+  RowHoverActions,
   SelectionToolbarFrame,
   SelectionToolbarSlot,
   TightStack,
@@ -142,25 +145,33 @@ function RequestTitle({
 }) {
   const requirements = groupRequirements(request.requirements);
   const owner = narrow ? [request.assigneeActive ? personName(request.assignee) : NO_OWNER_LABEL] : [];
-  const facts = [request.controlTitle, ...requirements, ...owner].join(" · ");
   return (
-    <TightStack>
-      <Link
-        href={peekHref}
-        aria-current={selected ? "true" : undefined}
-        onClick={(event) => {
-          if (!isPlainLinkClick(event)) return;
-          event.preventDefault();
-          onOpenPeek();
-        }}
-      >
-        {request.prompt}
-      </Link>
-      <Text type="supporting" color="secondary">
-        {facts}
-        {narrow && request.lastSubmittedAt && <> · Submitted <DateText value={request.lastSubmittedAt} /></>}
-      </Text>
-    </TightStack>
+    <ItemLines
+      lead={(
+        <Link
+          href={peekHref}
+          hasUnderline={false}
+          aria-current={selected ? "true" : undefined}
+          onClick={(event) => {
+            if (!isPlainLinkClick(event)) return;
+            event.preventDefault();
+            onOpenPeek();
+          }}
+        >
+          {request.prompt}
+        </Link>
+      )}
+      supporting={(
+        <InlineFacts
+          items={[
+            request.controlTitle,
+            ...requirements,
+            ...owner,
+            narrow && request.lastSubmittedAt ? <>Submitted <DateText value={request.lastSubmittedAt} /></> : null,
+          ]}
+        />
+      )}
+    />
   );
 }
 
@@ -177,7 +188,7 @@ function StateCell({ request }: { request: RegisterRequest }) {
   );
 }
 
-/** Below 640 px a row has three layers (DESIGN.md 4.3): title, supporting line, then state & due date, with row actions at end. */
+/** Below 640 px a row has three layers (DESIGN.md 4.3): title + row menu, supporting line, then state & due date. */
 function NarrowRow({
   request,
   peekHref,
@@ -191,21 +202,40 @@ function NarrowRow({
   onOpenPeek: () => void;
   menuItems: MenuItem[];
 }) {
+  const requirements = groupRequirements(request.requirements);
+  const owner = request.assigneeActive ? personName(request.assignee) : NO_OWNER_LABEL;
   return (
-    <RowWithAction
-      summary={(
-        <TightStack>
-          <RequestTitle request={request} peekHref={peekHref} selected={selected} onOpenPeek={onOpenPeek} narrow />
-          <InlineRow>
-            <EvidenceRequestStateText state={request.state} />
-            <DueText date={request.dueOn} state="none" prefix="Due" />
-          </InlineRow>
-        </TightStack>
-      )}
-      action={menuItems.length > 0 ? (
-        <MoreMenu label={`More actions for ${request.prompt}`} alignment="end" items={menuItems} />
-      ) : undefined}
-    />
+    <ItemLines>
+      <InlineRow justify="between" vAlign="start">
+        <Link
+          href={peekHref}
+          hasUnderline={false}
+          aria-current={selected ? "true" : undefined}
+          onClick={(event) => {
+            if (!isPlainLinkClick(event)) return;
+            event.preventDefault();
+            onOpenPeek();
+          }}
+        >
+          {request.prompt}
+        </Link>
+        {menuItems.length > 0 && (
+          <MoreMenu label={`More actions for ${request.prompt}`} alignment="end" items={menuItems} />
+        )}
+      </InlineRow>
+      <InlineFacts
+        items={[
+          request.controlTitle,
+          ...requirements,
+          owner,
+          request.lastSubmittedAt ? <>Submitted <DateText value={request.lastSubmittedAt} /></> : null,
+        ]}
+      />
+      <InlineRow>
+        <EvidenceRequestStateText state={request.state} />
+        <DueText date={request.dueOn} state="none" prefix="Due" />
+      </InlineRow>
+    </ItemLines>
   );
 }
 
@@ -231,7 +261,7 @@ function StateCounts({
   };
   return (
     <InlineRow role="group" aria-label="Requests by state">
-      <InlineFacts tone="body">
+      <InlineFacts tone="body" separator="space">
         {REGISTER_STATES.map((state) => {
           const label = EVIDENCE_REQUEST_STATE_LABELS[state];
           const count = counts[state];
@@ -278,28 +308,52 @@ function failureMessage(failure: unknown) {
   return "The change could not be saved. Nothing was changed; try again.";
 }
 
-/** The filter row (DESIGN.md 4.3): search plus one `MultiSelector` per facet, then the count and order at its end. */
+/** The filter row (DESIGN.md 4.3, R4): search plus ghost `MultiSelector` facets, collapsing secondary facets on narrow viewports. */
 function Filters({
   page,
   filters,
   searchDraft,
+  narrow,
   onSearchChange,
   onFilter,
 }: {
   page: RegisterPage;
   filters: RegisterFilters;
   searchDraft: string;
+  narrow: boolean;
   onSearchChange: (value: string) => void;
   onFilter: (facet: FacetKey, values: string[]) => void;
 }) {
   const narrowed = hasActiveRegisterFilters(filters);
   const countText = narrowed
-    ? `${page.matching} of ${requestCount(page.counts.total)} · earliest due first`
-    : `${requestCount(page.matching)} · earliest due first`;
+    ? `${page.matching} of ${requestCount(page.counts.total)}`
+    : requestCount(page.matching);
+  const activeFacetCount = (filters.state.length > 0 ? 1 : 0)
+    + (filters.owner.length > 0 ? 1 : 0)
+    + (filters.framework.length > 0 ? 1 : 0)
+    + (filters.control.length > 0 ? 1 : 0);
+  const facetControls = (
+    <>
+      <MultiSelector label="State" isLabelHidden placeholder="All states" hasClear value={filters.state}
+        options={REGISTER_STATES.map((state) => ({ value: state, label: EVIDENCE_REQUEST_STATE_LABELS[state] }))}
+        onChange={(values) => onFilter("state", values)} />
+      <MultiSelector label="Owner" isLabelHidden placeholder="All owners" hasClear value={filters.owner}
+        options={[{ value: NO_OWNER, label: NO_OWNER_LABEL },
+          ...page.owners.map((owner) => ({ value: owner.id, label: personName(owner) }))
+            .sort((left, right) => left.label.localeCompare(right.label))]}
+        onChange={(values) => onFilter("owner", values)} />
+      <MultiSelector label="Framework" isLabelHidden placeholder="All frameworks" hasClear value={filters.framework}
+        options={page.frameworks.map((framework) => ({ value: framework.id, label: framework.label }))}
+        onChange={(values) => onFilter("framework", values)} />
+      <MultiSelector label="Control" isLabelHidden placeholder="All controls" hasClear value={filters.control}
+        options={page.controls.map((control) => ({ value: control.id, label: control.label }))}
+        onChange={(values) => onFilter("control", values)} />
+    </>
+  );
   return (
     <FilterBar
       count={(
-        <Text type="supporting" color="secondary" aria-live="polite">
+        <Text type="supporting" color="secondary" aria-live="polite" hasTabularNumbers>
           {countText}
         </Text>
       )}
@@ -315,20 +369,20 @@ function Filters({
         value={searchDraft}
         onChange={onSearchChange}
       />
-      <MultiSelector label="State" isLabelHidden placeholder="All states" hasClear value={filters.state}
-        options={REGISTER_STATES.map((state) => ({ value: state, label: EVIDENCE_REQUEST_STATE_LABELS[state] }))}
-        onChange={(values) => onFilter("state", values)} />
-      <MultiSelector label="Owner" isLabelHidden placeholder="All owners" hasClear value={filters.owner}
-        options={[{ value: NO_OWNER, label: NO_OWNER_LABEL },
-          ...page.owners.map((owner) => ({ value: owner.id, label: personName(owner) }))
-            .sort((left, right) => left.label.localeCompare(right.label))]}
-        onChange={(values) => onFilter("owner", values)} />
-      <MultiSelector label="Framework" isLabelHidden placeholder="All frameworks" hasClear value={filters.framework}
-        options={page.frameworks.map((framework) => ({ value: framework.id, label: framework.label }))}
-        onChange={(values) => onFilter("framework", values)} />
-      <MultiSelector label="Control" isLabelHidden placeholder="All controls" hasClear value={filters.control}
-        options={page.controls.map((control) => ({ value: control.id, label: control.label }))}
-        onChange={(values) => onFilter("control", values)} />
+      {narrow ? (
+        <Collapsible
+          defaultIsOpen={false}
+          trigger={(
+            <Text as="span" type="label">
+              {activeFacetCount > 0 ? `Filters (${activeFacetCount})` : "Filters"}
+            </Text>
+          )}
+        >
+          <FilterBar>
+            {facetControls}
+          </FilterBar>
+        </Collapsible>
+      ) : facetControls}
     </FilterBar>
   );
 }
@@ -586,7 +640,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     {
       key: "request",
       header: "Request",
-      width: proportional(5),
+      width: proportional(3.2, { minWidth: 0 }),
       renderCell: (request) => {
         const target = { controlId: request.controlId, id: request.id };
         return (
@@ -602,29 +656,32 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     {
       key: "owner",
       header: "Owner",
-      width: proportional(2),
+      width: proportional(1.4, { minWidth: 0 }),
       renderCell: (request) => <Person person={request.assigneeActive ? request.assignee : null} />,
     },
     {
       key: "state",
       header: "State",
-      width: proportional(2),
+      width: proportional(1.5, { minWidth: 0 }),
       renderCell: (request) => <StateCell request={request} />,
     },
     {
       key: "dueOn",
       header: "Due date",
-      width: proportional(2),
+      width: proportional(1.2, { minWidth: 0 }),
       renderCell: (request) => <DueText date={request.dueOn} state="none" />,
     },
     {
       key: "actions",
-      header: "Actions",
-      width: pixel(96),
+      header: <VisuallyHidden>Actions</VisuallyHidden>,
+      width: pixel(56),
+      align: "end",
       renderCell: (request) => {
         const items = rowMenuItems(request);
         return items.length > 0 ? (
-          <MoreMenu label={`More actions for ${request.prompt}`} alignment="end" items={items} />
+          <RowHoverActions>
+            <MoreMenu label={`More actions for ${request.prompt}`} alignment="end" items={items} />
+          </RowHoverActions>
         ) : null;
       },
     },
@@ -771,6 +828,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
                 page={page}
                 filters={filters}
                 searchDraft={searchDraft}
+                narrow={narrow}
                 onSearchChange={(value) => setSearchDraft(capRegisterSearch(value))}
                 onFilter={(facet, values) => onNavigateSearch(registerSearch({ ...filters, [facet]: values }), { settled: true })}
               />

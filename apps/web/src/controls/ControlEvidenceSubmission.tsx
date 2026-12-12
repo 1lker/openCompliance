@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Code } from "@astryxdesign/core/Code";
@@ -164,7 +163,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
       {method === "existing" ? (
         <TightStack>
           <ExistingEvidence access={access} request={request} selected={existing} onSelect={setExisting} onScopeError={onScopeError} />
-          {problems.existing && <Banner status="error" role="alert" title={problems.existing} />}
+          {problems.existing && <Text type="supporting" color="negative" role="alert">{problems.existing}</Text>}
         </TightStack>
       ) : (
         <>
@@ -190,13 +189,13 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
                 value={digest} onChange={setDigest} autoCapitalize="none" status={status("digest")} isDisabled={busy} />
             </>
           )}
-          <DateField label="Evidence date" description="The day the evidence is about (today or earlier)."
+          <DateField label="Evidence date" description="Today or earlier."
             value={evidenceOn} onChange={setEvidenceOn} status={status("evidenceOn")} isDisabled={busy} />
           {!request.period && (
             <>
               <DateField label="Covers from" value={coversFrom} onChange={setCoversFrom} isOptional isDisabled={busy}
                 status={status("period")} />
-              <DateField label="Covers to" description="Last day of the period, when covering a date range."
+              <DateField label="Covers to"
                 value={coversTo} onChange={setCoversTo} isOptional isDisabled={busy} />
             </>
           )}
