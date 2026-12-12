@@ -322,7 +322,12 @@ export function DataSubjectRequestsPage({
       <InlineFact>{processingRoleLabel(row.processingRole)}</InlineFact>
       <InlineFact>{intakeChannelLabel(row.intakeChannel)}</InlineFact>
       <InlineFact>Received <DateText value={row.receivedOn} /></InlineFact>
-      <InlineFact>Verification <DsrVerificationText status={row.identityVerificationStatus} /></InlineFact>
+      <InlineFact>
+        <InlineRow as="span" wrap="nowrap">
+          Verification
+          <DsrVerificationText status={row.identityVerificationStatus} />
+        </InlineRow>
+      </InlineFact>
     </InlineFacts>
   );
 
