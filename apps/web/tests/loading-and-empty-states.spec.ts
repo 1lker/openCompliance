@@ -1365,7 +1365,7 @@ test("filtered empty states on Frameworks and Tests describe the next step and r
     .trim();
   expect(frameworksDescription.length).toBeGreaterThan(10);
   await page.getByRole("button", { name: "Clear filters" }).click();
-  await expect(page.getByText(samplePack.name)).toBeVisible();
+  await expect(page.getByRole("link", { name: samplePack.name, exact: true })).toBeVisible();
 
   await page.goto("/tests");
   await expect(page.getByRole("link", { name: sampleTestEntry.title })).toBeVisible();

@@ -327,9 +327,10 @@ test("picks active and retired scope entries across scope pages and pages throug
   await expect(page).toHaveURL(new RegExp(`recordId=${LEGACY_PAYROLL_ID}`));
   await expect(page).toHaveURL(new RegExp(`before=${legacyPayrollPageOneEvent.id}`));
   await expect(table).toContainText("Aligned initial FY24 payroll audit boundary.");
-  await expect(recordPicker).toContainText("Legacy Payroll");
+  const reloadedRecordPicker = await recordCombobox(page);
+  await expect(reloadedRecordPicker).toContainText("Legacy Payroll");
   await expect.poll(() => scopeRequests.length).toBe(4);
-  await recordPicker.click();
+  await reloadedRecordPicker.click();
   await expect(page.getByRole("option", { name: /^Legacy Payroll/ })).toContainText("Retired");
 });
 
@@ -381,8 +382,9 @@ test.describe("scope entry record filter bounds, validation, abort, and security
     await expect.poll(() => scopeRequests.length).toBe(2 + PAGE_WALK_BATCH_PAGES);
     await expect(retry).toBeVisible();
     await expect(retry).toBeEnabled();
-    await expect(recordPicker).toHaveAttribute("aria-invalid", "true");
-    await recordPicker.click();
+    const oversizedRecordPicker = await recordCombobox(page);
+    await expect(oversizedRecordPicker).toHaveAttribute("aria-invalid", "true");
+    await oversizedRecordPicker.click();
     await expect(page.getByRole("option", { name: "Loaded Page Scope", exact: true })).toBeVisible();
     await expect(page.getByRole("option", { name: "Oversized Scope 001", exact: true })).toHaveCount(0);
     await page.keyboard.press("Escape");
@@ -391,9 +393,10 @@ test.describe("scope entry record filter bounds, validation, abort, and security
     mode = "healthy";
     await retry.click();
     await expect(retry).toHaveCount(0);
-    await expect(recordPicker).not.toHaveAttribute("aria-invalid", "true");
+    const healthyRecordPicker = await recordCombobox(page);
+    await expect(healthyRecordPicker).not.toHaveAttribute("aria-invalid", "true");
 
-    await recordPicker.click();
+    await healthyRecordPicker.click();
     await expect(page.getByRole("option", { name: "Payments API", exact: true })).toBeVisible();
     await expect(page.getByRole("option", { name: "Core Ledger", exact: true })).toBeVisible();
     await expect(page.getByRole("option", { name: /^Legacy Invoicing/ })).toContainText("Retired");
@@ -511,7 +514,7 @@ test.describe("scope entry record filter bounds, validation, abort, and security
     await loopResponse;
     await expect.poll(() => scopeRequests.length).toBe(3);
     await expect(retry).toBeEnabled();
-    await expect(recordPicker).toHaveAttribute("aria-invalid", "true");
+    await expect(await recordCombobox(page)).toHaveAttribute("aria-invalid", "true");
 
     // 3. A non-decreasing entry ID with matching nextBefore fails closed in 2 requests.
     mode = "non-decreasing-id";
@@ -523,7 +526,7 @@ test.describe("scope entry record filter bounds, validation, abort, and security
     await nonDecreasingResponse;
     await expect.poll(() => scopeRequests.length).toBe(5);
     await expect(retry).toBeEnabled();
-    await expect(recordPicker).toHaveAttribute("aria-invalid", "true");
+    await expect(await recordCombobox(page)).toHaveAttribute("aria-invalid", "true");
 
     // 4. A partial page (< REGISTER_PAGE_SIZE) carrying a non-null nextBefore stops after 1 request and fails closed.
     mode = "short-page-with-cursor";
@@ -535,8 +538,9 @@ test.describe("scope entry record filter bounds, validation, abort, and security
     await shortPageResponse;
     await expect(retry).toBeVisible();
     await expect(retry).toBeEnabled();
-    await expect(recordPicker).toHaveAttribute("aria-invalid", "true");
-    await recordPicker.click();
+    const shortPagePicker = await recordCombobox(page);
+    await expect(shortPagePicker).toHaveAttribute("aria-invalid", "true");
+    await shortPagePicker.click();
     await expect(page.getByRole("option", { name: "Short Page Alpha", exact: true })).toHaveCount(0);
     await expect(page.getByRole("option", { name: "Short Page Gamma", exact: true })).toHaveCount(0);
     await page.keyboard.press("Escape");
@@ -552,8 +556,9 @@ test.describe("scope entry record filter bounds, validation, abort, and security
     await invalidStatusResponse;
     await expect(retry).toBeVisible();
     await expect(retry).toBeEnabled();
-    await expect(recordPicker).toHaveAttribute("aria-invalid", "true");
-    await recordPicker.click();
+    const invalidStatusPicker = await recordCombobox(page);
+    await expect(invalidStatusPicker).toHaveAttribute("aria-invalid", "true");
+    await invalidStatusPicker.click();
     await expect(page.getByRole("option", { name: "Unknown Status Scope", exact: true })).toHaveCount(0);
     await page.keyboard.press("Escape");
     expect(scopeRequests).toHaveLength(7);
@@ -563,8 +568,9 @@ test.describe("scope entry record filter bounds, validation, abort, and security
     hitsInMode = 0;
     await retry.click();
     await expect(retry).toHaveCount(0);
-    await expect(recordPicker).not.toHaveAttribute("aria-invalid", "true");
-    await recordPicker.click();
+    const recoveredPicker = await recordCombobox(page);
+    await expect(recoveredPicker).not.toHaveAttribute("aria-invalid", "true");
+    await recoveredPicker.click();
     await expect(page.getByRole("option", { name: /^Legacy Payroll/ })).toContainText("Retired");
     expect(scopeRequests).toHaveLength(9);
   });
