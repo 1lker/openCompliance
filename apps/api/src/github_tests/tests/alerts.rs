@@ -1240,42 +1240,95 @@ async fn the_scanning_listings_follow_either_link_form_read_the_default_branch_a
 async fn a_refused_scanning_listing_is_read_as_github_documents_its_answer() {
     let code = "/repos/northwind/payments-api/code-scanning/alerts?state=open&ref=refs/heads/main";
     let secret = "/repos/northwind/payments-api/secret-scanning/alerts?state=open&hide_secret=true";
-    for (path, status, reason, documented) in [
+    for (path, status, body, reason, documented) in [
         // GitHub documents 404 as a public repository or secret scanning disabled.
         (
             secret,
             StatusCode::NOT_FOUND,
+            None,
             CoverageReason::SourceUnavailable,
             true,
         ),
+        // Documented 403 body for disabled secret scanning is classified, not a missing permission.
         (
             secret,
             StatusCode::FORBIDDEN,
+            Some(json!({
+                "message": "Secret scanning is disabled on this repository.",
+                "documentation_url": "https://docs.github.com/rest/secret-scanning/secret-scanning#list-secret-scanning-alerts-for-a-repository",
+                "status": "403"
+            })),
+            CoverageReason::SourceUnavailable,
+            true,
+        ),
+        // Bare or permission-refusal 403 fails closed as MissingPermission.
+        (
+            secret,
+            StatusCode::FORBIDDEN,
+            None,
             CoverageReason::MissingPermission,
             false,
         ),
         (
             secret,
             StatusCode::TOO_MANY_REQUESTS,
+            None,
             CoverageReason::RateLimit,
             false,
         ),
-        // GitHub documents 403 as GitHub Advanced Security not enabled, and 404 as not found.
+        // GitHub documents 403 with GHAS message as OutOfLicence, and code scanning disabled as
+        // SourceUnavailable; bare or permission-refusal 403 fails closed as MissingPermission.
         (
             code,
             StatusCode::FORBIDDEN,
+            Some(json!({
+                "message": "Advanced Security must be enabled for this repository to use code scanning.",
+                "documentation_url": "https://docs.github.com/rest/code-scanning/code-scanning#list-code-scanning-alerts-for-a-repository",
+                "status": "403"
+            })),
+            CoverageReason::OutOfLicence,
+            true,
+        ),
+        (
+            code,
+            StatusCode::FORBIDDEN,
+            Some(json!({
+                "message": "Code scanning is not enabled for this repository",
+                "documentation_url": "https://docs.github.com/rest/code-scanning/code-scanning#list-code-scanning-alerts-for-a-repository",
+                "status": "403"
+            })),
             CoverageReason::SourceUnavailable,
             true,
         ),
         (
             code,
+            StatusCode::FORBIDDEN,
+            Some(json!({
+                "message": "Resource not accessible by integration",
+                "documentation_url": "https://docs.github.com/rest/code-scanning/code-scanning#list-code-scanning-alerts-for-a-repository",
+                "status": "403"
+            })),
+            CoverageReason::MissingPermission,
+            false,
+        ),
+        (
+            code,
+            StatusCode::FORBIDDEN,
+            None,
+            CoverageReason::MissingPermission,
+            false,
+        ),
+        (
+            code,
             StatusCode::NOT_FOUND,
+            None,
             CoverageReason::SourceUnavailable,
             true,
         ),
         (
             code,
             StatusCode::TOO_MANY_REQUESTS,
+            None,
             CoverageReason::RateLimit,
             false,
         ),
@@ -1283,6 +1336,9 @@ async fn a_refused_scanning_listing_is_read_as_github_documents_its_answer() {
         let source = Synthetic::new(&EVERY);
         source.with(|github| {
             github.refused.insert(path.to_owned(), status);
+            if let Some(body) = body {
+                github.refused_bodies.insert(path.to_owned(), body);
+            }
         });
         let (_, repository, _) = read(&source).await;
         let facts = repository.unwrap();

@@ -90,7 +90,8 @@ pub fn classify_forbidden_message(message: &str) -> Option<ForbiddenReason> {
     }
     if (normalized.starts_with("advanced security must be enabled for this repository")
         || normalized.starts_with("github advanced security must be enabled for this repository")
-        || normalized.starts_with("code security must be enabled for this repository"))
+        || normalized.starts_with("code security must be enabled for this repository")
+        || normalized.starts_with("github code security must be enabled for this repository"))
         && normalized.contains("code scanning")
     {
         return Some(ForbiddenReason::AdvancedSecurityRequired);
@@ -142,6 +143,10 @@ mod tests {
             ),
             (
                 br#"{"message":"Advanced Security must be enabled for this repository to use code scanning.","documentation_url":"https://docs.github.com/rest/code-scanning/code-scanning#list-code-scanning-analyses-for-a-repository","status":"403"}"#.as_slice(),
+                ForbiddenReason::AdvancedSecurityRequired,
+            ),
+            (
+                br#"{"message":"GitHub Code Security must be enabled for this repository to use code scanning.","documentation_url":"https://docs.github.com/rest/code-scanning/code-scanning#list-code-scanning-analyses-for-a-repository","status":"403"}"#.as_slice(),
                 ForbiddenReason::AdvancedSecurityRequired,
             ),
             (

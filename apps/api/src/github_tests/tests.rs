@@ -1221,8 +1221,8 @@ async fn dependabot_alerts(
     let after = query.get("after").cloned().unwrap_or_default();
     let path =
         format!("/repos/northwind/payments-api/dependabot/alerts?state={state}&after={after}");
-    if let Some(status) = source.answer(path) {
-        return status.into_response();
+    if let Some(response) = source.answer_response(path) {
+        return response;
     }
     if let Some(refused) = not_accessible(&source, "vulnerability_alerts") {
         return refused;
@@ -1303,8 +1303,8 @@ async fn code_scanning_alerts(
     let reference = query.get("ref").cloned().unwrap_or_default();
     let path =
         format!("/repos/northwind/payments-api/code-scanning/alerts?state={state}&ref={reference}");
-    if let Some(status) = source.answer(path) {
-        return status.into_response();
+    if let Some(response) = source.answer_response(path) {
+        return response;
     }
     if let Some(refused) = not_accessible(&source, "security_events") {
         return refused;
@@ -1331,8 +1331,8 @@ async fn secret_scanning_alerts(
     let path = format!(
         "/repos/northwind/payments-api/secret-scanning/alerts?state={state}&hide_secret={hidden}"
     );
-    if let Some(status) = source.answer(path) {
-        return status.into_response();
+    if let Some(response) = source.answer_response(path) {
+        return response;
     }
     if let Some(refused) = not_accessible(&source, "secret_scanning_alerts") {
         return refused;
@@ -1500,10 +1500,10 @@ async fn code_security_defaults(
         .get("page")
         .and_then(|page| page.parse().ok())
         .unwrap_or(1);
-    if let Some(status) = source.answer(format!(
+    if let Some(response) = source.answer_response(format!(
         "/orgs/{org}/code-security/configurations/defaults?page={page}"
     )) {
-        return status.into_response();
+        return response;
     }
     assert_eq!(headers[header::AUTHORIZATION], "Bearer settings-token");
     if let Some(refused) = not_accessible(&source, ORGANIZATION_ADMINISTRATION) {
@@ -1531,10 +1531,10 @@ async fn code_security_configurations(
         "code security configurations endpoint documents cursor-only pagination: {query:?}"
     );
     let after = query.get("after").cloned().unwrap_or_default();
-    if let Some(status) = source.answer(format!(
+    if let Some(response) = source.answer_response(format!(
         "/orgs/{org}/code-security/configurations?after={after}"
     )) {
-        return status.into_response();
+        return response;
     }
     assert_eq!(headers[header::AUTHORIZATION], "Bearer settings-token");
     if let Some(refused) = not_accessible(&source, ORGANIZATION_ADMINISTRATION) {
@@ -1568,10 +1568,10 @@ async fn code_security_repositories(
     );
     let status_param = query.get("status").cloned().unwrap_or_default();
     let after = query.get("after").cloned().unwrap_or_default();
-    if let Some(status) = source.answer(format!(
+    if let Some(response) = source.answer_response(format!(
         "/orgs/{org}/code-security/configurations/{id}/repositories?status={status_param}&after={after}"
     )) {
-        return status.into_response();
+        return response;
     }
     assert_eq!(headers[header::AUTHORIZATION], "Bearer settings-token");
     if let Some(refused) = not_accessible(&source, ORGANIZATION_ADMINISTRATION) {
@@ -1661,8 +1661,8 @@ async fn repository_issues_inner(
             )
         }
     };
-    if let Some(status) = source.answer(path) {
-        return status.into_response();
+    if let Some(response) = source.answer_response(path) {
+        return response;
     }
     assert_eq!(headers[header::AUTHORIZATION], "Bearer settings-token");
     if let Some(refused) = not_accessible(&source, "issues") {
