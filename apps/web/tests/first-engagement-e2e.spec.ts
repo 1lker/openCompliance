@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { components } from "../src/generated/schema";
 import { chooseEvidenceTypes } from "./support/engagementPicker";
 import { checklistRegion, clickStageAction, stageRow } from "./support/firstEngagementStageAction";
@@ -104,7 +105,7 @@ async function openNavigation(page: Page): Promise<Locator> {
     await expect(nav).toBeVisible();
     return nav;
   }
-  const toggle = page.getByRole("button", { name: "Open navigation", exact: true });
+  const toggle = navigationToggle(page);
   await expect(toggle).toBeVisible();
   await toggle.click();
   const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { Overview, WorkspaceAccess } from "../src/api";
 import type { MyWork, WorkGroup, WorkKind } from "../src/my-work/transport";
 import { routeChecks } from "./support/checkRoutes";
@@ -503,7 +504,7 @@ test.describe("start screens on a phone", () => {
       await routeWorkspace(page, access);
       await page.goto("/my-work");
       await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
-      const toggle = page.getByRole("button", { name: "Open navigation", exact: true });
+      const toggle = navigationToggle(page);
       await toggle.focus();
       await page.keyboard.press("Enter");
       const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });

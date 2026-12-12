@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import { isRedirect } from "@tanstack/react-router";
 import { existsSync } from "node:fs";
 import { basename, resolve } from "node:path";
@@ -62,7 +63,7 @@ async function openNavigation(page: Page) {
   if ((page.viewportSize()?.width ?? 1440) >= 1024) {
     return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
   }
-  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+  await navigationToggle(page).click();
   return page.getByRole("dialog", { name: "Navigation", exact: true });
 }
 
