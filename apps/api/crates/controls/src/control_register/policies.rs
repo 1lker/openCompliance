@@ -8,6 +8,7 @@ use axum::{
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
@@ -110,9 +111,14 @@ pub struct RevisePolicy {
     /// Plain text, up to 16,000 Unicode characters.
     content: String,
     /// Material changes require re-acknowledgement; minor changes need a reason.
-    change_class: PolicyChangeClass,
+    /// Optional while no revision of this policy has been published, or when editing a draft in place.
+    #[serde(default)]
+    change_class: Option<PolicyChangeClass>,
     #[serde(default)]
     change_reason: Option<String>,
+    /// When true, updates the current unpublished draft revision in place without bumping the revision number.
+    #[serde(default)]
+    in_place: bool,
 }
 
 #[derive(Deserialize, Serialize, PartialEq, Eq, ToSchema, Clone, Copy, Debug)]
@@ -298,17 +304,53 @@ pub struct PolicyRevisionResponse {
 pub struct PolicyListQuery {
     before: Option<String>,
     q: Option<String>,
+    state: Option<String>,
+    owner: Option<String>,
+    review: Option<String>,
+}
+
+#[derive(Default)]
+pub(crate) struct PolicyListFilters {
+    states: Vec<String>,
+    owners: Vec<String>,
+    reviews: Vec<String>,
+}
+
+fn parse_csv_filter<F>(raw: Option<&str>, validate: F) -> Result<Vec<String>, AppError>
+where
+    F: Fn(&str) -> bool,
+{
+    let Some(raw) = raw.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(Vec::new());
+    };
+    let mut values = Vec::new();
+    for part in raw.split(',') {
+        let item = part.trim();
+        if item.is_empty() || !validate(item) {
+            return Err(invalid());
+        }
+        if !values.iter().any(|existing| existing == item) {
+            values.push(item.to_owned());
+        }
+    }
+    if values.len() > 30 {
+        return Err(invalid());
+    }
+    Ok(values)
 }
 
 #[utoipa::path(
     get, path="/api/program/policies", operation_id="listProgramPolicies",
     params(
         ("before"=Option<String>,Query,description="Use nextBefore from the preceding page"),
-        ("q"=Option<String>,Query,description="Case-insensitive text search across policy titles")
+        ("q"=Option<String>,Query,description="Case-insensitive text search across policy titles"),
+        ("state"=Option<String>,Query,description="Comma-separated lifecycle states: draft, in_review, changes_requested, approved, in_force, superseded, retired"),
+        ("owner"=Option<String>,Query,description="Comma-separated owner member IDs"),
+        ("review"=Option<String>,Query,description="Comma-separated review schedule buckets: overdue, scheduled, none")
     ),
     responses(
         (status=200,description="Up to 30 policy summaries in the operator workspace",body=PolicyPage),
-        (status=400,description="Invalid cursor or search",body=ApiError),
+        (status=400,description="Invalid cursor, search or filter",body=ApiError),
         (status=401,description="Sign-in required",body=ApiError),
         (status=404,description="Policies unavailable in this scope",body=ApiError),
         (status=500,description="Policies could not be read",body=ApiError)
@@ -330,7 +372,25 @@ pub async fn list(
     if search.is_some_and(|value| value.contains('\0') || value.chars().count() > TITLE_MAX) {
         return Err(invalid());
     }
-    let page = summaries(&mut tx, &member, before, false, search).await?;
+    let filters = PolicyListFilters {
+        states: parse_csv_filter(query.state.as_deref(), |value| {
+            matches!(
+                value,
+                "draft"
+                    | "in_review"
+                    | "changes_requested"
+                    | "approved"
+                    | "in_force"
+                    | "superseded"
+                    | "retired"
+            )
+        })?,
+        owners: parse_csv_filter(query.owner.as_deref(), valid_id)?,
+        reviews: parse_csv_filter(query.review.as_deref(), |value| {
+            matches!(value, "overdue" | "scheduled" | "none")
+        })?,
+    };
+    let page = summaries(&mut tx, &member, before, false, search, &filters).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(page.into_page(member)))
 }
@@ -357,11 +417,20 @@ pub(crate) async fn summaries(
     before: Option<i64>,
     due_only: bool,
     search: Option<&str>,
+    filters: &PolicyListFilters,
 ) -> Result<PolicySummaries, AppError> {
     let mut policies = sqlx::query_as::<_, PolicySummary>(&format!(
         "{SUMMARY_SELECT} AND ($2::bigint IS NULL OR policy.id<$2)
          AND (NOT $4 OR COALESCE(schedule.review_due,false))
          AND ($5::text IS NULL OR strpos(lower(head.title), lower($5)) > 0)
+         AND (cardinality($6::text[]) = 0 OR head_state.state::text = ANY($6::text[]))
+         AND (cardinality($7::text[]) = 0 OR policy.owner_member_id = ANY($7::text[]))
+         AND (
+             cardinality($8::text[]) = 0
+             OR (schedule.next_review_on IS NOT NULL AND COALESCE(schedule.review_due, false) AND 'overdue' = ANY($8::text[]))
+             OR (schedule.next_review_on IS NOT NULL AND NOT COALESCE(schedule.review_due, false) AND 'scheduled' = ANY($8::text[]))
+             OR (schedule.next_review_on IS NULL AND 'none' = ANY($8::text[]))
+         )
          ORDER BY policy.id DESC LIMIT $3"
     ))
     .bind(&member.workspace_id)
@@ -369,6 +438,9 @@ pub(crate) async fn summaries(
     .bind((PAGE_SIZE + 1) as i64)
     .bind(due_only)
     .bind(search)
+    .bind(&filters.states)
+    .bind(&filters.owners)
+    .bind(&filters.reviews)
     .fetch_all(connection)
     .await
     .map_err(errors::database_unavailable)?;
@@ -572,7 +644,15 @@ pub async fn revise(
         return Err(invalid());
     }
     let (title, content) = normalize(&input.title, &input.content)?;
-    let change = change(input.change_class, input.change_reason.as_deref())?;
+    let optional_change = match input.change_class {
+        Some(class) => Some(change(class, input.change_reason.as_deref())?),
+        None => {
+            if input.change_reason.is_some() {
+                return Err(invalid());
+            }
+            None
+        }
+    };
     require_policy(&mut tx, &member, id, true).await?;
     let previous = sqlx::query_as::<_, PolicyRevision>(&format!(
         "{REVISION_SELECT} AND draft.created_by_member_id=$3 AND draft.request_id=$4"
@@ -584,17 +664,112 @@ pub async fn revise(
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    let (status, revision) = if let Some(saved) = previous {
+    let previous_edit: Option<(i32, Option<Vec<u8>>)> = sqlx::query_as(
+        "SELECT revision, last_edit_digest FROM program_policy_revisions
+         WHERE workspace_id=$1 AND policy_id=$2 AND last_edit_member_id=$3 AND last_edit_request_id=$4",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(&member.member_id)
+    .bind(&input.request_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let (status, revision) = if input.in_place {
+        if previous.is_some() {
+            return Err(errors::conflict(ErrorCode::RequestIdReused));
+        }
+        let digest = in_place_edit_digest(
+            id,
+            input.expected_revision,
+            &title,
+            &content,
+            optional_change.as_ref(),
+        )?;
+        if let Some((saved_rev, saved_digest)) = previous_edit {
+            if saved_rev != input.expected_revision || saved_digest.as_deref() != Some(digest.as_slice())
+            {
+                return Err(errors::conflict(ErrorCode::RequestIdReused));
+            }
+            (StatusCode::OK, revision(&mut tx, &member, id, saved_rev).await?)
+        } else {
+            require_current(&mut tx, &member, id, input.expected_revision).await?;
+            let current = revision(&mut tx, &member, id, input.expected_revision).await?;
+            if current.state != PolicyLifecycleState::Draft {
+                return Err(errors::conflict(ErrorCode::RevisionNotDraft));
+            }
+            if current.revision == 1 && optional_change.is_some() {
+                return Err(invalid());
+            }
+            let effective_change = match optional_change {
+                Some(next_change) => Some(next_change),
+                None => current.change,
+            };
+            sqlx::query(
+                "UPDATE program_policy_revisions
+                 SET title = $4,
+                     content = $5,
+                     created_by_member_id = $6,
+                     change_class = $7,
+                     change_reason = $8,
+                     last_edit_member_id = $6,
+                     last_edit_request_id = $9,
+                     last_edit_digest = $10
+                 WHERE workspace_id = $1 AND policy_id = $2 AND revision = $3",
+            )
+            .bind(&member.workspace_id)
+            .bind(id)
+            .bind(input.expected_revision)
+            .bind(&title)
+            .bind(&content)
+            .bind(&member.member_id)
+            .bind(effective_change.as_ref().map(|c| c.class.as_str()))
+            .bind(effective_change.as_ref().and_then(|c| c.reason.as_deref()))
+            .bind(&input.request_id)
+            .bind(digest.as_slice())
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_input)?;
+            record_event(
+                &mut tx,
+                &member,
+                id,
+                input.expected_revision,
+                "policy_revision_recorded",
+            )
+            .await?;
+            (
+                StatusCode::OK,
+                revision(&mut tx, &member, id, input.expected_revision).await?,
+            )
+        }
+    } else if previous_edit.is_some() {
+        return Err(errors::conflict(ErrorCode::RequestIdReused));
+    } else if let Some(saved) = previous {
         if saved.revision - 1 != input.expected_revision
             || saved.title != title
             || saved.content != content
-            || saved.change.as_ref() != Some(&change)
+            || saved.change != optional_change
         {
             return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
         (StatusCode::OK, saved)
     } else {
         require_current(&mut tx, &member, id, input.expected_revision).await?;
+        let has_published: bool = sqlx::query_scalar(
+            "SELECT EXISTS (
+                 SELECT 1 FROM program_policy_publications
+                 WHERE workspace_id = $1 AND policy_id = $2
+             )",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+        if has_published && optional_change.is_none() {
+            return Err(invalid());
+        }
         let next = input
             .expected_revision
             .checked_add(1)
@@ -608,7 +783,7 @@ pub async fn revise(
                 next,
                 &title,
                 &content,
-                Some((&change, input.request_id.as_str())),
+                Some((optional_change.as_ref(), input.request_id.as_str())),
             )
             .await?,
         )
@@ -725,6 +900,28 @@ async fn require_current(
     Ok(())
 }
 
+fn in_place_edit_digest(
+    policy_id: i64,
+    expected_revision: i32,
+    title: &str,
+    content: &str,
+    change: Option<&PolicyChange>,
+) -> Result<[u8; 32], AppError> {
+    let bytes = serde_json::to_vec(&serde_json::json!({
+        "policyId": policy_id,
+        "expectedRevision": expected_revision,
+        "title": title,
+        "content": content,
+        "change": change,
+    }))
+    .map_err(|_| invalid())?;
+    let mut hasher = Sha256::new();
+    hasher.update(b"edit_policy_draft_in_place");
+    hasher.update([0]);
+    hasher.update(bytes);
+    Ok(hasher.finalize().into())
+}
+
 async fn insert_revision(
     connection: &mut PgConnection,
     member: &Member,
@@ -732,9 +929,9 @@ async fn insert_revision(
     number: i32,
     title: &str,
     content: &str,
-    successor: Option<(&PolicyChange, &str)>,
+    successor: Option<(Option<&PolicyChange>, &str)>,
 ) -> Result<PolicyRevision, AppError> {
-    let change = successor.map(|(change, _)| change);
+    let change = successor.and_then(|(change, _)| change);
     let request_id = successor.map(|(_, request_id)| request_id);
     sqlx::query(
         "INSERT INTO program_policy_revisions (workspace_id,policy_id,revision,title,content,created_by_member_id,request_id,change_class,change_reason)

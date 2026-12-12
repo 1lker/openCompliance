@@ -90,14 +90,16 @@ pub async fn compare(
 }
 
 fn line_changes(before: &str, after: &str) -> Vec<PolicyTextChange> {
+    let before_lines: Vec<&str> = before.split('\n').collect();
+    let after_lines: Vec<&str> = after.split('\n').collect();
     let mut changes: Vec<PolicyTextChange> = Vec::new();
-    for change in TextDiff::from_lines(before, after).iter_all_changes() {
+    for change in TextDiff::from_slices(&before_lines, &after_lines).iter_all_changes() {
         let kind = match change.tag() {
             ChangeTag::Equal => PolicyTextChangeKind::Unchanged,
             ChangeTag::Insert => PolicyTextChangeKind::Added,
             ChangeTag::Delete => PolicyTextChangeKind::Removed,
         };
-        let line = change.value().trim_end_matches('\n');
+        let line = *change.value();
         match changes.last_mut() {
             Some(last) if last.kind == kind => {
                 last.text.push('\n');

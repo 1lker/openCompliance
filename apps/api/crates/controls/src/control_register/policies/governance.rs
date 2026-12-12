@@ -15,8 +15,8 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    PolicyPage, PolicySummary, bind_actor, bind_session, links::head_revision, record_event,
-    require_policy, revision_number, summaries, summary, validate_calendar_date,
+    PolicyListFilters, PolicyPage, PolicySummary, bind_actor, bind_session, links::head_revision,
+    record_event, require_policy, revision_number, summaries, summary, validate_calendar_date,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -33,14 +33,20 @@ use crate::{
     valid_id,
 };
 
+/// Maximum supported review interval in months (100 years), keeping computed review dates within
+/// PostgreSQL and 4-digit calendar year bounds.
+const MAX_REVIEW_INTERVAL_MONTHS: i32 = 1200;
+
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdatePolicyGovernance {
     workspace_id: String,
     member_id: String,
-    /// An operator in the same workspace.
-    owner_member_id: String,
-    /// Months between reviews; used for the next review date when an approval does not give one.
+    /// An operator in the same workspace. Omit to keep the current owner unchanged.
+    #[serde(default)]
+    owner_member_id: Option<String>,
+    /// Months between reviews; null clears the interval. Used by the server to compute the next
+    /// review date for an in-force revision.
     #[serde(default)]
     review_interval_months: Option<i32>,
 }
@@ -209,8 +215,10 @@ pub struct RecordPolicyReview {
     request_id: String,
     /// The revision in force that was reviewed without change.
     expected_revision: i32,
-    /// A future UTC date.
-    next_review_on: NaiveDate,
+    /// A future UTC date. Omit when the policy has a review interval so the server computes the
+    /// next review date from today (UTC) plus that interval.
+    #[serde(default)]
+    next_review_on: Option<NaiveDate>,
     note: String,
 }
 
@@ -243,7 +251,14 @@ pub async fn update(
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_session(&member, &input.workspace_id, &input.member_id)?;
-    if !valid_id(&input.owner_member_id) || input.review_interval_months.is_some_and(|m| m < 1) {
+    if input
+        .owner_member_id
+        .as_deref()
+        .is_some_and(|owner| !valid_id(owner))
+        || input
+            .review_interval_months
+            .is_some_and(|m| !(1..=MAX_REVIEW_INTERVAL_MONTHS).contains(&m))
+    {
         return Err(invalid());
     }
     let (current_owner, current_interval, retired) =
@@ -251,41 +266,83 @@ pub async fn update(
     if retired {
         return Err(errors::conflict(ErrorCode::PolicyRetired));
     }
-    match access::require_workspace_role(
-        &mut tx,
-        &member.workspace_id,
-        &input.owner_member_id,
-        Role::Operator,
-    )
-    .await
-    {
-        Err(error) if error.is_not_found() => return Err(invalid()),
-        result => result?,
+    let next_owner = match input.owner_member_id.as_deref() {
+        Some(owner) => {
+            match access::require_workspace_role(
+                &mut tx,
+                &member.workspace_id,
+                owner,
+                Role::Operator,
+            )
+            .await
+            {
+                Err(error) if error.is_not_found() => return Err(invalid()),
+                result => result?,
+            }
+            owner.to_owned()
+        }
+        None => current_owner.clone(),
+    };
+    if let Some(months) = input.review_interval_months {
+        let base_day: NaiveDate = sqlx::query_scalar(
+            "SELECT COALESCE(
+                 (SELECT (periodic.reviewed_at AT TIME ZONE 'UTC')::date
+                  FROM program_policy_periodic_reviews periodic
+                  JOIN program_policy_revision_lifecycle lifecycle
+                    ON (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
+                     = (periodic.workspace_id, periodic.policy_id, periodic.revision)
+                  WHERE periodic.workspace_id = $1 AND periodic.policy_id = $2
+                    AND lifecycle.state = 'in_force'
+                  ORDER BY periodic.id DESC LIMIT 1),
+                 (SELECT publication.effective_from
+                  FROM program_policy_publications publication
+                  JOIN program_policy_revision_lifecycle lifecycle
+                    ON (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
+                     = (publication.workspace_id, publication.policy_id, publication.revision)
+                  WHERE publication.workspace_id = $1 AND publication.policy_id = $2
+                    AND lifecycle.state = 'in_force'
+                  LIMIT 1),
+                 (statement_timestamp() AT TIME ZONE 'UTC')::date
+             )",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+        let projected: NaiveDate =
+            sqlx::query_scalar("SELECT ($1::date + make_interval(months => $2))::date")
+                .bind(base_day)
+                .bind(months)
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(|_| invalid())?;
+        validate_calendar_date(projected)?;
     }
     sqlx::query(
         "UPDATE program_policies SET owner_member_id=$3,review_interval_months=$4 WHERE workspace_id=$1 AND id=$2",
     )
     .bind(&member.workspace_id)
     .bind(id)
-    .bind(&input.owner_member_id)
+    .bind(&next_owner)
     .bind(input.review_interval_months)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
-    if current_owner != input.owner_member_id || current_interval != input.review_interval_months {
+    if current_owner != next_owner || current_interval != input.review_interval_months {
         record_governance_revision(
             &mut tx,
             &member,
             id,
             &current_owner,
-            &input.owner_member_id,
+            &next_owner,
             current_interval,
             input.review_interval_months,
             None,
         )
         .await?;
     }
-    if current_owner != input.owner_member_id {
+    if current_owner != next_owner {
         let revision = head_revision(&mut tx, &member, id).await?;
         record_event(&mut tx, &member, id, revision, "policy_owner_changed").await?;
     }
@@ -567,10 +624,13 @@ pub async fn record_review(
         &input.request_id,
     )?;
     let note = text(&input.note, limits::TEXT_MAX)?;
-    let next_review_on = validate_calendar_date(input.next_review_on)?;
+    let requested_next_review = input
+        .next_review_on
+        .map(validate_calendar_date)
+        .transpose()?;
     require_policy(&mut tx, &member, id, true).await?;
-    let saved: Option<(i32, NaiveDate, String)> = sqlx::query_as(
-        "SELECT revision,next_review_on,note FROM program_policy_periodic_reviews
+    let saved: Option<(i32, NaiveDate, String, bool)> = sqlx::query_as(
+        "SELECT revision,next_review_on,note,explicit_next_review FROM program_policy_periodic_reviews
          WHERE workspace_id=$1 AND policy_id=$2 AND reviewed_by_member_id=$3 AND request_id=$4",
     )
     .bind(&member.workspace_id)
@@ -580,8 +640,14 @@ pub async fn record_review(
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    let status = if let Some(saved) = saved {
-        if saved != (input.expected_revision, next_review_on, note) {
+    let status = if let Some((saved_revision, saved_next, saved_note, saved_explicit)) = saved {
+        let matches = saved_revision == input.expected_revision
+            && saved_note == note
+            && match requested_next_review {
+                Some(day) => saved_explicit && saved_next == day,
+                None => !saved_explicit,
+            };
+        if !matches {
             return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
         StatusCode::OK
@@ -590,19 +656,39 @@ pub async fn record_review(
         if current.in_force_revision != Some(input.expected_revision) {
             return Err(errors::conflict(ErrorCode::RevisionChanged));
         }
-        let future: bool =
-            sqlx::query_scalar("SELECT $1::date>(statement_timestamp() AT TIME ZONE 'UTC')::date")
-                .bind(next_review_on)
+        let (next_review_on, explicit_next_review) = match requested_next_review {
+            Some(day) => {
+                let future: bool = sqlx::query_scalar(
+                    "SELECT $1::date>(statement_timestamp() AT TIME ZONE 'UTC')::date",
+                )
+                .bind(day)
                 .fetch_one(&mut *tx)
                 .await
                 .map_err(errors::database_unavailable)?;
-        if !future {
-            return Err(invalid());
-        }
+                if !future {
+                    return Err(invalid());
+                }
+                (day, true)
+            }
+            None => {
+                let Some(months) = current.review_interval_months else {
+                    return Err(invalid());
+                };
+                let computed: NaiveDate = sqlx::query_scalar(
+                    "SELECT ((statement_timestamp() AT TIME ZONE 'UTC')::date
+                             + make_interval(months => $1))::date",
+                )
+                .bind(months)
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(|_| invalid())?;
+                (validate_calendar_date(computed)?, false)
+            }
+        };
         sqlx::query(
             "INSERT INTO program_policy_periodic_reviews
-                 (workspace_id,policy_id,revision,next_review_on,note,reviewed_by_member_id,request_id)
-             VALUES ($1,$2,$3,$4,$5,$6,$7)",
+                 (workspace_id,policy_id,revision,next_review_on,note,reviewed_by_member_id,request_id,explicit_next_review)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
         )
         .bind(&member.workspace_id)
         .bind(id)
@@ -611,6 +697,7 @@ pub async fn record_review(
         .bind(note)
         .bind(&member.member_id)
         .bind(&input.request_id)
+        .bind(explicit_next_review)
         .execute(&mut *tx)
         .await
         .map_err(errors::database_input)?;
@@ -646,7 +733,15 @@ pub async fn review_due(
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
-    let page = summaries(&mut tx, &member, before, true, None).await?;
+    let page = summaries(
+        &mut tx,
+        &member,
+        before,
+        true,
+        None,
+        &PolicyListFilters::default(),
+    )
+    .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(page.into_page(member)))
 }

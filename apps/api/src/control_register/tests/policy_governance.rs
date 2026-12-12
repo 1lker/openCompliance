@@ -1216,3 +1216,478 @@ async fn policy_owner_changes_on_its_own_preserves_interval_and_records_revision
         (StatusCode::CONFLICT, json!({"error": "policy_retired"}))
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn review_interval_and_periodic_review_compute_next_review_on_without_clobbering_owner() {
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let alice = sign_in(&pool, &app, &workspace, "alice", Role::Operator).await;
+    let bob = sign_in(&pool, &app, &workspace, "bob", Role::Operator).await;
+
+    let (status, created) = call(
+        &app,
+        POLICIES,
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "create-interval-pol",
+            "title": "Backup and recovery policy",
+            "content": "Backups are tested every quarter."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let id = created["revision"]["policyId"].as_str().unwrap().to_owned();
+    let policy_path = format!("{POLICIES}/{id}");
+    let today = utc_day(&pool, 0).await;
+
+    // Approve and put in force today without a review interval or explicit nextReviewOn.
+    let (status, _) = call(
+        &app,
+        &format!("{policy_path}/revisions/1/review"),
+        Some(&bob),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "bob",
+            "requestId": "approve-interval-pol",
+            "decision": "approved",
+            "reason": "Ready for production.",
+            "effectiveFrom": today
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // Move owner to bob via /owner.
+    let (status, owned) = call(
+        &app,
+        &format!("{policy_path}/owner"),
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "own-bob",
+            "ownerMemberId": "bob"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{owned}");
+    assert_eq!(owned["policy"]["ownerMemberId"], "bob");
+    assert!(owned["policy"]["nextReviewOn"].is_null());
+
+    // Set reviewIntervalMonths to 6 WITHOUT sending ownerMemberId: keeps bob as owner
+    // and computes nextReviewOn = effective_from + 6 months.
+    let expected_six: String = sqlx::query_scalar(
+        "SELECT ((statement_timestamp() AT TIME ZONE 'UTC')::date + make_interval(months => 6))::date::text",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let (status, updated_six) = call(
+        &app,
+        &format!("{policy_path}/governance"),
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "reviewIntervalMonths": 6
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{updated_six}");
+    assert_eq!(updated_six["policy"]["ownerMemberId"], "bob");
+    assert_eq!(updated_six["policy"]["reviewIntervalMonths"], 6);
+    assert_eq!(updated_six["policy"]["nextReviewOn"], expected_six);
+
+    // Backdate effective_from by 200 days so the policy is overdue, then record a periodic review
+    // omitting nextReviewOn so the server computes today + 6 months.
+    sqlx::query(
+        "UPDATE program_policy_publications
+         SET effective_from = (statement_timestamp() AT TIME ZONE 'UTC')::date - 200
+         WHERE workspace_id = $1 AND policy_id = $2",
+    )
+    .bind(&workspace)
+    .bind(id.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, overdue_detail) = call(&app, &policy_path, Some(&alice), None).await;
+    assert_eq!(overdue_detail["policy"]["reviewDue"], true);
+
+    let review_body = json!({
+        "workspaceId": workspace,
+        "memberId": "bob",
+        "requestId": "periodic-auto-1",
+        "expectedRevision": 1,
+        "note": "Reviewed backup procedure; no changes required."
+    });
+    let (status, reviewed) = call(
+        &app,
+        &format!("{policy_path}/periodic-reviews"),
+        Some(&bob),
+        Some(review_body.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{reviewed}");
+    assert_eq!(reviewed["policy"]["nextReviewOn"], expected_six);
+    assert_eq!(reviewed["policy"]["reviewDue"], false);
+
+    // Exact retry replays 200; reusing the requestId with an explicit date conflicts.
+    let (status, replayed) = call(
+        &app,
+        &format!("{policy_path}/periodic-reviews"),
+        Some(&bob),
+        Some(review_body),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    let (status, reused) = call(
+        &app,
+        &format!("{policy_path}/periodic-reviews"),
+        Some(&bob),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "bob",
+            "requestId": "periodic-auto-1",
+            "expectedRevision": 1,
+            "nextReviewOn": utc_day(&pool, 400).await,
+            "note": "Reviewed backup procedure; no changes required."
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, reused),
+        (StatusCode::CONFLICT, json!({"error": "request_id_reused"}))
+    );
+
+    // Changing the interval to 12 moves nextReviewOn to today + 12 months.
+    let expected_twelve: String = sqlx::query_scalar(
+        "SELECT ((statement_timestamp() AT TIME ZONE 'UTC')::date + make_interval(months => 12))::date::text",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let (status, updated_twelve) = call(
+        &app,
+        &format!("{policy_path}/governance"),
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "reviewIntervalMonths": 12
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{updated_twelve}");
+    assert_eq!(updated_twelve["policy"]["nextReviewOn"], expected_twelve);
+
+    // Clearing the interval works, and then omitting nextReviewOn on a periodic review returns 400.
+    let (status, cleared) = call(
+        &app,
+        &format!("{policy_path}/governance"),
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "reviewIntervalMonths": null
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{cleared}");
+    assert!(cleared["policy"]["reviewIntervalMonths"].is_null());
+    let (status, _) = call(
+        &app,
+        &format!("{policy_path}/periodic-reviews"),
+        Some(&bob),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "bob",
+            "requestId": "periodic-no-interval",
+            "expectedRevision": 1,
+            "note": "Needs an explicit date when interval is cleared."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn scheduled_future_revision_can_be_rescheduled_while_in_force_revision_stays_locked() {
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let author = sign_in(&pool, &app, &workspace, "author", Role::Operator).await;
+    let approver = sign_in(&pool, &app, &workspace, "approver", Role::Operator).await;
+
+    let (status, created) = call(
+        &app,
+        POLICIES,
+        Some(&author),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "author",
+            "requestId": "sched-create",
+            "title": "Encryption policy",
+            "content": "Data at rest uses AES-256."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let id = created["revision"]["policyId"].as_str().unwrap().to_owned();
+    let policy_path = format!("{POLICIES}/{id}");
+    let day_30 = utc_day(&pool, 30).await;
+    let day_10 = utc_day(&pool, 10).await;
+    let today = utc_day(&pool, 0).await;
+
+    let (status, approved) = call(
+        &app,
+        &format!("{policy_path}/revisions/1/review"),
+        Some(&approver),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "approver",
+            "requestId": "sched-approve",
+            "decision": "approved",
+            "reason": "Scheduled for next month.",
+            "effectiveFrom": day_30
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{approved}");
+    assert_eq!(approved["revision"]["state"], "approved");
+    assert_eq!(approved["revision"]["publication"]["effectiveFrom"], day_30);
+
+    // Move the future-scheduled effective date earlier to +10 days.
+    let reschedule = json!({
+        "workspaceId": workspace,
+        "memberId": "approver",
+        "requestId": "sched-move-10",
+        "effectiveFrom": day_10
+    });
+    let (status, moved) = call(
+        &app,
+        &format!("{policy_path}/revisions/1/publish"),
+        Some(&approver),
+        Some(reschedule.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{moved}");
+    assert_eq!(moved["revision"]["state"], "approved");
+    assert_eq!(moved["revision"]["publication"]["effectiveFrom"], day_10);
+
+    // Exact retry replays 200.
+    let (status, replay) = call(
+        &app,
+        &format!("{policy_path}/revisions/1/publish"),
+        Some(&approver),
+        Some(reschedule),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{replay}");
+
+    // Reschedule to today -> takes effect immediately (in_force).
+    let (status, now_in_force) = call(
+        &app,
+        &format!("{policy_path}/revisions/1/publish"),
+        Some(&approver),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "approver",
+            "requestId": "sched-move-today",
+            "effectiveFrom": today
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{now_in_force}");
+    assert_eq!(now_in_force["revision"]["state"], "in_force");
+
+    // Once in force, attempting to reschedule again is refused with 409 revision_already_published.
+    let (status, locked) = call(
+        &app,
+        &format!("{policy_path}/revisions/1/publish"),
+        Some(&approver),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "approver",
+            "requestId": "sched-after-in-force",
+            "effectiveFrom": day_30
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, locked),
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "revision_already_published"})
+        )
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn unpublished_drafts_edit_in_place_without_change_class_and_diff_ignores_trailing_newline() {
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let author = sign_in(&pool, &app, &workspace, "author", Role::Operator).await;
+    let approver = sign_in(&pool, &app, &workspace, "approver", Role::Operator).await;
+
+    let (status, created) = call(
+        &app,
+        POLICIES,
+        Some(&author),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "author",
+            "requestId": "inplace-create",
+            "title": "Data handling policy",
+            "content": "Classify all customer data."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let id = created["revision"]["policyId"].as_str().unwrap().to_owned();
+    let policy_path = format!("{POLICIES}/{id}");
+    let revisions_path = format!("{policy_path}/revisions");
+
+    // Edit revision 1 in place without bumping revision or specifying changeClass.
+    let edit_body = json!({
+        "workspaceId": workspace,
+        "memberId": "author",
+        "requestId": "inplace-edit-1",
+        "expectedRevision": 1,
+        "title": "Data handling policy",
+        "content": "Classify all customer data and encrypt exports.",
+        "inPlace": true
+    });
+    let (status, edited) = call(&app, &revisions_path, Some(&author), Some(edit_body.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    assert_eq!(edited["revision"]["revision"], 1);
+    assert_eq!(
+        edited["revision"]["content"],
+        "Classify all customer data and encrypt exports."
+    );
+    assert!(edited["revision"]["change"].is_null());
+
+    // Exact retry replays 200; different content with same requestId returns 409 request_id_reused.
+    let (status, replay) = call(&app, &revisions_path, Some(&author), Some(edit_body)).await;
+    assert_eq!(status, StatusCode::OK, "{replay}");
+    let (status, reused) = call(
+        &app,
+        &revisions_path,
+        Some(&author),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "author",
+            "requestId": "inplace-edit-1",
+            "expectedRevision": 1,
+            "title": "Data handling policy",
+            "content": "Different text.",
+            "inPlace": true
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, reused),
+        (StatusCode::CONFLICT, json!({"error": "request_id_reused"}))
+    );
+
+    // Request changes on revision 1, then create revision 2 WITHOUT changeClass (nothing published yet).
+    let (status, _) = call(
+        &app,
+        &format!("{revisions_path}/1/review"),
+        Some(&approver),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "approver",
+            "requestId": "req-changes-1",
+            "decision": "changes_requested",
+            "reason": "Add retention period."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // In-place edit on a non-draft revision is refused with 409 revision_not_draft.
+    let (status, not_draft) = call(
+        &app,
+        &revisions_path,
+        Some(&author),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "author",
+            "requestId": "inplace-non-draft",
+            "expectedRevision": 1,
+            "title": "Data handling policy",
+            "content": "Cannot edit after review.",
+            "inPlace": true
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, not_draft),
+        (StatusCode::CONFLICT, json!({"error": "revision_not_draft"}))
+    );
+
+    // Creating revision 2 before any publication succeeds with no changeClass.
+    let (status, rev2) = call(
+        &app,
+        &revisions_path,
+        Some(&author),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "author",
+            "requestId": "rev2-pre-pub",
+            "expectedRevision": 1,
+            "title": "Data handling policy",
+            "content": "Classify all customer data and encrypt exports.\n\nRetain logs for 365 days."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{rev2}");
+    assert_eq!(rev2["revision"]["revision"], 2);
+    assert!(rev2["revision"]["change"].is_null());
+
+    // Comparison keeps the unchanged first paragraph as unchanged (no false removed+added pair).
+    let (status, diff) = call(
+        &app,
+        &format!("{policy_path}/comparison?from=1&to=2"),
+        Some(&author),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{diff}");
+    assert_eq!(
+        diff["changes"],
+        json!([
+            {"kind": "unchanged", "text": "Classify all customer data and encrypt exports."},
+            {"kind": "added", "text": "\nRetain logs for 365 days."}
+        ])
+    );
+
+    // List filters narrow by state, owner and review schedule.
+    let (status, filtered) = call(
+        &app,
+        &format!("{POLICIES}?state=draft&owner=author&review=none"),
+        Some(&author),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{filtered}");
+    assert_eq!(filtered["policies"].as_array().unwrap().len(), 1);
+    assert_eq!(filtered["policies"][0]["id"], id);
+
+    let (status, empty_filter) = call(
+        &app,
+        &format!("{POLICIES}?state=in_force"),
+        Some(&author),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{empty_filter}");
+    assert_eq!(empty_filter["policies"], json!([]));
+}

@@ -370,17 +370,34 @@ pub async fn publish(
     } else {
         require_current(&mut tx, &member, id, number).await?;
         let current = revision(&mut tx, &member, id, number).await?;
-        if current.publication.is_some() {
-            return Err(errors::conflict(ErrorCode::RevisionAlreadyPublished));
-        }
         if !current
             .review
+            .as_ref()
             .is_some_and(|review| review.decision == PolicyReviewDecision::Approved)
         {
             return Err(errors::conflict(ErrorCode::RevisionNotApproved));
         }
-        put_in_force(&mut tx, &member, id, number, &input.request_id, schedule).await?;
-        StatusCode::CREATED
+        if let Some(existing) = &current.publication {
+            // Only future-scheduled revisions (still in `approved` state, not yet in force)
+            // may have their effective date changed.
+            if current.state != PolicyLifecycleState::Approved {
+                return Err(errors::conflict(ErrorCode::RevisionAlreadyPublished));
+            }
+            reschedule_publication(
+                &mut tx,
+                &member,
+                id,
+                number,
+                &input.request_id,
+                schedule,
+                existing.next_review_on,
+            )
+            .await?;
+            StatusCode::OK
+        } else {
+            put_in_force(&mut tx, &member, id, number, &input.request_id, schedule).await?;
+            StatusCode::CREATED
+        }
     };
     let revision = revision(&mut tx, &member, id, number).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
@@ -446,6 +463,84 @@ async fn put_in_force(
     .await
     .map_err(errors::database_input)?;
     record_event(connection, member, id, number, "policy_revision_published").await?;
+    maybe_distribute_material_revision(connection, member, id, number).await
+}
+
+/// Moves the scheduled effective date of an approved future revision that is not yet in force.
+/// The caller holds the policy row lock.
+async fn reschedule_publication(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    number: i32,
+    request_id: &str,
+    schedule: Schedule,
+    existing_next_review: Option<NaiveDate>,
+) -> Result<(), AppError> {
+    let (not_past, after_latest, review_after): (bool, bool, bool) = sqlx::query_as(
+        "SELECT effective.day>=clock.today,
+                effective.day>=COALESCE((SELECT max(effective_from) FROM program_policy_publications
+                                         WHERE workspace_id=$1 AND policy_id=$2 AND revision<>$3),'-infinity'::date),
+                $5::date IS NULL OR $5::date>effective.day
+         FROM (SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date AS today) clock
+         CROSS JOIN LATERAL (SELECT COALESCE($4::date,clock.today) AS day) effective",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(number)
+    .bind(schedule.effective_from)
+    .bind(schedule.next_review_on)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if !not_past || !review_after {
+        return Err(invalid());
+    }
+    if !after_latest {
+        return Err(errors::conflict(
+            ErrorCode::EffectiveDateBeforeScheduledRevision,
+        ));
+    }
+    sqlx::query(
+        "UPDATE program_policy_publications publication
+         SET published_at = statement_timestamp(),
+             published_by_member_id = $4,
+             request_id = $5,
+             effective_from = effective.day,
+             next_review_on = COALESCE(
+                 $7::date,
+                 (effective.day + make_interval(months => policy.review_interval_months))::date,
+                 CASE WHEN $8::date IS NOT NULL AND $8::date > effective.day THEN $8::date ELSE NULL END
+             )
+         FROM program_policies policy
+         CROSS JOIN (SELECT COALESCE($6::date, (statement_timestamp() AT TIME ZONE 'UTC')::date) AS day) effective
+         WHERE publication.workspace_id = $1
+           AND publication.policy_id = $2
+           AND publication.revision = $3
+           AND policy.workspace_id = $1
+           AND policy.id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(number)
+    .bind(&member.member_id)
+    .bind(request_id)
+    .bind(schedule.effective_from)
+    .bind(schedule.next_review_on)
+    .bind(existing_next_review)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_input)?;
+    record_event(connection, member, id, number, "policy_revision_published").await?;
+    maybe_distribute_material_revision(connection, member, id, number).await
+}
+
+async fn maybe_distribute_material_revision(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    number: i32,
+) -> Result<(), AppError> {
     let (effective_from, today): (NaiveDate, NaiveDate) = sqlx::query_as(
         "SELECT effective_from,
                 (statement_timestamp() AT TIME ZONE 'UTC')::date AS today

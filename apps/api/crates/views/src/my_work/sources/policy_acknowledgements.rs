@@ -1,19 +1,18 @@
 use super::super::{Source, WorkAction, WorkKind};
 use crate::{
-    access::Role,
     control_register::{
         TODAY_UTC,
         policies::acknowledgements::{ASSIGNMENT_SELECT, IN_FORCE},
     },
-    route_guard::Admits,
+    route_guard::ANY_MEMBER,
 };
 
-/// Policy revisions in force that are assigned to the participant in an open round (or legacy
+/// Policy revisions in force that are assigned to the signed-in member in an open round (or legacy
 /// assignment) and have not been acknowledged or closed.
 pub(super) const SOURCE: Source = Source {
     kind: WorkKind::PolicyAcknowledgement,
     action: WorkAction::AcknowledgePolicy,
-    asks: Admits::external(&[Role::Participant]),
+    asks: ANY_MEMBER,
     grouped: false,
     items,
     everyone_items: Some(everyone),
