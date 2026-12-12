@@ -11,7 +11,7 @@ ALTER TABLE trust_center_documents
     );
 
 -- Restate access_events_kind_check with the exact union of every kind on main
--- (0201_owner_change_activity.sql) plus 'trust_center_document_updated'.
+-- (0204_notifications_foundation.sql) plus 'trust_center_document_updated'.
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
     'access_issued', 'access_revoked', 'signed_in', 'signed_out', 'evidence_read',
@@ -139,7 +139,11 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'people_joins_training_imported',
     'people_joins_collected',
     'framework_requirement_mapped', 'framework_requirement_unmapped',
-    'policy_owner_changed', 'risk_revised'
+    'policy_owner_changed', 'risk_revised',
+    'notification_email_updated', 'notification_email_removed',
+    'notification_destination_created', 'notification_destination_updated',
+    'notification_destination_removed', 'notification_destination_secret_rotated',
+    'notification_settings_updated', 'notification_delivery_retried'
 ));
 
 -- Restate access_events_trust_center_document_check (from 0167) to include updates.

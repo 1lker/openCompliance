@@ -84,7 +84,7 @@ import {
 } from "./types";
 
 type ActiveDrawer =
-  | { kind: "create" }
+  | { kind: "create"; defaultExercise: boolean }
   | { kind: "settings" }
   | { kind: "edit"; incident: IncidentDetail }
   | { kind: "timeline"; incident: IncidentDetail }
@@ -109,18 +109,6 @@ function SummaryFacts({ summary }: { summary: IncidentRegisterSummary }) {
             ? <StatusMark form="attention" label={String(summary.breachesPastDeadline)} />
             : <Text hasTabularNumbers>{summary.breachesPastDeadline}</Text>,
         },
-      ]}
-    />
-  );
-}
-
-/** Exercise-mode summary strip showing exercise counters only, never real-incident totals. */
-function ExerciseSummaryFacts({ summary }: { summary: IncidentRegisterSummary }) {
-  return (
-    <Facts
-      placement="page"
-      items={[
-        { label: "Exercises", value: <Text hasTabularNumbers>{summary.exerciseCount}</Text> },
       ]}
     />
   );
@@ -165,7 +153,7 @@ export default function IncidentsRegister({
   // Arrival param `?new=incident` opens the create drawer once and clears itself from the URL (DESIGN.md 1.4).
   useEffect(() => {
     if (!route.openCreate || !canManage) return;
-    setDrawer({ kind: "create" });
+    setDrawer({ kind: "create", defaultExercise: route.mode === "exercises" });
     onNavigateSearch(
       buildIncidentsRegisterSearch({ ...route, openCreate: false }),
       { replace: true, settled: true },
@@ -353,9 +341,11 @@ export default function IncidentsRegister({
     );
   };
 
+  const isExercises = route.mode === "exercises";
+
   const narrowColumns: TableColumn<IncidentSummary>[] = [{
     key: "incident",
-    header: "Incident",
+    header: isExercises ? "Exercise" : "Incident",
     width: proportional(1, { minWidth: 0 }),
     renderCell: (incident) => {
       const detailHref = incidentDetailHref(incident.id, { from: returnQuery });
@@ -391,7 +381,7 @@ export default function IncidentsRegister({
   const desktopColumns: TableColumn<IncidentSummary>[] = [
     {
       key: "title",
-      header: "Incident",
+      header: isExercises ? "Exercise" : "Incident",
       width: proportional(belowWide ? 2.2 : 2.6, { minWidth: 0 }),
       renderCell: titleCell,
     },
@@ -441,21 +431,18 @@ export default function IncidentsRegister({
     },
   ];
 
-  const isExercises = route.mode === "exercises";
   const noun = isExercises ? "exercises" : "incidents";
   const currentPageNumber = route.before ? Math.max(cursorTrail.cursors.length, 1) + 1 : 1;
   const countText = page
-    ? `Showing ${incidents.length} of ${page.total} ${noun} · newest first`
+    ? `${incidents.length} of ${page.total} · newest first`
     : undefined;
   const filtered = hasActiveIncidentFilters(route);
   const modeTotal = page
     ? (isExercises ? page.summary.exerciseCount : page.summary.totalIncidents)
     : 0;
-  const hasAnyRecords = Boolean(page && (page.summary.totalIncidents > 0 || page.summary.exerciseCount > 0));
-  const isEmptyMode = Boolean(page && !filtered && route.before === null && modeTotal === 0 && incidents.length === 0);
   const showFilters = Boolean(page && (filtered || route.before !== null || modeTotal > 0 || incidents.length > 0));
-  const showModeToggle = Boolean(page && (hasAnyRecords || isExercises || filtered));
-  const showCounters = Boolean(page && modeTotal > 0);
+  const showModeToggle = Boolean(page);
+  const showCounters = Boolean(page && !isExercises && modeTotal > 0);
   const searchLabel = isExercises ? "Search exercises" : "Search incidents";
 
   const kindOptions = INCIDENT_KINDS.map((value) => ({ value, label: INCIDENT_KIND_LABELS[value] }));
@@ -509,17 +496,19 @@ export default function IncidentsRegister({
         onSingleFact={(action, incident) => setSingleFact({ action, incident })}
       />
 
-      <OverlayPresence value={canManage && drawer?.kind === "create"}>
-        <IncidentFormDrawer
-          access={access}
-          isOpen
-          incident={null}
-          defaultExercise={route.mode === "exercises"}
-          settings={effectiveSettings}
-          onClose={() => setDrawer(null)}
-          onSaved={handleSavedIncident}
-          onAccessChange={onAccessChange}
-        />
+      <OverlayPresence value={canManage && drawer?.kind === "create" ? drawer : null}>
+        {(createDrawer) => (
+          <IncidentFormDrawer
+            access={access}
+            isOpen
+            incident={null}
+            defaultExercise={createDrawer.defaultExercise}
+            settings={effectiveSettings}
+            onClose={() => setDrawer(null)}
+            onSaved={handleSavedIncident}
+            onAccessChange={onAccessChange}
+          />
+        )}
       </OverlayPresence>
 
       <OverlayPresence value={canManage && drawer?.kind === "settings"}>
@@ -636,18 +625,24 @@ export default function IncidentsRegister({
   return (
     <Page
       type="register"
+      description="Security incidents, personal data breaches, and response exercises."
       primaryAction={canManage ? (
         <Button
           id="record-incident"
           label={isExercises ? "Record exercise" : "Record incident"}
           variant="primary"
-          onClick={() => setDrawer({ kind: "create" })}
+          onClick={() => setDrawer({ kind: "create", defaultExercise: isExercises })}
         />
       ) : undefined}
       secondaryActions={canManage ? (
         <PageHeaderMenu
           label="More incident actions"
           items={[
+            {
+              id: isExercises ? "record-incident" : "record-exercise",
+              label: isExercises ? "Record incident" : "Record exercise",
+              onClick: () => setDrawer({ kind: "create", defaultExercise: !isExercises }),
+            },
             {
               id: "settings",
               label: "Incident settings",
@@ -656,43 +651,32 @@ export default function IncidentsRegister({
           ]}
         />
       ) : undefined}
-      facts={showCounters && page
-        ? (isExercises ? <ExerciseSummaryFacts summary={page.summary} /> : <SummaryFacts summary={page.summary} />)
-        : undefined}
+      facts={showCounters && page ? <SummaryFacts summary={page.summary} /> : undefined}
       overlays={overlays}
     >
-      {isEmptyMode && !showModeToggle && !list.isError ? (
-        <EmptyState
-          headingLevel={2}
-          title="No incidents recorded yet"
-          description={canManage
-            ? "Record a security incident or personal data breach to track its timeline and deadlines."
-            : "Incidents shared through your audit engagements appear here."}
-        />
-      ) : (
-        <Region
-          title={isExercises ? "Exercises" : "Recorded incidents"}
-          meta={showFilters ? countText : undefined}
-          description={isExercises
-            ? "Drills and tabletop exercises. Exercise records stay out of real incident totals."
-            : undefined}
-        >
-          <ContentStack>
-            {(showModeToggle || showFilters) && (
-              <FilterBar label={showFilters ? (isExercises ? "Filter exercises" : "Filter incidents") : undefined}>
-                {showModeToggle && (
-                  <SegmentedControl
-                    label="Record mode"
-                    value={route.mode}
-                    onChange={(value) => updateFilters({ mode: value === "exercises" ? "exercises" : "incidents", peekId: null })}
-                  >
-                    <SegmentedControlItem value="incidents" label="Incidents" />
-                    <SegmentedControlItem
-                      value="exercises"
-                      label={page ? `Exercises (${page.summary.exerciseCount})` : "Exercises"}
-                    />
-                  </SegmentedControl>
-                )}
+      <Region
+        title={isExercises ? "Exercises" : "Recorded incidents"}
+        meta={showFilters ? countText : undefined}
+        description={isExercises
+          ? "Tabletop drills and recovery exercises, kept separate from live incident totals."
+          : undefined}
+      >
+        <ContentStack>
+          {(showModeToggle || showFilters) && (
+            <FilterBar label={showFilters ? (isExercises ? "Filter exercises" : "Filter incidents") : undefined}>
+              {showModeToggle && (
+                <SegmentedControl
+                  label="Record mode"
+                  value={route.mode}
+                  onChange={(value) => updateFilters({ mode: value === "exercises" ? "exercises" : "incidents", peekId: null })}
+                >
+                  <SegmentedControlItem value="incidents" label="Incidents" />
+                  <SegmentedControlItem
+                    value="exercises"
+                    label={page && page.summary.exerciseCount > 0 ? `Exercises (${page.summary.exerciseCount})` : "Exercises"}
+                  />
+                </SegmentedControl>
+              )}
                 {showFilters && (
                   <>
                     <TextInput
@@ -814,16 +798,22 @@ export default function IncidentsRegister({
                 title={isExercises ? "No exercises recorded yet" : "No incidents recorded yet"}
                 description={isExercises
                   ? (canManage
-                    ? "Record an incident response drill as an exercise."
+                    ? "Record a tabletop drill or recovery exercise separately from live incidents."
                     : "Exercises shared through your audit engagements appear here.")
                   : (canManage
-                    ? "Record a security incident or personal data breach to track its timeline and deadlines."
+                    ? "Start a record to log response timelines, breach clocks, and follow-up actions."
                     : "Incidents shared through your audit engagements appear here.")}
+                actions={canManage ? (
+                  <Button
+                    label={isExercises ? "Record exercise" : "Record incident"}
+                    variant="secondary"
+                    onClick={() => setDrawer({ kind: "create", defaultExercise: isExercises })}
+                  />
+                ) : undefined}
               />
             )}
           </ContentStack>
         </Region>
-      )}
     </Page>
   );
 }

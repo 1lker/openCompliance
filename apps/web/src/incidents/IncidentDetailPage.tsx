@@ -1,7 +1,6 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
@@ -12,7 +11,7 @@ import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { riskRecordHref } from "../risk-register/route";
 import { workspaceHref } from "../routes/paths";
@@ -22,6 +21,7 @@ import { fieldStatus, useActionToast, type FieldProblem } from "../ui/feedback";
 import {
   ContentStack,
   Facts,
+  type FactItem,
   IndentedRow,
   InlineRow,
   ItemLines,
@@ -65,10 +65,12 @@ import {
   BreachAssessmentDrawer,
   CloseIncidentDrawer,
   IncidentFormDrawer,
+  IncidentLinksDrawer,
   SingleFactDialogs,
   TimelineEntryDrawer,
   type SingleFactAction,
 } from "./forms";
+import { IncidentLinkedPeek, type LinkedRecordTarget } from "./IncidentLinkedPeek";
 import {
   focusFirstInvalid,
   isValidOptionalText,
@@ -99,7 +101,11 @@ import {
   type IncidentTimelineEntry,
 } from "./types";
 
-type DetailDrawer = "edit" | "timeline" | "breach" | "close" | null;
+type DetailDrawer = "edit" | "links" | "timeline" | "breach" | "close" | null;
+
+function cleanChecklistLabel(label: string): string {
+  return label.trim().replace(/\.+$/, "");
+}
 
 function CompleteFollowUpDialog({
   access,
@@ -187,7 +193,7 @@ function TimelineEntryRow({ entry }: { entry: IncidentTimelineEntry }) {
     : TIMELINE_KIND_LABELS[entry.entryKind];
   return (
     <ListItem
-      label={<Heading level={3}>{entry.summary}</Heading>}
+      label={<Text weight="semibold">{entry.summary}</Text>}
       description={(
         <ItemLines>
           <InlineRow>
@@ -335,232 +341,234 @@ function BreachAssessmentTab({
       assessment.approximateRecords !== null ? `approx. ${assessment.approximateRecords.toLocaleString("en-US")}` : null,
     ].filter(Boolean).join(" · ") || null;
 
+  const scopeFactItems: FactItem[] = [
+    {
+      label: "Awareness time",
+      value: assessment.awareAt
+        ? <DateText value={assessment.awareAt} withTime />
+        : <Text color="secondary">Not set</Text>,
+    },
+    {
+      label: "Processing role",
+      value: <Text>{PROCESSING_ROLE_LABELS[assessment.processingRole]}</Text>,
+    },
+    ...(assessment.breachTypes.length > 0 ? [{
+      label: "Affected security area",
+      value: <Text>{assessment.breachTypes.map((item) => BREACH_CIA_LABELS[item]).join(", ")}</Text>,
+    }] : []),
+    ...(assessment.riskToIndividuals ? [{
+      label: "Risk to people",
+      value: <Text>{BREACH_RISK_LABELS[assessment.riskToIndividuals]}</Text>,
+    }] : []),
+    ...(showProcessorField ? [{
+      label: "Controller informed",
+      value: assessment.processorControllerInformedAt
+        ? <DateText value={assessment.processorControllerInformedAt} withTime />
+        : <Text color="secondary">Not notified yet</Text>,
+    }] : []),
+  ];
+
+  const authoritySummaryItems: FactItem[] = [
+    {
+      label: "Decision",
+      value: (
+        <ItemLines>
+          <NotificationDecisionText decision={assessment.authorityNotificationDecision} />
+          {(assessment.authorityDecidedBy || assessment.authorityDecidedAt) && (
+            <InlineRow>
+              {assessment.authorityDecidedBy && <Person person={assessment.authorityDecidedBy} secondary="Decider" inline />}
+              {assessment.authorityDecidedAt && (
+                <Text type="supporting" color="secondary">
+                  {assessment.authorityDecidedBy ? "· " : ""}
+                  <DateText value={assessment.authorityDecidedAt} withTime />
+                </Text>
+              )}
+            </InlineRow>
+          )}
+        </ItemLines>
+      ),
+    },
+    ...(assessment.authorityNotifiedAt || assessment.authorityNotificationDecision === "notify" ? [{
+      label: "Notified at",
+      value: assessment.authorityNotifiedAt
+        ? <DateText value={assessment.authorityNotifiedAt} withTime />
+        : <Text color="secondary">Not notified yet</Text>,
+    }] : []),
+    ...(!redacted && assessment.authorityNotificationRef ? [{
+      label: "Notification reference",
+      value: <MachineText>{assessment.authorityNotificationRef}</MachineText>,
+    }] : []),
+    ...(!redacted && assessment.phasedUpdateRefs.length > 0 ? [{
+      label: "Phased update references",
+      value: <MachineText>{assessment.phasedUpdateRefs.join(", ")}</MachineText>,
+    }] : []),
+  ];
+
+  const authorityProseItems: FactItem[] = [
+    ...(!redacted && assessment.authorityDecisionReasoning ? [{
+      label: "Reasoning",
+      value: <WrittenText>{assessment.authorityDecisionReasoning}</WrittenText>,
+    }] : []),
+    ...((assessment.clockState === "notified_late" || (!redacted && assessment.delayReason)) ? [{
+      label: "Reason for delay",
+      value: redacted
+        ? <Text color="secondary">Redacted for audit review.</Text>
+        : assessment.delayReason
+          ? <WrittenText>{assessment.delayReason}</WrittenText>
+          : <StatusMark form="attention" label="Required when notified past 72 hours" />,
+    }] : []),
+  ];
+
+  const dataSubjectSummaryItems: FactItem[] = [
+    {
+      label: "Decision",
+      value: (
+        <ItemLines>
+          <NotificationDecisionText decision={assessment.dataSubjectsNotificationDecision} />
+          {(assessment.dataSubjectsDecidedBy || assessment.dataSubjectsDecidedAt) && (
+            <InlineRow>
+              {assessment.dataSubjectsDecidedBy && <Person person={assessment.dataSubjectsDecidedBy} secondary="Decider" inline />}
+              {assessment.dataSubjectsDecidedAt && (
+                <Text type="supporting" color="secondary">
+                  {assessment.dataSubjectsDecidedBy ? "· " : ""}
+                  <DateText value={assessment.dataSubjectsDecidedAt} withTime />
+                </Text>
+              )}
+            </InlineRow>
+          )}
+        </ItemLines>
+      ),
+    },
+    ...(assessment.dataSubjectsNotifiedAt || assessment.dataSubjectsNotificationDecision === "notify" ? [{
+      label: "Notified at",
+      value: assessment.dataSubjectsNotifiedAt
+        ? <DateText value={assessment.dataSubjectsNotifiedAt} withTime />
+        : <Text color="secondary">Not notified yet</Text>,
+    }] : []),
+    ...(assessment.dataSubjectsExemptionBasis ? [{
+      label: "Notification exemption",
+      value: <Text>{ART34_EXEMPTION_LABELS[assessment.dataSubjectsExemptionBasis]}</Text>,
+    }] : []),
+  ];
+
+  const dataSubjectProseItems: FactItem[] = !redacted && assessment.dataSubjectsDecisionReasoning
+    ? [{ label: "Reasoning", value: <WrittenText>{assessment.dataSubjectsDecisionReasoning}</WrittenText> }]
+    : [];
+
+  const impactProseItems: FactItem[] = redacted
+    ? []
+    : [
+      ...(assessment.likelyConsequences ? [{ label: "Likely consequences", value: <WrittenText>{assessment.likelyConsequences}</WrittenText> }] : []),
+      ...(assessment.measuresTaken ? [{ label: "Measures taken", value: <WrittenText>{assessment.measuresTaken}</WrittenText> }] : []),
+    ];
+
+  const hasImpactDetails = !redacted && Boolean(
+    subjectsSummary
+    || recordsSummary
+    || assessment.dpoContact
+    || impactProseItems.length > 0,
+  );
+
+  const impactShortItems: FactItem[] = hasImpactDetails
+    ? [
+      {
+        label: "Data subjects",
+        value: subjectsSummary
+          ? <Text>{subjectsSummary}</Text>
+          : <Text color="secondary">Not set</Text>,
+      },
+      {
+        label: "Personal data records",
+        value: recordsSummary
+          ? <Text>{recordsSummary}</Text>
+          : <Text color="secondary">Not set</Text>,
+      },
+      ...(assessment.dpoContact ? [{ label: "DPO or contact point", value: <Text>{assessment.dpoContact}</Text> }] : []),
+    ]
+    : [];
+
   return (
     <>
       <Region
         title="Notification clock and scope"
         actions={canManage ? <Button label="Update assessment" variant="secondary" onClick={onUpdate} /> : undefined}
       >
-        <Facts
-          placement="page"
-          items={[
-            {
-              label: "Awareness time",
-              value: assessment.awareAt
-                ? <DateText value={assessment.awareAt} withTime />
-                : <Text color="secondary">Not set</Text>,
-            },
-            {
-              label: "Processing role",
-              value: <Text>{PROCESSING_ROLE_LABELS[assessment.processingRole]}</Text>,
-            },
-            {
-              label: "Affected security area",
-              value: assessment.breachTypes.length > 0
-                ? <Text>{assessment.breachTypes.map((item) => BREACH_CIA_LABELS[item]).join(", ")}</Text>
-                : <Text color="secondary">Not set</Text>,
-            },
-            {
-              label: "Risk to people",
-              value: assessment.riskToIndividuals
-                ? <Text>{BREACH_RISK_LABELS[assessment.riskToIndividuals]}</Text>
-                : <Text color="secondary">Not set</Text>,
-            },
-            ...(showProcessorField ? [{
-              label: "Controller informed",
-              value: assessment.processorControllerInformedAt
-                ? <DateText value={assessment.processorControllerInformedAt} withTime />
-                : <Text color="secondary">Not set</Text>,
-            }] : []),
-          ]}
-        />
+        <Facts placement="page" items={scopeFactItems} />
       </Region>
 
       <Region title="Supervisory authority notification" description="GDPR Art. 33(1) and 33(5)">
-        <Facts
-          placement="stack"
-          items={[
-            {
-              label: "Decision",
-              value: (
-                <ItemLines>
-                  <NotificationDecisionText decision={assessment.authorityNotificationDecision} />
-                  {(assessment.authorityDecidedBy || assessment.authorityDecidedAt) && (
-                    <InlineRow>
-                      {assessment.authorityDecidedBy && <Person person={assessment.authorityDecidedBy} secondary="Decider" inline />}
-                      {assessment.authorityDecidedAt && (
-                        <Text type="supporting" color="secondary">
-                          {assessment.authorityDecidedBy ? "· " : ""}
-                          <DateText value={assessment.authorityDecidedAt} withTime />
-                        </Text>
-                      )}
-                    </InlineRow>
-                  )}
-                </ItemLines>
-              ),
-            },
-            {
-              label: "Reasoning",
-              value: redacted
-                ? <Text color="secondary">Redacted for audit review.</Text>
-                : assessment.authorityDecisionReasoning
-                  ? <WrittenText>{assessment.authorityDecisionReasoning}</WrittenText>
-                  : <Text color="secondary">Not set</Text>,
-            },
-            {
-              label: "Notified at",
-              value: assessment.authorityNotifiedAt
-                ? <DateText value={assessment.authorityNotifiedAt} withTime />
-                : <Text color="secondary">Not set</Text>,
-            },
-            {
-              label: "Notification reference",
-              value: redacted
-                ? <Text color="secondary">Redacted for audit review.</Text>
-                : assessment.authorityNotificationRef
-                  ? <MachineText>{assessment.authorityNotificationRef}</MachineText>
-                  : <Text color="secondary">Not set</Text>,
-            },
-            {
-              label: "Phased update references",
-              value: redacted
-                ? <Text color="secondary">Redacted for audit review.</Text>
-                : assessment.phasedUpdateRefs.length > 0
-                  ? <MachineText>{assessment.phasedUpdateRefs.join(", ")}</MachineText>
-                  : <Text color="secondary">Not set</Text>,
-            },
-            ...((assessment.clockState === "notified_late" || assessment.delayReason) ? [{
-              label: "Reason for delay",
-              value: redacted
-                ? <Text color="secondary">Redacted for audit review.</Text>
-                : assessment.delayReason
-                  ? <WrittenText>{assessment.delayReason}</WrittenText>
-                  : <StatusMark form="attention" label="Required when notified past 72 hours" />,
-            }] : []),
-          ]}
-        />
+        <ContentStack>
+          <Facts placement="page" items={authoritySummaryItems} />
+          {authorityProseItems.length > 0 && <Facts placement="stack" items={authorityProseItems} />}
+          {redacted && <Text color="secondary">Restricted reasoning and notification references are redacted for audit review.</Text>}
+        </ContentStack>
       </Region>
 
       <Region title="Data subject notification" description="GDPR Art. 34">
-        <Facts
-          placement="stack"
-          items={[
-            {
-              label: "Decision",
-              value: (
-                <ItemLines>
-                  <NotificationDecisionText decision={assessment.dataSubjectsNotificationDecision} />
-                  {(assessment.dataSubjectsDecidedBy || assessment.dataSubjectsDecidedAt) && (
-                    <InlineRow>
-                      {assessment.dataSubjectsDecidedBy && <Person person={assessment.dataSubjectsDecidedBy} secondary="Decider" inline />}
-                      {assessment.dataSubjectsDecidedAt && (
-                        <Text type="supporting" color="secondary">
-                          {assessment.dataSubjectsDecidedBy ? "· " : ""}
-                          <DateText value={assessment.dataSubjectsDecidedAt} withTime />
-                        </Text>
-                      )}
-                    </InlineRow>
-                  )}
-                </ItemLines>
-              ),
-            },
-            {
-              label: "Reasoning",
-              value: redacted
-                ? <Text color="secondary">Redacted for audit review.</Text>
-                : assessment.dataSubjectsDecisionReasoning
-                  ? <WrittenText>{assessment.dataSubjectsDecisionReasoning}</WrittenText>
-                  : <Text color="secondary">Not set</Text>,
-            },
-            {
-              label: "Notified at",
-              value: assessment.dataSubjectsNotifiedAt
-                ? <DateText value={assessment.dataSubjectsNotifiedAt} withTime />
-                : <Text color="secondary">Not set</Text>,
-            },
-            ...(assessment.dataSubjectsExemptionBasis ? [{
-              label: "Notification exemption",
-              value: <Text>{ART34_EXEMPTION_LABELS[assessment.dataSubjectsExemptionBasis]}</Text>,
-            }] : []),
-          ]}
-        />
+        <ContentStack>
+          <Facts placement="page" items={dataSubjectSummaryItems} />
+          {dataSubjectProseItems.length > 0 && <Facts placement="stack" items={dataSubjectProseItems} />}
+          {redacted && <Text color="secondary">Restricted decision reasoning is redacted for audit review.</Text>}
+        </ContentStack>
       </Region>
 
       <Region title="Affected people, data, and impact">
-        <Facts
-          placement="stack"
-          items={[
-            {
-              label: "Data subjects",
-              value: subjectsSummary
-                ? <Text color={redacted ? "secondary" : "primary"}>{subjectsSummary}</Text>
-                : <Text color="secondary">Not set</Text>,
-            },
-            {
-              label: "Personal data records",
-              value: recordsSummary
-                ? <Text color={redacted ? "secondary" : "primary"}>{recordsSummary}</Text>
-                : <Text color="secondary">Not set</Text>,
-            },
-            {
-              label: "Likely consequences",
-              value: redacted
-                ? <Text color="secondary">Redacted for audit review.</Text>
-                : assessment.likelyConsequences
-                  ? <WrittenText>{assessment.likelyConsequences}</WrittenText>
-                  : <Text color="secondary">Not set</Text>,
-            },
-            {
-              label: "Measures taken",
-              value: redacted
-                ? <Text color="secondary">Redacted for audit review.</Text>
-                : assessment.measuresTaken
-                  ? <WrittenText>{assessment.measuresTaken}</WrittenText>
-                  : <Text color="secondary">Not set</Text>,
-            },
-            {
-              label: "DPO or contact point",
-              value: redacted
-                ? <Text color="secondary">Redacted for audit review.</Text>
-                : assessment.dpoContact
-                  ? <Text>{assessment.dpoContact}</Text>
-                  : <Text color="secondary">Not set</Text>,
-            },
-          ]}
-        />
+        {redacted ? (
+          <Text color="secondary">Redacted for audit review.</Text>
+        ) : !hasImpactDetails ? (
+          <EmptyState
+            isCompact
+            headingLevel={3}
+            title="No impact details recorded"
+            description={canManage
+              ? "Record affected people, data categories, consequences, and measures."
+              : "No affected people, data categories, consequences, or measures recorded."}
+            actions={canManage ? <Button label="Add details" variant="secondary" onClick={onUpdate} /> : undefined}
+          />
+        ) : (
+          <ContentStack>
+            {impactShortItems.length > 0 && <Facts placement="page" items={impactShortItems} />}
+            {impactProseItems.length > 0 && <Facts placement="stack" items={impactProseItems} />}
+          </ContentStack>
+        )}
       </Region>
 
-      <Region title="Authority notification checklist" description="GDPR Art. 33" meta={`${art33Checked.size} of ${art33Items.length} complete`}>
+      <Region
+        title="Authority notification checklist"
+        description="GDPR Art. 33"
+        meta={`${art33Checked.size} of ${art33Items.length} complete`}
+        actions={canManage ? <Button label="Update checklist" variant="secondary" onClick={onUpdate} /> : undefined}
+      >
         <Rows aria-label="GDPR Article 33 checklist">
-          {art33Items.map((item) => (
-            <ListItem
-              key={item.id}
-              label={(
-                <StatusMark
-                  form={art33Checked.has(item.id) ? "on" : "plain"}
-                  label={item.label}
-                  detail={item.citation || undefined}
-                />
-              )}
-            />
-          ))}
+          {art33Items.map((item) => {
+            const label = cleanChecklistLabel(item.label);
+            const citation = item.citation || undefined;
+            return (
+              <ListItem
+                key={item.id}
+                label={art33Checked.has(item.id)
+                  ? <StatusMark form="done" label={label} detail={citation} />
+                  : <StatusMark form="plain" icon="oc:notRun" label={label} detail={citation} />}
+              />
+            );
+          })}
         </Rows>
       </Region>
 
       <Region title="Data subject notice checklist" description="GDPR Art. 34" meta={`${art34Checked.size} of ${art34Items.length} complete`}>
         <Rows aria-label="GDPR Article 34 checklist">
-          {art34Items.map((item) => (
-            <ListItem
-              key={item.id}
-              label={(
-                <StatusMark
-                  form={art34Checked.has(item.id) ? "on" : "plain"}
-                  label={item.label}
-                  detail={item.citation || undefined}
-                />
-              )}
-            />
-          ))}
+          {art34Items.map((item) => {
+            const label = cleanChecklistLabel(item.label);
+            const citation = item.citation || undefined;
+            return (
+              <ListItem
+                key={item.id}
+                label={art34Checked.has(item.id)
+                  ? <StatusMark form="done" label={label} detail={citation} />
+                  : <StatusMark form="plain" icon="oc:notRun" label={label} detail={citation} />}
+              />
+            );
+          })}
         </Rows>
       </Region>
     </>
@@ -572,6 +580,8 @@ function DetailsTab({
   canManage,
   redacted,
   unpinningId,
+  onEditLinks,
+  onOpenLinkedPeek,
   onUnpinEngagement,
   onCompleteFollowUp,
 }: {
@@ -579,178 +589,209 @@ function DetailsTab({
   canManage: boolean;
   redacted: boolean;
   unpinningId: string | null;
+  onEditLinks: () => void;
+  onOpenLinkedPeek: (target: LinkedRecordTarget) => void;
   onUnpinEngagement: (engagementId: string) => void;
   onCompleteFollowUp: (followUp: IncidentFollowUp) => void;
 }) {
+  function linkClickHandler(target: LinkedRecordTarget) {
+    return (event: MouseEvent) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+      event.preventDefault();
+      onOpenLinkedPeek(target);
+    };
+  }
+
+  const recordLinkItems: FactItem[] = [
+    ...(incident.affectedSystems.length > 0 ? [{
+      label: "Affected systems",
+      value: (
+        <ItemLines>
+          {incident.affectedSystems.map((system) => (
+            <InlineRow key={system.id}>
+              {canManage ? (
+                <Link
+                  href={workspaceHref("program-scope", { entry: system.id })}
+                  hasUnderline
+                  onClick={linkClickHandler({ kind: "scope", id: system.id, title: system.name })}
+                >
+                  {system.name}
+                </Link>
+              ) : (
+                <Text>{system.name}</Text>
+              )}
+              {system.kind && <Text type="supporting" color="secondary">· {system.kind}</Text>}
+            </InlineRow>
+          ))}
+        </ItemLines>
+      ),
+    }] : []),
+    ...(incident.linkedControls.length > 0 ? [{
+      label: "Linked controls",
+      value: (
+        <ItemLines>
+          {incident.linkedControls.map((control) => (
+            canManage ? (
+              <Link
+                key={control.id}
+                href={workspaceHref("controls", { control: control.id })}
+                hasUnderline
+                onClick={linkClickHandler({ kind: "control", id: control.id, title: control.title })}
+              >
+                {control.title}
+              </Link>
+            ) : (
+              <Text key={control.id}>{control.title}</Text>
+            )
+          ))}
+        </ItemLines>
+      ),
+    }] : []),
+    ...(incident.linkedRisks.length > 0 ? [{
+      label: "Linked risks",
+      value: (
+        <ItemLines>
+          {incident.linkedRisks.map((risk) => (
+            canManage ? (
+              <Link
+                key={risk.id}
+                href={riskRecordHref(risk.id)}
+                hasUnderline
+                onClick={linkClickHandler({ kind: "risk", id: risk.id, title: risk.title })}
+              >
+                {risk.title}
+              </Link>
+            ) : (
+              <Text key={risk.id}>{risk.title}</Text>
+            )
+          ))}
+        </ItemLines>
+      ),
+    }] : []),
+    ...(incident.linkedDocuments.length > 0 ? [{
+      label: "Linked evidence",
+      value: (
+        <ItemLines>
+          {incident.linkedDocuments.map((doc) => (
+            canManage ? (
+              <Link
+                key={doc.id}
+                href={workspaceHref("evidence", { section: "documents", document: doc.id })}
+                hasUnderline
+                onClick={linkClickHandler({ kind: "document", id: doc.id, title: doc.title })}
+              >
+                {doc.title}
+              </Link>
+            ) : (
+              <Text key={doc.id}>{doc.title}</Text>
+            )
+          ))}
+        </ItemLines>
+      ),
+    }] : []),
+  ];
+
+  const hasAnyLinks = recordLinkItems.length > 0 || incident.engagements.length > 0;
+  const canEditLinks = canManage && incident.state !== "closed";
+
+  const closingMetadataItems: FactItem[] = [
+    { label: "Reporter", value: <Person person={incident.reporter} emptyLabel="Not set" /> },
+    { label: "Reported", value: <DateText value={incident.reportedAt} withTime /> },
+    ...(incident.containedAt ? [{ label: "Contained", value: <DateText value={incident.containedAt} withTime /> }] : []),
+    ...(incident.resolvedAt ? [{ label: "Resolved", value: <DateText value={incident.resolvedAt} withTime /> }] : []),
+    ...(incident.closedAt ? [{ label: "Closed", value: <DateText value={incident.closedAt} withTime /> }] : []),
+  ];
+
+  const hasClosingReview = incident.state === "closed" || Boolean(incident.correctiveActions);
+  const closingProseItems: FactItem[] = [
+    ...(redacted && hasClosingReview
+      ? [{ label: "Root cause", value: <Text color="secondary">Redacted for audit review.</Text> }]
+      : incident.rootCause
+        ? [{ label: "Root cause", value: <WrittenText>{incident.rootCause}</WrittenText> }]
+        : []),
+    ...(incident.correctiveActions
+      ? [{ label: "Corrective actions", value: <WrittenText>{incident.correctiveActions}</WrittenText> }]
+      : []),
+    ...(redacted && hasClosingReview
+      ? [{ label: "Lessons learned", value: <Text color="secondary">Redacted for audit review.</Text> }]
+      : incident.lessonsLearned
+        ? [{ label: "Lessons learned", value: <WrittenText>{incident.lessonsLearned}</WrittenText> }]
+        : []),
+  ];
+
   return (
     <>
-      <Region title="Affected systems and links">
-        <Facts
-          placement="stack"
-          items={[
-            {
-              label: "Affected systems",
-              value: incident.affectedSystems.length === 0 ? (
-                <Text color="secondary">Not set</Text>
-              ) : (
-                <ItemLines>
-                  {incident.affectedSystems.map((system) => (
-                    <InlineRow key={system.id}>
-                      {canManage ? (
-                        <Link href={workspaceHref("program-scope", { entry: system.id })} hasUnderline>
-                          {system.name}
-                        </Link>
-                      ) : (
-                        <Text>{system.name}</Text>
-                      )}
-                      {system.kind && <Text type="supporting" color="secondary">· {system.kind}</Text>}
-                    </InlineRow>
-                  ))}
-                </ItemLines>
-              ),
-            },
-            {
-              label: "Linked controls",
-              value: incident.linkedControls.length === 0 ? (
-                <Text color="secondary">Not set</Text>
-              ) : (
-                <ItemLines>
-                  {incident.linkedControls.map((control) => (
-                    canManage ? (
-                      <Link key={control.id} href={workspaceHref("controls", { control: control.id })} hasUnderline>
-                        {control.title}
-                      </Link>
-                    ) : (
-                      <Text key={control.id}>{control.title}</Text>
-                    )
-                  ))}
-                </ItemLines>
-              ),
-            },
-            {
-              label: "Linked risks",
-              value: incident.linkedRisks.length === 0 ? (
-                <Text color="secondary">Not set</Text>
-              ) : (
-                <ItemLines>
-                  {incident.linkedRisks.map((risk) => (
-                    canManage ? (
-                      <Link key={risk.id} href={riskRecordHref(risk.id)} hasUnderline>
-                        {risk.title}
-                      </Link>
-                    ) : (
-                      <Text key={risk.id}>{risk.title}</Text>
-                    )
-                  ))}
-                </ItemLines>
-              ),
-            },
-            {
-              label: "Linked evidence",
-              value: incident.linkedDocuments.length === 0 ? (
-                <Text color="secondary">Not set</Text>
-              ) : (
-                <ItemLines>
-                  {incident.linkedDocuments.map((doc) => (
-                    canManage ? (
-                      <Link key={doc.id} href={workspaceHref("evidence", { section: "documents", document: doc.id })} hasUnderline>
-                        {doc.title}
-                      </Link>
-                    ) : (
-                      <Text key={doc.id}>{doc.title}</Text>
-                    )
-                  ))}
-                </ItemLines>
-              ),
-            },
-            {
-              label: "Audit engagements",
-              value: incident.engagements.length === 0 ? (
-                <Text color="secondary">Not set</Text>
-              ) : (
-                <TightStack>
-                  {incident.engagements.map((pin) => (
-                    <InlineRow key={pin.engagementId} justify="between">
-                      <ItemLines>
-                        <Link href={workspaceHref("engagements", { engagement: pin.engagementId })} hasUnderline>
-                          {pin.title}
-                        </Link>
-                        <Text type="supporting" color="secondary">
-                          {pin.redactRestrictedFields ? "Restricted fields redacted" : "Full record shared"} · Pinned <DateText value={pin.pinnedAt} withTime />
-                        </Text>
-                      </ItemLines>
-                      {canManage && (
-                        <MoreMenu
-                          label={`More actions for ${pin.title}`}
-                          alignment="end"
-                          isDisabled={unpinningId === pin.engagementId}
-                          items={[
-                            {
-                              id: "unpin",
-                              label: "Remove from engagement",
-                              variant: "destructive",
-                              onClick: () => onUnpinEngagement(pin.engagementId),
-                            },
-                          ]}
-                        />
-                      )}
-                    </InlineRow>
-                  ))}
-                </TightStack>
-              ),
-            },
-          ]}
-        />
+      <Region
+        title="Affected systems and links"
+        actions={hasAnyLinks && canEditLinks
+          ? <Button label="Edit links" variant="secondary" onClick={onEditLinks} />
+          : undefined}
+      >
+        {!hasAnyLinks ? (
+          <EmptyState
+            isCompact
+            headingLevel={3}
+            title="No linked records yet"
+            description={canEditLinks
+              ? "Link affected systems, controls, risks, or evidence documents."
+              : "No affected systems, controls, risks, or evidence documents linked."}
+            actions={canEditLinks
+              ? <Button label="Link records" variant="secondary" onClick={onEditLinks} />
+              : undefined}
+          />
+        ) : (
+          <ContentStack>
+            {recordLinkItems.length > 0 && <Facts placement="page" items={recordLinkItems} />}
+            {incident.engagements.length > 0 && (
+              <Facts
+                placement="stack"
+                items={[
+                  {
+                    label: "Audit engagements",
+                    value: (
+                      <TightStack>
+                        {incident.engagements.map((pin) => (
+                          <InlineRow key={pin.engagementId} justify="between">
+                            <ItemLines>
+                              <Link href={workspaceHref("engagements", { engagement: pin.engagementId })} hasUnderline>
+                                {pin.title}
+                              </Link>
+                              <Text type="supporting" color="secondary">
+                                {pin.redactRestrictedFields ? "Restricted fields redacted" : "Full record shared"} · Pinned <DateText value={pin.pinnedAt} withTime />
+                              </Text>
+                            </ItemLines>
+                            {canManage && (
+                              <MoreMenu
+                                label={`More actions for ${pin.title}`}
+                                alignment="end"
+                                isDisabled={unpinningId === pin.engagementId}
+                                items={[
+                                  {
+                                    id: "unpin",
+                                    label: "Remove from engagement",
+                                    variant: "destructive",
+                                    onClick: () => onUnpinEngagement(pin.engagementId),
+                                  },
+                                ]}
+                              />
+                            )}
+                          </InlineRow>
+                        ))}
+                      </TightStack>
+                    ),
+                  },
+                ]}
+              />
+            )}
+          </ContentStack>
+        )}
       </Region>
 
       <Region title="Closing review and learning">
-        <Facts
-          placement="stack"
-          items={[
-            {
-              label: "Root cause",
-              value: redacted
-                ? <Text color="secondary">Redacted for audit review.</Text>
-                : incident.rootCause
-                  ? <WrittenText>{incident.rootCause}</WrittenText>
-                  : <Text color="secondary">Not set</Text>,
-            },
-            {
-              label: "Corrective actions",
-              value: incident.correctiveActions
-                ? <WrittenText>{incident.correctiveActions}</WrittenText>
-                : <Text color="secondary">Not set</Text>,
-            },
-            {
-              label: "Lessons learned",
-              value: redacted
-                ? <Text color="secondary">Redacted for audit review.</Text>
-                : incident.lessonsLearned
-                  ? <WrittenText>{incident.lessonsLearned}</WrittenText>
-                  : <Text color="secondary">Not set</Text>,
-            },
-            {
-              label: "Reporter",
-              value: <Person person={incident.reporter} emptyLabel="Not set" />,
-            },
-            {
-              label: "Reported",
-              value: <DateText value={incident.reportedAt} withTime />,
-            },
-            ...(incident.containedAt ? [{
-              label: "Contained",
-              value: <DateText value={incident.containedAt} withTime />,
-            }] : []),
-            ...(incident.resolvedAt ? [{
-              label: "Resolved",
-              value: <DateText value={incident.resolvedAt} withTime />,
-            }] : []),
-            ...(incident.closedAt ? [{
-              label: "Closed",
-              value: <DateText value={incident.closedAt} withTime />,
-            }] : []),
-          ]}
-        />
+        <ContentStack>
+          {closingProseItems.length > 0 && <Facts placement="stack" items={closingProseItems} />}
+          <Facts placement="page" items={closingMetadataItems} />
+        </ContentStack>
       </Region>
 
       {/* DESIGN-GATE check 6: each nested follow-up item gets its own indented row with state, Person with relationship label, DueText, and row MoreMenu. */}
@@ -974,9 +1015,25 @@ export default function IncidentDetailPage({
   const settings = detail.data?.settings;
 
   const [drawer, setDrawer] = useState<DetailDrawer>(null);
+  const [linkedPeek, setLinkedPeek] = useState<LinkedRecordTarget | null>(null);
   const [singleFact, setSingleFact] = useState<SingleFactAction | null>(null);
   const [completingFollowUp, setCompletingFollowUp] = useState<IncidentFollowUp | null>(null);
   const [unpinningId, setUnpinningId] = useState<string | null>(null);
+
+  function openDrawer(next: DetailDrawer) {
+    if (next !== null) setLinkedPeek(null);
+    setDrawer(next);
+  }
+
+  function openSingleFact(next: SingleFactAction) {
+    setLinkedPeek(null);
+    setSingleFact(next);
+  }
+
+  function openCompleteFollowUp(followUp: IncidentFollowUp) {
+    setLinkedPeek(null);
+    setCompletingFollowUp(followUp);
+  }
 
   useRecordTitle(incident ? `${incident.reference} · ${incident.title}` : undefined);
 
@@ -1075,40 +1132,37 @@ export default function IncidentDetailPage({
 
   const primaryAction = canManage && incident.state !== "closed"
     ? incident.state === "resolved"
-      ? <Button label="Close incident" variant="primary" onClick={() => setDrawer("close")} />
-      : <Button label="Add timeline entry" variant="primary" onClick={() => setDrawer("timeline")} />
+      ? <Button label="Close incident" variant="primary" onClick={() => openDrawer("close")} />
+      : <Button label="Add timeline entry" variant="primary" onClick={() => openDrawer("timeline")} />
     : undefined;
 
   const menuItems: MoreMenuProps["items"] = canManage
     ? [
       ...(incident.state !== "closed"
         ? [
-          { id: "edit", label: "Edit incident", onClick: () => setDrawer("edit") },
-          { id: "owner", label: "Change owner", onClick: () => setSingleFact("owner") },
-          { id: "severity", label: "Change severity", onClick: () => setSingleFact("severity") },
+          { id: "edit", label: incident.isExercise ? "Edit exercise" : "Edit incident", onClick: () => openDrawer("edit") },
+          { id: "state", label: "Change status", onClick: () => openSingleFact("state") },
+          { id: "owner", label: "Change owner", onClick: () => openSingleFact("owner") },
+          { id: "severity", label: "Change severity", onClick: () => openSingleFact("severity") },
           {
             id: "breach",
             label: hasBreach ? "Update breach assessment" : "Flag as personal data breach",
-            onClick: () => setDrawer("breach"),
+            onClick: () => openDrawer("breach"),
           },
         ]
         : []),
-      { id: "engagement", label: "Pin to engagement", onClick: () => setSingleFact("engagement") },
+      { id: "engagement", label: "Pin to engagement", onClick: () => openSingleFact("engagement") },
     ]
     : [];
 
   const secondaryActions = canManage ? (
     <>
-      {incident.state === "resolved" && (
-        <Button label="Add timeline entry" variant="secondary" onClick={() => setDrawer("timeline")} />
-      )}
-      <Button
-        label={incident.state === "closed" ? "Reopen incident" : "Change status"}
-        variant="secondary"
-        onClick={() => setSingleFact("state")}
-      />
-      {incident.state !== "closed" && incident.state !== "resolved" && (
-        <Button label="Close incident" variant="secondary" onClick={() => setDrawer("close")} />
+      {incident.state === "closed" ? (
+        <Button label="Reopen incident" variant="secondary" onClick={() => openSingleFact("state")} />
+      ) : incident.state === "resolved" ? (
+        <Button label="Add timeline entry" variant="secondary" onClick={() => openDrawer("timeline")} />
+      ) : (
+        <Button label="Close incident" variant="secondary" onClick={() => openDrawer("close")} />
       )}
       {menuItems.length > 0 && (
         <PageHeaderMenu label={`More actions for ${incident.title}`} items={menuItems} />
@@ -1193,12 +1247,32 @@ export default function IncidentDetailPage({
 
   const overlays = (
     <>
+      {canManage && (
+        <IncidentLinkedPeek
+          access={access}
+          target={drawer === null && singleFact === null && completingFollowUp === null ? linkedPeek : null}
+          onClose={() => setLinkedPeek(null)}
+          onAccessChange={onAccessChange}
+        />
+      )}
+
       {canManage && drawer === "edit" && (
         <IncidentFormDrawer
           access={access}
           isOpen
           incident={incident}
           settings={settings}
+          onClose={() => setDrawer(null)}
+          onSaved={handleSaved}
+          onAccessChange={onAccessChange}
+        />
+      )}
+
+      {canManage && drawer === "links" && (
+        <IncidentLinksDrawer
+          access={access}
+          isOpen
+          incident={incident}
           onClose={() => setDrawer(null)}
           onSaved={handleSaved}
           onAccessChange={onAccessChange}
@@ -1294,7 +1368,7 @@ export default function IncidentDetailPage({
             access={access}
             incident={incident}
             canManage={canManage}
-            onAddEntry={() => setDrawer("timeline")}
+            onAddEntry={() => openDrawer("timeline")}
             onAccessChange={onAccessChange}
           />
         </TabPanel>
@@ -1306,7 +1380,7 @@ export default function IncidentDetailPage({
             assessment={incident.breachAssessment}
             settings={settings}
             canManage={canManage && incident.state !== "closed"}
-            onUpdate={() => setDrawer("breach")}
+            onUpdate={() => openDrawer("breach")}
           />
         </TabPanel>
       )}
@@ -1318,8 +1392,10 @@ export default function IncidentDetailPage({
             canManage={canManage}
             redacted={recordRedacted}
             unpinningId={unpinningId}
+            onEditLinks={() => openDrawer("links")}
+            onOpenLinkedPeek={setLinkedPeek}
             onUnpinEngagement={(engagementId) => unpinMutation.mutate(engagementId)}
-            onCompleteFollowUp={setCompletingFollowUp}
+            onCompleteFollowUp={openCompleteFollowUp}
           />
         </TabPanel>
       )}
