@@ -15,8 +15,10 @@ import type { ApiError } from "../shared/apiError";
 import { testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
+import { formatDateTime } from "../ui/format";
 import {
   Facts,
+  InlineFacts,
   InlineRow,
   ItemLines,
   Page,
@@ -75,18 +77,24 @@ function domainOutcomeSummary(results: readonly EmailDomainResult[]): string | u
   return parts.join(", ");
 }
 
-function DomainDetails({ domain }: { domain: EmailDomain }) {
+function differsFromLatestRun(checkedAt: string, latestRunAt: string | null): boolean {
+  if (!latestRunAt) return true;
+  return formatDateTime(checkedAt) !== formatDateTime(latestRunAt);
+}
+
+function DomainDetails({ domain, latestRunAt }: { domain: EmailDomain; latestRunAt: string | null }) {
   const mailSummary = domain.sendsMail ? "Sends mail" : "Does not send mail (parked)";
-  const dnssecSummary = domain.dnssec ? `, DNSSEC: ${dnssecText(domain.dnssec)}` : "";
+  const dnssecSummary = domain.dnssec ? `DNSSEC: ${dnssecText(domain.dnssec)}` : null;
+  const dkimSummary = domain.sendsMail && domain.selectors.length > 0
+    ? `Signing keys (DKIM): ${domain.selectors.join(", ")}`
+    : null;
+  const checkedSummary = !domain.lastCheckedAt
+    ? "Not checked yet"
+    : differsFromLatestRun(domain.lastCheckedAt, latestRunAt)
+      ? <span key="checked">Checked <DateText value={domain.lastCheckedAt} withTime /></span>
+      : null;
   return (
-    <>
-      <Text type="supporting" color="secondary">{`${mailSummary}${dnssecSummary}`}</Text>
-      {domain.sendsMail && (
-        <Text type="supporting" color="secondary">
-          Signing keys (DKIM): {domain.selectors.length > 0 ? domain.selectors.join(", ") : "None set"}
-        </Text>
-      )}
-    </>
+    <InlineFacts items={[mailSummary, dnssecSummary, dkimSummary, checkedSummary]} />
   );
 }
 
@@ -145,10 +153,12 @@ function PageNotice({
 function TestsTable({
   rows,
   multipleDomains,
+  latestRunAt,
   onOpen,
 }: {
   rows: readonly TestRow[];
   multipleDomains: boolean;
+  latestRunAt: string | null;
   onOpen: (domain: string, result: EmailDomainResult) => void;
 }) {
   const titleLink = (row: TestRow) => (
@@ -177,54 +187,60 @@ function TestsTable({
       />
     </RowHoverActions>
   );
+  const rowMeta = (row: TestRow) => {
+    const showChecked = differsFromLatestRun(row.result.checkedAt, latestRunAt);
+    const items = [
+      multipleDomains ? row.domain : null,
+      showChecked ? <span key="checked">Checked <DateText value={row.result.checkedAt} withTime /></span> : null,
+    ].filter(Boolean);
+    return items.length > 0 ? <InlineFacts items={items} /> : undefined;
+  };
   const narrowColumns: TableColumn<TestRow>[] = [{
     key: "test",
     header: "Test",
     width: proportional(1),
-    renderCell: (row) => (
-      <TightStack>
-        <InlineRow justify="between" vAlign="start">
-          <TightStack>
-            {titleLink(row)}
-            {multipleDomains && <Text type="supporting" color="secondary">{row.domain}</Text>}
-          </TightStack>
-          {rowMenu(row)}
-        </InlineRow>
-        {row.result.description && <Text type="supporting" color="secondary">{row.result.description}</Text>}
-        <InlineRow justify="between">
-          <CheckResultBadge result={row.result.outcome as CheckResult} />
-          <Text type="supporting" color="secondary" hasTabularNumbers>
-            <DateText value={row.result.checkedAt} withTime />
-          </Text>
-        </InlineRow>
-      </TightStack>
-    ),
+    renderCell: (row) => {
+      const showChecked = differsFromLatestRun(row.result.checkedAt, latestRunAt);
+      return (
+        <TightStack>
+          <InlineRow justify="between" vAlign="start">
+            <TightStack>
+              {titleLink(row)}
+              {multipleDomains && <Text type="supporting" color="secondary">{row.domain}</Text>}
+            </TightStack>
+            {rowMenu(row)}
+          </InlineRow>
+          {row.result.description && <Text type="supporting" color="secondary">{row.result.description}</Text>}
+          <InlineRow justify="between">
+            <CheckResultBadge result={row.result.outcome as CheckResult} />
+            {showChecked && (
+              <Text type="supporting" color="secondary" hasTabularNumbers>
+                <DateText value={row.result.checkedAt} withTime />
+              </Text>
+            )}
+          </InlineRow>
+        </TightStack>
+      );
+    },
   }];
   const columns: TableColumn<TestRow>[] = [
     {
       key: "test",
       header: "Test",
-      width: proportional(2.4, { minWidth: 0 }),
+      width: proportional(3, { minWidth: 0 }),
       renderCell: (row) => (
         <ItemLines
           lead={titleLink(row)}
-          supporting={multipleDomains ? row.domain : undefined}
+          supporting={rowMeta(row)}
           body={row.result.description ? <Text type="supporting" color="secondary">{row.result.description}</Text> : undefined}
         />
       ),
     },
-    // RegisterTable's column gap adds 32 px of horizontal cell padding, so give the badge its full width.
     {
       key: "result",
       header: "Result",
-      width: pixel(CHECK_RESULT_COLUMN_WIDTH + 32),
+      width: proportional(1, { minWidth: CHECK_RESULT_COLUMN_WIDTH }),
       renderCell: (row) => <CheckResultBadge result={row.result.outcome as CheckResult} />,
-    },
-    {
-      key: "checked",
-      header: "Checked",
-      width: proportional(1, { minWidth: 0 }),
-      renderCell: (row) => <DateText value={row.result.checkedAt} withTime />,
     },
     {
       key: "actions",
@@ -248,6 +264,7 @@ function TestsTable({
 
 function DomainsTable({
   domains,
+  latestRunAt,
   busy,
   onEdit,
   onRemove,
@@ -255,12 +272,23 @@ function DomainsTable({
   onRecentlySavedEnd,
 }: {
   domains: readonly EmailDomain[];
+  latestRunAt: string | null;
   busy: boolean;
   onEdit: (domain: EmailDomain) => void;
   onRemove: (name: string) => void;
   recentlySavedRowId?: string | number | null;
   onRecentlySavedEnd?: () => void;
 }) {
+  const domainLink = (domain: EmailDomain) => (
+    <Link
+      color="inherit"
+      weight="semibold"
+      isDisabled={busy}
+      onClick={() => onEdit(domain)}
+    >
+      {domain.name}
+    </Link>
+  );
   const menu = (domain: EmailDomain) => (
     <RowHoverActions>
       <MoreMenu
@@ -283,15 +311,12 @@ function DomainsTable({
       <TightStack>
         <InlineRow justify="between" vAlign="start">
           <TightStack>
-            <Text weight="semibold">{domain.name}</Text>
-            <DomainDetails domain={domain} />
+            {domainLink(domain)}
+            <DomainDetails domain={domain} latestRunAt={latestRunAt} />
           </TightStack>
           {menu(domain)}
         </InlineRow>
         <DomainState domain={domain} />
-        <Text type="supporting" color="secondary">
-          {domain.lastCheckedAt ? <>Checked <DateText value={domain.lastCheckedAt} withTime /></> : "Not checked yet"}
-        </Text>
       </TightStack>
     ),
   }];
@@ -299,27 +324,19 @@ function DomainsTable({
     {
       key: "name",
       header: "Domain",
-      width: proportional(2.2, { minWidth: 0 }),
+      width: proportional(3, { minWidth: 0 }),
       renderCell: (domain) => (
-        <TightStack>
-          <Text weight="semibold">{domain.name}</Text>
-          <DomainDetails domain={domain} />
-        </TightStack>
+        <ItemLines
+          lead={domainLink(domain)}
+          supporting={<DomainDetails domain={domain} latestRunAt={latestRunAt} />}
+        />
       ),
     },
     {
       key: "state",
       header: "Latest state",
-      width: proportional(1.3, { minWidth: 0 }),
+      width: proportional(1, { minWidth: CHECK_RESULT_COLUMN_WIDTH }),
       renderCell: (domain) => <DomainState domain={domain} />,
-    },
-    {
-      key: "checked",
-      header: "Checked",
-      width: proportional(1, { minWidth: 0 }),
-      renderCell: (domain) => (
-        domain.lastCheckedAt ? <DateText value={domain.lastCheckedAt} withTime /> : <Text color="secondary">Not checked yet</Text>
-      ),
     },
     {
       key: "actions",
@@ -646,6 +663,7 @@ export default function EmailDomains({ access, onAccessChange }: {
           <TestsTable
             rows={testRows}
             multipleDomains={state.domains.length > 1}
+            latestRunAt={lastRun?.finishedAt ?? null}
             onOpen={(domain, result) => setOpened({ domain, result })}
           />
         )}
@@ -658,6 +676,7 @@ export default function EmailDomains({ access, onAccessChange }: {
       >
         <DomainsTable
           domains={state.domains}
+          latestRunAt={lastRun?.finishedAt ?? null}
           busy={vm.busy}
           onEdit={openEdit}
           onRemove={(name) => setRemoving({ name, error: "" })}

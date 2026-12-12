@@ -374,9 +374,15 @@ test("proposer withdraws a pending check exception and can propose again", async
   const governance = page.getByRole("region", { name: "Exception governance", exact: true });
   await expect(governance).toBeVisible();
 
-  const withdrawBtn = governance.getByRole("button", { name: "Withdraw proposal", exact: true });
-  await expect(withdrawBtn).toBeVisible();
-  await withdrawBtn.click();
+  // Three actions (Record exception decision, Choose verified retest, Withdraw proposal):
+  // keeps one visible next-step button and places the other two inside MoreMenu (never a 1-item menu
+  // and never a visible destructive button alongside other actions).
+  await expect(governance.getByRole("button", { name: "Record exception decision", exact: true })).toBeVisible();
+  await expect(governance.getByRole("button", { name: "Withdraw proposal", exact: true })).toHaveCount(0);
+  await governance.getByRole("button", { name: "More exception actions", exact: true }).click();
+  await expect(page.getByRole("menuitem")).toHaveCount(2);
+  await expect(page.getByRole("menuitem", { name: "Choose verified retest", exact: true })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Withdraw proposal", exact: true }).click();
 
   const confirm = page.getByRole("alertdialog", { name: "Withdraw exception proposal?" });
   await expect(confirm).toBeVisible();
@@ -561,19 +567,21 @@ test("withdrawing a renewal proposal restores the earlier approved exception and
 
   await page.goto("/evidence?check=chk-exc-ren-1");
   const governance = page.getByRole("region", { name: "Exception governance", exact: true });
-  await expect(governance.getByRole("button", { name: "Withdraw proposal", exact: true })).toBeVisible();
+  await expect(governance.getByRole("button", { name: "Record exception decision", exact: true })).toBeVisible();
+  await expect(governance.getByRole("button", { name: "Withdraw proposal", exact: true })).toHaveCount(0);
 
-  await governance.getByRole("button", { name: "Withdraw proposal", exact: true }).click();
+  await governance.getByRole("button", { name: "More exception actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Withdraw proposal", exact: true }).click();
   const confirm = page.getByRole("alertdialog", { name: "Withdraw exception proposal?" });
   await confirm.getByRole("button", { name: "Withdraw proposal", exact: true }).click();
   await expect(confirm).toBeHidden();
 
-  // Earlier approved exception #501 stays visible and the renewal button targets #501 immediately.
+  // Earlier approved exception #501 stays visible and the renewal action targets #501 immediately.
   await expect(governance.getByText("Approved", { exact: true })).toBeVisible();
   await expect(governance.getByText("Approved during mail provider cutover.")).toBeVisible();
-  const renewBtn = governance.getByRole("button", { name: "Renew exception", exact: true });
-  await expect(renewBtn).toBeVisible();
-  await renewBtn.click();
+  await governance.getByRole("button", { name: "More exception actions", exact: true }).click();
+  await expect(page.getByRole("menuitem")).toHaveCount(2);
+  await page.getByRole("menuitem", { name: "Renew exception", exact: true }).click();
 
   const form = page.getByRole("dialog", { name: "Renew exception", exact: true });
   await form.getByLabel("Exception owner").click();
@@ -1255,4 +1263,271 @@ test("CheckPeek opens Assign owner in place for eligible unowned checks and hide
   await expect(peek).toBeVisible();
   await expect(peek.getByRole("link", { name: "Open full record", exact: true })).toHaveCount(1);
   await expect(peek.getByRole("button", { name: "Assign owner", exact: true })).toHaveCount(0);
+});
+
+test("PR-scoped github.change-approval tasks (newly opened and migrated) reach fix verification and decision closure from the UI", async ({ page }) => {
+  const newCheck: Check = {
+    id: "chk-gh-pr-301",
+    title: "Pull request #301 change approval",
+    description: "Pull request #301 was merged without an independent approving review.",
+    repository: "acme/service",
+    checkedAt: CHECKED_AT,
+    status: "failed",
+    rule: "An independent reviewer approves the final pull request head commit.",
+    observations: [
+      {
+        id: "obs-pr-301",
+        label: "Pull request head",
+        detail: "Merged commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        recordedAt: CHECKED_AT,
+        source: "https://github.com/acme/service/pull/301",
+      },
+    ],
+    source: {
+      provider: "github",
+      ruleId: "github.change-approval",
+      targetName: "acme/service",
+      coverage: "complete",
+      coverageReasons: [],
+      health: "verified",
+    },
+  };
+  const migratedCheck: Check = {
+    ...newCheck,
+    id: "chk-gh-pr-401",
+    title: "Pull request #401 change approval",
+    description: "Pull request #401 was merged without an independent approving review.",
+  };
+
+  let signedIn: WorkspaceAccess = operator;
+  let newTask: Record<string, unknown> = {
+    id: "9301",
+    sourceKind: "connector_check",
+    sourceId: newCheck.id,
+    checkId: newCheck.id,
+    title: newCheck.title,
+    targetName: newCheck.repository,
+    provider: "github",
+    ruleId: "github.change-approval",
+    connectorDisconnected: false,
+    connectorDisconnectedAt: null,
+    failedAt: CHECKED_AT,
+    owner: priya,
+    unowned: false,
+    severity: "high",
+    defaultDueOn: "2027-01-10",
+    dueOn: "2027-01-10",
+    dueReason: null,
+    overdue: false,
+    status: "open",
+    closedBy: null,
+    proofCheckId: null,
+    proofCheckedAt: null,
+    fixDocument: null,
+    fixedAt: null,
+    fixedBy: null,
+    selfVerified: false,
+    fixerMayVerify: false,
+    closureNote: null,
+    vendor: null,
+    verifiedAt: null,
+    verifiedBy: null,
+    checkDetail: { result: "failed", description: newCheck.description, observations: [] },
+    history: [{ kind: "assigned", actor: priya, owner: priya, recordedAt: CHECKED_AT }],
+  };
+  let migratedTask: Record<string, unknown> = {
+    id: "9401",
+    sourceKind: "connector_check",
+    sourceId: migratedCheck.id,
+    checkId: migratedCheck.id,
+    title: migratedCheck.title,
+    targetName: migratedCheck.repository,
+    provider: "github",
+    ruleId: "github.change-approval",
+    connectorDisconnected: false,
+    connectorDisconnectedAt: null,
+    failedAt: CHECKED_AT,
+    owner: secondOperator,
+    unowned: false,
+    severity: null,
+    defaultDueOn: null,
+    dueOn: null,
+    dueReason: null,
+    overdue: false,
+    status: "open",
+    closedBy: null,
+    proofCheckId: null,
+    proofCheckedAt: null,
+    fixDocument: null,
+    fixedAt: null,
+    fixedBy: null,
+    selfVerified: false,
+    fixerMayVerify: false,
+    closureNote: null,
+    vendor: null,
+    verifiedAt: null,
+    verifiedBy: null,
+    checkDetail: { result: "failed", description: migratedCheck.description, observations: [] },
+    history: [{ kind: "assigned", actor: priya, owner: secondOperator, recordedAt: CHECKED_AT }],
+  };
+
+  let uploadedDocs = 0;
+  let recordedFixes = 0;
+  let verifiedFixes = 0;
+  const closedNotes: string[] = [];
+
+  await routeBase(page, [newCheck, migratedCheck]);
+  await page.route("**/api/session", (route) => route.fulfill({ json: signedIn }));
+  await page.route("**/api/checks/*/review*", (route) => {
+    const checkId = decodeURIComponent(new URL(route.request().url()).pathname.split("/")[3] ?? "");
+    const check = checkId === migratedCheck.id ? migratedCheck : newCheck;
+    return route.fulfill({
+      json: {
+        ...signedIn,
+        checkId: check.id,
+        evidenceRevisionDigest: DIGEST,
+        evidence: check,
+        disposition: "pending_review",
+        currentDisposition: null,
+        dispositionHistory: [],
+        followUps: [],
+      },
+    });
+  });
+  await page.route("**/api/remediations/9301/documents*", (route) => {
+    uploadedDocs += 1;
+    return route.fulfill({
+      status: 201,
+      json: {
+        document: { id: "701", title: "Post-merge sign-off" },
+        version: { version: 1 },
+      },
+    });
+  });
+  await page.route("**/api/remediations/9301/fix", (route) => {
+    recordedFixes += 1;
+    newTask = {
+      ...newTask,
+      status: "fixed",
+      fixDocument: { id: "701", version: 1, title: "Post-merge sign-off" },
+      fixedAt: "2026-12-11T10:00:00Z",
+      fixedBy: priya,
+      history: [
+        ...(newTask.history as unknown[]),
+        {
+          kind: "fixed",
+          actor: priya,
+          owner: null,
+          recordedAt: "2026-12-11T10:00:00Z",
+          fixDocument: { id: "701", version: 1, title: "Post-merge sign-off" },
+        },
+      ],
+    };
+    return route.fulfill({ json: newTask });
+  });
+  await page.route("**/api/remediations/9301/verify", (route) => {
+    verifiedFixes += 1;
+    newTask = {
+      ...newTask,
+      status: "verified",
+      closedBy: "evidence",
+      verifiedAt: "2026-12-11T11:00:00Z",
+      verifiedBy: secondOperator,
+      history: [
+        ...(newTask.history as unknown[]),
+        {
+          kind: "verified",
+          actor: secondOperator,
+          owner: null,
+          recordedAt: "2026-12-11T11:00:00Z",
+          fixDocument: { id: "701", version: 1, title: "Post-merge sign-off" },
+        },
+      ],
+    };
+    return route.fulfill({ json: newTask });
+  });
+  await page.route("**/api/remediations/9401/close", (route) => {
+    const body = route.request().postDataJSON() as { note: string };
+    closedNotes.push(body.note);
+    migratedTask = {
+      ...migratedTask,
+      status: "verified",
+      closedBy: "decision",
+      closureNote: body.note,
+      verifiedAt: "2026-12-11T12:00:00Z",
+      verifiedBy: priya,
+      history: [
+        ...(migratedTask.history as unknown[]),
+        {
+          kind: "verified",
+          actor: priya,
+          owner: null,
+          recordedAt: "2026-12-11T12:00:00Z",
+          note: body.note,
+        },
+      ],
+    };
+    return route.fulfill({ json: migratedTask });
+  });
+  await page.route(/\/api\/remediations\/(9301|9401)$/, (route) => {
+    const id = route.request().url().split("/").pop();
+    return route.fulfill({ json: id === "9401" ? migratedTask : newTask });
+  });
+  await page.route(/\/api\/remediations(?:\?|$)/, (route) => {
+    const url = new URL(route.request().url());
+    const checkId = url.searchParams.get("checkId");
+    const tasks = checkId === migratedCheck.id ? [migratedTask] : [newTask];
+    return route.fulfill({
+      json: { workspaceId: signedIn.workspaceId, memberId: signedIn.memberId, tasks, nextBefore: null },
+    });
+  });
+
+  // 1. Newly opened PR-scoped task: assignee records a fix document from CheckDetail via RemediationTaskDrawer,
+  //    then another operator verifies it independently.
+  await page.goto("/evidence?check=chk-gh-pr-301");
+  const remediation = page.getByRole("region", { name: "Remediation", exact: true });
+  await expect(remediation).toContainText("Closes with a verified fix document, a recorded decision with a note, or a later passing capture of this pull request.");
+  await remediation.getByRole("button", { name: "More remediation actions", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Close by decision", exact: true })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Record fix", exact: true }).click();
+
+  const fixDrawer = page.getByRole("dialog", { name: newCheck.title, exact: true });
+  await expect(fixDrawer).toBeVisible();
+  await fixDrawer.locator('input[type="file"]').setInputFiles({
+    name: "post-merge-signoff.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Reviewed post-merge by Marco."),
+  });
+  await fixDrawer.getByLabel("Document title").fill("Post-merge sign-off");
+  await fixDrawer.getByRole("button", { name: "Record fix", exact: true }).click();
+  await expect(fixDrawer).toBeHidden();
+  expect(uploadedDocs).toBe(1);
+  expect(recordedFixes).toBe(1);
+  await expect(remediation.getByText("Fixed", { exact: true })).toBeVisible();
+  // Separation of duties: the assignee cannot self-verify when another operator exists.
+  await expect(remediation.getByRole("button", { name: "Verify fix", exact: true })).toHaveCount(0);
+
+  // Switch to the second operator and independently verify the recorded fix.
+  signedIn = { workspaceId: operator.workspaceId, memberId: secondOperator.id, role: "operator" };
+  await page.reload();
+  const verifyBtn = remediation.getByRole("button", { name: "Verify fix", exact: true });
+  await expect(verifyBtn).toBeVisible();
+  await verifyBtn.click();
+  expect(verifiedFixes).toBe(1);
+  await expect(remediation.getByText("Verified", { exact: true })).toBeVisible();
+  await expect(remediation).toContainText("Post-merge sign-off");
+
+  // 2. Migrated legacy task (severity: null, dueOn: null): non-assignee program manager closes by
+  //    decision with a note directly from CheckDetail.
+  signedIn = operator;
+  await page.goto("/evidence?check=chk-gh-pr-401");
+  await expect(remediation.getByRole("button", { name: "Close by decision", exact: true })).toBeVisible();
+  await remediation.getByRole("button", { name: "Close by decision", exact: true }).click();
+  const decisionDialog = page.getByRole("dialog", { name: "Close by decision", exact: true });
+  await decisionDialog.getByLabel("Closure note").fill("Post-merge sign-off recorded in incident review #401.");
+  await decisionDialog.getByRole("button", { name: "Close task", exact: true }).click();
+  await expect(decisionDialog).toBeHidden();
+  expect(closedNotes).toEqual(["Post-merge sign-off recorded in incident review #401."]);
+  await expect(remediation.getByText("Closed", { exact: true })).toBeVisible();
+  await expect(remediation).toContainText("Post-merge sign-off recorded in incident review #401.");
 });

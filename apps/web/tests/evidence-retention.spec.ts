@@ -2491,7 +2491,7 @@ test("Activity decodes retention, legal hold, redaction, withdrawal, and erasure
   await expect(runRow).toContainText("3 deleted to tombstones, 2 held");
   await expect(runRow).toContainText("Scheduled nightly retention run");
 
-  const redactedRow = table.getByRole("row").filter({ hasText: "Redacted derivative created" });
+  const redactedRow = table.getByRole("row").filter({ hasText: "Redacted copy created" });
   await expect(redactedRow).toContainText("Priya Shah");
   await expect(redactedRow).toContainText("Document version: 7:v2");
   await expect(redactedRow).toContainText("Redacted fields: email, employee_id");

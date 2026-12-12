@@ -258,11 +258,10 @@ export function CheckTable({
         );
       },
     },
-    // Status is the last column, so RegisterTable's LayoutContent end bleed (--spacing-6) reduces its inner width.
     {
       key: "status",
       header: "Status",
-      width: pixel(CHECK_RESULT_COLUMN_WIDTH + 32),
+      width: pixel(CHECK_RESULT_COLUMN_WIDTH),
       renderCell: (check) => <CheckResultBadge result={check.status} />,
     },
   ];

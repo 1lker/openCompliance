@@ -14,7 +14,7 @@ import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
-import { InlineRow, ListRow, Region, Rows } from "../ui/layout";
+import { InlineFacts, ListRow, Region, Rows } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { Mark } from "../ui/marks/Mark";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -125,7 +125,7 @@ export function OverviewRemediationSection({
               const dueLabel = task.dueOn
                 ? (task.overdue ? `Overdue, due ${formatDate(task.dueOn)}` : formatDate(task.dueOn))
                 : undefined;
-              const metaTitle = [ownerLabel, dueLabel, source].filter(Boolean).join(" · ");
+              const metaTitle = [ownerLabel, dueLabel, source].filter(Boolean).join(", ");
               const directHref = task.sourceKind === "nonconformity"
                 && task.sourceId
                 && !isRoleRestricted(access, "internal-audits")
@@ -153,13 +153,15 @@ export function OverviewRemediationSection({
                   onActivate={directHref ? undefined : () => setOpenedTaskId(task.id)}
                   activateHint={directHref ? directHref.label : "Open task"}
                   meta={(
-                    <InlineRow wrap="nowrap">
-                      <Person person={task.unowned ? null : task.owner} inline size="supporting" />
-                      {task.dueOn && (
-                        <DueText date={task.dueOn} state={task.overdue ? "overdue" : "none"} size="supporting" />
-                      )}
-                      {source && <Text type="supporting" color="secondary">{source}</Text>}
-                    </InlineRow>
+                    <InlineFacts
+                      items={[
+                        <Person key="owner" person={task.unowned ? null : task.owner} inline size="supporting" />,
+                        task.dueOn ? (
+                          <DueText key="due" date={task.dueOn} state={task.overdue ? "overdue" : "none"} size="supporting" />
+                        ) : null,
+                        source ?? null,
+                      ]}
+                    />
                   )}
                   metaTitle={metaTitle}
                 />

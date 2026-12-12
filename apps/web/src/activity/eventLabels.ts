@@ -238,7 +238,7 @@ const labels = new Map<string, string>([
   ["retention_run_completed", "Evidence retention run completed"],
   ["legal_hold_placed", "Legal hold placed"],
   ["legal_hold_released", "Legal hold released"],
-  ["evidence_redacted", "Redacted derivative created"],
+  ["evidence_redacted", "Redacted copy created"],
   ["audit_export_restriction_updated", "Audit export restrictions updated"],
   ["audit_record_withdrawn", "Shared audit record withdrawn"],
   ["audit_record_access_denied", "Audit record access refused"],

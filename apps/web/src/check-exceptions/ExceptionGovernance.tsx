@@ -4,14 +4,14 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { MemberPerson } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineRow, ListRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, InlineRow, ListRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -130,19 +130,23 @@ function RenewalChain({ checkId, earlier, nextBefore, proposeTarget, onAccessErr
             expiry ? `${expiry} ${formatDate(item.expiresAt)}` : null,
             item.withdrawal ? `Withdrawn ${formatDate(item.withdrawal.withdrawnAt)}` : null,
             item.riskTitle ? `Risk ${item.riskTitle}` : null,
-          ].filter(Boolean).join(" · ");
+          ].filter(Boolean).join(", ");
           const hasBody = Boolean(item.reasonCode || item.decision?.singleOperator || item.state === "undecidable");
           return (
             <ListRow
               key={item.id}
               title={<ExceptionStateText state={item.state} proposedAt={item.proposedAt} expiresAt={item.expiresAt} />}
               meta={(
-                <Text type="supporting" color="secondary" maxLines={1}>
-                  Proposed <DateText value={item.proposedAt} />
-                  {expiry && <>{" · "}{expiry} <DateText value={item.expiresAt} /></>}
-                  {item.withdrawal && <>{" · "}Withdrawn <DateText value={item.withdrawal.withdrawnAt} /></>}
-                  {item.riskTitle && <>{" · "}Risk {item.riskTitle}</>}
-                </Text>
+                <InlineFacts
+                  items={[
+                    <Fragment key="proposed">Proposed <DateText value={item.proposedAt} /></Fragment>,
+                    expiry ? <Fragment key="expiry">{expiry} <DateText value={item.expiresAt} /></Fragment> : null,
+                    item.withdrawal ? (
+                      <Fragment key="withdrawn">Withdrawn <DateText value={item.withdrawal.withdrawnAt} /></Fragment>
+                    ) : null,
+                    item.riskTitle ? `Risk ${item.riskTitle}` : null,
+                  ]}
+                />
               )}
               metaTitle={metaTitle}
               body={hasBody ? (
@@ -270,18 +274,59 @@ export default function ExceptionGovernance({
   const menuOpener = useRef<HTMLButtonElement>(null);
   const lastOpener = useRef<"button" | "menu">("button");
   const conflictAction = useRef<HTMLButtonElement>(null);
-  const actions: { mode: typeof mode; label: string }[] = [
-    ...(vm.canDecide ? [{ mode: "decision" as const, label: "Record exception decision" }] : []),
-    ...(vm.canPropose ? [{ mode: "proposal" as const, label: renewing ? "Renew exception" : "Propose exception" }] : []),
-    ...(vm.canLinkRetest ? [{ mode: "retest" as const, label: "Choose verified retest" }] : []),
-  ];
-  const primaryAction = actions[0];
-  const overflowActions = actions.slice(1);
   function open(next: typeof mode, source: "button" | "menu" = "button") {
     lastOpener.current = source;
     setMode(next);
     vm.openForm();
   }
+  type HeadingAction = {
+    id: "decision" | "proposal" | "retest" | "withdraw";
+    label: string;
+    destructive?: boolean;
+    onClick: (source: "button" | "menu") => void;
+  };
+  const headingActions: HeadingAction[] = [
+    ...(vm.canDecide ? [{
+      id: "decision" as const,
+      label: "Record exception decision",
+      onClick: (source: "button" | "menu") => open("decision", source),
+    }] : []),
+    ...(vm.canPropose ? [{
+      id: "proposal" as const,
+      label: renewing ? "Renew exception" : "Propose exception",
+      onClick: (source: "button" | "menu") => open("proposal", source),
+    }] : []),
+    ...(vm.canLinkRetest ? [{
+      id: "retest" as const,
+      label: "Choose verified retest",
+      onClick: (source: "button" | "menu") => open("retest", source),
+    }] : []),
+    ...(vm.canWithdraw ? [{
+      id: "withdraw" as const,
+      label: "Withdraw proposal",
+      destructive: true,
+      onClick: (source: "button" | "menu") => {
+        lastOpener.current = source;
+        vm.openWithdraw();
+      },
+    }] : []),
+  ];
+  // Keep at most one visible action and never render a 1-item menu or a visible destructive action beside others.
+  const visibleAction = headingActions.length === 1 || headingActions.length >= 3 ? headingActions[0] : undefined;
+  const overflowActions = headingActions.length === 2
+    ? headingActions
+    : headingActions.length >= 3
+      ? headingActions.slice(1)
+      : [];
+  const menuItems = overflowActions.flatMap((action, index) => [
+    ...(action.destructive && index > 0 ? [{ type: "divider" as const }] : []),
+    {
+      id: action.id,
+      label: action.label,
+      ...(action.destructive ? { variant: "destructive" as const } : {}),
+      onClick: () => action.onClick("menu"),
+    },
+  ]);
 
   // A link from Needs attention (`renew=<exception>`) opens the renewal of that exception once it is renewable.
   useEffect(() => {
@@ -302,27 +347,14 @@ export default function ExceptionGovernance({
     }
   }, [headingId, showingForm]);
 
-  const regionActions = canEdit && (vm.canWithdraw || primaryAction) ? (
-    <>
-      {vm.canWithdraw && (
-        <Button
-          ref={!primaryAction ? opener : undefined}
-          label="Withdraw proposal"
-          variant="secondary"
-          isDisabled={vm.saving || vm.withdrawing}
-          onClick={vm.openWithdraw}
-        />
-      )}
-      {primaryAction && (
-        <Button
-          ref={opener}
-          label={primaryAction.label}
-          variant="secondary"
-          isDisabled={vm.saving || vm.withdrawing}
-          onClick={() => open(primaryAction.mode, "button")}
-        />
-      )}
-    </>
+  const regionActions = canEdit && visibleAction ? (
+    <Button
+      ref={opener}
+      label={visibleAction.label}
+      variant="secondary"
+      isDisabled={vm.saving || vm.withdrawing}
+      onClick={() => visibleAction.onClick("button")}
+    />
   ) : undefined;
 
   return (
@@ -333,16 +365,13 @@ export default function ExceptionGovernance({
       isFocusTarget
       aria-busy={vm.status === "loading"}
       actions={regionActions}
-      menu={canEdit && overflowActions.length > 0 ? (
+      menu={canEdit && menuItems.length > 0 ? (
         <MoreMenu
           ref={menuOpener}
           label="More exception actions"
           alignment="end"
-          items={overflowActions.map((action) => ({
-            id: action.mode,
-            label: action.label,
-            onClick: () => open(action.mode, "menu"),
-          }))}
+          isDisabled={vm.saving || vm.withdrawing}
+          items={menuItems}
         />
       ) : undefined}
     >

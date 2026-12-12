@@ -122,8 +122,19 @@ function drawerBanner(form: Locator) {
   return form.locator("[role='alert']:not([data-astryx-modal-live-region])");
 }
 
+async function openExceptionAction(page: Page, label: string) {
+  const section = governance(page);
+  const direct = section.getByRole("button", { name: label, exact: true });
+  if (await direct.count() > 0) {
+    await direct.click();
+    return;
+  }
+  await section.getByRole("button", { name: "More exception actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: label, exact: true }).click();
+}
+
 async function enterDecision(page: Page) {
-  await governance(page).getByRole("button", { name: "Record exception decision", exact: true }).click();
+  await openExceptionAction(page, "Record exception decision");
   const form = decisionDrawer(page);
   await form.getByRole("radio", { name: "Approve", exact: true }).check();
   await form.getByRole("textbox", { name: /^Decision rationale/ }).fill(approval.reason);
@@ -398,7 +409,14 @@ test("only a member whose capabilities include approval is offered the exception
     await page.goto(route);
     const section = governance(page);
     await expect(section.locator(`time[datetime="${proposal.proposedAt}"]`).first(), access.memberId).toBeVisible();
-    await expect(section.getByRole("button", { name: "Record exception decision", exact: true }), access.memberId).toHaveCount(offered);
+    if (offered === 0) {
+      await expect(section.getByRole("button", { name: "Record exception decision", exact: true }), access.memberId).toHaveCount(0);
+      await expect(section.getByRole("button", { name: "More exception actions", exact: true }), access.memberId).toHaveCount(0);
+    } else {
+      await section.getByRole("button", { name: "More exception actions", exact: true }).click();
+      await expect(page.getByRole("menuitem", { name: "Record exception decision", exact: true }), access.memberId).toBeVisible();
+      await page.keyboard.press("Escape");
+    }
   }
 });
 
@@ -833,10 +851,14 @@ test("keeps the backend decision available after an early read of a proposal tha
   });
   await page.goto(route);
   const section = governance(page);
-  await expect(section.getByRole("button", { name: "Record exception decision" })).toBeVisible();
+  await section.getByRole("button", { name: "More exception actions", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Record exception decision", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.clock.fastForward(61_000);
   await expect.poll(() => reads).toBe(2);
-  await expect(section.getByRole("button", { name: "Record exception decision" })).toBeVisible();
+  await section.getByRole("button", { name: "More exception actions", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Record exception decision", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.clock.fastForward(5_000);
   // It never was in force: its state is the plain one beside the heading, not the attention state of an exception that ran out.
   await expect(section.locator('[data-status-form="plain"]')).toHaveCount(1);
@@ -846,6 +868,9 @@ test("keeps the backend decision available after an early read of a proposal tha
   await expect(section.getByText("Requested until", { exact: true })).toBeVisible();
   await expect(section.getByText("Expires", { exact: true })).toHaveCount(0);
   await expect(section.getByRole("button", { name: "Record exception decision" })).toHaveCount(0);
+  await section.getByRole("button", { name: "More exception actions", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Record exception decision" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   expect(reads).toBe(3);
 });
 
@@ -1094,8 +1119,10 @@ test("a decided exception offers renewal; a pending one does not", async ({ page
   await expect(section.getByRole("button", { name: "Renew exception" })).toHaveCount(0);
   current = { ...proposal, state: "rejected", decision: { ...approval, decision: "rejected" } };
   await page.reload();
-  await expect(section.getByRole("button", { name: "Renew exception" })).toBeVisible();
-  await expect(section.getByRole("button", { name: "Propose exception" })).toHaveCount(0);
+  await section.getByRole("button", { name: "More exception actions", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Renew exception", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Propose exception" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
 });
 
 test("requires a structured reason code alongside the rationale, submits both and renders the reason label", async ({ page }) => {
@@ -1202,16 +1229,18 @@ test("opens exception proposal in a FormDrawer with dirty-close confirmation", a
   await expect(drawer).toHaveCount(0);
 });
 
-test("pending exception keeps decision action in the heading row and opens verified retest drawer from MoreMenu", async ({ page }) => {
+test("pending exception with two actions groups both inside MoreMenu so there is never a one-item menu", async ({ page }) => {
   await mockWorkspace(page, () => approver);
   await page.route(readPath, (request) => request.fulfill({ json: envelope(approver, proposal) }));
   await page.goto(route);
 
   const section = governance(page);
-  await expect(section.getByRole("button", { name: "Record exception decision", exact: true })).toBeVisible();
+  await expect(section.getByRole("button", { name: "Record exception decision", exact: true })).toHaveCount(0);
   await expect(section.getByRole("button", { name: "Choose verified retest", exact: true })).toHaveCount(0);
 
   await section.getByRole("button", { name: "More exception actions", exact: true }).click();
+  await expect(page.getByRole("menuitem")).toHaveCount(2);
+  await expect(page.getByRole("menuitem", { name: "Record exception decision", exact: true })).toBeVisible();
   await page.getByRole("menuitem", { name: "Choose verified retest", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Choose verified retest", exact: true });
   await expect(drawer).toBeVisible();

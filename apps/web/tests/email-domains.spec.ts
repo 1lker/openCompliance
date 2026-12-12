@@ -514,3 +514,57 @@ test("initial load and refresh failure banners carry level-2 headings and recove
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(page.getByRole("table", { name: "Email domains" })).toContainText("northwind.example");
 });
+
+test("omits redundant Checked timestamps, hides None set, shows differing per-row timestamps, and opens Edit domain on row click", async ({ page }) => {
+  const earlierAt = "2026-12-03T08:15:00Z";
+  const earlierDomain: Domain = {
+    name: "mail.northwind.example",
+    sendsMail: true,
+    selectors: [],
+    dnssec: null,
+    lastCheckedAt: earlierAt,
+    addedAt: "2026-12-01T10:00:00Z",
+    results: [
+      {
+        ...result("email-domain-spf-record-published", "SPF record published", "passed", "SPF record published at mail.northwind.example.", "SPF record", "v=spf1 -all"),
+        checkedAt: earlierAt,
+      },
+    ],
+  };
+  const uncheckedDomain: Domain = {
+    name: "new.northwind.example",
+    sendsMail: false,
+    selectors: [],
+    dnssec: null,
+    lastCheckedAt: null,
+    addedAt: "2026-12-04T11:00:00Z",
+    results: [],
+  };
+  await open(page, {
+    ...listed,
+    domains: [domain, earlierDomain, uncheckedDomain],
+  });
+
+  const testsTable = page.getByRole("table", { name: "Email domain tests" });
+  const domainsTable = page.getByRole("table", { name: "Email domains" });
+
+  // Neither table carries a Checked column.
+  await expect(testsTable.getByRole("columnheader", { name: "Checked" })).toHaveCount(0);
+  await expect(domainsTable.getByRole("columnheader", { name: "Checked" })).toHaveCount(0);
+
+  // Rows matching Latest run omit repeating the timestamp; differing rows show their own time; unchecked domains say Not checked yet.
+  await expect(testsTable.locator(`time[datetime="${checkedAt}"]`)).toHaveCount(0);
+  await expect(testsTable.locator(`time[datetime="${earlierAt}"]`)).toHaveCount(1);
+  await expect(domainsTable.locator(`time[datetime="${checkedAt}"]`)).toHaveCount(0);
+  await expect(domainsTable.locator(`time[datetime="${earlierAt}"]`)).toHaveCount(1);
+  await expect(domainsTable.getByRole("row", { name: /new\.northwind\.example/ })).toContainText("Not checked yet");
+
+  // No "None set" placeholder when a sending domain has no DKIM selectors configured.
+  await expect(domainsTable).not.toContainText("None set");
+
+  // Whole-row click on DomainsTable opens Edit domain directly.
+  await domainsTable.getByRole("row", { name: /mail\.northwind\.example/ }).click();
+  const editDrawer = page.getByRole("dialog", { name: "Edit domain", exact: true });
+  await expect(editDrawer).toBeVisible();
+  await expect(editDrawer).toContainText("mail.northwind.example");
+});

@@ -65,6 +65,7 @@ export type RemediationTask = {
   title: string;
   targetName: string | null;
   provider: string | null;
+  ruleId?: string | null;
   connectorDisconnected?: boolean;
   connectorDisconnectedAt?: string | null;
   closedConnectorDisconnectedAt?: string | null;
@@ -192,6 +193,7 @@ function decodeTask(value: unknown): RemediationTask {
     title: text(value.title) ?? "",
     targetName: text(value.targetName),
     provider: text(value.provider),
+    ...(text(value.ruleId) !== null ? { ruleId: text(value.ruleId) } : {}),
     ...(connectorDisconnected !== undefined ? { connectorDisconnected } : {}),
     ...(connectorDisconnectedAt !== undefined ? { connectorDisconnectedAt } : {}),
     ...(closedConnectorDisconnectedAt !== undefined ? { closedConnectorDisconnectedAt } : {}),

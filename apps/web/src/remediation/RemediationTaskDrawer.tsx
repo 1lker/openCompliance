@@ -42,10 +42,13 @@ import { views } from "../workspace-nav";
 import { lacksViewCapability, meets, reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
+import { CloseDecisionDialog } from "./CloseDecisionDialog";
 import { FixDocumentFact, TaskActor } from "./RemediationFacts";
 import { RemediationHistoryList } from "./RemediationHistoryList";
 import {
+  closeRemediationTask,
   closesByFixDocument,
+  isRetrospectiveConnectorTask,
   readRemediationTask,
   recordRemediationFix,
   sendBackRemediationFix,
@@ -192,6 +195,9 @@ function closureHint(task: RemediationTaskRecord): string | undefined {
   if (task.sourceKind === "data_subject_request") {
     return "Closes when its assignee records a fix document and program management verifies it, or by decision on the data subject request.";
   }
+  if (isRetrospectiveConnectorTask(task)) {
+    return "Closes with a verified fix document, a recorded decision with a note, or a later passing capture of this pull request.";
+  }
   if (closesByFixDocument(task)) return "Closes with a fix document its assignee records.";
   if (task.sourceKind === "nonconformity") {
     return "Closes when an independent effectiveness review confirms the corrective action.";
@@ -301,6 +307,7 @@ export default function RemediationTaskDrawer({
   access,
   taskId,
   originLabel,
+  currentCheckId,
   currentDsrId,
   onClose,
   onFixed,
@@ -309,10 +316,12 @@ export default function RemediationTaskDrawer({
   access: WorkspaceAccess;
   taskId: string;
   originLabel?: string;
+  /** When opened from a check's own detail page, omit the redundant `Open check` link. */
+  currentCheckId?: string;
   /** When opened from a data subject request's own detail page, omit the redundant `Open request` link. */
   currentDsrId?: string;
   onClose: () => void;
-  /** The task changed state (fix recorded/replaced, verified, or sent back): refresh the queue. */
+  /** The task changed state (fix recorded/replaced, verified, sent back, or closed by decision): refresh the queue. */
   onFixed: (message: string) => void;
   onAccessError: (failure: unknown) => void;
 }) {
@@ -326,6 +335,9 @@ export default function RemediationTaskDrawer({
   const [sendBackOpen, setSendBackOpen] = useState(false);
   const [sendingBack, setSendingBack] = useState(false);
   const [sendBackError, setSendBackError] = useState("");
+  const [closeDecisionOpen, setCloseDecisionOpen] = useState(false);
+  const [closingByDecision, setClosingByDecision] = useState(false);
+  const [closeDecisionError, setCloseDecisionError] = useState("");
   const controller = useRef<AbortController | null>(null);
   const requestId = useRef<string | undefined>(undefined);
   const onAccessErrorRef = useRef(onAccessError);
@@ -349,6 +361,8 @@ export default function RemediationTaskDrawer({
     setError("");
     setSendBackOpen(false);
     setSendBackError("");
+    setCloseDecisionOpen(false);
+    setCloseDecisionError("");
     setLoaded({ kind: "loading" });
     readRemediationTask(taskId, withRequestTimeout(current.signal)).then((task) => {
       if (!current.signal.aborted) setLoaded({ kind: "ready", task });
@@ -387,6 +401,7 @@ export default function RemediationTaskDrawer({
   }
 
   const { task } = loaded;
+  const retrospective = isRetrospectiveConnectorTask(task);
   const byFix = closesByFixDocument(task);
   const open = task.status === "open";
   const active = open || task.status === "fixed";
@@ -394,13 +409,17 @@ export default function RemediationTaskDrawer({
   const isAssignee = !task.unowned && task.owner?.id === access.memberId;
   const takesFix = byFix && open && !task.fixDocument && isAssignee;
   const canReplace = byFix && task.status === "fixed" && isAssignee;
+  const canCloseByDecision = retrospective && open && !task.fixDocument && access.role === "operator"
+    && reachesSection(access, "assignRemediation");
   const mayManageFix = byFix && task.status === "fixed" && reachesSection(access, "verifyRemediation");
   // Another member verifies a fix, unless no one else in the workspace holds program management.
   const verifies = mayManageFix && (task.fixedBy?.id !== access.memberId || task.fixerMayVerify);
   const maySendBack = mayManageFix;
   const showFixForm = takesFix || (canReplace && replacing);
   const name = title.trim();
-  const checkLink = task.checkId && !lacksViewCapability(access, "evidence") ? evidenceHref(task.checkId) : undefined;
+  const checkLink = task.checkId && task.checkId !== currentCheckId && !lacksViewCapability(access, "evidence")
+    ? evidenceHref(task.checkId)
+    : undefined;
   const connectorLink = providerHref(task.provider, access);
   const connectorLinkLabel = task.provider ? `Open ${providerLabel(task.provider)}` : undefined;
   const findingLink = task.sourceKind === "external_finding" && task.sourceId && !lacksViewCapability(access, "findings")
@@ -514,6 +533,46 @@ export default function RemediationTaskDrawer({
     });
   }
 
+  function openCloseDecision() {
+    setError("");
+    setCloseDecisionError("");
+    setCloseDecisionOpen(true);
+  }
+
+  function closeCloseDecision() {
+    if (closingByDecision) return;
+    setCloseDecisionOpen(false);
+    setCloseDecisionError("");
+  }
+
+  function submitCloseDecision(note: string) {
+    if (closingByDecision) return;
+    const current = new AbortController();
+    controller.current = current;
+    setClosingByDecision(true);
+    setCloseDecisionError("");
+    closeRemediationTask(access, task.id, note, withRequestTimeout(current.signal)).then(() => {
+      setClosingByDecision(false);
+      setCloseDecisionOpen(false);
+      onFixed("Task closed by decision.");
+    }, (failure: unknown) => {
+      if (current.signal.aborted) return;
+      setClosingByDecision(false);
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+        setCloseDecisionOpen(false);
+        onAccessErrorRef.current(failure);
+      } else if (failure instanceof ApiError && failure.status === 404) {
+        setCloseDecisionOpen(false);
+        setLoaded({ kind: "unavailable" });
+      } else if (failure instanceof ApiError && failure.status === 409) {
+        setCloseDecisionOpen(false);
+        load();
+      } else {
+        setCloseDecisionError("Could not close the task. Try again.");
+      }
+    });
+  }
+
   function startReplace() {
     setError("");
     setFile(null);
@@ -533,7 +592,8 @@ export default function RemediationTaskDrawer({
   const closed = verified || task.status === "closed_without_proof";
   const hint = showFixForm || verifies ? undefined : closureHint(task);
   const showsAssignee = !fixFacts
-    && (task.sourceKind === "external_finding"
+    && (task.sourceKind === "connector_check"
+      || task.sourceKind === "external_finding"
       || task.sourceKind === "vendor_finding"
       || task.sourceKind === "data_subject_request"
       || task.sourceKind === "nonconformity"
@@ -542,6 +602,13 @@ export default function RemediationTaskDrawer({
 
   const secondaryActions = replacing ? (
     <Button label="Keep recorded fix" variant="secondary" isDisabled={busy} onClick={cancelReplace} />
+  ) : takesFix && canCloseByDecision ? (
+    <Button
+      label="Close by decision"
+      variant="secondary"
+      isDisabled={busy || closingByDecision}
+      onClick={openCloseDecision}
+    />
   ) : maySendBack && canReplace ? (
     <MoreMenu
       label="More actions for this fix"
@@ -612,6 +679,28 @@ export default function RemediationTaskDrawer({
               <TaskActor person={task.verifiedBy} at={task.verifiedAt} selfVerified={task.selfVerified} />
             </MetadataListItem>
           )}
+          {verified && task.closedBy === "decision" && (
+            <>
+              <MetadataListItem label="Closed by">
+                <TaskActor person={task.verifiedBy} at={task.verifiedAt} />
+              </MetadataListItem>
+              {task.closureNote && (
+                <MetadataListItem label="Closure note">
+                  <WrittenText>{task.closureNote}</WrittenText>
+                </MetadataListItem>
+              )}
+            </>
+          )}
+          {verified && task.closedBy === "run" && task.proofCheckId && (
+            <MetadataListItem label="Verified by">
+              <TightStack>
+                <Link href={evidenceHref(task.proofCheckId)} color="inherit">Later complete run passed</Link>
+                {task.proofCheckedAt && (
+                  <Text type="supporting" color="secondary"><DateText value={task.proofCheckedAt} withTime /></Text>
+                )}
+              </TightStack>
+            </MetadataListItem>
+          )}
         </Facts>
         {task.checkDetail && (
           <TaskCheck check={task.checkDetail} href={isInteractive ? checkLink : undefined} />
@@ -674,9 +763,17 @@ export default function RemediationTaskDrawer({
     </OriginScope>
   );
 
-  const peekFooter = (checkLink || connectorLink || findingLink || vendorLink || dsrLink || nonconformityLink || controlReviewLink) ? (
+  const peekFooter = (canCloseByDecision || checkLink || connectorLink || findingLink || vendorLink || dsrLink || nonconformityLink || controlReviewLink) ? (
     <OriginScope origin={originLabel}>
       <>
+        {canCloseByDecision && (
+          <Button
+            label="Close by decision"
+            variant="secondary"
+            isDisabled={busy || closingByDecision}
+            onClick={openCloseDecision}
+          />
+        )}
         {connectorLink && connectorLinkLabel && (
           <Button label={connectorLinkLabel} variant="secondary" href={connectorLink} />
         )}
@@ -690,18 +787,33 @@ export default function RemediationTaskDrawer({
     </OriginScope>
   ) : undefined;
 
+  const closeDecisionDialog = (
+    <OverlayPresence value={closeDecisionOpen && canCloseByDecision}>
+      <CloseDecisionDialog
+        taskTitle={task.title}
+        busy={closingByDecision}
+        error={closeDecisionError}
+        onSubmit={submitCloseDecision}
+        onClose={closeCloseDecision}
+      />
+    </OverlayPresence>
+  );
+
   if (!isInteractive) {
     return (
-      <PeekPanel
-        title={task.title}
-        subtitle={drawerSubtitle(task)}
-        isOpen
-        wholeTimes
-        onClose={onClose}
-        footer={peekFooter}
-      >
-        {taskBody}
-      </PeekPanel>
+      <>
+        <PeekPanel
+          title={task.title}
+          subtitle={drawerSubtitle(task)}
+          isOpen
+          wholeTimes
+          onClose={onClose}
+          footer={peekFooter}
+        >
+          {taskBody}
+        </PeekPanel>
+        {closeDecisionDialog}
+      </>
     );
   }
 
@@ -712,7 +824,7 @@ export default function RemediationTaskDrawer({
         subtitle={drawerSubtitle(task)}
         size="wide"
         onClose={onClose}
-        isSubmitting={busy || sendingBack}
+        isSubmitting={busy || sendingBack || closingByDecision}
         isDirty={showFixForm && (file !== null || title !== "" || classification !== "internal")}
         onSubmit={submitAction}
         submitLabel={submitLabel}
@@ -732,6 +844,7 @@ export default function RemediationTaskDrawer({
           onClose={closeSendBack}
         />
       </OverlayPresence>
+      {closeDecisionDialog}
     </>
   );
 }

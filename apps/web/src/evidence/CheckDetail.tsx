@@ -29,8 +29,9 @@ import { sessionScopeKey } from "../shared/access";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
+import { formatDateTime } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineRow, ListRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, InlineRow, ListRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -98,19 +99,35 @@ function CheckRedactionsRegion({
         <ContentStack>
           <Rows aria-label="Check redacted copies">
             {redactions.map((redaction) => {
+              const titleText = redaction.reason.trim();
               const hiddenLabel = `Hidden: ${formatRedactedFieldList(redaction.redactedFields)}`;
+              const metaTitle = [
+                titleText ? formatDateTime(redaction.createdAt) : null,
+                hiddenLabel,
+                redaction.redactedDigest,
+              ].filter(Boolean).join(", ");
               return (
                 <ListRow
                   key={redaction.id}
-                  title={(
+                  title={titleText ? (
+                    <Text weight="semibold">{titleText}</Text>
+                  ) : (
                     <Text weight="semibold" hasTabularNumbers>
                       <DateText value={redaction.createdAt} withTime />
                     </Text>
                   )}
                   onActivate={() => onView(redaction)}
                   activateHint={`View redacted copy ${redaction.id}`}
-                  meta={<Text type="supporting" color="secondary" maxLines={1}>{hiddenLabel}</Text>}
-                  metaTitle={hiddenLabel}
+                  meta={(
+                    <InlineFacts
+                      items={[
+                        titleText ? <DateText key="at" value={redaction.createdAt} withTime /> : null,
+                        hiddenLabel,
+                        <Identifier key="digest" value={redaction.redactedDigest} label="redacted copy fingerprint" />,
+                      ]}
+                    />
+                  )}
+                  metaTitle={metaTitle}
                   menu={(
                     <MoreMenu
                       label={`Actions for redacted copy ${redaction.id}`}
@@ -121,12 +138,6 @@ function CheckRedactionsRegion({
                         { id: "download", label: "Download", onClick: () => onDownload(redaction) },
                       ]}
                     />
-                  )}
-                  body={(
-                    <TightStack>
-                      <Text color="secondary">{redaction.reason}</Text>
-                      <Identifier value={redaction.redactedDigest} label="redacted copy fingerprint" />
-                    </TightStack>
                   )}
                 />
               );

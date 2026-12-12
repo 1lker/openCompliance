@@ -58,8 +58,8 @@
  * R5: Row titles sit in primary ink with no underline and no accent link colour. Whole clickable
  * register rows show pointer cursor; secondary cell links underline on hover only.
  */
-.oc-register-table tbody tr:has(> td:first-child:not(.oc-selection-cell) :is(a[href], .oc-row-trigger)),
-.oc-register-table tbody tr:has(> td.oc-selection-cell + td :is(a[href], .oc-row-trigger)) {
+.oc-register-table tbody tr:has(> td:first-child:not(.oc-selection-cell) :is(a[href], .oc-row-trigger, button:not([aria-haspopup="menu"]):not([disabled]))),
+.oc-register-table tbody tr:has(> td.oc-selection-cell + td :is(a[href], .oc-row-trigger, button:not([aria-haspopup="menu"]):not([disabled]))) {
   cursor: pointer;
 }
 
@@ -223,6 +223,11 @@ button.oc-list-row-trigger {
 .oc-list-row-meta .oc-inline-facts > * {
   display: inline;
   white-space: nowrap;
+}
+
+.oc-list-row-meta .oc-facts-line {
+  align-items: center;
+  white-space: normal;
 }
 
 .oc-list-row-body {

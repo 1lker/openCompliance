@@ -6,7 +6,7 @@ import { personInSentence } from "../program-scope/ScopeRecords";
 import { hrefForViewSearch } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { formatDateTime } from "../ui/format";
-import { ListRow, Rows, TightStack, type RowsKind } from "../ui/layout";
+import { InlineFacts, ListRow, Rows, TightStack, type RowsKind } from "../ui/layout";
 import type { PersonRecord } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -77,17 +77,19 @@ export function RemediationHistoryList({
         const actorName = !(entry.kind === "verified" && !entry.actor)
           ? (entry.actor ? personInSentence(entry.actor) : "Former member")
           : null;
-        const metaTitle = [actorName, formatDateTime(entry.recordedAt)].filter(Boolean).join(" · ");
+        const metaTitle = [actorName, formatDateTime(entry.recordedAt)].filter(Boolean).join(", ");
         const hasBody = Boolean(entry.fixDocument || (entry.kind === "assigned" && entry.owner) || body);
         return (
           <ListRow
             key={`${entry.kind}-${entry.recordedAt}-${index}`}
             title={<Text weight="semibold">{historyTitle(entry, index === firstAssignedReversed, assignedLabel)}</Text>}
             meta={(
-              <Text type="supporting" color="secondary" maxLines={1} hasTabularNumbers>
-                {actorName && <><bdi>{actorName}</bdi>{" · "}</>}
-                <DateText value={entry.recordedAt} withTime />
-              </Text>
+              <InlineFacts
+                items={[
+                  actorName ? <bdi key="actor">{actorName}</bdi> : null,
+                  <DateText key="at" value={entry.recordedAt} withTime />,
+                ]}
+              />
             )}
             metaTitle={metaTitle}
             body={hasBody ? (

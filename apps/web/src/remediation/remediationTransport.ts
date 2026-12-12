@@ -45,6 +45,7 @@ export type RemediationTaskRecord = {
   checkId: string | null;
   title: string;
   provider?: string | null;
+  ruleId?: string | null;
   failedAt: string;
   owner: PersonRecord | null;
   unowned: boolean;
@@ -55,6 +56,8 @@ export type RemediationTaskRecord = {
   overdue: boolean;
   status: "open" | "fixed" | "verified" | "closed_without_proof";
   closedBy: "run" | "evidence" | "decision" | "effectiveness_review" | "without_proof" | null;
+  proofCheckId?: string | null;
+  proofCheckedAt?: string | null;
   closureNote?: string | null;
   connectorDisconnected?: boolean;
   connectorDisconnectedAt?: string | null;
@@ -85,12 +88,23 @@ const HISTORY_KINDS: readonly TaskHistoryKind[] = ["assigned", "fixed", "returne
 const CLOSURES = ["run", "evidence", "decision", "effectiveness_review", "without_proof"] as const;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** The sources a recorded fix document closes; automated sources close by a passing run, control reviews by decision. */
-export function closesByFixDocument(task: Pick<RemediationTaskRecord, "sourceKind">): boolean {
+/**
+ * True for a PR-scoped `github.change-approval` connector check task, which closes by a verified
+ * fix document, a recorded decision with a note, or a later passing capture of the same PR.
+ */
+export function isRetrospectiveConnectorTask(
+  task: Pick<RemediationTaskRecord, "sourceKind" | "ruleId">,
+): boolean {
+  return task.sourceKind === "connector_check" && task.ruleId === "github.change-approval";
+}
+
+/** The sources a recorded fix document closes; other automated sources close by a passing run, control reviews by decision. */
+export function closesByFixDocument(task: Pick<RemediationTaskRecord, "sourceKind" | "ruleId">): boolean {
   return task.sourceKind === "review_disposition"
     || task.sourceKind === "external_finding"
     || task.sourceKind === "vendor_finding"
-    || task.sourceKind === "data_subject_request";
+    || task.sourceKind === "data_subject_request"
+    || isRetrospectiveConnectorTask(task);
 }
 
 function isSeverity(value: unknown): value is Severity {
@@ -281,6 +295,9 @@ export function decodeRemediationTask(value: unknown, expectedId?: string): Reme
   ) {
     throw new ApiError(500);
   }
+  const ruleId = task.ruleId !== undefined ? optionalText(task.ruleId) : undefined;
+  const proofCheckId = task.proofCheckId !== undefined ? optionalText(task.proofCheckId) : undefined;
+  const proofCheckedAt = task.proofCheckedAt !== undefined ? optionalText(task.proofCheckedAt) : undefined;
   const closureNote = task.closureNote !== undefined ? optionalText(task.closureNote) : undefined;
   const connectorDisconnectedAt = task.connectorDisconnectedAt !== undefined
     ? optionalText(task.connectorDisconnectedAt)
@@ -295,6 +312,7 @@ export function decodeRemediationTask(value: unknown, expectedId?: string): Reme
     checkId: optionalText(task.checkId),
     title: requireText(task.title),
     provider: decodeProvider(task.provider),
+    ...(ruleId !== undefined ? { ruleId } : {}),
     failedAt: optionalText(task.failedAt) ?? "",
     owner: decodePerson(task.owner),
     unowned: task.unowned === true,
@@ -305,6 +323,8 @@ export function decodeRemediationTask(value: unknown, expectedId?: string): Reme
     overdue: task.overdue === true,
     status: task.status,
     closedBy: CLOSURES.find((closure) => closure === task.closedBy) ?? null,
+    ...(proofCheckId !== undefined ? { proofCheckId } : {}),
+    ...(proofCheckedAt !== undefined ? { proofCheckedAt } : {}),
     ...(closureNote !== undefined ? { closureNote } : {}),
     ...(connectorDisconnected !== undefined ? { connectorDisconnected } : {}),
     ...(connectorDisconnectedAt !== undefined ? { connectorDisconnectedAt } : {}),
@@ -486,6 +506,25 @@ export async function sendBackRemediationFix(
     mode: "same-origin",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, reason }),
+    signal,
+  }));
+  return decodeRemediationTask(payload, taskId);
+}
+
+/** Closes a task that supports decision closure with the operator's written note. */
+export async function closeRemediationTask(
+  access: WorkspaceAccess,
+  taskId: string,
+  note: string,
+  signal?: AbortSignal,
+): Promise<RemediationTaskRecord> {
+  const payload = await parseJson(await fetch(taskPath(taskId, "close"), {
+    method: "POST",
+    cache: "no-store",
+    credentials: "same-origin",
+    mode: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, note }),
     signal,
   }));
   return decodeRemediationTask(payload, taskId);

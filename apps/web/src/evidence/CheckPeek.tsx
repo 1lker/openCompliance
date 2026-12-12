@@ -124,7 +124,9 @@ export default function CheckPeek({
     check
     && ((activeTask?.status === "verified" && activeTask.proofCheckedAt !== null
       && Date.parse(check.checkedAt) > Date.parse(activeTask.proofCheckedAt))
-      || (activeTask?.status === "closed_without_proof" && activeTask.verifiedAt !== null
+      || ((activeTask?.status === "closed_without_proof"
+        || (activeTask?.status === "verified" && activeTask.proofCheckedAt === null))
+        && activeTask.verifiedAt !== null
         && activeTask.checkId !== check.id
         && Date.parse(check.checkedAt) > Date.parse(activeTask.verifiedAt))),
   );

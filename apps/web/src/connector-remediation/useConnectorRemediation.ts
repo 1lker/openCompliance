@@ -5,7 +5,7 @@ import { sessionScopeKey } from "../shared/access";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import {
-  assignTask, loadCheckTasks, loadDueDates, sendBackTaskFix, verifyTaskFix,
+  assignTask, closeTask, loadCheckTasks, loadDueDates, sendBackTaskFix, verifyTaskFix,
   type DueDateDefaults, type RemediationTask, type Severity,
 } from "./transport";
 import { useActionToast } from "../ui/feedback";
@@ -235,7 +235,54 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
     }
   }, [access, authFailure, load, queryClient, toast]);
 
-  return { state: effectiveState, reload: load, assign, changeOwner, dueDates, verify, verifying, sendBack, sendingBack };
+  const [closing, setClosing] = useState(false);
+  const closeRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => closeRequest.current?.abort(), [access.workspaceId, access.memberId, checkId]);
+  /** Closes a retrospective task by decision with a required note; refreshes on 404/409 so stale actions clear. */
+  const closeByDecision = useCallback(async (taskId: string, note: string): Promise<"closed" | "conflict" | "failed"> => {
+    closeRequest.current?.abort();
+    const controller = new AbortController();
+    closeRequest.current = controller;
+    setClosing(true);
+    try {
+      const task = await closeTask(access, taskId, note, controller.signal);
+      if (controller.signal.aborted) return "conflict";
+      queryClient.setQueryData<RemediationTask[]>(taskKeyRef.current, (current) => (
+        current ? current.map((item) => (item.id === task.id ? task : item)) : [task]
+      ));
+      setState((current) => {
+        const nextTasks = current.phase === "loading"
+          ? [task]
+          : (current.tasks ?? []).map((item) => (item.id === task.id ? task : item));
+        return { phase: "ready", tasks: nextTasks };
+      });
+      toast.done("Task closed by decision");
+      return "closed";
+    } catch (error) {
+      if (controller.signal.aborted || authFailure(error)) return "conflict";
+      if (error instanceof ApiError && (error.status === 404 || error.status === 409)) {
+        void load();
+        return "conflict";
+      }
+      return "failed";
+    } finally {
+      if (!controller.signal.aborted) setClosing(false);
+    }
+  }, [access, authFailure, load, queryClient, toast]);
+
+  return {
+    state: effectiveState,
+    reload: load,
+    assign,
+    changeOwner,
+    dueDates,
+    verify,
+    verifying,
+    sendBack,
+    sendingBack,
+    closeByDecision,
+    closing,
+  };
 }
 
 export type ConnectorRemediationController = ReturnType<typeof useConnectorRemediation>;
