@@ -35,6 +35,16 @@ export function personStatus(person: PersonRecord | null | undefined, operator?:
   return null;
 }
 
+/**
+ * A person as one plain fact on a meta line: "Lena Fischer (tester, you, left the workspace)". `notes` say how the person
+ * relates to the record; the status `Person` shows (`personStatus`) follows them, so a register still says who left.
+ */
+export function personFact(person: PersonRecord, notes: readonly string[] = [], operator?: boolean): string {
+  const status = personStatus(person, operator);
+  const all = status ? [...notes, status.toLowerCase()] : notes;
+  return all.length > 0 ? `${personName(person)} (${all.join(", ")})` : personName(person);
+}
+
 /** Supporting facts shown beside or under a person's name: one node or separate facts joined by decorative CSS. */
 export type PersonSecondary = ReactNode | readonly (ReactNode | false | null | undefined)[];
 

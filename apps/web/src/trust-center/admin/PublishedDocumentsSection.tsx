@@ -55,7 +55,7 @@ function DocumentIdentity({
           <InlineFact>Version {document.documentVersion}</InlineFact>
           <InlineFact>{formatBytes(document.sizeBytes)}</InlineFact>
           <InlineFact>
-            Published <DateText value={document.publishedAt} /> by {personName(document.publishedBy)}
+            Published <DateText value={document.publishedAt} withTime /> by {personName(document.publishedBy)}
           </InlineFact>
           {document.updatedAt && (
             <InlineFact>

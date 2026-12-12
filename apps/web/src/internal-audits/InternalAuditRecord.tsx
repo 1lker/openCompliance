@@ -5,7 +5,6 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
@@ -538,6 +537,7 @@ export default function InternalAuditRecord({
                   key={finding.id}
                   title={finding.title}
                   status={<FindingGradeText grade={finding.grade} />}
+                  wrapMeta
                   meta={(
                     <InlineFacts>
                       <InlineFact>{finding.recordedBy ? personName(finding.recordedBy) : "Recorded"}</InlineFact>
@@ -567,12 +567,10 @@ export default function InternalAuditRecord({
                     </>
                   )}
                   menu={canMutate && finding.nonconformityIds.length === 0 ? (
-                    <MoreMenu
-                      label={`More actions for ${finding.title}`}
-                      alignment="end"
-                      items={[
-                        { label: "Raise corrective action", onClick: () => onRaiseNonconformity(detail, finding) },
-                      ]}
+                    <Button
+                      label="Raise corrective action"
+                      variant="ghost"
+                      onClick={() => onRaiseNonconformity(detail, finding)}
                     />
                   ) : undefined}
                 />

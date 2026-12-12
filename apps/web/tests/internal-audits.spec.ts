@@ -1836,8 +1836,7 @@ test("governance drawers use FormDrawer with accurate clean and dirty close guar
 
   // 3. Seeded nonconformity drawer opens clean, and changing audited controls marks revise-audit dirty.
   await page.goto("/internal-audits?audit=11&tab=findings");
-  await page.getByRole("button", { name: /^More actions for / }).click();
-  await page.getByRole("menuitem", { name: "Raise corrective action", exact: true }).click();
+  await page.getByRole("button", { name: "Raise corrective action" }).click();
   const seededNcDrawer = page.getByRole("dialog", { name: "New corrective action" });
   await seededNcDrawer.getByRole("button", { name: "Cancel" }).click();
   await expect(seededNcDrawer).toHaveCount(0);
@@ -2179,6 +2178,61 @@ test("pages through revision history past thirty revisions using numbered pagina
   expect(revisionCursors).toEqual([null, "36", "6"]);
 });
 
+test(
+  "an audit finding row wraps its meta line so the clause reference stays readable on a narrow screen",
+  { tag: ["@narrow", "@tablet"] },
+  async ({ page }) => {
+    await mockBaseWorkspace(page, operator);
+    await page.route(/\/api\/controls(?:\?|$)/, (route) =>
+      route.fulfill({ json: { access: operator, controls: [], nextBefore: null } }));
+
+    const finding: MockAuditFinding = {
+      id: "71",
+      auditId: "11",
+      auditRevision: 2,
+      grade: "major_nonconformity",
+      title: "Unreviewed break-glass key",
+      description: "Break-glass key lacked quarterly sign-off.",
+      controlId: "12",
+      controlTitle: "Quarterly access review",
+      clauseRef: "A.5.18",
+      recordedByMemberId: priya.id,
+      recordedBy: priya,
+      recordedAt: "2026-12-12T18:05:00Z",
+      nonconformityIds: [],
+    };
+    const audit = sampleAuditDetail({ id: "11", title: "Q4 access control internal audit", findings: [finding] });
+    await page.route(/\/api\/internal-audits\/11(?:\?|$)/, (route) =>
+      route.fulfill({ json: { access: operator, audit } }));
+
+    await page.goto("/internal-audits?audit=11&tab=findings");
+    const row = page.getByRole("list", { name: "Audit findings" }).getByRole("listitem");
+    await expect(row).toHaveCount(1);
+    const meta = row.locator(".oc-list-row-meta");
+    await expect(meta).toContainText("Revision 2");
+    await expect(meta).toContainText("Clause A.5.18");
+
+    // Every line of the meta text sits inside the meta box: nothing is cut off at its end.
+    const cutOff = await meta.evaluate((element) => {
+      const bounds = element.getBoundingClientRect();
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      const outside: string[] = [];
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!(node.nodeValue ?? "").trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        if (Array.from(range.getClientRects()).some((rect) => rect.right > bounds.right + 1 || rect.left < bounds.left - 1)) {
+          outside.push(node.nodeValue ?? "");
+        }
+      }
+      return outside;
+    });
+    expect(cutOff, "the clause and every other fact stay inside the row").toEqual([]);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+  },
+);
+
 test("raising and updating a nonconformity linked to an internal audit invalidates cached audit detail", async ({ page }) => {
   await mockBaseWorkspace(page, operator);
   await page.route(/\/api\/controls(?:\?|$)/, (route) =>
@@ -2263,11 +2317,10 @@ test("raising and updating a nonconformity linked to an internal audit invalidat
 
   // Raise a linked nonconformity directly from the mounted audit record; detail payload has NO flat internalAuditId.
   await page.goto("/internal-audits?audit=11&tab=findings");
-  await expect(page.getByRole("button", { name: /^More actions for / })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Raise corrective action" })).toBeVisible();
   expect(auditDetailReads).toBe(1);
 
-  await page.getByRole("button", { name: /^More actions for / }).click();
-  await page.getByRole("menuitem", { name: "Raise corrective action", exact: true }).click();
+  await page.getByRole("button", { name: "Raise corrective action" }).click();
   const createDrawer = page.getByRole("dialog", { name: "New corrective action" });
   await createDrawer.getByRole("combobox", { name: /^Owner/ }).click();
   await page.getByRole("option", { name: /^Lena Fischer/ }).click();

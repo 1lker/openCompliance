@@ -244,7 +244,6 @@ export default function ExternalFindings({
   return (
     <Page
       type="register"
-     
       primaryAction={vm.isOperator ? (
         <Button
           ref={vm.newFindingButtonRef}

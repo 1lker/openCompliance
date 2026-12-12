@@ -28,7 +28,7 @@ import {
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
-import { Person } from "../ui/Person";
+import { Person, personFact } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -279,7 +279,7 @@ export default function InternalAuditsSection({
           supporting={(
             <InlineFacts>
               <InlineFact>IA-{audit.id}</InlineFact>
-              <InlineFact>{audit.auditor ? personName(audit.auditor) : audit.auditorName}</InlineFact>
+              <InlineFact>{audit.auditor ? personFact(audit.auditor) : audit.auditorName}</InlineFact>
               {(audit.status !== "planned" || audit.findingCount > 0) && (
                 <InlineFact>{audit.findingCount} {audit.findingCount === 1 ? "finding" : "findings"}</InlineFact>
               )}

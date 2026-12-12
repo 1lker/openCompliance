@@ -5,7 +5,6 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
@@ -30,7 +29,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { PageHeaderMenu } from "../ui/PageHeader";
-import { Person } from "../ui/Person";
+import { Person, personFact, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { Region } from "../ui/Region";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -746,7 +745,7 @@ export default function ManagementReviewRecord({
                     meta={(
                       <InlineFacts
                         items={[
-                          <Person key="owner" person={action.owner} secondary="Owner" inline />,
+                          action.owner ? personFact(action.owner, ["owner"]) : `${UNKNOWN_MEMBER_LABEL} (owner)`,
                           action.status === "open" ? (
                             <DueText
                               key="due"
@@ -764,16 +763,11 @@ export default function ManagementReviewRecord({
                     )}
                     body={action.description ? <WrittenText as="p">{action.description}</WrittenText> : undefined}
                     menu={canMutate && action.status === "open" ? (
-                      <MoreMenu
-                        label={`More actions for ${action.title}`}
-                        alignment="end"
-                        items={[
-                          {
-                            label: "Mark completed",
-                            isDisabled: completingActionId === action.id,
-                            onClick: () => void handleCompleteAction(detail, action.id),
-                          },
-                        ]}
+                      <Button
+                        label="Mark completed"
+                        variant="ghost"
+                        isLoading={completingActionId === action.id}
+                        onClick={() => void handleCompleteAction(detail, action.id)}
                       />
                     ) : undefined}
                   />

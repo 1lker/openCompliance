@@ -144,6 +144,8 @@ export type ListRowProps = {
   meta?: ReactNode;
   /** Plain-text string shown on hover over the truncated metadata line. */
   metaTitle?: string;
+  /** Lets the metadata line break between its facts instead of truncating, for facts that must stay readable on a narrow screen. */
+  wrapMeta?: boolean;
   /** Full-width body content below the metadata line (written text, attachments, secondary links). */
   body?: ReactNode;
   /** Optional row overflow menu (`MoreMenu`) placed on the title line; never a repeated text button. */
@@ -166,7 +168,8 @@ export type ListRowProps = {
  *   text button in `endContent`.
  * - Overflow `menu` (`MoreMenu`) sits on the title line instead of a fixed side column so narrow
  *   screens keep full content width.
- * - `meta` stays on one line and truncates with ellipsis, revealing `metaTitle` on hover.
+ * - `meta` stays on one line and truncates with ellipsis, revealing `metaTitle` on hover; with `wrapMeta` it
+ *   breaks between its facts instead.
  * - Links inside `body` use primary ink with hover-only underline and clean word wrapping.
  */
 export function ListRow({
@@ -174,6 +177,7 @@ export function ListRow({
   status,
   meta,
   metaTitle,
+  wrapMeta,
   body,
   menu,
   onActivate,
@@ -251,7 +255,7 @@ export function ListRow({
           )}
         </div>
         {meta && (
-          <div className="oc-list-row-meta" title={metaTitle}>
+          <div className="oc-list-row-meta" data-wrap={wrapMeta ? "true" : undefined} title={metaTitle}>
             {meta}
           </div>
         )}
