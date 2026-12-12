@@ -441,6 +441,10 @@ fn is_tombstoned(value: &Value) -> bool {
         || value.get("tombstonedAt").is_some_and(|at| !at.is_null())
 }
 
+fn is_withheld(value: &Value) -> bool {
+    value.get("withheld").and_then(Value::as_bool) == Some(true)
+}
+
 fn non_empty_redacted_fields(value: &Value) -> Option<Vec<&str>> {
     let fields = value.get("redactedFields").and_then(Value::as_array)?;
     if fields.is_empty() {
@@ -514,6 +518,22 @@ fn check_redactions(
         .and_then(Value::as_array)
         .map(Vec::as_slice)
         .unwrap_or(&[]);
+    let feedback_attachments: Vec<(usize, &Value)> = handoff
+        .get("feedback")
+        .and_then(Value::as_array)
+        .map(|entries| {
+            entries
+                .iter()
+                .enumerate()
+                .filter_map(|(idx, entry)| {
+                    entry
+                        .get("attachment")
+                        .filter(|att| att.is_object())
+                        .map(|att| (idx, att))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     let checks = handoff
         .get("checks")
         .and_then(Value::as_array)
@@ -533,6 +553,7 @@ fn check_redactions(
     }
 
     let mut matched_doc_indices = BTreeSet::new();
+    let mut matched_attachment_indices = BTreeSet::new();
     let mut verified_redaction_count = 0usize;
 
     if !redaction_included {
@@ -554,6 +575,21 @@ fn check_redactions(
             } else if restricts_documents && !is_withdrawn(doc) && !is_tombstoned(doc) {
                 report.problem(format!(
                     "redaction: documentVersions[{doc_idx}] is unredacted while restrictedExportClasses restricts document_versions"
+                ));
+            }
+        }
+        for &(fb_idx, att) in &feedback_attachments {
+            if att.get("redacted").and_then(Value::as_bool) == Some(true) {
+                report.problem(format!(
+                    "redaction: feedback[{fb_idx}].attachment claims redacted=true while manifest marks redaction not included"
+                ));
+            } else if restricts_documents
+                && !is_withdrawn(att)
+                && !is_tombstoned(att)
+                && !is_withheld(att)
+            {
+                report.problem(format!(
+                    "redaction: feedback[{fb_idx}].attachment is unredacted while restrictedExportClasses restricts document_versions"
                 ));
             }
         }
@@ -638,7 +674,9 @@ fn check_redactions(
                             by_name,
                             verified_files,
                             doc_versions,
+                            &feedback_attachments,
                             &mut matched_doc_indices,
+                            &mut matched_attachment_indices,
                             report,
                         ),
                         "check_receipt" => verify_check_redaction(
@@ -660,8 +698,10 @@ fn check_redactions(
 
                 verify_redacted_reverse_links(
                     doc_versions,
+                    &feedback_attachments,
                     checks,
                     &matched_doc_indices,
+                    &matched_attachment_indices,
                     &matched_check_indices,
                     restricts_documents,
                     restricts_checks,
@@ -681,6 +721,18 @@ fn check_redactions(
         {
             report.problem(format!(
                 "redaction: documentVersions[{doc_idx}] is withdrawn or tombstoned and must not carry a file payload"
+            ));
+        }
+    }
+    for &(fb_idx, att) in &feedback_attachments {
+        if att.get("file").is_some_and(|value| !value.is_null())
+            && (is_withdrawn(att)
+                || is_withheld(att)
+                || (is_tombstoned(att)
+                    && !(handoff_verified && matched_attachment_indices.contains(&fb_idx))))
+        {
+            report.problem(format!(
+                "redaction: feedback[{fb_idx}].attachment is withdrawn, withheld, or tombstoned and must not carry a file payload"
             ));
         }
     }
@@ -708,7 +760,9 @@ fn verify_document_redaction(
     by_name: &BTreeMap<&str, &zip::Entry>,
     verified_files: &BTreeSet<&str>,
     doc_versions: &[Value],
+    feedback_attachments: &[(usize, &Value)],
     matched_doc_indices: &mut BTreeSet<usize>,
+    matched_attachment_indices: &mut BTreeSet<usize>,
     report: &mut Report,
 ) {
     let Some(path) = item
@@ -757,7 +811,17 @@ fn verify_document_redaction(
                 || document_record_id(doc).as_deref() == Some(record_id)
         })
         .collect();
-    if matching_docs.is_empty() {
+    let matching_attachments: Vec<(usize, &Value)> = feedback_attachments
+        .iter()
+        .copied()
+        .filter(|(_, att)| {
+            att.get("file").and_then(Value::as_str) == Some(path)
+                || (document_record_id(att).as_deref() == Some(record_id)
+                    && !is_withdrawn(att)
+                    && !is_withheld(att))
+        })
+        .collect();
+    if matching_docs.is_empty() && matching_attachments.is_empty() {
         report.problem(format!(
             "{path}: documentVersions is missing metadata for redacted document_version {record_id}"
         ));
@@ -769,70 +833,86 @@ fn verify_document_redaction(
         ));
         return;
     }
-    let (doc_idx, doc) = matching_docs[0];
-    if is_withdrawn(doc) {
-        report.problem(format!(
-            "{path}: documentVersions entry for {record_id} cannot be both withdrawn and redacted"
-        ));
-        return;
-    }
-    let summary_ok = match doc.get("redaction") {
-        None | Some(Value::Null) => true,
-        Some(summary) => {
-            summary.get("originalDigest").and_then(Value::as_str) == Some(original_digest)
-                && summary.get("redactedDigest").and_then(Value::as_str) == Some(redacted_digest)
-                && non_empty_redacted_fields(summary).as_deref() == Some(expected_fields)
+    let verify_doc_entry = |entry: &Value, label: &str, report: &mut Report| -> bool {
+        if is_withdrawn(entry) || is_withheld(entry) {
+            report.problem(format!(
+                "{path}: {label} for {record_id} cannot be both withdrawn/withheld and redacted"
+            ));
+            return false;
         }
+        let summary_ok = match entry.get("redaction") {
+            None | Some(Value::Null) => true,
+            Some(summary) => {
+                summary.get("originalDigest").and_then(Value::as_str) == Some(original_digest)
+                    && summary.get("redactedDigest").and_then(Value::as_str)
+                        == Some(redacted_digest)
+                    && non_empty_redacted_fields(summary).as_deref() == Some(expected_fields)
+            }
+        };
+        let valid_doc = entry.get("file").and_then(Value::as_str) == Some(path)
+            && document_record_id(entry).as_deref() == Some(record_id)
+            && entry.get("redacted").and_then(Value::as_bool) == Some(true)
+            && entry.get("digest").and_then(Value::as_str) == Some(redacted_digest)
+            && entry.get("originalDigest").and_then(Value::as_str) == Some(original_digest)
+            && entry.get("redactedDigest").and_then(Value::as_str) == Some(redacted_digest)
+            && non_empty_redacted_fields(entry).as_deref() == Some(expected_fields)
+            && summary_ok;
+        if !valid_doc {
+            report.problem(format!(
+                "{path}: {label} metadata does not match redacted derivative digest link"
+            ));
+            return false;
+        }
+        let Some(version_prefix) = entry
+            .get("documentId")
+            .and_then(Value::as_str)
+            .zip(
+                entry
+                    .get("version")
+                    .and_then(Value::as_i64)
+                    .and_then(|version| i32::try_from(version).ok()),
+            )
+            .and_then(|(doc_id, version)| package::document_version_prefix(doc_id, version))
+        else {
+            report.problem(format!(
+                "{path}: {label} for {record_id} has an invalid documentId or version"
+            ));
+            return false;
+        };
+        if !package::is_direct_child_file(path, &version_prefix) {
+            report.problem(format!(
+                "redaction: document_version {record_id} path \"{path}\" must be directly under {version_prefix}"
+            ));
+            return false;
+        }
+        if manifest_files
+            .keys()
+            .chain(by_name.keys())
+            .any(|other| *other != path && other.starts_with(&version_prefix))
+        {
+            report.problem(format!(
+                "{path}: archive holds another file under {version_prefix} alongside redacted document_version {record_id}"
+            ));
+            return false;
+        }
+        true
     };
-    let valid_doc = doc.get("file").and_then(Value::as_str) == Some(path)
-        && document_record_id(doc).as_deref() == Some(record_id)
-        && doc.get("redacted").and_then(Value::as_bool) == Some(true)
-        && doc.get("digest").and_then(Value::as_str) == Some(redacted_digest)
-        && doc.get("originalDigest").and_then(Value::as_str) == Some(original_digest)
-        && doc.get("redactedDigest").and_then(Value::as_str) == Some(redacted_digest)
-        && non_empty_redacted_fields(doc).as_deref() == Some(expected_fields)
-        && summary_ok;
-    if !valid_doc {
-        report.problem(format!(
-            "{path}: documentVersions metadata does not match redacted derivative digest link"
-        ));
-        return;
-    }
-    let Some(version_prefix) = doc
-        .get("documentId")
-        .and_then(Value::as_str)
-        .zip(
-            doc.get("version")
-                .and_then(Value::as_i64)
-                .and_then(|version| i32::try_from(version).ok()),
-        )
-        .and_then(|(doc_id, version)| package::document_version_prefix(doc_id, version))
-    else {
-        report.problem(format!(
-            "{path}: documentVersions entry for {record_id} has an invalid documentId or version"
-        ));
-        return;
-    };
-    if !package::is_direct_child_file(path, &version_prefix) {
-        report.problem(format!(
-            "redaction: document_version {record_id} path \"{path}\" must be directly under {version_prefix}"
-        ));
-        return;
-    }
-    if manifest_files
-        .keys()
-        .chain(by_name.keys())
-        .any(|other| *other != path && other.starts_with(&version_prefix))
+    if let Some(&(doc_idx, doc)) = matching_docs.first()
+        && verify_doc_entry(doc, "documentVersions entry", report)
+        && !matched_doc_indices.insert(doc_idx)
     {
-        report.problem(format!(
-            "{path}: archive holds another file under {version_prefix} alongside redacted document_version {record_id}"
-        ));
-        return;
-    }
-    if !matched_doc_indices.insert(doc_idx) {
         report.problem(format!(
             "{path}: documentVersions entry for {record_id} is referenced by multiple redactions"
         ));
+    }
+    for (fb_idx, att) in matching_attachments {
+        if verify_doc_entry(att, &format!("feedback[{fb_idx}].attachment"), report)
+            && !matched_attachment_indices.insert(fb_idx)
+        {
+            report.problem(format!(
+                "{path}: feedback[{fb_idx}].attachment for {record_id} is referenced by multiple redactions"
+            ));
+        }
     }
 }
 
@@ -910,10 +990,13 @@ fn verify_check_redaction(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn verify_redacted_reverse_links(
     doc_versions: &[Value],
+    feedback_attachments: &[(usize, &Value)],
     checks: &[Value],
     matched_doc_indices: &BTreeSet<usize>,
+    matched_attachment_indices: &BTreeSet<usize>,
     matched_check_indices: &BTreeSet<usize>,
     restricts_documents: bool,
     restricts_checks: bool,
@@ -934,6 +1017,26 @@ fn verify_redacted_reverse_links(
         } else if restricts_documents && !withdrawn && !tombstoned && !is_redacted {
             report.problem(format!(
                 "redaction: documentVersions[{doc_idx}] is unredacted while restrictedExportClasses restricts document_versions"
+            ));
+        }
+    }
+
+    for &(fb_idx, att) in feedback_attachments {
+        let is_redacted = att.get("redacted").and_then(Value::as_bool) == Some(true);
+        let withdrawn = is_withdrawn(att);
+        let withheld = is_withheld(att);
+        let tombstoned = is_tombstoned(att);
+        if is_redacted && (withdrawn || withheld) {
+            report.problem(format!(
+                "redaction: feedback[{fb_idx}].attachment cannot be both withdrawn/withheld and redacted"
+            ));
+        } else if is_redacted && !matched_attachment_indices.contains(&fb_idx) {
+            report.problem(format!(
+                "redaction: feedback[{fb_idx}].attachment claims redacted=true without a matching entry in redactions"
+            ));
+        } else if restricts_documents && !withdrawn && !withheld && !tombstoned && !is_redacted {
+            report.problem(format!(
+                "redaction: feedback[{fb_idx}].attachment is unredacted while restrictedExportClasses restricts document_versions"
             ));
         }
     }
@@ -1026,6 +1129,53 @@ fn check_artifact_links(
             if doc.get("digest").and_then(Value::as_str) != Some(expected_digest.as_str()) {
                 report.problem(format!(
                     "documentVersions[{idx}]: digest in {HANDOFF_FILE} does not match manifest SHA-256 of \"{path}\""
+                ));
+            }
+        }
+    }
+
+    if let Some(feedback) = handoff.get("feedback").and_then(Value::as_array) {
+        let documents_prefix = format!("{DOCUMENTS_FOLDER}/");
+        for (idx, entry) in feedback.iter().enumerate() {
+            let Some(att) = entry.get("attachment").filter(|att| att.is_object()) else {
+                continue;
+            };
+            let is_redacted = att.get("redacted").and_then(Value::as_bool) == Some(true);
+            if is_withdrawn(att) || is_withheld(att) || (is_tombstoned(att) && !is_redacted) {
+                continue;
+            }
+            let Some(path) = att
+                .get("file")
+                .and_then(Value::as_str)
+                .filter(|path| !path.is_empty())
+            else {
+                report.problem(format!(
+                    "feedback[{idx}].attachment: missing package file path for included response attachment"
+                ));
+                continue;
+            };
+            if !valid_path(path) || !path.starts_with(&documents_prefix) {
+                report.problem(format!(
+                    "feedback[{idx}].attachment: file path \"{path}\" must be under {documents_prefix}"
+                ));
+                continue;
+            }
+            let Some(manifest_sha) = manifest_files.get(path) else {
+                report.problem(format!(
+                    "feedback[{idx}].attachment: file \"{path}\" is not listed in {MANIFEST_FILE}"
+                ));
+                continue;
+            };
+            if !verified_files.contains(path) {
+                report.problem(format!(
+                    "feedback[{idx}].attachment: file \"{path}\" did not pass archive integrity verification"
+                ));
+                continue;
+            }
+            let expected_digest = format!("sha256:{manifest_sha}");
+            if att.get("digest").and_then(Value::as_str) != Some(expected_digest.as_str()) {
+                report.problem(format!(
+                    "feedback[{idx}].attachment: digest in {HANDOFF_FILE} does not match manifest SHA-256 of \"{path}\""
                 ));
             }
         }

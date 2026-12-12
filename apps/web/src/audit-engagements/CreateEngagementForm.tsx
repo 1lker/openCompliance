@@ -306,7 +306,9 @@ function CreateEngagementForm({
   // Evidence of a point-in-time engagement is judged up to and including its as-of date; its
   // stored period is that one day.
   const periodFrom = pointInTime ? asOfOn : periodDates.from;
-  const periodUntil = pointInTime ? (isValidIsoDate(asOfOn) ? dayAfter(asOfOn) : "") : periodDates.until;
+  const periodUntil = pointInTime
+    ? (isValidIsoDate(asOfOn) ? dayAfter(asOfOn) : "")
+    : (isValidIsoDate(periodDates.until) ? dayAfter(periodDates.until) : "");
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -911,13 +913,13 @@ function CreateEngagementForm({
               />
               <DateField
                 label="Audit period end"
-                description="UTC, first excluded day."
+                description="UTC, last day included."
                 value={asDate(periodDates.until)}
                 onChange={(next) => setPeriodUntil(next ?? "")}
                 isDisabled={submitting}
                 status={
-                  isValidIsoDate(periodDates.from) && isValidIsoDate(periodDates.until) && periodDates.from >= periodDates.until
-                    ? { type: "error", message: "Period end must be after period start." }
+                  isValidIsoDate(periodDates.from) && isValidIsoDate(periodDates.until) && periodDates.from > periodDates.until
+                    ? { type: "error", message: "Period end must be on or after period start." }
                     : undefined
                 }
               />

@@ -4,7 +4,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
+import { isAuthError, isNotFoundError, isRecordLevelForbiddenError, type ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -156,6 +156,14 @@ export function ReviewerFeedbackDrawers({
       onCommitted("disposition", disposition);
     } catch (error: unknown) {
       if (signal.aborted) return;
+      if (isRecordLevelForbiddenError(error)) {
+        setDispositionError(
+          error.code === "audit_record_withdrawn"
+            ? "Access to this record has been withdrawn."
+            : "This engagement requires a redacted copy before a disposition can be recorded.",
+        );
+        return;
+      }
       if (isAuthError(error)) {
         onAuthFailure(error);
         return;
@@ -207,6 +215,14 @@ export function ReviewerFeedbackDrawers({
       onCommitted("follow_up");
     } catch (error: unknown) {
       if (signal.aborted) return;
+      if (isRecordLevelForbiddenError(error)) {
+        setFollowUpError(
+          error.code === "audit_record_withdrawn"
+            ? "Access to this record has been withdrawn."
+            : "This engagement requires a redacted copy before a follow-up can be opened.",
+        );
+        return;
+      }
       if (isAuthError(error)) {
         onAuthFailure(error);
         return;

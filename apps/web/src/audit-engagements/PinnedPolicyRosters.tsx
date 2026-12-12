@@ -27,7 +27,6 @@ export default function PinnedPolicyRosters({
       title={`Policy acknowledgement rosters (${items.length})`}
       headingId="pinned-policy-rosters-heading"
       level={headingLevel}
-      description="Dated acknowledgement rosters frozen at selection."
     >
       <Rows aria-label="Pinned policy acknowledgement rosters">
         {items.map((roster) => {

@@ -420,6 +420,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/{id}/feedback/{feedback_id}/attachment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadAuditFeedbackAttachment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/{id}/feedback/{feedback_id}/nonconformity": {
         parameters: {
             query?: never;
@@ -10258,6 +10274,12 @@ export interface components {
              */
             activeReviewers: number;
             /**
+             * Format: int64
+             * @description Open follow-up threads that already have at least one operator response and are waiting on
+             *     reviewer verification. Left out of the handoff export, which keeps its format.
+             */
+            answeredFollowUps?: number | null;
+            /**
              * Format: date
              * @description The date a point-in-time engagement is judged at. Its period is that one day.
              */
@@ -10280,6 +10302,12 @@ export interface components {
             createdBy?: null | components["schemas"]["PersonRef"];
             createdByDisplayName: string | null;
             createdByMemberId: string;
+            /**
+             * Format: int64
+             * @description Available selected items whose latest disposition is `follow_up_requested` or `exception_noted`.
+             *     Left out of the handoff export, which keeps its format.
+             */
+            flaggedItems?: number | null;
             frameworkPack?: null | components["schemas"]["FrameworkPackRef"];
             id: string;
             /** @description Who invited the current member, when the current member is on the audit team. */
@@ -10321,6 +10349,12 @@ export interface components {
              *     Applicability, and frozen risk assessment snapshots that take a reviewer disposition.
              */
             reviewItems: number;
+            /**
+             * Format: int64
+             * @description Available selected items with a recorded disposition (`accepted + flagged`), matching
+             *     `ReviewSummary`. Left out of the handoff export, which keeps its format.
+             */
+            reviewedItems?: number | null;
             /** Format: date-time */
             revokedAt?: string | null;
             revokedBy?: null | components["schemas"]["PersonRef"];
@@ -10402,8 +10436,10 @@ export interface components {
         } | {
             /** @enum {string} */
             action: "response";
+            attachment?: null | components["schemas"]["FeedbackDocumentAttachmentInput"];
             followUpId: string;
             note: string;
+            sourceReference?: string | null;
         } | {
             /** @enum {string} */
             action: "resolution";
@@ -10411,6 +10447,7 @@ export interface components {
             note?: string | null;
         };
         AuditFeedbackEvent: {
+            attachment?: null | components["schemas"]["FeedbackDocumentAttachment"];
             author?: null | components["schemas"]["PersonRef"];
             /** @description Display name of the member who recorded the entry, when their profile has one. */
             authorDisplayName: string | null;
@@ -10424,17 +10461,28 @@ export interface components {
             /** Format: date-time */
             recordedAt: string;
             selection: components["schemas"]["FeedbackSelection"];
+            /** @description Optional supporting HTTPS URL or reference identifier attached to an operator response. */
+            sourceReference?: string | null;
         };
         /** @enum {string} */
         AuditFeedbackKind: "disposition" | "follow_up" | "response" | "resolution";
         AuditFeedbackPage: {
             access: components["schemas"]["Member"];
             entries: components["schemas"]["AuditFeedbackEvent"][];
+            /**
+             * @description Server-computed turn state (`waiting_on_operator`, `waiting_on_reviewer`, or `resolved`)
+             *     keyed by follow-up ID for follow-ups appearing on this page.
+             */
+            followUpStates?: {
+                [key: string]: components["schemas"]["FollowUpTurnState"];
+            };
             nextBefore?: string | null;
         };
         AuditFeedbackThread: components["schemas"]["AuditFeedbackPage"] & {
+            answered: boolean;
             followUp: components["schemas"]["AuditFeedbackEvent"];
             resolved: boolean;
+            turnState: components["schemas"]["FollowUpTurnState"];
         };
         /** @enum {string} */
         AuditFindingGrade: "major_nonconformity" | "minor_nonconformity" | "observation" | "opportunity";
@@ -11973,6 +12021,11 @@ export interface components {
             currentDisposition?: null | components["schemas"]["DispositionRevision"];
             disposition: components["schemas"]["ReviewDisposition"];
             dispositionHistory: components["schemas"]["DispositionRevision"][];
+            /**
+             * @description Dispositions and follow-ups recorded against this check inside released, non-revoked
+             *     audit engagements (operators only).
+             */
+            engagementReviews?: components["schemas"]["EngagementCheckReview"][];
             evidenceRevisionDigest: string;
             followUps: components["schemas"]["ReviewFollowUp"][];
             memberId: string;
@@ -15858,6 +15911,33 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        EngagementCheckDisposition: {
+            disposition: components["schemas"]["RecordedDisposition"];
+            rationale: string;
+            /** Format: date-time */
+            recordedAt: string;
+            reviewer: components["schemas"]["PersonRef"];
+            reviewerMemberId: string;
+        };
+        EngagementCheckFollowUp: {
+            author: components["schemas"]["PersonRef"];
+            authorMemberId: string;
+            id: string;
+            prompt: string;
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: int64 */
+            responseCount: number;
+            turnState: components["schemas"]["FollowUpTurnState"];
+        };
+        EngagementCheckReview: {
+            disposition?: null | components["schemas"]["EngagementCheckDisposition"];
+            engagementId: string;
+            engagementTitle: string;
+            evidenceRevisionDigest: string;
+            followUps: components["schemas"]["EngagementCheckFollowUp"][];
+            matchesCurrentRevision: boolean;
+        };
         EngagementContinuity: {
             access: components["schemas"]["Member"];
             checks: components["schemas"]["CheckContinuity"][];
@@ -17129,6 +17209,38 @@ export interface components {
          * @enum {string}
          */
         FalsePositiveState: "pending" | "confirmed" | "rejected";
+        FeedbackDocumentAttachment: {
+            contentType: string;
+            digest?: string | null;
+            documentId: string;
+            /**
+             * @description Path of the attached file inside a handoff package (`documents/...`). Absent when not
+             *     packaged or when withheld.
+             */
+            file?: string | null;
+            fileName: string;
+            originalDigest?: string | null;
+            redacted?: boolean;
+            redactedDigest?: string | null;
+            redactedFields?: string[];
+            redaction?: null | components["schemas"]["RedactionSummary"];
+            redactionMissing?: boolean;
+            /** Format: int64 */
+            sizeBytes: number;
+            title: string;
+            /** Format: date-time */
+            tombstonedAt?: string | null;
+            /** Format: int32 */
+            version: number;
+            withdrawn?: boolean;
+            withheld?: boolean;
+            withheldReason?: string | null;
+        };
+        FeedbackDocumentAttachmentInput: {
+            documentId: string;
+            /** Format: int32 */
+            version: number;
+        };
         FeedbackSelection: components["schemas"]["AuditSelection"] | components["schemas"]["ManualFeedbackTarget"] | components["schemas"]["Iso27001FeedbackTarget"] | components["schemas"]["PolicyFeedbackTarget"] | components["schemas"]["EvidenceKindFeedbackTarget"];
         FieldChange: {
             /** @description The library text the control was adopted or last updated from. */
@@ -17266,6 +17378,8 @@ export interface components {
         };
         /** @enum {string} */
         FollowUpStatus: "open" | "responded" | "resolved" | "superseded";
+        /** @enum {string} */
+        FollowUpTurnState: "waiting_on_operator" | "waiting_on_reviewer" | "resolved";
         /** @enum {string} */
         Framework: "soc2" | "iso27001" | "nist_csf" | "cis_controls";
         /** @description A framework pack version recorded in the workspace, named the way the pack routes name it. */
@@ -24425,6 +24539,11 @@ export interface components {
         /** @description A selected check revision or external report with the title people know it by. */
         PinnedSelection: {
             checkId: string;
+            /**
+             * Format: date-time
+             * @description When the pinned check revision was checked (omitted when unavailable to the viewer).
+             */
+            checkedAt?: string | null;
             evidenceRevisionDigest: string;
             /** @enum {string} */
             kind: "check";
@@ -24435,7 +24554,10 @@ export interface components {
             redaction?: null | components["schemas"]["RedactionSummary"];
             /** @description True when restricted export requires a redacted derivative and none exists yet. */
             redactionMissing?: boolean;
+            /** @description The check's repository in the pinned revision (omitted when unavailable to the viewer). */
+            repository?: string | null;
             selfReported?: null | components["schemas"]["SelfReportedSource"];
+            status?: null | components["schemas"]["CheckStatus"];
             /** @description The check's title in the pinned revision (or redacted payload when restricted). */
             title: string;
             /**
@@ -31704,11 +31826,10 @@ export interface components {
         WindowStatus: "complete" | "incomplete";
         /**
          * @description Request body for `POST /api/audit-engagements/{id}/documents/{document_id}/versions/{version}/withdraw`.
-         *     `reason` is optional for backward compatibility with earlier callers; when provided it must
-         *     contain 1..=2000 non-whitespace characters.
+         *     `reason` is required and must contain 1..=2000 non-whitespace characters.
          */
         WithdrawDocumentVersionRequest: components["schemas"]["EngagementActor"] & {
-            reason?: string | null;
+            reason: string;
         };
         WithdrawRiskAcceptance: {
             memberId: string;
@@ -32290,6 +32411,10 @@ export interface operations {
             query?: {
                 /** @description Use nextAfter from the preceding page */
                 after?: string;
+                /** @description Case-insensitive search across engagement title and auditor firm */
+                q?: string;
+                /** @description Filter by engagement lifecycle state */
+                state?: components["schemas"]["EngagementState"];
             };
             header?: never;
             path?: never;
@@ -32306,7 +32431,7 @@ export interface operations {
                     "application/json": components["schemas"]["AuditEngagementPage"];
                 };
             };
-            /** @description Invalid cursor */
+            /** @description Invalid query parameter */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -34063,6 +34188,97 @@ export interface operations {
             };
             /** @description Request ID conflict, follow-up already resolved, or the engagement is completed */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    downloadAuditFeedbackAttachment: {
+        parameters: {
+            query?: {
+                /** @description Optional variant (`original` or `redacted`); reviewers are refused unredacted originals on restricted engagements */
+                variant?: components["schemas"]["DownloadVariant"];
+            };
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+                /** @description Feedback response event ID */
+                feedback_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The attached evidence document version's bytes (or its immutable redacted derivative when restricted) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            /** @description Invalid feedback ID or variant */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Attached document or parent selection was withdrawn, or unredacted export is restricted for this engagement; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement, response, or attachment unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Original bytes were tombstoned under retention, or a redacted derivative is required and not yet prepared */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Stored bytes are missing or no longer match the frozen digest */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Private document storage is not configured */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
