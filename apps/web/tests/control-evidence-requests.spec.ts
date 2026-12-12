@@ -1139,7 +1139,8 @@ test("submitting an external reference accepts an omitted checksum, rejects malf
     documentDigest: null,
     evidenceOn: "2026-12-04",
   });
-  await expect(panel).toContainText("https://drive.example.com/Shared Drive/access review.pdf");
+  await expect(panel).toContainText("Cloud access review");
+  await expect(panel).toContainText("Reference only, no stored file");
   await expect(panel.getByRole("button", { name: "Copy SHA-256 hash" })).toHaveCount(0);
   await expect(panel.getByText("SHA-256", { exact: true })).toHaveCount(0);
 });
