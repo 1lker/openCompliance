@@ -11,6 +11,7 @@ import { prowlerScanRecordHref, workspaceHref } from "../routes/paths";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import {
+  Actions,
   ContentStack,
   Facts,
   InlineFact,
@@ -497,39 +498,53 @@ export function ProwlerScansPage({
       ) : undefined}
     >
       {showSetupEmptyState ? (
-        <>
-          <Region
-            title="Set up Prowler imports"
-            meta={supportedProwlerText}
-          >
-            <ContentStack id={importDisabledReasonId}>
-              <EmptyState
-                isCompact
-                headingLevel={3}
-                title="Set an AWS account to import scans"
-                description="Prowler is an open-source AWS security scanner. Save your 12-digit AWS account ID or connect AWS to import JSON-OCSF reports."
-                actions={canManage ? (
-                  <InlineRow>
-                    <Button
-                      label="Set AWS account"
-                      variant="secondary"
-                      onClick={() => setSettingsOpen(true)}
-                    />
-                    {canOpenAws && (
-                      <Link href={workspaceHref("aws")} hasUnderline>
-                        Open AWS connector
-                      </Link>
-                    )}
-                  </InlineRow>
-                ) : undefined}
-              />
-            </ContentStack>
-          </Region>
+        canManage ? (
+          <>
+            <Region
+              title="Set up Prowler imports"
+              meta={supportedProwlerText}
+            >
+              <ContentStack id={importDisabledReasonId}>
+                <EmptyState
+                  isCompact
+                  headingLevel={3}
+                  title="Set an AWS account to import scans"
+                  description="Save your 12-digit AWS account ID or connect AWS to import JSON-OCSF reports."
+                  actions={(
+                    <Actions stretchBelow="narrow">
+                      <Button
+                        label="Set AWS account"
+                        variant="secondary"
+                        onClick={() => setSettingsOpen(true)}
+                      />
+                      {canOpenAws && (
+                        <Link href={workspaceHref("aws")} hasUnderline>
+                          Open AWS connector
+                        </Link>
+                      )}
+                    </Actions>
+                  )}
+                />
+              </ContentStack>
+            </Region>
 
-          <Region title="How to export a report from Prowler">
-            <ProwlerExportInstructions settings={settings} />
+            <Region title="How to export a report from Prowler">
+              <ProwlerExportInstructions settings={settings} />
+            </Region>
+          </>
+        ) : (
+          <Region
+            title="Imported scans"
+            meta={scansMeta}
+          >
+            <EmptyState
+              isCompact
+              headingLevel={3}
+              title="Prowler imports are not set up yet"
+              description="Ask a workspace administrator or compliance manager to set an AWS account and import Prowler reports."
+            />
           </Region>
-        </>
+        )
       ) : (
         <>
           <Region

@@ -33,7 +33,6 @@ export function ConnectDrawer({
   defaultOrgId: string | null;
   currentOrgId: string | null;
   currentClientId: string | null;
-  secretReference?: string;
   busy: boolean;
   error: string;
   onSave: (input: { orgId: string; clientId: string }) => void;

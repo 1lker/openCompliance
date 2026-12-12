@@ -6,7 +6,7 @@ import { fieldStatus, useActionToast, useServerError, type FieldProblem } from "
 import { PageFailure, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { buildProwlerCheckOptionGroups } from "./checkLabels";
+import { buildProwlerCheckOptionGroups, formatAwsServiceName } from "./checkLabels";
 import {
   DOCUMENTED_AWS_REGIONS,
   prowlerRegisterErrorMessage,
@@ -151,7 +151,9 @@ export function ProwlerSettingsDrawer({
   const serviceOptions = useMemo(() => {
     const all = new Set<string>(catalog?.services ?? []);
     for (const service of expectedServices) all.add(service);
-    return [...all].sort().map((value) => ({ value, label: value }));
+    return [...all]
+      .map((value) => ({ value, label: formatAwsServiceName(value) }))
+      .sort((a, b) => a.label.localeCompare(b.label));
   }, [catalog?.services, expectedServices]);
 
   function clearField(field: SettingsField) {
@@ -202,7 +204,7 @@ export function ProwlerSettingsDrawer({
     }
 
     const payload: UpdateProwlerImportSettingsRequest = {
-      ...(accountEditable ? { awsAccountId: trimmedAccount === "" ? null : trimmedAccount } : {}),
+      ...(accountEditable ? { awsAccountId: trimmedAccount } : {}),
       expectedChecks: normalizedChecks,
       expectedRegions: normalizedRegions,
       expectedServices: normalizedServices,

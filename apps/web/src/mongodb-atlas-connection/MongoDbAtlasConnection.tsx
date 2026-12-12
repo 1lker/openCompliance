@@ -463,7 +463,6 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
             defaultOrgId={connection.defaultOrgId}
             currentOrgId={details?.orgId ?? null}
             currentClientId={details?.clientId ?? null}
-            secretReference={details?.secretReference || connection.secretReference}
             busy={connecting}
             error={connectError}
             onSave={(input) => submitConnect(input, activeMode === "update" ? details : null)}
