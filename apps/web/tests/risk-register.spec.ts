@@ -1015,7 +1015,7 @@ test("reconciles filtered register caches after create and reassessment without 
   // 1. Filter by Status = Closed (0 rows), create a new open risk -> must NOT inject into Closed list.
   await page.getByRole("combobox", { name: "Status" }).click();
   await page.getByRole("option", { name: "Closed", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "No matching risks" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No risks match" })).toBeVisible();
 
   const form = await openForm(page);
   await form.getByRole("textbox", { name: /^Title/ }).fill("Newly opened API timeout");
@@ -1027,7 +1027,7 @@ test("reconciles filtered register caches after create and reassessment without 
   await expect(peek).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(peek).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "No matching risks" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No risks match" })).toBeVisible();
   await expect(page.getByRole("table", { name: "Recorded risks" })).toHaveCount(0);
 
   // Clearing filters refetches the cached unfiltered list and shows the newly created risk.
@@ -1047,7 +1047,7 @@ test("reconciles filtered register caches after create and reassessment without 
   await editForm.getByRole("button", { name: "Save risk", exact: true }).click();
   await expect(notifications(page).getByText("Risk reassessment saved.")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("heading", { name: "No matching risks" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No risks match" })).toBeVisible();
 });
 
 test("sends expectedRevision on treatment item cancel, withdraws on ControlScopeError, and maps 400 reason_required on close", async ({ page }) => {
@@ -1126,6 +1126,9 @@ test("sends expectedRevision on treatment item cancel, withdraws on ControlScope
   await closeDialog.getByRole("button", { name: "Close risk", exact: true }).click();
   await expect(closeDialog.getByRole("textbox", { name: /Closure reason/ })).toHaveAttribute("aria-invalid", "true");
   await closeDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  const discardClose = page.getByRole("alertdialog", { name: "Discard changes?" });
+  await expect(discardClose).toBeVisible();
+  await discardClose.getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(closeDialog).toHaveCount(0);
 
   // 2. Cancelling a treatment item sends expectedRevision and handles 409 revision_changed.

@@ -1686,7 +1686,13 @@ async fn treatment_item_cancel_refusals_and_expected_revision() {
         "workspaceId": workspace, "memberId": "operator",
         "requestId": "cancel-rev-2", "expectedRevision": 2
     });
-    let (status, cancelled) = call(&app, &cancel_path, Some(&operator), Some(cancel_rev2.clone())).await;
+    let (status, cancelled) = call(
+        &app,
+        &cancel_path,
+        Some(&operator),
+        Some(cancel_rev2.clone()),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{cancelled}");
     assert_eq!(cancelled["item"]["revision"], 3);
     assert!(cancelled["item"]["cancelledAt"].is_string());
@@ -1791,19 +1797,44 @@ async fn risk_register_rating_sort_matches_filter_and_paginates_sorted_pages() {
 
     // High x Low (filtered under rating=high) must sort above Medium x Medium (rating=medium) on rating_desc
     // and above Medium x Medium on rating_asc (i.e. Medium x Medium before High x Low).
-    let (_, high_filtered) = call(&app, &format!("{RISKS}?rating=high"), Some(&operator), None).await;
+    let (_, high_filtered) =
+        call(&app, &format!("{RISKS}?rating=high"), Some(&operator), None).await;
     assert_eq!(ids(&high_filtered), vec![id_hl.clone(), id_hh.clone()]);
 
-    let (_, rating_desc) = call(&app, &format!("{RISKS}?sort=rating_desc"), Some(&operator), None).await;
+    let (_, rating_desc) = call(
+        &app,
+        &format!("{RISKS}?sort=rating_desc"),
+        Some(&operator),
+        None,
+    )
+    .await;
     assert_eq!(
         ids(&rating_desc),
-        vec![id_hh.clone(), id_hl.clone(), id_mm.clone(), id_ll.clone(), id_na.clone()]
+        vec![
+            id_hh.clone(),
+            id_hl.clone(),
+            id_mm.clone(),
+            id_ll.clone(),
+            id_na.clone()
+        ]
     );
 
-    let (_, rating_asc) = call(&app, &format!("{RISKS}?sort=rating_asc"), Some(&operator), None).await;
+    let (_, rating_asc) = call(
+        &app,
+        &format!("{RISKS}?sort=rating_asc"),
+        Some(&operator),
+        None,
+    )
+    .await;
     assert_eq!(
         ids(&rating_asc),
-        vec![id_ll.clone(), id_mm.clone(), id_hl.clone(), id_hh.clone(), id_na.clone()]
+        vec![
+            id_ll.clone(),
+            id_mm.clone(),
+            id_hl.clone(),
+            id_hh.clone(),
+            id_na.clone()
+        ]
     );
 
     // Add 28 more risks (33 total > 30 PAGE_SIZE) to test page=2, hasMore, title_desc, and before+page (400).
@@ -1849,7 +1880,7 @@ async fn risk_register_rating_sort_matches_filter_and_paginates_sorted_pages() {
         .map(|r| r["title"].as_str().unwrap().to_owned())
         .collect();
     let expected_titles = all_titles.clone();
-    all_titles.sort_by(|a, b| a.to_lowercase().cmp(&b.to_lowercase()));
+    all_titles.sort_by_key(|a| a.to_lowercase());
     assert_eq!(expected_titles, all_titles);
 
     let (status, desc_page1) = call(
