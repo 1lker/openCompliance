@@ -21,6 +21,7 @@ export type ControlListFilters = {
   q?: string;
   applicability?: ControlApplicability;
   evidenceCadence?: EvidenceTypeFilter;
+  freshness?: FreshnessState;
   owner?: string;
   review?: ReviewState;
   sort?: ControlSort;
@@ -116,7 +117,7 @@ function isReviewState(value: unknown): value is ReviewState {
   return typeof value === "string" && REVIEW_STATES.has(value);
 }
 
-function isFreshnessState(value: unknown): value is FreshnessState {
+export function isFreshnessState(value: unknown): value is FreshnessState {
   return typeof value === "string" && FRESHNESS_STATES.has(value);
 }
 
@@ -240,6 +241,7 @@ export async function listControlsPage(
   if (needle) query.set("q", needle);
   if (filters.applicability) query.set("applicability", filters.applicability);
   if (filters.evidenceCadence) query.set("evidenceCadence", filters.evidenceCadence);
+  if (filters.freshness) query.set("freshness", filters.freshness);
   if (filters.owner) query.set("owner", filters.owner);
   if (filters.review) query.set("review", filters.review);
   if (filters.sort && filters.sort !== "newest") query.set("sort", filters.sort);

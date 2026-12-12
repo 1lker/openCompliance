@@ -695,6 +695,33 @@ pub async fn push(
         .execute(&mut *tx)
         .await
         .map_err(database_input)?;
+        if let Some(alert_outcome) = match outcome {
+            CheckStatus::Failed => Some(crate::connector_contract::Outcome::Failed),
+            CheckStatus::InsufficientEvidence => {
+                Some(crate::connector_contract::Outcome::InsufficientEvidence)
+            }
+            _ => None,
+        } {
+            let txid: i64 = sqlx::query_scalar("SELECT txid_current()")
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(database_unavailable)?;
+            let batch_key = format!("check_failed:custom:{rule_id}:tx:{txid}");
+            crate::connector_contract::store::emit_check_failed_if_eligible(
+                &mut tx,
+                &token.workspace_id,
+                &check_id,
+                &title,
+                alert_outcome,
+                &batch_key,
+                crate::connector_contract::store::CheckAlertSubject::CustomRule {
+                    rule_id: &rule_id,
+                    subject: &input.subject,
+                },
+            )
+            .await
+            .map_err(database_unavailable)?;
+        }
         sqlx::query(
             "INSERT INTO access_events (workspace_id, member_id, kind, api_token_id, custom_rule_id,
                                         check_id)

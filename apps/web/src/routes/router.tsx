@@ -235,7 +235,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: viewPaths.controls,
     validateSearch: searchParams(
       "control", "request", "revision", "evidence", "starter", "owner", "review",
-      "q", "applicability", "sort", "page", "peek", "tab", "from",
+      "q", "applicability", "freshness", "sort", "page", "peek", "tab", "from",
     ),
     ...screenOptions("controls", () => import("./screens/ControlsScreen")),
   });
@@ -296,7 +296,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const membersRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.members,
-    validateSearch: searchParams("q"),
+    validateSearch: searchParams("q", "peek"),
     ...screenOptions("members", () => import("./screens/MembersScreen")),
   });
   const apiTokensRoute = createRoute({

@@ -485,6 +485,7 @@ pub struct ControlListQuery {
     q: Option<String>,
     applicability: Option<Applicability>,
     evidence_cadence: Option<evidence_schedule::CadenceFilter>,
+    freshness: Option<evidence_schedule::FreshnessState>,
     owner: Option<String>,
     review: Option<ReviewState>,
     sort: Option<ControlSort>,
@@ -512,6 +513,7 @@ pub struct ControlPage {
         ("q" = Option<String>, Query, description = "Text the control title, objective or scope contains, ignoring case; at most 160 characters"),
         ("applicability" = inline(Option<Applicability>), Query, description = "Only controls whose current definition has this applicability"),
         ("evidenceCadence" = inline(Option<evidence_schedule::CadenceFilter>), Query, description = "Only controls whose current definition has this evidence type; not_set for controls without one"),
+        ("freshness" = inline(Option<evidence_schedule::FreshnessState>), Query, description = "Only controls whose evidence on the current revision is in this state, the one each control reports as freshness"),
         ("owner" = Option<String>, Query, description = "Only controls whose current definition names this owner"),
         ("review" = inline(Option<ReviewState>), Query, description = "Only controls whose next review is in this time state, by the rule My work uses"),
         ("sort" = inline(Option<ControlSort>), Query, description = "Order of the page: newest (default), title_asc, title_desc, next_review_asc or next_review_desc"),
@@ -519,7 +521,7 @@ pub struct ControlPage {
     ),
     responses(
         (status = 200, description = "Current definitions for up to 30 controls in the active operator workspace, ordered by sort (newest first by default)", body = ControlPage),
-        (status = 400, description = "Invalid page cursor, search, applicability, evidence type, owner, review state, sort or page", body = ApiError),
+        (status = 400, description = "Invalid page cursor, search, applicability, evidence type, evidence state, owner, review state, sort or page", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Controls unavailable in this scope", body = ApiError),
         (status = 500, description = "Controls could not be read", body = ApiError)
@@ -558,6 +560,22 @@ pub async fn list(
     }
     let cadence = evidence_schedule::cadence_of("current_def.definition");
     let review_state = date_state("current_review.due_on", "$7::int");
+    // Judging every control's evidence is costly, so the statement holds the rule only when it is
+    // asked for: a condition that merely skips it still makes PostgreSQL plan, and compile, the
+    // unfiltered register as an expensive read.
+    let evidence_state = if query.freshness.is_some() {
+        let freshness = evidence_schedule::freshness_join(
+            "c.workspace_id",
+            "c.id",
+            "COALESCE(head.revision, 1)",
+            "current_def.definition",
+        );
+        format!(
+            "$11::text = (SELECT freshness.freshness FROM (SELECT TRUE) _only_filtered {freshness})"
+        )
+    } else {
+        "$11::text IS NULL".to_owned()
+    };
     let control_fields = control_fields("$7::int");
     let derived_joins = control_derived_joins();
     let inner_order = sort.inner_order_sql();
@@ -567,7 +585,7 @@ pub async fn list(
          FROM (
              SELECT c.* FROM program_controls c
              LEFT JOIN LATERAL (
-                 SELECT r.definition FROM program_control_revisions r
+                 SELECT r.definition, r.revision FROM program_control_revisions r
                  WHERE (r.workspace_id,r.control_id) = (c.workspace_id,c.id)
                  ORDER BY r.revision DESC LIMIT 1
              ) head ON TRUE
@@ -586,6 +604,7 @@ pub async fn list(
                     OR strpos(lower(current_def.definition->>'title'), lower($9)) > 0
                     OR strpos(lower(current_def.definition->>'objective'), lower($9)) > 0
                     OR strpos(lower(current_def.definition->>'scope'), lower($9)) > 0)
+               AND {evidence_state}
              ORDER BY {inner_order}
              LIMIT $3 OFFSET $10
          ) c
@@ -613,6 +632,11 @@ pub async fn list(
     .bind(query.applicability.map(Applicability::as_str))
     .bind(search)
     .bind(offset)
+    .bind(
+        query
+            .freshness
+            .map(evidence_schedule::FreshnessState::as_str),
+    )
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;

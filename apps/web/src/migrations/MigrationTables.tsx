@@ -1,6 +1,7 @@
 import { Link } from "@astryxdesign/core/Link";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import type { ReactNode } from "react";
 import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { InlineFacts, ItemLines, MachineText, RegisterTable, TightStack } from "../ui/layout";
@@ -68,10 +69,14 @@ export function FindingsTable({
   items,
   ariaLabel,
   showCategory = false,
+  isBusy = false,
+  pagination,
 }: {
   items: readonly (MigrationFindingItem | MigrationUnresolvedItem)[];
   ariaLabel: string;
   showCategory?: boolean;
+  isBusy?: boolean;
+  pagination?: ReactNode;
 }) {
   const wide = !useIsCompact();
   const showSourceIdColumn = !showCategory || wide;
@@ -162,11 +167,13 @@ export function FindingsTable({
     <RegisterTable
       kind="records"
       aria-label={ariaLabel}
+      aria-busy={isBusy || undefined}
       data={rows}
       idKey="rowKey"
       verticalAlign="top"
       columns={columns}
       narrowColumns={narrowColumns}
+      pagination={pagination}
     />
   );
 }
@@ -272,9 +279,13 @@ export function PreservedRecordsTable({ items }: { items: readonly MigrationPrev
 export function SourceLinksTable({
   links,
   sourcePlatform,
+  isBusy = false,
+  pagination,
 }: {
   links: readonly MigrationSourceLink[];
   sourcePlatform: SourcePlatform;
+  isBusy?: boolean;
+  pagination?: ReactNode;
 }) {
   const wide = !useIsCompact();
 
@@ -374,11 +385,13 @@ export function SourceLinksTable({
     <RegisterTable
       kind="records"
       aria-label="Migrated records"
+      aria-busy={isBusy || undefined}
       data={links}
       idKey="id"
       verticalAlign="top"
       columns={columns}
       narrowColumns={narrowColumns}
+      pagination={pagination}
     />
   );
 }

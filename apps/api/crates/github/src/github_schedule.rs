@@ -414,11 +414,13 @@ pub async fn run_once(state: &AppState, settings: &CatchUpSettings) -> Result<bo
     {
         return Ok(false);
     }
-    if github_tests::run::record(
+    let batch_key = job.alert_batch_key();
+    if github_tests::run::record_with_batch_key(
         &mut tx,
         &job.workspace,
         connection.installation_id(),
         &results,
+        Some(&batch_key),
     )
     .await
     .is_err()
@@ -688,7 +690,8 @@ async fn record_window(
         return Ok(RecordedWindow::incomplete(NOT_SELECTED));
     }
     let mut write = tx.begin().await?;
-    let recorded = match windows::record(
+    let batch_key = job.alert_batch_key();
+    let recorded = match windows::record_with_batch_key(
         &mut write,
         evidence_store,
         &job.workspace,
@@ -696,6 +699,7 @@ async fn record_window(
         &Repository { owner, name },
         window,
         captured,
+        Some(&batch_key),
     )
     .await
     {

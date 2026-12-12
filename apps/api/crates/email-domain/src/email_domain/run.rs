@@ -96,12 +96,12 @@ pub(crate) fn evaluate_domain(
         .collect()
 }
 
-pub async fn run_domain(
+async fn run_domain_at(
     resolver: &dyn DnsResolver,
     domain: Domain,
+    started_at: DateTime<Utc>,
     deadline: Instant,
 ) -> DomainRun {
-    let started_at = Utc::now();
     let (reads, dnssec) = gather(resolver, &domain, deadline).await;
     let finished_at = Utc::now();
     let results = evaluate_domain(
@@ -120,16 +120,25 @@ pub async fn run_domain(
     }
 }
 
+pub async fn run_domain(
+    resolver: &dyn DnsResolver,
+    domain: Domain,
+    deadline: Instant,
+) -> DomainRun {
+    run_domain_at(resolver, domain, Utc::now(), deadline).await
+}
+
 /// Every domain at once: a slow lookup for one never delays another.
 pub(crate) async fn run_all(
     resolver: &dyn DnsResolver,
     domains: Vec<Domain>,
+    started_at: DateTime<Utc>,
     deadline: Instant,
 ) -> Vec<DomainRun> {
     join_all(
         domains
             .into_iter()
-            .map(|domain| run_domain(resolver, domain, deadline)),
+            .map(|domain| run_domain_at(resolver, domain, started_at, deadline)),
     )
     .await
 }
@@ -169,6 +178,7 @@ pub(crate) async fn execute(
     let mut runs = run_all(
         resolver,
         listed.into_iter().map(|stored| stored.domain).collect(),
+        started_at,
         deadline,
     )
     .await;
