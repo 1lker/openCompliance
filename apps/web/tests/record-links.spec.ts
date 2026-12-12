@@ -127,7 +127,7 @@ test("a control that does not exist says so with the way back, and a refused fir
     await expect(page.getByRole("heading", { level: 1, name: "Control", exact: true }), String(missing)).toBeVisible();
     await expect(page.getByRole("link", { name: "Back to controls", exact: true }), String(missing))
       .toHaveAttribute("href", "/controls?q=release");
-    await expect(page.getByText("Control unavailable."), String(missing)).toHaveCount(0);
+    await expect(page.getByText("Control unavailable"), String(missing)).toHaveCount(0);
   }
 
   // A refused first load goes to sign-in (401) or to the refusal (403); neither claims the control does not exist.

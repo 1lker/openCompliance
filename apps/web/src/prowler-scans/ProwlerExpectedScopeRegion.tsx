@@ -4,6 +4,7 @@ import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/Segme
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMemo, useState } from "react";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import {
@@ -58,7 +59,7 @@ function renderEffectiveVerdict(verdict: ProwlerEffectiveVerdict) {
     case "insufficient_evidence":
       return <CheckResultBadge result="insufficient_evidence" />;
     case "excepted":
-      return <StatusMark form="done" label="Excepted" />;
+      return <StatusMark form="plain" label="Excepted" />;
   }
 }
 
@@ -188,7 +189,7 @@ export function ProwlerExpectedScopeRegion({
       },
       {
         key: "action",
-        header: "",
+        header: <VisuallyHidden>Actions</VisuallyHidden>,
         align: "end",
         width: pixel(168),
         renderCell: (row) =>

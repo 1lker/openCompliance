@@ -5,6 +5,7 @@ import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -249,7 +250,7 @@ export function LegalHoldsTab({
     ...(effectiveCanManage
       ? [{
         key: "actions",
-        header: "",
+        header: <VisuallyHidden>Actions</VisuallyHidden>,
         width: pixel(64),
         renderCell: (hold: LegalHold) => !hold.releasedAt ? (
           <MoreMenu
@@ -305,7 +306,7 @@ export function LegalHoldsTab({
     ...(effectiveCanManage
       ? [{
         key: "actions",
-        header: "",
+        header: <VisuallyHidden>Actions</VisuallyHidden>,
         width: pixel(64),
         renderCell: (hold: LegalHold) => !hold.releasedAt ? (
           <MoreMenu

@@ -644,6 +644,57 @@ test("cadences start unset and can be configured from the page header menu", asy
   await expect(cadenceList).toContainText("Every 12 months");
 });
 
+test("a rejected typed cadence date is never saved, and the stored date stays until a real date replaces it", async ({ page }) => {
+  await mockBaseWorkspace(page, operator);
+  const stored: MockCadenceResponse = {
+    access: operator,
+    cadence: {
+      internalAudit: { intervalMonths: 6, nextDueOn: "2027-06-01", lastCompletedOn: null, state: "upcoming" },
+      managementReview: { intervalMonths: 12, nextDueOn: "2027-09-01", lastCompletedOn: null, state: "upcoming" },
+      effectivenessCheckDays: 30,
+      dueSoonDays: 30,
+      asOf: "2026-12-06",
+      updatedAt: "2026-12-01T12:00:00Z",
+      updatedBy: priya,
+    },
+  };
+  const cadenceWrites: Record<string, unknown>[] = [];
+  await page.route("**/api/governance/cadence", (route) => {
+    if (route.request().method() === "PUT") cadenceWrites.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({ json: stored });
+  });
+  await page.route(/\/api\/internal-audits(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, audits: [], total: 0, nextBefore: null } }));
+
+  await page.goto("/internal-audits");
+  await expect(page.getByLabel("Governance review cadences")).toContainText("Every 6 months");
+  await page.getByRole("button", { name: "More internal audit actions" }).click();
+  await page.getByRole("menuitem", { name: "Set review cadences" }).click();
+  const dialog = page.getByRole("dialog", { name: "Set review cadences" });
+  const nextAuditDue = dialog.getByLabel("Next internal audit due (UTC)");
+  await expect(nextAuditDue).toHaveValue("1 Jun 2027");
+
+  // The date is optional, but text the field rejects is neither saved as it was nor saved as a cleared date.
+  await nextAuditDue.fill("31 Feb 2027");
+  await dialog.getByRole("button", { name: "Save cadences" }).click();
+  await expect(nextAuditDue).toBeFocused();
+  await expect(nextAuditDue).toHaveAttribute("aria-invalid", "true");
+  await expect(nextAuditDue).toHaveValue("31 Feb 2027");
+  expect(cadenceWrites).toEqual([]);
+
+  await nextAuditDue.fill("2027-08-01");
+  await nextAuditDue.press("Tab");
+  await dialog.getByRole("button", { name: "Save cadences" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(cadenceWrites).toEqual([expect.objectContaining({
+    internalAuditIntervalMonths: 6,
+    internalAuditNextDueOn: "2027-08-01",
+    managementReviewIntervalMonths: 12,
+    managementReviewNextDueOn: "2027-09-01",
+    effectivenessCheckDays: 30,
+  })]);
+});
+
 test("internal audit warns when the chosen auditor owns an audited control and requires a written reason (Acc 2)", async ({ page }) => {
   await mockBaseWorkspace(page, operator);
   await page.route("**/api/governance/cadence", (route) => route.fulfill({ json: unsetCadence(operator) }));

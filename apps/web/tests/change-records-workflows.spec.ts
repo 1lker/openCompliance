@@ -1052,6 +1052,29 @@ test("CSV import previews invalid/new/duplicate rows, imports records, and re-im
   expect(api.changes.size).toBe(2);
 });
 
+test("Back after a refused CSV import keeps the recovery banner", async ({ page }) => {
+  await installWorkflowApi(page, { initialAccess: operatorPriya });
+  await page.route("**/api/changes/imports", (route) => route.fulfill({ status: 403, json: { error: "forbidden" } }));
+
+  await page.goto("/changes");
+  await page.getByRole("button", { name: "Import CSV", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Import changes from CSV" });
+  await drawer.getByRole("textbox", { name: /^Source name/ }).fill("Jira");
+  await drawer.getByRole("radio", { name: "Paste CSV text" }).click();
+  await drawer.getByRole("textbox", { name: /^CSV content/ }).fill([
+    "title,category,change_type,external_ref",
+    "Update Okta MFA rule,idp-and-sso-policies,normal,JIRA-101",
+  ].join("\n"));
+  await drawer.getByRole("button", { name: "Preview import", exact: true }).click();
+  await drawer.getByRole("button", { name: "Import changes", exact: true }).click();
+  const banner = drawer.locator("form").locator('[role="alert"]:not([data-astryx-modal-live-region])').filter({ hasText: /\S/ });
+  await expect(banner).toBeVisible();
+
+  await drawer.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(drawer.getByRole("textbox", { name: /^Source name/ })).toHaveValue("Jira");
+  await expect(banner).toBeVisible();
+});
+
 test("participant can request and submit a change without approval rights, and approver rejects with required reason", async ({ page }) => {
   const api = await installWorkflowApi(page, { initialAccess: participantSam });
 

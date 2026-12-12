@@ -21,8 +21,14 @@ type ProposeAcceptanceEndpoint = paths["/api/program/risks/{id}/acceptances"];
 type WithdrawAcceptanceEndpoint = paths["/api/program/risks/{id}/acceptances/{acceptance_id}/withdraw"];
 type TreatmentItemsEndpoint = paths["/api/program/risks/{id}/treatment-items"];
 type TreatmentItemUpdateEndpoint = paths["/api/program/risks/{id}/treatment-items/{item_id}"];
+type BulkReassignRiskOwnerEndpoint = paths["/api/program/risks/reassign-owner"];
 type Create = Endpoint["post"]["requestBody"]["content"]["application/json"];
 type Revise = Revisions["post"]["requestBody"]["content"]["application/json"];
+type BulkReassignRiskOwner = BulkReassignRiskOwnerEndpoint["post"]["requestBody"]["content"]["application/json"];
+export type ReassignedRisk = components["schemas"]["ReassignedRisk"];
+export type SkippedRiskOwner = components["schemas"]["SkippedRiskOwner"];
+export type BulkRiskOwnerOutcome = components["schemas"]["BulkRiskOwnerOutcome"];
+export type BulkRiskOwnerResult = { status: 200 | 201 } & BulkRiskOwnerOutcome;
 type OwnerAcceptanceRequest = OwnerAcceptanceEndpoint["post"]["requestBody"]["content"]["application/json"];
 type ProposeAcceptanceRequest = ProposeAcceptanceEndpoint["post"]["requestBody"]["content"]["application/json"];
 type WithdrawAcceptanceRequest = WithdrawAcceptanceEndpoint["post"]["requestBody"]["content"]["application/json"];
@@ -350,8 +356,80 @@ function decodeRisk(value: unknown): Risk {
   };
 }
 
-export function listRisks(access: WorkspaceAccess, before: string | null, signal: AbortSignal) {
-  return listProgramRecords(risksPath, "risks", decodeRisk, access, before, signal);
+export function listRisks(access: WorkspaceAccess, before: string | null, signal: AbortSignal, q?: string) {
+  const trimmed = q?.trim() ?? "";
+  const path = trimmed ? `${risksPath}?${new URLSearchParams({ q: trimmed })}` : risksPath;
+  return listProgramRecords(path, "risks", decodeRisk, access, before, signal, undefined, trimmed ? "&" : "?");
+}
+
+function isReassignedRisk(value: unknown): value is ReassignedRisk {
+  return isRecord(value)
+    && isProgramRecordId(value.id)
+    && typeof value.revision === "number"
+    && Number.isInteger(value.revision)
+    && value.revision >= 2
+    && value.revision <= 2147483647;
+}
+
+function isSkippedRiskOwner(value: unknown): value is SkippedRiskOwner {
+  return isRecord(value)
+    && isProgramRecordId(value.id)
+    && value.reason === "unchanged";
+}
+
+function decodeBulkRiskOwnerOutcome(
+  payload: Record<string, unknown>,
+  access: WorkspaceAccess,
+  sentRiskIds: readonly string[],
+): BulkRiskOwnerOutcome {
+  const { updated, skipped } = payload;
+  if (!Array.isArray(updated) || !Array.isArray(skipped)) {
+    throw new ControlScopeError();
+  }
+  const known = new Set(sentRiskIds);
+  const seen = new Set<string>();
+  const decodedUpdated: ReassignedRisk[] = [];
+  for (const item of updated) {
+    if (!isReassignedRisk(item) || !known.has(item.id) || seen.has(item.id)) {
+      throw new ControlScopeError();
+    }
+    seen.add(item.id);
+    decodedUpdated.push({ id: item.id, revision: item.revision });
+  }
+  const decodedSkipped: SkippedRiskOwner[] = [];
+  for (const item of skipped) {
+    if (!isSkippedRiskOwner(item) || !known.has(item.id) || seen.has(item.id)) {
+      throw new ControlScopeError();
+    }
+    seen.add(item.id);
+    decodedSkipped.push({ id: item.id, reason: item.reason });
+  }
+  return { access, updated: decodedUpdated, skipped: decodedSkipped };
+}
+
+export async function reassignRiskOwners(
+  access: WorkspaceAccess,
+  riskIds: readonly string[],
+  ownerMemberId: string,
+  requestId: string,
+  signal: AbortSignal,
+): Promise<BulkRiskOwnerResult> {
+  const body: BulkReassignRiskOwner = {
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+    requestId,
+    riskIds: [...riskIds],
+    ownerMemberId,
+  };
+  const { payload, status } = await requestControlResponse(`${risksPath}/reassign-owner`, access, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (status !== 200 && status !== 201) throw new ControlScopeError();
+  const outcome = decodeBulkRiskOwnerOutcome(payload, access, riskIds);
+  return { status, ...outcome };
 }
 
 function riskPath(id: string) {

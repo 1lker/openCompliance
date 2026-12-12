@@ -795,8 +795,9 @@ function CreateEngagementForm({
       onCreated(created);
     } catch (error: unknown) {
       if (signal.aborted || scopeInvalid.current) return;
+      // The server refused this create; a retry after the member signs in again or gains the role reaches it again.
       if (isAuthError(error)) {
-        guardAccess(error);
+        onAuthFailure(error);
         return;
       }
       if (error instanceof ControlScopeError) {
@@ -928,14 +929,14 @@ function CreateEngagementForm({
       <FormRow>
         <DateField
           label="Access starts"
-          description="UTC. The audit team can sign in from this day."
+          description="UTC, first day of access."
           value={asDate(accessStartsOn)}
           onChange={(next) => setAccessStartsOn(next ?? "")}
           isDisabled={submitting}
         />
         <DateField
           label="Access ends"
-          description="UTC, last day included. It cannot be in the past."
+          description="UTC, last day included."
           value={asDate(accessEndsOn)}
           onChange={(next) => setAccessEndsOn(next ?? "")}
           isDisabled={submitting}
@@ -950,8 +951,8 @@ function CreateEngagementForm({
       <PersonPicker
         label="Lead reviewer"
         description={reviewerDirectory.status === "error"
-          ? "Reviewers could not be loaded. You can invite the audit team after creating the engagement."
-          : "The lead reviewer can complete the engagement. Invite more reviewers from the engagement."}
+          ? "Reviewers could not be loaded. Invite the audit team after creating the engagement."
+          : "Can complete the engagement."}
         placeholder={reviewerOptions.length > 0 ? "Search by name" : "No reviewers in this workspace yet"}
         people={reviewerOptions}
         value={leadMemberId ?? ""}
@@ -962,7 +963,7 @@ function CreateEngagementForm({
 
       <CheckboxList
         label="Restrict export to redacted derivatives"
-        description="Optional. When enabled, reviewers and handoff packages receive redacted derivatives only for the chosen record types."
+        description="Optional. Reviewers and handoff packages receive redacted derivatives only."
         value={restrictedExportClasses}
         onChange={(values) => setRestrictedExportClasses(values as RestrictedExportClass[])}
         isDisabled={submitting}
@@ -1049,7 +1050,7 @@ function CreateEngagementForm({
                 ISO 27001 Statement of Applicability and risk snapshots
               </Heading>
               <Text as="p" color="secondary">
-                Optional approved ISO/IEC 27001:2022 Statement of Applicability version and frozen risk assessment snapshots.
+                Optional. Approved SoA version and frozen risk snapshots.
               </Text>
             </TightStack>
             <Actions stretchBelow="narrow">

@@ -169,8 +169,8 @@ export function RosterDecisionDrawer({
       isOpen={target !== null}
       title={returning ? "Return to roster" : "Review administrator difference"}
       subtitle={returning
-        ? "Later collections check this administrator again. The decision is kept and recorded in Activity."
-        : "Saves a roster decision, keeps it and records it in Activity."}
+        ? "Later collections check this administrator again. The decision is kept and recorded in Activity log."
+        : "Saves a roster decision, keeps it and records it in Activity log."}
       size="wide"
       submitLabel={returning ? "Return to roster" : "Save decision"}
       isSubmitting={busy}

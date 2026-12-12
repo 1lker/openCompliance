@@ -358,11 +358,12 @@ test("lists every enabled connector with its selection, health and last complete
   const table = page.getByRole("table", { name: "Connectors" });
   await expect(table.getByRole("row")).toHaveCount(1 + contractProviders.length);
   await expect(table.getByRole("row").filter({ hasText: "GitHub" })).toContainText("northwind/payments-api");
-  // A healthy connection is on; a degraded one asks for attention.
+  // A healthy connection is done; a degraded one is a warning badge.
   const healthForm = (provider: string) =>
     table.getByRole("row").filter({ hasText: provider }).locator("[data-status-form]").first();
-  await expect(healthForm("GitHub")).toHaveAttribute("data-status-form", "on");
-  await expect(healthForm("Google Workspace")).toHaveAttribute("data-status-form", "attention");
+  await expect(healthForm("GitHub")).toHaveAttribute("data-status-form", "done");
+  await expect(healthForm("Google Workspace")).toHaveAttribute("data-status-form", "badge");
+  await expect(healthForm("Google Workspace")).toHaveAttribute("data-status-tone", "warning");
   await expect(page.getByText(`${contractProviders.length} connectors`)).toBeVisible();
   expect(reads()).toBe(1);
   await expectAccessible(page);
@@ -373,9 +374,25 @@ test("tells a failing connection from a degraded one by the tone of its mark", a
   const table = page.getByRole("table", { name: "Connectors" });
   const mark = (provider: string) =>
     table.getByRole("row").filter({ hasText: provider }).locator("[data-status-form]").first();
-  await expect(mark("GitHub")).toHaveAttribute("data-status-form", "failure");
-  await expect(mark("Google Workspace")).toHaveAttribute("data-status-form", "attention");
+  await expect(mark("GitHub")).toHaveAttribute("data-status-tone", "error");
+  await expect(mark("Google Workspace")).toHaveAttribute("data-status-tone", "warning");
   await expectAccessible(page);
+});
+
+test("in a stacked row, the reason that wraps below a broken connection's badge does not begin with a separator", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await openInventory(page, [{ ...github, health: "failing", healthReason: "missing_permission" }, google]);
+  const status = page.getByRole("table", { name: "Connectors" }).getByRole("row").filter({ hasText: "GitHub" })
+    .locator('[data-status-form="badge"]');
+  await expect(status).toHaveAttribute("data-status-tone", "error");
+  const lines = await status.evaluate((element) => {
+    const [badge, detail] = [...element.children];
+    if (!badge || !detail) return null;
+    return { wrapped: detail.getBoundingClientRect().top >= badge.getBoundingClientRect().bottom, text: detail.textContent ?? "" };
+  });
+  expect(lines).not.toBeNull();
+  expect(lines?.wrapped).toBe(true);
+  expect(lines?.text.trimStart()).not.toMatch(/^·/);
 });
 
 test("names the Google Workspace customer account instead of printing Directory IDs, and shortens only the secret directory", { tag: "@tablet" }, async ({ page }) => {
@@ -548,10 +565,10 @@ test("lists every connector with its state, and its name opens its own page", as
   const table = page.getByRole("table", { name: "Connectors" });
   const row = (name: string) => table.getByRole("row").filter({ has: page.getByRole("link", { name, exact: true }) });
   const state = (name: string) => row(name).locator("[data-status-form]").first();
-  const expected: [name: string, href: string, form: "on" | "plain", notEnabled: boolean][] = [
-    ["GitHub", "/github", "on", false],
+  const expected: [name: string, href: string, form: "done" | "plain", notEnabled: boolean][] = [
+    ["GitHub", "/github", "done", false],
     ["Google Workspace", "/google-workspace", "plain", true],
-    ["Google Cloud", "/google-cloud", "on", false],
+    ["Google Cloud", "/google-cloud", "done", false],
     ["Slack", "/slack", "plain", true],
     ["Email domains", "/email-domains", "plain", false],
     ["Azure", "/azure", "plain", false],
@@ -585,7 +602,7 @@ test("Okta is listed from the inventory: its name opens its page, and its health
   const row = connectorRow(page, "Okta");
   await expect(row.getByRole("link", { name: "Okta", exact: true })).toHaveAttribute("href", "/okta");
   await expect(row.getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
-  await expect(statusOf(page, "Okta")).toHaveAttribute("data-status-form", "on");
+  await expect(statusOf(page, "Okta")).toHaveAttribute("data-status-form", "done");
   await expect(row).toContainText("1 org");
   await expect(row.locator("time[datetime='2026-12-05T09:00:00Z']")).toHaveCount(1);
   if (hasColumns(page, 1024)) await expect(row.locator("time[datetime='2026-12-06T09:00:00Z']")).toHaveCount(1);
@@ -612,7 +629,7 @@ test("Rippling is listed from the inventory, never from its own page's read, wit
   await openInventory(page, [github, rippling]);
   const row = connectorRow(page, "Rippling");
   await expect(row.getByRole("link", { name: "Rippling", exact: true })).toHaveAttribute("href", "/rippling");
-  await expect(statusOf(page, "Rippling")).toHaveAttribute("data-status-form", "on");
+  await expect(statusOf(page, "Rippling")).toHaveAttribute("data-status-form", "done");
   await expect(row).toContainText(providerDisplay.rippling.resources);
   await expect(row.locator("time[datetime='2026-12-05T09:00:00Z']")).toHaveCount(1);
   if (hasColumns(page, 1024)) await expect(row.locator("time[datetime='2026-12-06T09:00:00Z']")).toHaveCount(1);
@@ -653,7 +670,7 @@ test("Rippling disconnects and reconnects through the inventory from its actions
   await expect.poll(() => posted).toEqual([
     "/api/connectors/inventory/rippling/disconnect", "/api/connectors/inventory/rippling/reconnect",
   ]);
-  await expect(statusOf(page, "Rippling")).toHaveAttribute("data-status-form", "on");
+  await expect(statusOf(page, "Rippling")).toHaveAttribute("data-status-form", "done");
 });
 
 test("Microsoft Intune and Jamf Pro are listed from the inventory, never from their own pages, and disconnect and reconnect through the inventory", async ({ page }) => {
@@ -668,7 +685,7 @@ test("Microsoft Intune and Jamf Pro are listed from the inventory, never from th
 
   const intuneRow = connectorRow(page, "Microsoft Intune");
   await expect(intuneRow.getByRole("link", { name: "Microsoft Intune", exact: true })).toHaveAttribute("href", "/intune");
-  await expect(statusOf(page, "Microsoft Intune")).toHaveAttribute("data-status-form", "on");
+  await expect(statusOf(page, "Microsoft Intune")).toHaveAttribute("data-status-form", "done");
   await expect(intuneRow).toContainText("1 tenant");
   await expect(intuneRow.locator("time[datetime='2026-12-05T09:00:00Z']")).toHaveCount(1);
   if (hasColumns(page, 1024)) await expect(intuneRow.locator("time[datetime='2026-12-06T09:00:00Z']")).toHaveCount(1);
@@ -681,7 +698,7 @@ test("Microsoft Intune and Jamf Pro are listed from the inventory, never from th
 
   const jamfRow = connectorRow(page, "Jamf Pro");
   await expect(jamfRow.getByRole("link", { name: "Jamf Pro", exact: true })).toHaveAttribute("href", "/jamf-pro");
-  await expect(statusOf(page, "Jamf Pro")).toHaveAttribute("data-status-form", "on");
+  await expect(statusOf(page, "Jamf Pro")).toHaveAttribute("data-status-form", "done");
   await expect(jamfRow).toContainText("1 server");
   await expect(jamfRow.locator("time[datetime='2026-12-05T09:00:00Z']")).toHaveCount(1);
   if (hasColumns(page, 1024)) await expect(jamfRow.locator("time[datetime='2026-12-06T09:00:00Z']")).toHaveCount(1);
@@ -719,7 +736,7 @@ test("Microsoft Intune and Jamf Pro are listed from the inventory, never from th
 
     await openMenu(page, label);
     await page.getByRole("menuitem", { name: "Reconnect" }).click();
-    await expect(statusOf(page, label)).toHaveAttribute("data-status-form", "on");
+    await expect(statusOf(page, label)).toHaveAttribute("data-status-form", "done");
     expect(posted).toContain(`/api/connectors/inventory/${provider}/disconnect`);
     expect(posted).toContain(`/api/connectors/inventory/${provider}/reconnect`);
     await dismissToasts(page);
@@ -764,7 +781,7 @@ test("JumpCloud disconnects and reconnects through the inventory from its action
   ]);
   await expect(notifications(page).getByText(/JumpCloud page/i)).toBeVisible();
   await expect(notifications(page)).not.toContainText("JumpCloud is connected again.");
-  await expect(statusOf(page, "JumpCloud")).toHaveAttribute("data-status-form", "on");
+  await expect(statusOf(page, "JumpCloud")).toHaveAttribute("data-status-form", "done");
   await expect(connectorRow(page, "JumpCloud")).toContainText("Not checked yet");
   if (hasColumns(page, 1024)) {
     await expect(connectorRow(page, "JumpCloud")).toContainText("Next run: not scheduled");
@@ -801,7 +818,7 @@ test("Azure DevOps, Bitbucket Cloud and GitLab are listed from the inventory wit
     const row = connectorRow(page, label);
     await expect(row.getByRole("link", { name: label, exact: true })).toHaveAttribute("href", href);
     await expect(row.getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
-    await expect(statusOf(page, label)).toHaveAttribute("data-status-form", "on");
+    await expect(statusOf(page, label)).toHaveAttribute("data-status-form", "done");
     await expect(row).toContainText(expectedSelection);
     await expect(page.getByRole("button", { name: `Actions for ${label}` })).toBeVisible();
     if (hasColumns(page, 640)) {
@@ -896,7 +913,7 @@ test("Azure DevOps, Bitbucket Cloud and GitLab warn that disconnect removes cred
   await openMenu(page, "Okta");
   await page.getByRole("menuitem", { name: "Reconnect", exact: true }).click();
   await expect.poll(() => posted).toContain("/api/connectors/inventory/okta/reconnect");
-  await expect(statusOf(page, "Okta")).toHaveAttribute("data-status-form", "on");
+  await expect(statusOf(page, "Okta")).toHaveAttribute("data-status-form", "done");
   await dismissToasts(page);
 
   const codeHosts = [
@@ -981,7 +998,7 @@ test("a link straight to each connector page still opens it", async ({ page }) =
   await page.route("**/api/connectors/**", (route) => route.fulfill({ status: 500, json: { error: "unavailable" } }));
   await routeOwnReads(page);
   const pages: [path: string, title: string][] = [
-    ["/github", "GitHub connection"],
+    ["/github", "GitHub"],
     ["/google-workspace", "Google Workspace"],
     ["/google-cloud", "Google Cloud"],
     ["/slack", "Slack"],
@@ -1091,7 +1108,7 @@ test("an Administrator, who holds only workspace administration, reads every con
   // Every read was answered, so no row says it could not be read.
   await expect(page.getByRole("alert")).toHaveCount(0);
   for (const name of ["GitHub", "Google Cloud", "Slack", "Email domains", "Okta", "PagerDuty", "People joins"]) {
-    await expect(statusOf(page, name), name).toHaveAttribute("data-status-form", "on");
+    await expect(statusOf(page, name), name).toHaveAttribute("data-status-form", "done");
   }
   const rail = await openNavigation(page);
   await expect(rail.getByRole("link", { name: "Connectors", exact: true })).toHaveAttribute("href", "/connectors");
@@ -1154,7 +1171,7 @@ const noSecretColumn = "The secret reference has its own column from 640 px.";
 
 test("an enabled Slack connector reads as connected with its last run, and one nobody connected as not connected", async ({ page }) => {
   await openInventory(page, [github], { slack: slackConnected });
-  await expect(statusOf(page, "Slack")).toHaveAttribute("data-status-form", "on");
+  await expect(statusOf(page, "Slack")).toHaveAttribute("data-status-form", "done");
   await expect(connectorRow(page, "Slack").getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
   await expect(connectorRow(page, "Slack").locator("time[datetime='2026-12-04T09:00:00Z']")).toHaveCount(1);
 
@@ -1167,12 +1184,12 @@ test("an enabled Slack connector reads as connected with its last run, and one n
 
 test("email domains count the listed domains, and a run that read only part of its records needs attention", async ({ page }) => {
   await openInventory(page, [github], { emailDomains: listedEmailDomains(true) });
-  await expect(statusOf(page, "Email domains")).toHaveAttribute("data-status-form", "on");
+  await expect(statusOf(page, "Email domains")).toHaveAttribute("data-status-form", "done");
   await expect(connectorRow(page, "Email domains")).toContainText("2 domains, 1 failed, 1 insufficient evidence");
   await expect(connectorRow(page, "Email domains").locator("time[datetime='2026-12-04T06:00:00Z']")).toHaveCount(1);
 
   await openInventory(page, [github], { emailDomains: listedEmailDomains(false) });
-  await expect(statusOf(page, "Email domains")).toHaveAttribute("data-status-form", "attention");
+  await expect(statusOf(page, "Email domains")).toHaveAttribute("data-status-tone", "warning");
   await expect(connectorRow(page, "Email domains").locator("time[datetime='2026-12-04T06:00:00Z']")).toHaveCount(1);
 
   await openInventory(page, [github], { emailDomains: noEmailDomains });
@@ -1312,7 +1329,7 @@ test("a connector that cannot be read says so, the page names it, and Retry read
   const readsBeforeRetry = reads;
   readable = true;
   await page.getByRole("button", { name: "Retry" }).click();
-  await expect(statusOf(page, "Slack")).toHaveAttribute("data-status-form", "on");
+  await expect(statusOf(page, "Slack")).toHaveAttribute("data-status-form", "done");
   await expect(connectorRow(page, "Slack").locator("time[datetime='2026-12-04T09:00:00Z']")).toHaveCount(1);
   await expect(page.getByRole("alert")).toHaveCount(0);
   expect(reads).toBeGreaterThan(readsBeforeRetry);
@@ -1408,7 +1425,7 @@ test("Heroku, Render, DigitalOcean and MongoDB Atlas are listed from the invento
     const row = connectorRow(page, item.label);
     await expect(row.getByRole("link", { name: item.label, exact: true })).toHaveAttribute("href", item.href);
     await expect(row.getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
-    await expect(statusOf(page, item.label)).toHaveAttribute("data-status-form", "on");
+    await expect(statusOf(page, item.label)).toHaveAttribute("data-status-form", "done");
     await expect(row).toContainText(item.resourceText);
     await expect(page.getByRole("button", { name: `Actions for ${item.label}` })).toBeVisible();
     if (hasColumns(page, 640)) {
@@ -1444,7 +1461,7 @@ test("Heroku, Render, DigitalOcean and MongoDB Atlas are listed from the invento
     "/api/connectors/inventory/mongodb_atlas/disconnect",
     "/api/connectors/inventory/mongodb_atlas/reconnect",
   ]);
-  await expect(statusOf(page, "MongoDB Atlas")).toHaveAttribute("data-status-form", "on");
+  await expect(statusOf(page, "MongoDB Atlas")).toHaveAttribute("data-status-form", "done");
   await expectAccessible(page);
 });
 
@@ -1534,7 +1551,7 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Pa
     const row = connectorRow(page, item.label);
     await expect(row.getByRole("link", { name: item.label, exact: true })).toHaveAttribute("href", item.href);
     await expect(row.getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
-    await expect(statusOf(page, item.label)).toHaveAttribute("data-status-form", "on");
+    await expect(statusOf(page, item.label)).toHaveAttribute("data-status-form", "done");
     await expect(row).toContainText(item.resourceText);
     await expect(page.getByRole("button", { name: `Actions for ${item.label}` })).toBeVisible();
     if (hasColumns(page, 640)) {
@@ -1579,7 +1596,7 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Pa
     await openMenu(page, target.label);
     await page.getByRole("menuitem", { name: "Reconnect" }).click();
     await expect.poll(() => posted).toContain(`/api/connectors/inventory/${target.provider}/reconnect`);
-    await expect(statusOf(page, target.label)).toHaveAttribute("data-status-form", "on");
+    await expect(statusOf(page, target.label)).toHaveAttribute("data-status-form", "done");
   }
   expect(posted).toEqual([
     "/api/connectors/inventory/crowdstrike_falcon/disconnect",
@@ -1589,7 +1606,7 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Pa
     "/api/connectors/inventory/snyk/disconnect",
     "/api/connectors/inventory/snyk/reconnect",
   ]);
-  await expect(statusOf(page, "CrowdStrike Falcon")).toHaveAttribute("data-status-form", "on");
+  await expect(statusOf(page, "CrowdStrike Falcon")).toHaveAttribute("data-status-form", "done");
   expect(datadogOwnReads).toBe(0);
   await expectAccessible(page);
 });
@@ -1660,7 +1677,7 @@ test("loads a not_configured inventory connector without offering a Disconnect a
     actions: { validate: false, changeScope: false, rotateSecret: false },
   };
   await openInventory(page, [github, herokuNotConfigured]);
-  await expect(page.getByText("Connectors could not be loaded.")).toHaveCount(0);
+  await expect(page.getByText("Connectors could not be loaded")).toHaveCount(0);
 
   const herokuRow = connectorRow(page, "Heroku");
   await expect(herokuRow).toBeVisible();
@@ -1682,7 +1699,7 @@ test("People joins reports local HR roster and import sources without a self-lin
   const row = connectorRow(page, "People joins");
   await expect(row.getByRole("link")).toHaveCount(0);
   await expect(row.locator(".oc-mark-name")).toHaveText("People joins");
-  await expect(statusOf(page, "People joins")).toHaveAttribute("data-status-form", "on");
+  await expect(statusOf(page, "People joins")).toHaveAttribute("data-status-form", "done");
   await expect(row).toContainText("BambooHR and Deel roster · screening import · training records");
   await expect(row.locator("time[datetime='2026-12-04T06:15:00Z']")).toHaveCount(1);
 
@@ -1693,10 +1710,11 @@ test("People joins reports local HR roster and import sources without a self-lin
   await expect(innerNav.getByRole("link", { name: "GitHub", exact: true })).toHaveAttribute("href", "/github");
   await expect(innerNav.getByText("People joins")).toHaveCount(0);
 
-  // When only People joins is verified (no standalone-screen connector connected), the inner sidebar stays omitted.
+  // When only People joins is verified (no standalone-screen connector connected), the Connections group stays omitted.
   await openInventory(page, [], { peopleJoins: peopleJoinsReady });
-  await expect(statusOf(page, "People joins")).toHaveAttribute("data-status-form", "on");
-  await expect(page.getByRole("navigation", { name: "Connectors navigation", exact: true })).toHaveCount(0);
+  await expect(statusOf(page, "People joins")).toHaveAttribute("data-status-form", "done");
+  await expect(innerNav.getByText("Connections", { exact: true })).toHaveCount(0);
+  await expect(innerNav.getByText("People joins")).toHaveCount(0);
 
   await openInventory(page, [github], { peopleJoins: noPeopleJoins });
   await expect(statusOf(page, "People joins")).toHaveAttribute("data-status-form", "plain");

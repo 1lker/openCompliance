@@ -300,7 +300,7 @@ test.describe("Slack connection", () => {
     });
     const header = pageHeader(page);
     await header.getByRole("button", { name: "Slack connection actions" }).click();
-    await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
+    await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace");
     await page.getByRole("menuitem", { name: "Disconnect" }).click();
     const dialog = page.getByRole("alertdialog");
     await dialog.getByRole("button", { name: "Cancel" }).click();

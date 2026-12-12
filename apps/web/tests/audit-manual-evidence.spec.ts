@@ -228,7 +228,7 @@ test("assigned reviewer opens a manual feedback thread and inspects its exact cu
   await expect(ledger).not.toContainText("for control 12");
   await ledger.getByRole("button", { name: `Actions for Follow-up question on ${ledgerLabel}` }).click();
   await page.getByRole("menuitem", { name: `Inspect ${ledgerLabel}` }).click();
-  const mismatch = pinned.getByRole("alert").filter({ hasText: "The selected custody record does not match this feedback." });
+  const mismatch = pinned.getByRole("alert").filter({ hasText: "The selected custody record does not match this feedback" });
   await expect(mismatch).toBeVisible();
   await pinned.getByRole("button", { name: "Retry" }).click();
   await expect(mismatch).toBeVisible();

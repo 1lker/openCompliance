@@ -808,7 +808,7 @@ test("exports the questionnaire as CSV (formula-safe), JSON (no scores/weights),
   const htmlPath = await htmlDownload.path();
   expect(htmlPath).toBeTruthy();
   const htmlText = await readFile(htmlPath!, "utf8");
-  const escapedVendorName = "Atlas &amp; &lt;&quot;Support&quot;&gt; Desk";
+  const escapedVendorName = 'Atlas &amp; &lt;"Support"&gt; Desk';
   expect(htmlText).toContain(`<title>${escapedVendorName}`);
   expect(htmlText).toContain(`<h1>${escapedVendorName}`);
   expect(htmlText).not.toContain('<"Support">');
@@ -980,7 +980,7 @@ test("attaches completed questionnaire, surfaces triggered finding rules, record
     await picker.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(main.locator("#vendor-questionnaire-document")).toBeFocused();
 
-    // Attach completed questionnaire version via reused VendorDocumentPicker and verify confirm-close focus restore.
+    // Attach completed questionnaire version via the reused document version picker and verify confirm-close focus restore.
     await main.getByRole("button", { name: "Choose completed questionnaire", exact: true }).click();
     await picker.getByRole("combobox", { name: "Document" }).click();
     await page.getByRole("option", { name: questionnaireDocument.title }).click();

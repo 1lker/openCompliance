@@ -9,26 +9,34 @@ import { useCallback, useEffect, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
-import { hrefForViewSearch, workspaceHref } from "../routes/paths";
+import { hrefForViewSearch } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Actions, ContentStack, FilterBar, Page, PageFailure, RegisterTable, TightStack } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { NotSetUp } from "../ui/NotSetUp";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
+import { meets } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { DocumentPeek } from "./DocumentPeek";
 import { DocumentUploadDrawer, type UploadTarget } from "./DocumentUploadDrawer";
 import { EvidenceSections } from "./EvidenceSections";
-import { documentsSearch } from "./route";
 import { classificationLabels, type Classification, type DocumentVersion, type EvidenceDocument } from "./transport";
 import { useDocumentUploadRequests, useReportDocumentStorage, useReportDocumentUnavailable } from "./uploadRequests";
-import { useEvidenceDocuments } from "./useEvidenceDocuments";
+import { documentsListSearch, useEvidenceDocuments } from "./useEvidenceDocuments";
 
-function DocumentTitleLink({ document, selectedId }: { document: EvidenceDocument; selectedId: string | null }) {
+function DocumentTitleLink({
+  document,
+  selectedId,
+  searchQuery,
+}: {
+  document: EvidenceDocument;
+  selectedId: string | null;
+  searchQuery: string;
+}) {
   return (
     <Link
-      href={workspaceHref("evidence", { section: "documents", document: document.id })}
+      href={hrefForViewSearch(documentsListSearch(searchQuery, document.id))}
       aria-current={document.id === selectedId ? "true" : undefined}
     >
       {document.title}
@@ -45,9 +53,10 @@ function DocumentVersionSubtitle({ version }: { version: DocumentVersion }) {
   );
 }
 
-function DocumentList({ documents, selectedId, recentlySavedRowId, onRecentlySavedEnd }: {
+function DocumentList({ documents, selectedId, searchQuery, recentlySavedRowId, onRecentlySavedEnd }: {
   documents: EvidenceDocument[];
   selectedId: string | null;
+  searchQuery: string;
   recentlySavedRowId?: string | number | null;
   onRecentlySavedEnd?: () => void;
 }) {
@@ -57,7 +66,7 @@ function DocumentList({ documents, selectedId, recentlySavedRowId, onRecentlySav
       header: "Document",
       renderCell: (document) => (
         <TightStack>
-          <DocumentTitleLink document={document} selectedId={selectedId} />
+          <DocumentTitleLink document={document} selectedId={selectedId} searchQuery={searchQuery} />
           <DocumentVersionSubtitle version={document.currentVersion} />
           <Text type="supporting" color="secondary">
             <bdi>{personInSentence(document.owner ?? document.ownerMemberId)}</bdi> · {classificationLabels[document.classification]} ·{" "}
@@ -75,7 +84,7 @@ function DocumentList({ documents, selectedId, recentlySavedRowId, onRecentlySav
       width: proportional(3),
       renderCell: (document) => (
         <TightStack>
-          <DocumentTitleLink document={document} selectedId={selectedId} />
+          <DocumentTitleLink document={document} selectedId={selectedId} searchQuery={searchQuery} />
           <DocumentVersionSubtitle version={document.currentVersion} />
         </TightStack>
       ),
@@ -131,20 +140,23 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   const list = vm.list;
   const storageSetUp = list.kind === "ready" ? list.value.limits !== null : null;
   const documentUnavailable = vm.detail.kind === "missing";
+  const listDenied = list.kind === "denied";
+  const uploadUnavailable = documentUnavailable || listDenied;
   useReportDocumentStorage(storageSetUp);
-  useReportDocumentUnavailable(documentUnavailable);
-  // The form may open while the list is still loading. Once the list says storage is not set up, or a
-  // direct link named no available document, no form is open and none opens: the page says so instead.
+  useReportDocumentUnavailable(uploadUnavailable);
+  // The form may open while the list is still loading. Once the list says storage is not set up,
+  // access to Documents is denied, or a direct link named no available document, no form is open
+  // and none opens: the page says so instead.
   const openNew = useCallback(() => {
-    if (storageSetUp !== false && !documentUnavailable) setTarget({ kind: "new" });
-  }, [storageSetUp, documentUnavailable]);
+    if (storageSetUp !== false && !uploadUnavailable) setTarget({ kind: "new" });
+  }, [storageSetUp, uploadUnavailable]);
   useDocumentUploadRequests(openNew);
   useEffect(() => {
-    if (storageSetUp === false || documentUnavailable) setTarget(null);
-  }, [storageSetUp, documentUnavailable]);
+    if (storageSetUp === false || uploadUnavailable) setTarget(null);
+  }, [storageSetUp, uploadUnavailable]);
 
   const filtered = vm.filters.search.trim() !== "" || vm.filters.classification !== null;
-  const peekOpen = vm.selectedId !== null && !documentUnavailable && target === null;
+  const peekOpen = vm.selectedId !== null && !uploadUnavailable && target === null;
   const documents = list.kind === "ready" ? list.value.documents : [];
   const peekIndex = vm.selectedId ? documents.findIndex((item) => item.id === vm.selectedId) : -1;
   const previousId = peekIndex > 0 ? documents[peekIndex - 1]?.id : undefined;
@@ -157,11 +169,22 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
         title="Document unavailable"
         description="This document could not be found in the current workspace."
         headingLevel={2}
-        actions={<Link href={hrefForViewSearch(documentsSearch)} hasUnderline>Back to documents</Link>}
+        actions={<Link href={hrefForViewSearch(documentsListSearch(vm.filters.search, null))} hasUnderline>Back to documents</Link>}
       />
     );
   } else if (list.kind === "loading") {
     body = <PageSkeleton kind="register" label="Loading documents" rows={3} />;
+  } else if (list.kind === "denied") {
+    body = (
+      <PageFailure
+        kind="denied"
+        headingLevel={2}
+        title="Documents unavailable"
+        description={meets(access, "workspace_administration:workspace")
+          ? "Your role in this workspace does not include Documents."
+          : "Your role in this workspace does not include Documents. Ask an administrator of this workspace for access."}
+      />
+    );
   } else if (list.kind === "error") {
     body = (
       <PageFailure
@@ -192,8 +215,8 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
             startIcon="search"
             hasClear
             type="search"
-            value={vm.filters.search}
-            onChange={(next) => vm.setFilters((current) => ({ ...current, search: next }))}
+            value={vm.searchDraft}
+            onChange={vm.setSearchInput}
           />
           <Selector
             label="Classification"
@@ -201,7 +224,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
             value={vm.filters.classification}
             hasClear
             placeholder="All classifications"
-            onChange={(next) => vm.setFilters((current) => ({ ...current, classification: next as Classification | null }))}
+            onChange={(next) => vm.setClassification(next as Classification | null)}
             options={(Object.keys(classificationLabels) as Classification[]).map((key) => ({
               value: key,
               label: classificationLabels[key],
@@ -214,12 +237,13 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
             description="Change or clear the search and filters to see more documents."
             headingLevel={2}
             isCompact
-            actions={<Button label="Clear filters" variant="secondary" onClick={() => vm.setFilters({ search: "", classification: null })} />}
+            actions={<Button label="Clear filters" variant="secondary" onClick={vm.clearFilters} />}
           />
         ) : (
           <DocumentList
             documents={value.documents}
             selectedId={vm.selectedId}
+            searchQuery={vm.filters.search}
             recentlySavedRowId={recentlySavedRowId}
             onRecentlySavedEnd={clearSaved}
           />
@@ -267,11 +291,18 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
         access={access}
         limits={list.kind === "ready" ? list.value.limits : null}
         target={target}
-        onClose={() => setTarget(null)}
+        onClose={(storedDocumentId) => {
+          setTarget(null);
+          if (storedDocumentId) {
+            markSaved(storedDocumentId);
+            vm.reload();
+            vm.select(storedDocumentId);
+          }
+        }}
         onUploaded={(documentId, message) => {
           setTarget(null);
           markSaved(documentId);
-          toast.done(message);
+          if (message) toast.done(message);
           vm.reload();
           vm.select(documentId);
         }}

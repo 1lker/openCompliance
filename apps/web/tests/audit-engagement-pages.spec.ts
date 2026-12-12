@@ -654,7 +654,7 @@ test("EngagementPeek handles 500 with Retry recovery and 404 with stale row remo
   await table.getByRole("link", { name: activeEngagement.title, exact: true }).click();
   const firstPeek = page.getByRole("dialog", { name: activeEngagement.title });
   await expect(firstPeek).toBeVisible();
-  const peekAlert = firstPeek.getByRole("alert").filter({ hasText: "Could not load this audit engagement." });
+  const peekAlert = firstPeek.getByRole("alert").filter({ hasText: "Could not load this audit engagement" });
   await expect(peekAlert).toBeVisible();
   await firstPeek.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(peekAlert).toHaveCount(0);

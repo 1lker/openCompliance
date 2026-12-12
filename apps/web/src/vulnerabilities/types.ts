@@ -107,7 +107,6 @@ export type VulnerabilityClosureAction =
   | { kind: "decide_acceptance"; vulnerability: Vulnerability; acceptance: VulnerabilityAcceptance }
   | { kind: "propose_false_positive"; vulnerability: Vulnerability }
   | { kind: "decide_false_positive"; vulnerability: Vulnerability; proposal: FalsePositiveProposal }
-  | { kind: "change_owner"; vulnerability: Vulnerability }
   | { kind: "change_status"; vulnerability: Vulnerability; nextStatus: VulnerabilityEditableStatus }
   | { kind: "reviewer_selection"; vulnerability: Vulnerability; selections: readonly VulnerabilityReviewerSelection[] };
 
@@ -116,7 +115,6 @@ export interface VulnerabilityClosureDrawersProps {
   action: VulnerabilityClosureAction | null;
   onClose: () => void;
   onUpdated: (result: { vulnerability: Vulnerability; detail?: VulnerabilityDetail }) => void;
-  onAccessChange: (error?: ApiError) => void;
 }
 
 export interface VulnerabilityPolicyDrawerProps {

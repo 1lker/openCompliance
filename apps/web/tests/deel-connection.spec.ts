@@ -323,7 +323,7 @@ test("renders fresher run over stale catalog, null-email fallback, incomplete vs
   const accessRegion = page.getByRole("region", { name: "Access" });
   await expect(accessRegion).toContainText("people:read");
   await expect(accessRegion).toContainText("worker:read");
-  await expect(accessRegion.locator('[data-status-form="on"]')).toHaveCount(2);
+  await expect(accessRegion.locator('[data-status-form="done"]')).toHaveCount(2);
 
   // Incomplete listings never claim zero people, whereas a complete zero-person listing does.
   catalogEntries = [];

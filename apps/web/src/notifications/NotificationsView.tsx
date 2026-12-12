@@ -40,8 +40,15 @@ export const NOTIFICATIONS_DESCRIPTION = "Email and webhook messages about due, 
 const eventLabels: Record<DeliveryEvent, string> = {
   work_digest: "Daily digest",
   collection_incomplete: "Scheduled collection incomplete",
+  policy_acknowledgement_reminder: "Policy acknowledgement reminder",
   test: "Test message",
 };
+
+const UNKNOWN_EVENT_LABEL = "Notification";
+
+function deliveryEventLabel(event: string): string {
+  return Object.hasOwn(eventLabels, event) ? eventLabels[event as DeliveryEvent] : UNKNOWN_EVENT_LABEL;
+}
 
 const channelLabels: Record<DeliveryChannel, string> = { email: "Email", webhook: "Webhook" };
 
@@ -80,7 +87,7 @@ const ALL_STATUSES = "all";
 // warning for Retrying, error for Delivery failed, clock for Queued, plain for Not sent.
 function DeliveryStatusMark({ delivery, size }: { delivery: Delivery; size?: "body" | "supporting" }) {
   const status = delivery.status as DeliveryStatus;
-  if (status === "sent") return <StatusMark form="on" label="Sent" size={size} />;
+  if (status === "sent") return <StatusMark form="done" label="Sent" size={size} />;
   if (status === "failed") return <StatusMark form="failure" label="Delivery failed" size={size} />;
   if (status === "suppressed") return <StatusMark form="plain" label="Not sent" size={size} />;
   if (delivery.attempts > 0) return <StatusMark form="attention" label="Retrying" size={size} />;
@@ -270,7 +277,7 @@ function DeliveryLog({
       width: proportional(1, { minWidth: 0 }),
       renderCell: (delivery) => (
         <ItemLines
-          lead={eventLabels[delivery.event as DeliveryEvent]}
+          lead={deliveryEventLabel(delivery.event)}
           supporting={(
             <InlineFacts
               items={[
@@ -296,7 +303,7 @@ function DeliveryLog({
       key: "message",
       header: "Message",
       width: proportional(2.4, { minWidth: 0 }),
-      renderCell: (delivery) => <Text weight="semibold">{eventLabels[delivery.event as DeliveryEvent]}</Text>,
+      renderCell: (delivery) => <Text weight="semibold">{deliveryEventLabel(delivery.event)}</Text>,
     },
     {
       key: "recipient",

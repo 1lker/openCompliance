@@ -14,6 +14,7 @@ import { waitForFiniteAnimations } from "./support/animations";
 import { closers, discardDialog } from "./support/discard";
 import { person } from "./support/people";
 import { chosenPerson, memberPage } from "./support/personPicker";
+import { settleReads } from "./support/settledReads";
 
 type Vendor = components["schemas"]["Vendor"];
 type Tiering = components["schemas"]["Tiering"];
@@ -1082,10 +1083,14 @@ test("link pickers auto-load subsequent pages so page-2 records are searchable a
   };
   const createBodies: Array<Record<string, unknown>> = [];
   const activities: ProcessingActivity[] = [];
+  let vendorPage2Missing = false;
+  let vendorReads: Array<string | null> = [];
 
   await page.route(/\/api\/vendors(?:\?|$)/, (route) => {
     const before = new URL(route.request().url()).searchParams.get("before");
+    vendorReads.push(before);
     if (before === "11") {
+      if (vendorPage2Missing) return route.fulfill({ status: 404, json: { error: "not_found" } });
       return route.fulfill({
         json: { access: operator, tiering, vendors: [secondPageVendor], total: 2, nextBefore: null },
       });
@@ -1164,6 +1169,17 @@ test("link pickers auto-load subsequent pages so page-2 records are searchable a
     processorVendorIds: ["12"],
     securityControlIds: ["22"],
   });
+
+  // A later page out of the member's scope withdraws that picker alone, and no page is read again.
+  vendorPage2Missing = true;
+  vendorReads = [];
+  await page.goto("/processing-activities");
+  await page.getByRole("button", { name: "New processing activity", exact: true }).first().click();
+  await expect(drawer.getByText("The vendors cannot be read", { exact: true })).toBeVisible();
+  await expect(processors).toHaveCount(0);
+  await expect(controls).toBeEnabled();
+  await settleReads(page);
+  expect(vendorReads).toEqual([null, "11"]);
 });
 
 test("Update DPIA and Screen for DPIA from the register row menu and peek menu pre-fill existing records with loading and retryable error states", async ({ page }) => {

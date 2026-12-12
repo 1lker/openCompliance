@@ -498,7 +498,7 @@ export function PlaceLegalHoldDrawer({
 
       <TextArea
         label="Reason"
-        description="Recorded in Activity and displayed wherever this hold blocks deletion."
+        description="Recorded in Activity log and displayed wherever this hold blocks deletion."
         value={reason}
         onChange={(value) => {
           setReason(value);

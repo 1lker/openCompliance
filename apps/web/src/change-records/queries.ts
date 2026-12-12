@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
+import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
 import { sessionScopeKey } from "../shared/access";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -122,6 +123,7 @@ export function useChangeRegisterQuery(
     status: records.status,
     busy: records.busy,
     retry: () => records.load(null),
+    reinstate: records.reinstate,
     remember: records.remember,
   };
 }
@@ -133,8 +135,6 @@ export function useChangeRecordQuery(
   onAccessChange: (error?: ApiError) => void,
   beforeHistory: string | null = null,
 ) {
-  const queryClient = useQueryClient();
-  const [unavailable, setUnavailable] = useState(false);
   const queryKey = useMemo(
     () => (
       changeId
@@ -143,33 +143,32 @@ export function useChangeRecordQuery(
     ),
     [access, beforeHistory, changeId],
   );
+  const { withdrawn, readByHand } = useScopeWithdrawal({
+    queryKey,
+    isOutOfScope: isChangeScopeFailure,
+    onWithdraw: (failure) => {
+      if (failure instanceof ChangeScopeError) onAccessChange();
+    },
+  });
   const query = useQuery({
     queryKey,
     queryFn: ({ signal }) => getChangeRecord(access, changeId!, withRequestTimeout(signal), beforeHistory),
-    enabled: Boolean(changeId) && !unavailable,
+    enabled: Boolean(changeId) && !withdrawn,
     placeholderData: (previous) => (previous?.change.id === changeId ? previous : undefined),
   });
 
   const failure = query.error;
-  useLayoutEffect(() => {
-    if (!failure || unavailable || !isChangeScopeFailure(failure)) return;
-    setUnavailable(true);
-    void queryClient.cancelQueries({ queryKey });
-    queryClient.removeQueries({ queryKey });
-    if (failure instanceof ChangeScopeError) onAccessChange();
-  }, [failure, onAccessChange, queryClient, queryKey, unavailable]);
-
   const notFound = failure instanceof ChangeApiError && (failure.status === 404 || failure.status === 400);
   const loadedAt = query.dataUpdatedAt > 0 ? new Date(query.dataUpdatedAt).toISOString() : null;
 
   return {
-    detail: unavailable ? undefined : query.data,
+    detail: withdrawn ? undefined : query.data,
     loadedAt,
-    loading: !unavailable && query.isPending && Boolean(changeId),
+    loading: !withdrawn && query.isPending && Boolean(changeId),
     fetching: query.isFetching,
     notFound,
-    error: !unavailable && !notFound && query.isError ? failure : null,
-    retry: () => { if (!unavailable && changeId) void query.refetch(); },
+    error: !withdrawn && !notFound && query.isError ? failure : null,
+    retry: () => { if (changeId) readByHand(query.refetch); },
   };
 }
 

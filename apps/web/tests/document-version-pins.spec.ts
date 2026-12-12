@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { components } from "../src/generated/schema";
 import { truncateMiddle } from "../src/ui/truncate";
 import { mockPeriodPreview } from "./periodPreviewMock";
+import { apiDocument, documentVersion } from "./support/documents";
 import { person } from "./support/people";
 import { releasedTeam } from "./support/auditTeam";
 import { changePolicy, chooseAuditType, routeAssuranceChoices } from "./support/engagementAssurance";
@@ -101,21 +102,25 @@ test("a control keeps its pinned version, notes the newer one and token provenan
     if (route.request().method() === "POST") {
       const body = route.request().postDataJSON() as components["schemas"]["PinDocumentVersion"];
       writes.push(body);
+      if (writes.length === 1) return route.fulfill({ status: 404, json: { error: "not_found" } });
       return route.fulfill({ status: 201, json: { access: operator, pin: { ...pin, id: "43", version: 2, digest: digestTwo, evidenceOn: body.evidenceOn, newerVersionExists: false } } });
     }
     return route.fulfill({ json: { access: operator, pins: [tokenPin, pin], nextBefore: null } });
   });
+  const newest = documentVersion({ version: 2, digest: digestTwo, sizeBytes: 50211, contentType: "application/pdf", fileName: "access-review-q4.pdf", uploadedByMemberId: operator.memberId, uploadedAt: "2026-11-02T08:00:00Z" });
+  const pinnedVersions = [
+    newest,
+    documentVersion({ version: 1, digest: digestOne, sizeBytes: 48213, contentType: "application/pdf", fileName: pin.fileName, uploadedByMemberId: operator.memberId, uploadedAt: pin.uploadedAt, uploadedThrough: throughToken }),
+  ];
+  const pinned = apiDocument("7", pin.documentTitle, newest);
   await page.route("**/api/documents", (route) => route.fulfill({
-    json: { access: operator, documents: [{ id: "7", title: pin.documentTitle }], total: 1, nextBefore: null,
+    json: { access: operator, documents: [pinned], total: 1, nextBefore: null,
       limits: { maxBytes: 8388608, contentTypes: ["application/pdf"] } },
   }));
   await page.route("**/api/documents/7", (route) => route.fulfill({
-    json: { access: operator, document: { id: "7", title: pin.documentTitle }, nextBefore: null,
+    json: { access: operator, document: pinned, nextBefore: null,
       limits: { maxBytes: 8388608, contentTypes: ["application/pdf"] },
-      versions: [
-        { version: 2, digest: digestTwo, sizeBytes: 50211, contentType: "application/pdf", fileName: "access-review-q4.pdf", uploadedByMemberId: operator.memberId, uploadedAt: "2026-11-02T08:00:00Z" },
-        { version: 1, digest: digestOne, sizeBytes: 48213, contentType: "application/pdf", fileName: pin.fileName, uploadedByMemberId: operator.memberId, uploadedAt: pin.uploadedAt, uploadedThrough: throughToken },
-      ] },
+      versions: pinnedVersions },
   }));
 
   await page.goto("/controls/12");
@@ -144,11 +149,17 @@ test("a control keeps its pinned version, notes the newer one and token provenan
   await page.getByRole("option", { name: /^Version 2/ }).click();
   await drawer.getByLabel("Evidence date").fill("2026-12-31");
   await drawer.getByRole("button", { name: "Pin version" }).click();
+  // A 404 names the document version, not the control: the drawer and the control stay open.
+  await expect(drawer.locator('[role="alert"]:not([data-astryx-modal-live-region])').filter({ hasText: /\S/ })).toBeVisible();
+  await expect(section).toBeVisible();
+  await drawer.getByRole("button", { name: "Pin version" }).click();
   await expect(page.getByRole("dialog", { name: "Pin document" })).toHaveCount(0);
-  expect(writes).toEqual([{
+  const sent = {
     workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.stringMatching(/^pin-/),
     expectedRevision: 2, documentId: "7", version: 2, evidenceOn: "2026-12-31",
-  }]);
+  };
+  expect(writes).toEqual([sent, sent]);
+  expect(writes[1]!.requestId).toBe(writes[0]!.requestId);
 });
 
 test("pinned document and audit engagement decoders reject null or blank uploadedThrough", async ({ page }) => {
@@ -355,26 +366,31 @@ test("the pin drawer searches documents and reaches older documents and versions
     return route.fulfill({ json: { access: operator, pins: [pin], nextBefore: null } });
   });
   const limits = { maxBytes: 8388608, contentTypes: ["application/pdf"] };
+  const version = (number: number, uploadedAt: string) => documentVersion({
+    version: number, digest: number === 1 ? digestOne : digestTwo, sizeBytes: 48213, contentType: "application/pdf",
+    fileName: `vendor-security-v${number}.pdf`, uploadedByMemberId: operator.memberId, uploadedAt,
+  });
+  const vendorPolicy = apiDocument("3", "Vendor security policy", version(2, "2026-11-02T08:00:00Z"));
+  const accessReview = apiDocument("7", pin.documentTitle, documentVersion({
+    version: 2, digest: digestTwo, sizeBytes: 50211, contentType: "application/pdf", fileName: "access-review-q4.pdf",
+    uploadedByMemberId: operator.memberId, uploadedAt: "2026-11-02T08:00:00Z",
+  }));
   const documentReads: string[] = [];
   await page.route((url) => url.pathname === "/api/documents", (route) => {
     const query = new URL(route.request().url()).searchParams;
     documentReads.push(query.toString());
     const documents = query.get("search") === "vendor"
-      ? [{ id: "3", title: "Vendor security policy" }]
+      ? [vendorPolicy]
       : query.get("before") === "7"
-        ? [{ id: "3", title: "Vendor security policy" }]
-        : [{ id: "7", title: pin.documentTitle }];
+        ? [vendorPolicy]
+        : [accessReview];
     const nextBefore = query.has("search") || query.has("before") ? null : "7";
     return route.fulfill({ json: { access: operator, documents, total: 2, nextBefore, limits } });
-  });
-  const version = (number: number, uploadedAt: string) => ({
-    version: number, digest: number === 1 ? digestOne : digestTwo, sizeBytes: 48213, contentType: "application/pdf",
-    fileName: `vendor-security-v${number}.pdf`, uploadedByMemberId: operator.memberId, uploadedAt,
   });
   await page.route((url) => url.pathname === "/api/documents/3", (route) => {
     const older = new URL(route.request().url()).searchParams.get("before") === "2";
     return route.fulfill({ json: {
-      access: operator, document: { id: "3", title: "Vendor security policy" }, limits,
+      access: operator, document: vendorPolicy, limits,
       versions: older ? [version(1, "2026-03-02T08:00:00Z")] : [version(2, "2026-11-02T08:00:00Z")],
       nextBefore: older ? null : "2",
     } });

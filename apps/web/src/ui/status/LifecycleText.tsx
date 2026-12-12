@@ -19,10 +19,16 @@ const attention = (label: string): LifecycleEntry => ({ label, form: "attention"
 const failure = (label: string): LifecycleEntry => ({ label, form: "failure" });
 
 /**
- * The state of a record or a piece of work, per record kind. Lifecycle carries no tone:
- * in force, active and enabled are on; ended, revoked and retired are plain words; work that
- * waits on someone is in progress; a finished step is done; only a state where someone
- * must act asks for attention.
+ * The state of a record or a piece of work, per record kind. A state that is only in effect (active,
+ * enabled, published) is on; ended, revoked and retired are plain words; work
+ * that waits on someone is in progress; a step that finished well is done, while a conclusion the
+ * product does not judge (rejected, changed, a risk accepted instead of fixed) is a plain word;
+ * only a state where someone must act asks for attention.
+ *
+ * One rule picks between on and done: when an attention or failure state of the kind is the bad answer to the
+ * same question, the state is the good answer (in force next to missing, encrypted next to not encrypted), so it
+ * is done; a state that only says something is in effect is on, even when an unrelated state of its kind asks
+ * for attention (a redacted derivative beside an active hold, a person still within onboarding grace).
  */
 export const LIFECYCLES = {
   record: {
@@ -43,7 +49,7 @@ export const LIFECYCLES = {
     in_review: progress("In review"),
     changes_requested: attention("Changes requested"),
     approved: done("Approved"),
-    in_force: on("In force"),
+    in_force: done("In force"),
     superseded: plain("Superseded"),
     retired: plain("Retired"),
   },
@@ -55,7 +61,7 @@ export const LIFECYCLES = {
   },
   required_policy: {
     missing: attention("Missing"),
-    in_force: on("In force"),
+    in_force: done("In force"),
     due_for_review: attention("Due for review"),
   },
   scope: {
@@ -79,7 +85,7 @@ export const LIFECYCLES = {
   api_token: { active: on("Active"), expired: plain("Expired"), revoked: plain("Revoked") },
   test: { enabled: on("Enabled"), disabled: plain("Disabled") },
   test_rule: { unknown_version: attention("Unknown rule version") },
-  custom_rule: { reported: on("Reported"), not_reported: attention("Not reported") },
+  custom_rule: { reported: done("Reported"), not_reported: attention("Not reported") },
   finding: {
     awaiting_report: progress("Awaiting original report"),
     finding_confirmed: attention("Finding confirmed"),
@@ -89,7 +95,7 @@ export const LIFECYCLES = {
   },
   control_review: {
     confirmed_unchanged: done("Confirmed unchanged"),
-    changed: done("Changed"),
+    changed: plain("Changed"),
     not_applicable: plain("Not applicable any more"),
     needs_work: attention("Needs work"),
   },
@@ -132,14 +138,14 @@ export const LIFECYCLES = {
   evidence_request: {
     submitted: done("Submitted"),
     returned: progress("Returned for changes"),
-    rejected: done("Rejected"),
+    rejected: plain("Rejected"),
     assignee_inactive: attention("Assignee no longer active"),
   },
   evidence_review: { not_independent: attention("No independent reviewer") },
   stored_file: { reference_only: plain("Reference only, no stored file") },
   trust_center_document: { published: on("Published"), withdrawn: plain("Withdrawn") },
   repository: {
-    selected: on("Selected"),
+    selected: done("Selected"),
     out_of_scope: plain("Out of scope"),
     undecided: attention("Not decided"),
   },
@@ -155,12 +161,12 @@ export const LIFECYCLES = {
   pin: { pinned: on("Pinned") },
   engagement_at_export: { open: on("Open at export"), completed: done("Completed at export"), revoked: plain("Revoked at export") },
   download: { matched: done("Matched") },
-  two_step_enrollment: { enrolled: on("Enrolled"), not_enrolled: attention("Not enrolled") },
-  two_step_enforcement: { enforced: on("Enforced"), not_enforced: attention("Not enforced") },
+  two_step_enrollment: { enrolled: done("Enrolled"), not_enrolled: attention("Not enrolled") },
+  two_step_enforcement: { enforced: done("Enforced"), not_enforced: attention("Not enforced") },
   connector_run: { running: progress("Run in progress") },
-  okta_enrollment: { enrolled: on("Enrolled"), not_enrolled: attention("Not enrolled"), undetermined: attention("Not decided") },
+  okta_enrollment: { enrolled: done("Enrolled"), not_enrolled: attention("Not enrolled"), undetermined: attention("Not decided") },
   okta_enforcement: {
-    enforced: on("Two factors required"),
+    enforced: done("Two factors required"),
     not_enforced: attention("One factor allowed"),
     undetermined: attention("Not decided"),
   },
@@ -171,9 +177,9 @@ export const LIFECYCLES = {
     outside_roster: attention("Not in the roster"),
     unread: attention("Not read"),
   },
-  connector_scope: { granted: on("Granted"), missing: attention("Missing"), unchecked: plain("Not checked yet") },
+  connector_scope: { granted: done("Granted"), missing: attention("Missing"), unchecked: plain("Not checked yet") },
   rippling_device: {
-    encrypted: on("Encrypted"),
+    encrypted: done("Encrypted"),
     not_encrypted: attention("Not encrypted"),
     encryption_unknown: attention("No encryption state"),
     sync_stale: attention("Sync too old"),
@@ -184,7 +190,7 @@ export const LIFECYCLES = {
     out_of_scope: plain("Out of scope"),
   },
   intune_disk_encryption: {
-    encrypted: on("Encrypted"),
+    encrypted: done("Encrypted"),
     not_encrypted: attention("Not encrypted"),
     encryption_unknown: attention("No encryption state"),
     sync_stale: attention("Sync too old"),
@@ -194,7 +200,7 @@ export const LIFECYCLES = {
     out_of_scope: plain("Out of scope"),
   },
   intune_antimalware: {
-    compliant: on("Compliant"),
+    compliant: done("Compliant"),
     non_compliant: attention("Non-compliant"),
     not_assigned: attention("Policy not assigned"),
     status_stale: attention("Status too old"),
@@ -205,7 +211,7 @@ export const LIFECYCLES = {
     out_of_scope: plain("Out of scope"),
   },
   intune_defender: {
-    protected: on("Protected"),
+    protected: done("Protected"),
     protection_off: attention("Protection off"),
     protection_state_missing: attention("No Defender state"),
     protection_fields_unknown: attention("Protection fields unknown"),
@@ -216,7 +222,7 @@ export const LIFECYCLES = {
     out_of_scope: plain("Out of scope"),
   },
   jamf_pro_filevault: {
-    encrypted: on("Encrypted"),
+    encrypted: done("Encrypted"),
     not_encrypted: attention("Not encrypted"),
     undecided_state: attention("FileVault undecided"),
     state_unknown: attention("No FileVault state"),
@@ -226,7 +232,7 @@ export const LIFECYCLES = {
     out_of_scope: plain("Out of scope"),
   },
   jamf_pro_antimalware: {
-    installed: on("Installed"),
+    installed: done("Installed"),
     missing: attention("Missing"),
     applications_unknown: attention("Applications not reported"),
     inventory_stale: attention("Inventory too old"),
@@ -235,7 +241,7 @@ export const LIFECYCLES = {
     out_of_scope: plain("Out of scope"),
   },
   kandji_filevault: {
-    encrypted: on("Encrypted"),
+    encrypted: done("Encrypted"),
     not_encrypted: attention("Not encrypted"),
     key_not_escrowed: attention("Key not escrowed"),
     missing_encryption_report: attention("No FileVault report"),
@@ -249,7 +255,7 @@ export const LIFECYCLES = {
     out_of_scope: plain("Out of scope"),
   },
   jumpcloud_disk_encryption: {
-    encrypted: on("Encrypted"),
+    encrypted: done("Encrypted"),
     not_encrypted: attention("Not encrypted"),
     key_not_escrowed: attention("Key not escrowed"),
     missing_encryption_report: attention("No encryption report"),
@@ -262,7 +268,7 @@ export const LIFECYCLES = {
     out_of_scope: plain("Out of scope"),
   },
   crowdstrike_falcon_computer: {
-    covered: on("Covered"),
+    covered: done("Covered"),
     stale: attention("Sensor stale"),
     unmatched: attention("No Falcon host"),
     ambiguous: attention("Ambiguous match"),
@@ -274,7 +280,7 @@ export const LIFECYCLES = {
     not_decided: attention("Not decided"),
   },
   microsoft_defender_endpoint_computer: {
-    onboarded: on("Onboarded"),
+    onboarded: done("Onboarded"),
     not_onboarded: attention("Not onboarded"),
     stale: attention("Report too old"),
     unmatched: attention("Not in Defender"),
@@ -287,19 +293,19 @@ export const LIFECYCLES = {
     out_of_scope: plain("Out of scope"),
   },
   datadog_index: {
-    meets_retention: on("Meets retention"),
+    meets_retention: done("Meets retention"),
     short_retention: attention("Short retention"),
     no_retention: attention("No retention"),
     unset_threshold: plain("Threshold not set"),
   },
   datadog_archive: {
-    working: on("Working"),
-    working_auth_legacy: on("Working (legacy auth)"),
+    working: done("Working"),
+    working_auth_legacy: done("Working (legacy auth)"),
     failing: failure("Failing"),
     unknown: attention("Unknown"),
   },
   knowbe4_person: {
-    completed: on("Completed"),
+    completed: done("Completed"),
     within_onboarding_grace: on("Within onboarding grace"),
     overdue: attention("Overdue"),
     not_enrolled: attention("Not enrolled"),
@@ -312,7 +318,7 @@ export const LIFECYCLES = {
     excluded: plain("Excluded"),
   },
   onepassword_person: {
-    active_enrolled: on("Enrolled"),
+    active_enrolled: done("Enrolled"),
     leaver_suspended: done("Suspended"),
     leaver_no_account: done("No account"),
     leaver_within_grace: plain("Within grace", "clock"),
@@ -328,7 +334,7 @@ export const LIFECYCLES = {
     roster_status_unknown: attention("Roster status unknown"),
   },
   pagerduty_service: {
-    covered: on("Covered"),
+    covered: done("Covered"),
     missing_escalation_policy: attention("No escalation policy"),
     no_schedule: attention("No on-call schedule"),
     no_active_oncall: attention("No active responder"),
@@ -351,7 +357,7 @@ export const LIFECYCLES = {
     not_evaluated: plain("Review not evaluated"),
   },
   pagerduty_scope: {
-    granted: on("Granted"),
+    granted: done("Granted"),
     missing: attention("Missing"),
     plan_gated: attention("Not on this plan"),
     unchecked: plain("Not checked yet"),
@@ -372,7 +378,7 @@ export const LIFECYCLES = {
     setting_not_set: attention("Setting not set"),
   },
   snyk_repository: {
-    monitored_recent: on("Monitored"),
+    monitored_recent: done("Monitored"),
     never_scanned: attention("Never scanned"),
     stale_scan: attention("Scan stale"),
     not_decided: attention("Not decided"),
@@ -381,7 +387,7 @@ export const LIFECYCLES = {
     overdue: attention("Past deadline"),
     within_deadline: progress("Within deadline"),
     deadline_unset: attention("Deadline not set"),
-    accepted: done("Accepted"),
+    accepted: plain("Accepted"),
     false_positive: plain("False positive"),
     ignored: plain("Ignored in Snyk"),
   },

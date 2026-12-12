@@ -9,12 +9,13 @@ export default function PolicyStatus({ state, revision, size }: { state: PolicyS
   return <LifecycleText kind="policy" state={state} detail={revision === undefined ? undefined : `Revision ${revision}`} size={size} />;
 }
 
-export function PolicyNextReview({ policy, prefix }: {
+export function PolicyNextReview({ policy, prefix, size }: {
   policy: Pick<Policy, "inForceRevision" | "reviewDue" | "nextReviewOn">;
   prefix?: string;
+  size?: StatusTextSize;
 }) {
   const date = policy.inForceRevision === null ? null : policy.nextReviewOn;
-  return <DueText date={date} state={policy.reviewDue ? "overdue" : "none"} prefix={prefix} noDateText="No review date" />;
+  return <DueText date={date} state={policy.reviewDue ? "overdue" : "none"} prefix={prefix} noDateText="No review date" size={size} />;
 }
 
 /** Which revision is in force, when the policy's state does not already say it. */

@@ -230,7 +230,7 @@ test("drawer and peek links navigate inside the app while API download links kee
   };
   await page.route(/\/api\/trust-center(?:\?|$)/, (route) => route.fulfill({ json: overview }));
   await page.route(/\/api\/documents(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, documents: [], nextBefore: null } }));
+    route.fulfill({ json: { access: operator, documents: [], total: 0, nextBefore: null, limits: { maxBytes: 8388608, contentTypes: ["application/pdf"] } } }));
   await page.route("**/api/documents/42", (route) =>
     route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route(/\/api\/checks(?:\?|$)/, (route) =>
@@ -650,8 +650,8 @@ test("menu links navigate inside the app at desktop and narrow viewports", { tag
   await setWindowMarker(page, "menu-link");
   await actionsButton.click();
   const setupCheckItem = page
-    .getByRole("menuitem", { name: "Open Setup check", exact: true })
-    .or(page.getByRole("link", { name: "Open Setup check", exact: true }));
+    .getByRole("menuitem", { name: "Open Workspace settings", exact: true })
+    .or(page.getByRole("link", { name: "Open Workspace settings", exact: true }));
   await expect(setupCheckItem).toBeVisible();
   await setupCheckItem.click();
 

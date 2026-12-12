@@ -20,6 +20,7 @@ export type AzureDevopsConnectionView = Schemas["AzureDevopsConnectionView"];
 export type AzureDevopsConnectionDetails = Schemas["AzureDevopsConnectionDetails"];
 export type AzureDevopsSchedule = Schemas["AzureDevopsSchedule"];
 export type AzureDevopsScopePurpose = Schemas["AzureDevopsScopePurpose"];
+export type AzureDevopsTest = Schemas["AzureDevopsTest"];
 export type AzureDevopsRepository = Schemas["AzureDevopsRepository"];
 export type AzureDevopsRepositoryDecision = Schemas["AzureDevopsRepositoryDecision"];
 export type AzureDevopsNotCoveredRepository = Schemas["AzureDevopsNotCoveredRepository"];
@@ -120,6 +121,10 @@ function isConnectionDetails(value: unknown): value is AzureDevopsConnectionDeta
 
 function isScopePurpose(value: unknown): value is AzureDevopsScopePurpose {
   return isRecord(value) && typeof value.scope === "string" && typeof value.purpose === "string";
+}
+
+function isTest(value: unknown): value is AzureDevopsTest {
+  return isRecord(value) && typeof value.ruleId === "string" && typeof value.title === "string";
 }
 
 function isRepository(value: unknown): value is AzureDevopsRepository {
@@ -264,6 +269,8 @@ function decodeConnectionView(payload: unknown, access: WorkspaceAccess): AzureD
     || !HEALTH_STATES.has(payload.health)
     || !Array.isArray(payload.scopes)
     || !payload.scopes.every(isScopePurpose)
+    || !Array.isArray(payload.tests)
+    || !payload.tests.every(isTest)
     || !Array.isArray(payload.repositories)
     || !payload.repositories.every(isRepository)
     || !Array.isArray(payload.notCovered)

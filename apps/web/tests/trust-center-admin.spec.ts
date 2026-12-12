@@ -781,7 +781,7 @@ test("toggles the read-only subprocessor list on and off with confirm dialog", a
   await expect(subprocessorsRegion.getByRole("button", { name: "Turn on", exact: true })).toBeVisible();
 });
 
-test("edits Trust Center heading and summary from MoreMenu dialog with validation and persistence", async ({ page }) => {
+test("edits Trust Center heading and summary from its section dialog with validation and persistence", async ({ page }) => {
   let settings: TrustCenterSettings = {
     slug: operator.workspaceId,
     title: "Trust Center",
@@ -831,28 +831,26 @@ test("edits Trust Center heading and summary from MoreMenu dialog with validatio
   );
 
   await page.goto("/trust-center");
-  const headerMenu = page.getByRole("button", { name: "More Trust Center actions", exact: true });
   const publicDetails = page.getByRole("region", { name: "Public heading and summary", exact: true });
+  const editButton = publicDetails.getByRole("button", { name: "Edit", exact: true });
   await expect(publicDetails).toContainText("Trust Center");
 
-  // Open from MoreMenu, confirm pre-populated defaults, and dismiss with Escape without writing.
-  await headerMenu.click();
-  await page.getByRole("menuitem", { name: "Edit heading and summary", exact: true }).click();
+  // Open from the section action, confirm pre-populated defaults, and dismiss with Escape without writing.
+  await editButton.click();
   const dialog = page.getByRole("dialog", { name: "Edit heading and summary" });
   await expect(dialog).toBeVisible();
   const headingInput = dialog.getByRole("textbox", { name: /^Public heading/ });
   const summaryInput = dialog.getByRole("textbox", { name: /^Public summary/ });
-  const saveButton = dialog.getByRole("button", { name: "Save changes", exact: true });
+  const saveButton = dialog.getByRole("button", { name: "Save heading and summary", exact: true });
   await expect(headingInput).toHaveValue("Trust Center");
   await expect(summaryInput).toHaveValue("");
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
-  await expect(headerMenu).toBeFocused();
+  await expect(editButton).toBeFocused();
   expect(updates).toHaveLength(0);
 
   // Client validation blocks blank heading, over-length heading, and over-length summary inside the dialog.
-  await headerMenu.click();
-  await page.getByRole("menuitem", { name: "Edit heading and summary", exact: true }).click();
+  await editButton.click();
   await expect(dialog).toBeVisible();
 
   await headingInput.fill("   ");
@@ -892,7 +890,7 @@ test("edits Trust Center heading and summary from MoreMenu dialog with validatio
   // Saving succeeds, preserves subprocessorsEnabled, updates /trust-center, and persists across reload.
   await saveButton.click();
   await expect(dialog).toBeHidden();
-  await expect(headerMenu).toBeFocused();
+  await expect(editButton).toBeFocused();
   await expectOneToastOnly(page);
   expect(updates).toHaveLength(2);
   expect(updates[1]).toEqual({
@@ -920,8 +918,7 @@ test("edits Trust Center heading and summary from MoreMenu dialog with validatio
 
   // Clearing the summary sends summary: null and persists on both /trust-center and the public page.
   await page.goto("/trust-center");
-  await headerMenu.click();
-  await page.getByRole("menuitem", { name: "Edit heading and summary", exact: true }).click();
+  await editButton.click();
   await expect(dialog).toBeVisible();
   await expect(headingInput).toHaveValue(nextHeading);
   await expect(summaryInput).toHaveValue(nextSummary);
@@ -929,7 +926,7 @@ test("edits Trust Center heading and summary from MoreMenu dialog with validatio
   await summaryInput.fill("   ");
   await saveButton.click();
   await expect(dialog).toBeHidden();
-  await expect(headerMenu).toBeFocused();
+  await expect(editButton).toBeFocused();
   expect(updates).toHaveLength(3);
   expect(updates[2]).toEqual({
     workspaceId: "northwind",
@@ -1019,7 +1016,7 @@ test("hides Publish document and shows NotSetUp when private document storage is
   await page.goto("/trust-center");
   await expect(page.getByRole("button", { name: "Publish document", exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Document storage", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open Setup check", exact: true })).toHaveAttribute("href", "/settings/workspace");
+  await expect(page.getByRole("link", { name: "Open Workspace settings", exact: true })).toHaveAttribute("href", "/settings/workspace");
 });
 
 test("navigates to Trust Center from the workspace navigation and opens a document peek", async ({ page }) => {

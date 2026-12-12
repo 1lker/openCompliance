@@ -6,8 +6,10 @@ import type { Vulnerability, VulnerabilitySummary } from "../src/vulnerabilities
 import { scanAccessibility } from "./support/accessibility";
 import { waitForFiniteAnimations } from "./support/animations";
 import { releasedTeam } from "./support/auditTeam";
+import { apiDocument, documentVersion } from "./support/documents";
 import { routeContinuity } from "./support/engagementAssurance";
 import { mockOperatorWorkspace } from "./support/headerViews";
+import { PEEK_FOOTER_MORE } from "./support/peekFooter";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 
@@ -345,6 +347,7 @@ async function expectActionsResponsive(
   buttons: Locator[],
   viewportWidth: number,
   label: string,
+  layout: "stacked" | "row" = viewportWidth < 640 ? "stacked" : "row",
 ) {
   const containerBox = await container.boundingBox();
   expect(containerBox, `${label} actions container box`).not.toBeNull();
@@ -353,7 +356,7 @@ async function expectActionsResponsive(
     expect(box, `${label} button[${index}] box`).not.toBeNull();
   }
 
-  if (viewportWidth < 640) {
+  if (layout === "stacked") {
     for (const [index, box] of boxes.entries()) {
       expect(
         box!.width,
@@ -499,6 +502,27 @@ async function expectRowWithMoreMenu(
   }
 }
 
+/**
+ * Below 640 px a peek footer with three or more actions keeps its lead action on one row beside a More
+ * menu that holds the other buttons. Checks that row, opens the menu, checks its items in order, and
+ * returns the open menu.
+ */
+async function openFoldedPeekFooter(
+  container: Locator,
+  lead: Locator,
+  leadLabel: string,
+  foldedLabels: string[],
+  viewportWidth: number,
+  label: string,
+): Promise<Locator> {
+  const more = container.getByRole("button", { name: PEEK_FOOTER_MORE, exact: true });
+  await expectRowWithMoreMenu(container, [lead], more, [leadLabel, PEEK_FOOTER_MORE], viewportWidth, label);
+  await more.click();
+  const menu = container.page().getByRole("menu");
+  await expect(menu.getByRole("menuitem"), `${label} More menu items`).toHaveText(foldedLabels);
+  return menu;
+}
+
 async function openAccountArea(page: Page): Promise<Locator> {
   if ((page.viewportSize()?.width ?? 1440) >= 1024) {
     return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
@@ -563,7 +587,7 @@ async function expectScrollableDrawerKeyboardAccessible(page: Page, dialog: Loca
   }
 }
 
-test("region, form drawer, peek panel, info drawer, and dialog actions stack primary-first at full width below 640 px and stay natural width from 640 px up", { tag: "@matrix" }, async ({ page }) => {
+test("region, form drawer, info drawer and dialog actions stack primary-first at full width below 640 px, a three-action peek footer keeps its primary beside a More menu, and all stay natural width from 640 px up", { tag: "@matrix" }, async ({ page }) => {
   const viewportWidth = page.viewportSize()?.width ?? 1440;
   await mockSession(page);
   await mockControlRoutes(page);
@@ -593,7 +617,7 @@ test("region, form drawer, peek panel, info drawer, and dialog actions stack pri
     "Single-button Region",
   );
 
-  // 2. PeekPanel footer (ControlPeek: primary on top, secondary actions below at < 640 px).
+  // 2. PeekPanel footer (ControlPeek, three actions: below 640 px Edit control beside a More menu with the other two).
   await page.goto("/controls?peek=control%3A12");
   const controlPeek = page.getByRole("dialog", { name: control.title, exact: true });
   await expect(controlPeek).toBeVisible();
@@ -601,15 +625,28 @@ test("region, form drawer, peek panel, info drawer, and dialog actions stack pri
   const controlOpenFull = controlPeek.getByRole("link", { name: "Open full record", exact: true });
   const controlRequestEvidence = controlPeek.getByRole("button", { name: "Request evidence", exact: true });
   const controlEdit = controlPeek.getByRole("button", { name: "Edit control", exact: true });
-  await expectOverlayFooterOrdered(
-    controlPeek.locator(".oc-actions").last(),
-    [controlOpenFull, controlRequestEvidence, controlEdit],
-    ["Open full record", "Request evidence", "Edit control"],
-    [controlEdit, controlOpenFull, controlRequestEvidence],
-    ["Edit control", "Open full record", "Request evidence"],
-    viewportWidth,
-    "ControlPeek",
-  );
+  const controlFooter = controlPeek.locator(".oc-actions").last();
+  if (viewportWidth < 640) {
+    await openFoldedPeekFooter(
+      controlFooter,
+      controlEdit,
+      "Edit control",
+      ["Open full record", "Request evidence"],
+      viewportWidth,
+      "ControlPeek",
+    );
+    await page.keyboard.press("Escape");
+  } else {
+    await expectOverlayFooterOrdered(
+      controlFooter,
+      [controlOpenFull, controlRequestEvidence, controlEdit],
+      ["Open full record", "Request evidence", "Edit control"],
+      [],
+      [],
+      viewportWidth,
+      "ControlPeek",
+    );
+  }
 
   // 3. FormDrawer footer (Add scope entry: Save scope entry on top, Cancel last at < 640 px).
   await page.goto("/program-scope");
@@ -737,7 +774,7 @@ test("region, form drawer, peek panel, info drawer, and dialog actions stack pri
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
-test("VendorPeek NavigationRoot footer link stretches full width below 640 px in stacked primary-first order", { tag: "@matrix" }, async ({ page }) => {
+test("VendorPeek keeps its NavigationRoot footer link and primary action on one row at every width", { tag: "@matrix" }, async ({ page }) => {
   const viewportWidth = page.viewportSize()?.width ?? 1440;
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await mockSession(page);
@@ -775,22 +812,15 @@ test("VendorPeek NavigationRoot footer link stretches full width below 640 px in
   const recordReview = peek.getByRole("button", { name: "Record review", exact: true });
   await expect(openFullRecord).toBeVisible();
   await expect(recordReview).toBeVisible();
-
-  await expectOverlayFooterOrdered(
-    peek.locator(".oc-actions"),
-    [openFullRecord, recordReview],
-    ["Open full record", "Record review"],
-    [recordReview, openFullRecord],
-    ["Record review", "Open full record"],
-    viewportWidth,
-    "VendorPeek",
-  );
+  const footer = peek.locator(".oc-actions");
+  await expectActionsResponsive(footer, [openFullRecord, recordReview], viewportWidth, "VendorPeek", "row");
+  expect(await actionDomLabels(footer), `VendorPeek DOM order at ${viewportWidth} px`).toEqual(["Open full record", "Record review"]);
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
-test("Home peek footers wrapped in OriginScope stretch full width and stack primary-first below 640 px", { tag: "@matrix" }, async ({ page }) => {
+test("Home peek footers wrapped in OriginScope keep their origin, two actions on one row and one action full width below 640 px", { tag: "@matrix" }, async ({ page }) => {
   const viewportWidth = page.viewportSize()?.width ?? 1440;
   await mockOperatorWorkspace(page);
   await mockControlRoutes(page);
@@ -886,15 +916,10 @@ test("Home peek footers wrapped in OriginScope stretch full width and stack prim
   await expect(requestOpen).toBeVisible();
   await expect(requestUpload).toBeVisible();
   expect(await requestOpen.evaluate((el) => el.closest("[data-oc-origin]")?.getAttribute("data-oc-origin"))).toBe("Home · Needs attention");
-  await expectOverlayFooterOrdered(
-    requestPeek.locator(".oc-actions").last(),
-    [requestOpen, requestUpload],
-    ["Open full record", "Upload evidence"],
-    [requestUpload, requestOpen],
-    ["Upload evidence", "Open full record"],
-    viewportWidth,
-    "EvidenceRequestPeek with OriginScope",
-  );
+  const requestFooter = requestPeek.locator(".oc-actions").last();
+  await expectActionsResponsive(requestFooter, [requestOpen, requestUpload], viewportWidth, "EvidenceRequestPeek with OriginScope", "row");
+  expect(await actionDomLabels(requestFooter), `EvidenceRequestPeek DOM order at ${viewportWidth} px`)
+    .toEqual(["Open full record", "Upload evidence"]);
   await page.keyboard.press("Escape");
   await expect(requestPeek).toBeHidden();
 
@@ -1117,11 +1142,34 @@ test("Pin document shows every long version option in full at 360 px without cut
 
   await mockSession(page);
   await mockControlRoutes(page);
+  const versions = [
+    documentVersion({
+      version: 2,
+      digest: `sha256:${"a7".repeat(32)}`,
+      sizeBytes: 50211,
+      contentType: "application/pdf",
+      fileName: "access-review-q4-v2.pdf",
+      uploadedByMemberId: operator.memberId,
+      uploadedAt: "2026-11-02T08:00:00Z",
+      uploadedThrough: tokenPrimary,
+    }),
+    documentVersion({
+      version: 1,
+      digest: `sha256:${"4e".repeat(32)}`,
+      sizeBytes: 48213,
+      contentType: "application/pdf",
+      fileName: "access-review-q4-v1.pdf",
+      uploadedByMemberId: operator.memberId,
+      uploadedAt: "2026-10-02T08:15:00Z",
+      uploadedThrough: tokenSecondary,
+    }),
+  ] as const;
+  const reviewRegister = apiDocument("7", longTitle, versions[0]);
   await page.route((url) => url.pathname === "/api/documents", (route) =>
     route.fulfill({
       json: {
         access: operator,
-        documents: [{ id: "7", title: longTitle }],
+        documents: [reviewRegister],
         total: 1,
         nextBefore: null,
         limits,
@@ -1131,31 +1179,10 @@ test("Pin document shows every long version option in full at 360 px without cut
     route.fulfill({
       json: {
         access: operator,
-        document: { id: "7", title: longTitle },
+        document: reviewRegister,
         limits,
         nextBefore: null,
-        versions: [
-          {
-            version: 2,
-            digest: `sha256:${"a7".repeat(32)}`,
-            sizeBytes: 50211,
-            contentType: "application/pdf",
-            fileName: "access-review-q4-v2.pdf",
-            uploadedByMemberId: operator.memberId,
-            uploadedAt: "2026-11-02T08:00:00Z",
-            uploadedThrough: tokenPrimary,
-          },
-          {
-            version: 1,
-            digest: `sha256:${"4e".repeat(32)}`,
-            sizeBytes: 48213,
-            contentType: "application/pdf",
-            fileName: "access-review-q4-v1.pdf",
-            uploadedByMemberId: operator.memberId,
-            uploadedAt: "2026-10-02T08:15:00Z",
-            uploadedThrough: tokenSecondary,
-          },
-        ],
+        versions,
       },
     }));
 
@@ -1373,7 +1400,7 @@ test("StatementPeek Export statement dialog, running export, and ready file surv
 
   await page.setViewportSize({ width: 360, height: 800 });
   await expect.poll(() => actionDomLabels(exportFooter)).toEqual(["Download JSON", "Cancel"]);
-  await expect.poll(() => actionDomLabels(peekFooter)).toEqual(["Export statement", "Open full record"]);
+  await expect.poll(() => actionDomLabels(peekFooter)).toEqual(["Open full record", "Export statement"]);
   await expect(exportDialog).toBeVisible();
 
   await page.setViewportSize({ width: 768, height: 800 });

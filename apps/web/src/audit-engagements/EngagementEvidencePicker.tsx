@@ -194,7 +194,7 @@ function FindingVerdictMark({ verdict }: { verdict: ProwlerEffectiveVerdict }) {
     case "insufficient_evidence":
       return <CheckResultBadge result="insufficient_evidence" />;
     case "excepted":
-      return <StatusMark form="done" label="Excepted" />;
+      return <StatusMark form="plain" label="Excepted" />;
   }
 }
 
@@ -1592,7 +1592,6 @@ export function EngagementEvidencePicker({
 
       <RecordPicker
         label="Evidence records"
-        columns={mode === "add" ? { record: "Record", result: "Status", date: "Date" } : undefined}
         records={pickerRecords}
         selectedKeys={selectedRowKeys}
         pendingKeys={candidates.pendingRowKeys}

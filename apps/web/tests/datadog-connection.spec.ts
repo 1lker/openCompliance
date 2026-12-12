@@ -547,7 +547,7 @@ test("renders fresher pass state and surfaces unset retention, missing permissio
   for (const item of defaultPermissions) {
     await expect(accessRegion).toContainText(item.permission);
   }
-  await expect(accessRegion.locator('[data-status-form="on"]')).toHaveCount(4);
+  await expect(accessRegion.locator('[data-status-form="done"]')).toHaveCount(4);
 
   // 1. Unset required retention period (SettingNotSet) links to the Datadog test record and avoids compliance verdict wording.
   catalogEntries = [];
