@@ -663,16 +663,24 @@ test(
       await opPage.getByRole("option", { name: /SOC 2 Change Ticket Log/ }).click();
       await threadRegion.getByRole("button", { name: "Send response", exact: true }).click();
 
-      // Operator immediately sees Waiting on reviewer, oldest-first order, reference link, and attachment link.
+      // Post a second operator reply so chronological ordering is proved across >= 2 replies.
+      await threadRegion.getByLabel("Operator response").fill("Second clarification: deployment log verified by SRE.");
+      await threadRegion.getByRole("button", { name: "Send response", exact: true }).click();
+      await expect(threadRegion).toContainText("Second clarification: deployment log verified by SRE.");
+
+      // Operator immediately sees Waiting on reviewer, oldest-first order across both replies, reference link, and attachment link.
       await expect(threadRegion).toContainText("Waiting on reviewer");
       await expect(threadRegion.getByRole("link", { name: "https://tickets.example.com/CHG-42" })).toBeVisible();
       await expect(threadRegion.getByRole("link", { name: /SOC 2 Change Ticket Log/ })).toBeVisible();
       const opThreadText = await threadRegion.innerText();
-      expect(opThreadText.indexOf("Provide the emergency change ticket for PR #42.")).toBeLessThan(
-        opThreadText.indexOf("Approved under emergency ticket CHG-42; sign-off log attached."),
-      );
+      const opPromptIdx = opThreadText.indexOf("Provide the emergency change ticket for PR #42.");
+      const opFirstIdx = opThreadText.indexOf("Approved under emergency ticket CHG-42; sign-off log attached.");
+      const opSecondIdx = opThreadText.indexOf("Second clarification: deployment log verified by SRE.");
+      expect(opPromptIdx).toBeGreaterThanOrEqual(0);
+      expect(opPromptIdx).toBeLessThan(opFirstIdx);
+      expect(opFirstIdx).toBeLessThan(opSecondIdx);
 
-      // 4. Reviewer sees the updated turn state on /audits/engagements and inside the thread, oldest first.
+      // 4. Reviewer sees the updated turn state on /audits/engagements and inside the thread, oldest first across both replies.
       await revPage.goto("/audits/engagements");
       await expect(revPage.getByRole("region", { name: "Your engagements" })).toContainText("1 answered follow-up");
       await expect(revPage.getByRole("region", { name: "Your engagements" })).toContainText("30 Jun 2026");
@@ -687,14 +695,353 @@ test(
       await expect(revThread.getByRole("link", { name: "https://tickets.example.com/CHG-42" })).toBeVisible();
       await expect(revThread.getByRole("link", { name: /SOC 2 Change Ticket Log/ })).toBeVisible();
       const revThreadText = await revThread.innerText();
-      expect(revThreadText.indexOf("Provide the emergency change ticket for PR #42.")).toBeLessThan(
-        revThreadText.indexOf("Approved under emergency ticket CHG-42; sign-off log attached."),
-      );
+      const revPromptIdx = revThreadText.indexOf("Provide the emergency change ticket for PR #42.");
+      const revFirstIdx = revThreadText.indexOf("Approved under emergency ticket CHG-42; sign-off log attached.");
+      const revSecondIdx = revThreadText.indexOf("Second clarification: deployment log verified by SRE.");
+      expect(revPromptIdx).toBeGreaterThanOrEqual(0);
+      expect(revPromptIdx).toBeLessThan(revFirstIdx);
+      expect(revFirstIdx).toBeLessThan(revSecondIdx);
       await revThread.getByRole("button", { name: "Back to feedback", exact: true }).click();
       await expect(revThread).toHaveCount(0);
     } finally {
       await operatorContext.close();
       await reviewerContext.close();
     }
+  },
+);
+
+test(
+  "reviewer /evidence?check= stays scoped without /api/checks calls, handles redacted/withdrawn checks and mid-session 403 inline",
+  async ({ page }) => {
+    const legacyCheckRequests: string[] = [];
+    const revisionRequests: string[] = [];
+    let sessionChecks = 0;
+    let triggerMidSession403 = false;
+
+    const redactedDigest = `sha256:${"c".repeat(64)}`;
+    const withdrawnDigest = `sha256:${"d".repeat(64)}`;
+    const liveDigest = `sha256:${"e".repeat(64)}`;
+
+    await page.route("**/api/session", (route) => {
+      sessionChecks += 1;
+      return route.fulfill({ json: reviewer });
+    });
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+    await page.route("**/api/overview", (route) =>
+      route.fulfill({
+        json: {
+          access: reviewer,
+          total: 0,
+          passed: 0,
+          failed: 0,
+          insufficientEvidence: 0,
+          tenantCount: 0,
+          repositoryCount: 0,
+          latestCheckedAt: null,
+          recentChecks: [],
+        },
+      }),
+    );
+    await routeChecks(page, (route) => {
+      const pathname = new URL(route.request().url()).pathname;
+      if (pathname.startsWith("/api/checks/")) {
+        legacyCheckRequests.push(pathname);
+        return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+      }
+      return route.fulfill({ json: { access: reviewer, checks: [], nextCursor: null } });
+    });
+    await page.route((url) => url.pathname === "/api/audit-engagements", (route) =>
+      route.fulfill({
+        json: {
+          access: reviewer,
+          engagements: [{
+            id: "eng-scoped",
+            workspaceId: reviewer.workspaceId,
+            title: "Scoped Security Audit",
+            ...releasedTeam,
+            state: "released",
+            accessStartsOn: "2026-01-01",
+            accessEndsOn: "2026-12-31",
+            releasedAt: "2026-01-01T00:00:00Z",
+            reviewItems: 3,
+            itemsToReview: 2,
+            openFollowUps: 0,
+            createdByMemberId: operator.memberId,
+            periodFrom: "2026-01-01",
+            periodUntil: "2026-07-01",
+            periodState: "in_progress",
+            createdAt: "2026-01-01T00:00:00Z",
+          }],
+          nextAfter: null,
+        },
+      }),
+    );
+    await page.route((url) => url.pathname === "/api/audit-engagements/eng-scoped", (route) =>
+      route.fulfill({
+        json: {
+          access: reviewer,
+          engagement: {
+            id: "eng-scoped",
+            workspaceId: reviewer.workspaceId,
+            title: "Scoped Security Audit",
+            ...releasedTeam,
+            state: "released",
+            accessStartsOn: "2026-01-01",
+            accessEndsOn: "2026-12-31",
+            releasedAt: "2026-01-01T00:00:00Z",
+            reviewItems: 3,
+            itemsToReview: 2,
+            openFollowUps: 0,
+            createdByMemberId: operator.memberId,
+            periodFrom: "2026-01-01",
+            periodUntil: "2026-07-01",
+            periodState: "in_progress",
+            createdAt: "2026-01-01T00:00:00Z",
+          },
+          selections: [
+            {
+              kind: "check",
+              checkId: "chk-redacted",
+              evidenceRevisionDigest: redactedDigest,
+              title: "Redacted change review",
+              status: "passed",
+              repository: "redacted",
+              checkedAt: "2026-03-14T10:15:00Z",
+              redacted: true,
+              redactedFields: ["repository"],
+              originalDigest: digestA,
+            },
+            {
+              kind: "check",
+              checkId: "chk-withdrawn",
+              evidenceRevisionDigest: withdrawnDigest,
+              title: "[Withdrawn]",
+              withdrawnAt: "2026-06-20T12:00:00Z",
+              withdrawnReason: "Replaced by Q2 sample.",
+            },
+            {
+              kind: "check",
+              checkId: "chk-live",
+              evidenceRevisionDigest: liveDigest,
+              title: "Live check withdrawn mid-session",
+              status: "passed",
+              repository: "northwind/payments",
+              checkedAt: "2026-03-14T10:15:00Z",
+            },
+          ],
+        },
+      }),
+    );
+    await page.route((url) => url.pathname === "/api/audit-engagements/eng-scoped/feedback", (route) =>
+      route.fulfill({ json: { access: reviewer, entries: [], followUpStates: {}, nextBefore: null } }),
+    );
+    await page.route("**/api/audit-engagements/eng-scoped/checks/*/revisions/*", (route) => {
+      const pathname = new URL(route.request().url()).pathname;
+      revisionRequests.push(pathname);
+      if (pathname.includes("/chk-live/") && triggerMidSession403) {
+        return route.fulfill({ status: 403, json: { error: "audit_record_withdrawn" } });
+      }
+      if (pathname.includes("/chk-redacted/")) {
+        return route.fulfill({
+          json: {
+            access: reviewer,
+            evidenceRevisionDigest: redactedDigest,
+            originalDigest: digestA,
+            redacted: true,
+            redactedFields: ["repository"],
+            captureDigest: null,
+            evidence: { ...sharedCheck, id: "chk-redacted", title: "Redacted change review", repository: "[REDACTED]" },
+            exception: null,
+            coveredBy: null,
+          },
+        });
+      }
+      return route.fulfill({
+        json: {
+          access: reviewer,
+          evidenceRevisionDigest: liveDigest,
+          captureDigest: null,
+          evidence: { ...sharedCheck, id: "chk-live", title: "Live check withdrawn mid-session" },
+          exception: null,
+          coveredBy: null,
+        },
+      });
+    });
+
+    // 1. Direct URL to redacted shared check makes zero /api/checks/* calls and shows redacted copy.
+    await page.goto("/evidence?check=chk-redacted");
+    await expect(page.getByRole("heading", { name: "Redacted change review" })).toBeVisible();
+    await expect(page.getByText(/Redacted derivative/i)).toBeVisible();
+    expect(legacyCheckRequests).toEqual([]);
+
+    // 2. Direct URL to withdrawn shared check makes zero /api/checks/* or /revisions/ calls and shows inline refusal.
+    const revCallsBeforeWithdrawn = revisionRequests.length;
+    await page.goto("/evidence?check=chk-withdrawn");
+    await expect(page.getByText(/Access withdrawn/i)).toBeVisible();
+    expect(legacyCheckRequests).toEqual([]);
+    expect(revisionRequests.slice(revCallsBeforeWithdrawn).some((p) => p.includes("chk-withdrawn"))).toBe(false);
+
+    // 3. Mid-session 403 audit_record_withdrawn renders inline without resetting session or calling /api/session again.
+    triggerMidSession403 = true;
+    const sessionsBefore403 = sessionChecks;
+    await page.getByRole("link", { name: "Live check withdrawn mid-session" }).click();
+    await expect(page.getByText(/withdrawn/i).first()).toBeVisible();
+    expect(sessionChecks).toBe(sessionsBefore403);
+    expect(legacyCheckRequests).toEqual([]);
+  },
+);
+
+test(
+  "ReviewerSharedEvidence disambiguates duplicate checks across engagements, pages feedback, and shows PageFailure on 500",
+  async ({ page }) => {
+    let failDetails = false;
+
+    await page.route("**/api/session", (route) => route.fulfill({ json: reviewer }));
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+    await page.route("**/api/overview", (route) =>
+      route.fulfill({
+        json: {
+          access: reviewer,
+          total: 0,
+          passed: 0,
+          failed: 0,
+          insufficientEvidence: 0,
+          tenantCount: 0,
+          repositoryCount: 0,
+          latestCheckedAt: null,
+          recentChecks: [],
+        },
+      }),
+    );
+    await routeChecks(page, (route) =>
+      route.fulfill({ json: { access: reviewer, checks: [], nextCursor: null } }),
+    );
+    const makeEngagement = (id: string, title: string) => ({
+      id,
+      workspaceId: reviewer.workspaceId,
+      title,
+      ...releasedTeam,
+      state: "in_review",
+      accessStartsOn: "2026-01-01",
+      accessEndsOn: "2026-12-31",
+      releasedAt: "2026-01-01T00:00:00Z",
+      reviewItems: 1,
+      itemsToReview: 0,
+      openFollowUps: 1,
+      createdByMemberId: operator.memberId,
+      periodFrom: "2026-01-01",
+      periodUntil: "2026-07-01",
+      periodState: "in_progress",
+      createdAt: "2026-01-01T00:00:00Z",
+    });
+    const engA = makeEngagement("eng-a", "H1 2026 SOC 2 Type II");
+    const engB = makeEngagement("eng-b", "Q2 ISO 27001 Surveillance");
+
+    await page.route((url) => url.pathname === "/api/audit-engagements", (route) =>
+      route.fulfill({ json: { access: reviewer, engagements: [engA, engB], nextAfter: null } }),
+    );
+    await page.route((url) => url.pathname === "/api/audit-engagements/eng-a", (route) => {
+      if (failDetails) return route.fulfill({ status: 500, json: { error: "internal" } });
+      return route.fulfill({
+        json: {
+          access: reviewer,
+          engagement: engA,
+          selections: [{
+            kind: "check",
+            checkId: sharedCheck.id,
+            evidenceRevisionDigest: digestA,
+            title: sharedCheck.title,
+            status: sharedCheck.status,
+            repository: sharedCheck.repository,
+            checkedAt: sharedCheck.checkedAt,
+          }],
+        },
+      });
+    });
+    await page.route((url) => url.pathname === "/api/audit-engagements/eng-b", (route) => {
+      if (failDetails) return route.fulfill({ status: 500, json: { error: "internal" } });
+      return route.fulfill({
+        json: {
+          access: reviewer,
+          engagement: engB,
+          selections: [{
+            kind: "check",
+            checkId: sharedCheck.id,
+            evidenceRevisionDigest: digestA,
+            title: sharedCheck.title,
+            status: sharedCheck.status,
+            repository: sharedCheck.repository,
+            checkedAt: sharedCheck.checkedAt,
+          }],
+        },
+      });
+    });
+    await page.route((url) => url.pathname === "/api/audit-engagements/eng-a/feedback", (route) =>
+      route.fulfill({ json: { access: reviewer, entries: [], followUpStates: {}, nextBefore: null } }),
+    );
+    await page.route((url) => url.pathname === "/api/audit-engagements/eng-b/feedback", (route) => {
+      const before = new URL(route.request().url()).searchParams.get("before");
+      if (!before) {
+        return route.fulfill({
+          json: {
+            access: reviewer,
+            entries: [],
+            followUpStates: { "fu-page-2": "waiting_on_operator" },
+            nextBefore: "cursor-page-2",
+          },
+        });
+      }
+      return route.fulfill({
+        json: {
+          access: reviewer,
+          entries: [{
+            id: "fu-page-2",
+            selection: { kind: "check", checkId: sharedCheck.id, evidenceRevisionDigest: digestA },
+            kind: "follow_up",
+            message: "Page-two ISO follow-up prompt.",
+            authorMemberId: reviewer.memberId,
+            authorRole: "reviewer",
+            authorDisplayName: "Marco Ruiz",
+            author: person(reviewer.memberId, "Marco Ruiz"),
+            recordedAt: "2026-06-20T10:00:00Z",
+          }],
+          followUpStates: { "fu-page-2": "waiting_on_operator" },
+          nextBefore: null,
+        },
+      });
+    });
+    await page.route("**/api/audit-engagements/*/checks/chk-1/revisions/*", (route) =>
+      route.fulfill({
+        json: {
+          access: reviewer,
+          evidenceRevisionDigest: digestA,
+          captureDigest: null,
+          evidence: sharedCheck,
+          exception: null,
+          coveredBy: null,
+        },
+      }),
+    );
+
+    // 1. Clicking the second engagement's duplicate check switches to eng-b and loads page-2 feedback.
+    await page.goto("/evidence");
+    await expect(page.getByRole("link", { name: "Open in engagement" })).toHaveAttribute(
+      "href",
+      /engagement=eng-a/,
+    );
+
+    const sharedChecksRegion = page.getByRole("region", { name: "Shared checks", exact: true });
+    await sharedChecksRegion.getByRole("link", { name: sharedCheck.title }).nth(1).click();
+    await expect(page.getByRole("link", { name: "Open in engagement" })).toHaveAttribute(
+      "href",
+      /engagement=eng-b/,
+    );
+    await expect(page.getByText("Page-two ISO follow-up prompt.")).toBeVisible();
+
+    // 2. HTTP 500 on engagement detail renders PageFailure instead of empty "No checks yet".
+    failDetails = true;
+    await page.goto("/evidence");
+    await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+    await expect(page.getByText("No checks yet")).toHaveCount(0);
   },
 );
