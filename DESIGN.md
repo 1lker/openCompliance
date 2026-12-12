@@ -368,7 +368,7 @@ States the inventory found in code but the sheet did not capture:
 - A register's main table (`RegisterTable`) sits directly on the page with no outer frame.
 - `muted` is not used. Attention is a `Banner`'s job.
 - Inside a drawer, peek or dialog there are no frames at all (except `SecretCard` around a one-time secret value).
-- The header facts strip at the top of a record or connection page is `Facts` (`MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}`, at most five items) with no frame (§4.9). Inside a peek or split detail pane, `Facts placement="peek"` renders vertically (`columns="single" label={{ position: "start" }}`, the label column as wide as the longest label so the values share one edge) with no frame. A fact with no value (`null`, blank text, an empty fragment) is not drawn, and below 640 px the strip is label and value pairs on one line.
+- The header facts strip at the top of a record or connection page is `Facts` (`MetadataList orientation="vertical" label={{ position: "top" }}`, at most five items) with no frame (§4.9): one row, each column as wide as its fact, while that row fits the strip's own width; when a value would wrap onto a second line the strip becomes label and value pairs instead, and a wider strip tries the row again. The strip measures its own box, never the window, so it reads the same beside an inner sidebar as on a full page. Inside a peek or split detail pane, `Facts placement="peek"` renders vertically (`columns="single" label={{ position: "start" }}`, the label column as wide as the longest label so the values share one edge) with no frame. A fact with no value (`null`, blank text, an empty fragment) is not drawn, and below 640 px the strip is label and value pairs on one line.
 - Module CSS does not exist outside `src/ui`.
 
 ### 4.2 Headings
@@ -528,7 +528,8 @@ Registers, overviews, splits, and settings pages keep quiet title-only headers w
   | Region heading row | Title with its count beside it, the action at the end | Same | The action (a button, several, a `SegmentedControl`) stays at the end of the title's row when it fits and takes its own line under the title, start-aligned, when it does not; the count goes under the title and no label is cut | `Region` wrapping flex in `ui.css` |
   | Register table | Columns where they fit its box, else stacked rows | Columns where they fit its box, else stacked rows | Stacked rows | `RegisterTable` (`narrowColumns`) measures its own box (§4.3) |
   | Content column (every workspace page, R1) | Centred `960` (`640` for short forms) | Fills | Fills | `Layout contentWidth={960}` (`640` for forms) in `Page` |
-  | `Facts`, `TileGrid`, `SettingsGroup` | Reflow by themselves | Reflow | Reflow | `MetadataList columns="multi"`, `Grid columns={{ minWidth, max }}` |
+  | `Facts` | One row while it fits the strip, else label and value pairs | Same | Label and value pairs | `Facts` measures its own box and whether a value wraps |
+  | `TileGrid`, `SettingsGroup` | Reflow by themselves | Reflow | Reflow | `Grid columns={{ minWidth, max }}` |
   | Split reading pane | Side by side, resizable (`table-inbox`, 58% reading pane clamped so the list keeps its floor), while the split's own width holds both 320 px pane floors; stacked when it does not (beside an inner sidebar at 1024 px) | Stacked with `Divider`, or the detail in place of the list | Stacked with `Divider`, or the detail in place of the list | `useIsCompact` (`useMediaQuery`) and the split's measured width in `SplitView` |
   | Peek | 400 / wide | Full width | Full width | `useIsCompact` in `PeekPanel` |
   | Drawer form, info drawer | 400 / wide | 400 / wide | Full width | `experimental.isFullWidthOnMobile` |
