@@ -1,6 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
-import type { WorkspaceAccess } from "../api";
 import { emailDomainKeys } from "../email-domains/queries";
 import { emailDomainsHealth } from "../email-domains/text";
 import { loadEmailDomains, type EmailDomains } from "../email-domains/transport";
