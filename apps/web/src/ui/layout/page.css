@@ -328,11 +328,6 @@ ol.oc-rows:has(> .oc-list-row-item) {
   white-space: nowrap;
 }
 
-/* The title is plain ink at the body weight; rows rank by ink, not weight. A status shown as the title keeps its own look. */
-.oc-list-row-head > .oc-list-row-title *:not(:is(.oc-status-text, .oc-status-badge, .oc-status-text *, .oc-status-badge *)) {
-  font-weight: inherit;
-}
-
 /*
  * On a narrow screen the title may take a second line instead of being cut, the "⋯" stays at the end
  * of the title line, and the status sits on its own line under the title. A text-button action
