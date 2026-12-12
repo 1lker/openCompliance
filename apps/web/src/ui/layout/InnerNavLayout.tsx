@@ -219,7 +219,7 @@ export function InnerNavLayout({
                     return (
                       <ListItem
                         key={item.id}
-                        label={<Text weight={isSelected ? "semibold" : undefined}>{item.label}</Text>}
+                        label={<Text>{item.label}</Text>}
                         align="first-line"
                         href={item.href}
                         startContent={item.startContent}

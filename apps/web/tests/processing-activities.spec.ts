@@ -244,7 +244,8 @@ test("persists search, role, review and DPIA filters in the URL across reloads a
   await expect(page.getByRole("link", { name: billingActivity.name })).toBeVisible();
   await expect(page.getByRole("link", { name: telemetryActivity.name })).toBeVisible();
 
-  await page.getByRole("radio", { name: "Processor", exact: true }).click();
+  await page.getByRole("combobox", { name: "Role" }).click();
+  await page.getByRole("option", { name: "Processor", exact: true }).click();
   await expect(page).toHaveURL(/role=processor/);
   await expect(page.getByRole("link", { name: telemetryActivity.name })).toBeVisible();
   await expect(page.getByRole("link", { name: billingActivity.name })).toHaveCount(0);
@@ -824,7 +825,8 @@ test("shows workspace overdue count only when unfiltered and omits it when filte
   await expect(countLine).toContainText(/overdue/i);
 
   // Filter to Controller (billingActivity is not overdue): workspace-wide overdue count must not be shown.
-  await page.getByRole("radio", { name: "Controller", exact: true }).click();
+  await page.getByRole("combobox", { name: "Role" }).click();
+  await page.getByRole("option", { name: "Controller", exact: true }).click();
   await expect(page).toHaveURL(/role=controller/);
   await expect(page.getByRole("link", { name: billingActivity.name })).toBeVisible();
   await expect(page.getByRole("link", { name: telemetryActivity.name })).toHaveCount(0);

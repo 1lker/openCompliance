@@ -41,7 +41,7 @@ export default function ConnectorDrawer({ task, connector, busy, error, onScope,
   const title = isScope ? "Change scope" : "Rotate secret";
 
   return (
-    <FormDrawer title={title} size={isScope ? "wide" : "default"}
+    <FormDrawer title={title}
       subtitle={isScope
         ? `${provider} reads only the repositories selected here. Earlier runs keep the scope they ran with.`
         : `${provider} checks the new credential with a dry read first. The next run uses it, and the current reference is kept until that run completes.`}

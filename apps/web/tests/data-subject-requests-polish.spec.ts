@@ -129,7 +129,7 @@ async function mockSession(page: Page) {
   await page.route("**/api/session", (route) => route.fulfill({ json: privacyOperator }));
 }
 
-test("count filters update URL and rows to match each bucket, mark only the active card current, and toggle off", async ({ page }) => {
+test("state filter options carry workspace-wide counts, update URL and rows to match each bucket, and clear", async ({ page }) => {
   await mockSession(page);
   const overdueRow = makeSummary({
     id: "301",
@@ -160,56 +160,43 @@ test("count filters update URL and rows to match each bucket, mark only the acti
   await page.goto("/data-subject-requests");
   const table = page.getByRole("table", { name: "Data subject requests" });
   const rows = table.locator("tbody tr");
-  const overdueLink = page.getByRole("link", { name: /^Overdue:\s*1\b/ });
-  const onTrackLink = page.getByRole("link", { name: /^On track:\s*2\b/ });
-  const closedOnTimeLink = page.getByRole("link", { name: /^Closed on time:\s*0\b/ });
-  const closedLateLink = page.getByRole("link", { name: /^Closed late:\s*0\b/ });
+  const stateFilter = page.getByRole("combobox", { name: "Queue state" });
 
   await expect(rows).toHaveCount(3);
-  await expect(overdueLink).toBeVisible();
-  await expect(onTrackLink).toBeVisible();
-  await expect(overdueLink).not.toHaveAttribute("aria-current", "true");
-  await expect(onTrackLink).not.toHaveAttribute("aria-current", "true");
-  await expect(overdueLink).toHaveAttribute("href", /queueState=overdue/);
-  await expect(onTrackLink).toHaveAttribute("href", /queueState=on_track/);
+  await expect(page.getByRole("search", { name: "Filter data subject requests" })).toContainText("1 overdue");
 
-  // Selecting Overdue filters the URL and table rows to the 1 overdue request,
-  // keeps workspace-wide counts intact, marks only Overdue current, and clears queueState from its href.
-  await overdueLink.click();
+  // The options name every bucket with its workspace-wide count.
+  await stateFilter.click();
+  await expect(page.getByRole("option", { name: "Overdue · 1", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: "On track · 2", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Closed on time · 0", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Closed late · 0", exact: true })).toBeVisible();
+
+  // Selecting Overdue filters the URL and table rows to the 1 overdue request.
+  await page.getByRole("option", { name: "Overdue · 1", exact: true }).click();
   await expect(page).toHaveURL(/queueState=overdue/);
   await expect(rows).toHaveCount(1);
   await expect(table).toContainText("DSR-2026-0103");
   await expect(table).not.toContainText("DSR-2026-0102");
   await expect(table).not.toContainText("DSR-2026-0104");
-  await expect(overdueLink).toHaveAttribute("aria-current", "true");
-  await expect(onTrackLink).not.toHaveAttribute("aria-current", "true");
-  await expect(closedOnTimeLink).not.toHaveAttribute("aria-current", "true");
-  await expect(closedLateLink).not.toHaveAttribute("aria-current", "true");
-  await expect(overdueLink).not.toHaveAttribute("href", /queueState=/);
-  await expect(onTrackLink).toBeVisible();
 
-  // Switching to On track filters to the 2 on-track requests and moves aria-current and clear-href.
-  await onTrackLink.click();
+  // Switching to On track filters to the 2 on-track requests; the counts stay workspace-wide.
+  await stateFilter.click();
+  await expect(page.getByRole("option", { name: "Overdue · 1", exact: true })).toBeVisible();
+  await page.getByRole("option", { name: "On track · 2", exact: true }).click();
   await expect(page).toHaveURL(/queueState=on_track/);
   await expect(rows).toHaveCount(2);
   await expect(table).toContainText("DSR-2026-0102");
   await expect(table).toContainText("DSR-2026-0104");
   await expect(table).not.toContainText("DSR-2026-0103");
-  await expect(onTrackLink).toHaveAttribute("aria-current", "true");
-  await expect(overdueLink).not.toHaveAttribute("aria-current", "true");
-  await expect(onTrackLink).not.toHaveAttribute("href", /queueState=/);
-  await expect(overdueLink).toHaveAttribute("href", /queueState=overdue/);
 
-  // Clicking the active card again clears the filter and restores all 3 rows.
-  await onTrackLink.click();
+  // Clearing the filters restores all 3 rows.
+  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
   await expect(page).not.toHaveURL(/queueState=/);
   await expect(rows).toHaveCount(3);
   await expect(table).toContainText("DSR-2026-0103");
   await expect(table).toContainText("DSR-2026-0102");
   await expect(table).toContainText("DSR-2026-0104");
-  await expect(onTrackLink).not.toHaveAttribute("aria-current", "true");
-  await expect(overdueLink).not.toHaveAttribute("aria-current", "true");
-  await expect(onTrackLink).toHaveAttribute("href", /queueState=on_track/);
 });
 
 test(

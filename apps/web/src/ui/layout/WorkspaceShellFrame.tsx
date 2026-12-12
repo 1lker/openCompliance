@@ -21,6 +21,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useIsCompact } from "../breakpoints";
 import type { NavIcon } from "../../workspace-nav";
+import { RailItemIcon } from "../nav-icons";
 import { RailInnerSidebarProvider, useRailInnerSidebarState } from "./RailInnerSidebarContext";
 import "../shell.css";
 
@@ -138,8 +139,8 @@ function WorkspaceRailItemsSkeleton() {
           {group.map((width, itemIndex) => (
             <Skeleton
               key={itemIndex}
-              width={compactRail ? "var(--size-element-sm)" : width}
-              height="var(--size-element-sm)"
+              width={compactRail ? "var(--size-element-md)" : width}
+              height="var(--size-element-md)"
               radius={1}
             />
           ))}
@@ -590,8 +591,6 @@ export function WorkspaceShellFrame({
     }
   }, [hasInnerSidebar]);
 
-  const navItemSize = isCompact ? "md" : "sm";
-
   const selectedKey =
     pinnedFooterNav?.isSelected
       ? pinnedFooterNav.key
@@ -664,10 +663,9 @@ export function WorkspaceShellFrame({
                   <SideNavSection title="Workspace settings" isHeaderHidden className="workspace-sidebar-pinned-section">
                     <SideNavItem
                       key={pinnedFooterNav.key}
-                      size={navItemSize}
                       label={pinnedFooterNav.label}
                       href={pinnedFooterNav.href}
-                      icon={pinnedFooterNav.icon}
+                      icon={<RailItemIcon icon={pinnedFooterNav.icon} isSelected={pinnedFooterNav.isSelected} />}
                       isSelected={pinnedFooterNav.isSelected}
                       className="workspace-sidebar-link"
                       onClick={onNavigate}
@@ -689,10 +687,9 @@ export function WorkspaceShellFrame({
             {publicLinks?.map((link) => (
               <SideNavItem
                 key={link.href}
-                size={navItemSize}
                 label={link.label}
                 href={link.href}
-                icon={link.icon}
+                icon={<RailItemIcon icon={link.icon} isSelected={link.isSelected} />}
                 isSelected={link.isSelected}
                 className="workspace-sidebar-link"
                 onClick={onNavigate}
@@ -714,10 +711,9 @@ export function WorkspaceShellFrame({
                 {group.items.map((item) => (
                   <SideNavItem
                     key={item.key}
-                    size={navItemSize}
                     label={item.label}
                     href={item.href}
-                    icon={item.icon}
+                    icon={<RailItemIcon icon={item.icon} isSelected={item.isSelected} />}
                     isSelected={item.isSelected}
                     className="workspace-sidebar-link"
                     onClick={onNavigate}

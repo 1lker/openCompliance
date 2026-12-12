@@ -7,7 +7,7 @@ import type {
   ChangeRecord,
   ChangeSettings,
 } from "../src/change-records/types";
-import { revealFilterCombobox } from "./support/filterBar";
+import { openOverflowFilters, revealFilterCombobox, revealFilterField } from "./support/filterBar";
 import { person } from "./support/people";
 import { settleReads } from "./support/settledReads";
 
@@ -313,15 +313,14 @@ test("persists period and facet filters in the URL across reload and clears them
   await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
 
   await page.getByLabel("Search changes").fill("firewall");
-  await page.getByRole("button", { name: /Filter by period/i }).click();
-  const fromInput = page.getByLabel("Period from (UTC)", { exact: true });
+  const fromInput = await revealFilterField(page, "Period from (UTC)");
   const toInput = page.getByLabel("Period to (UTC)", { exact: true });
   await fromInput.click();
   await fromInput.fill("2026-12-01");
   await expect(page).toHaveURL((url) => url.searchParams.get("from") === "2026-12-01");
-  // Editing the first period date keeps the collapsible mounted and preserves focus on the input.
+  // Editing the first period date preserves focus on the input.
   await expect(fromInput).toBeFocused();
-  // Clearing the only active period date leaves the period panel open for continued editing.
+  // Clearing the only active period date leaves both date fields in place for continued editing.
   await page.getByRole("button", { name: "Clear Period from (UTC)", exact: true }).click();
   await expect(page).toHaveURL((url) => !url.searchParams.has("from") && !url.searchParams.has("to"));
   await expect(fromInput).toBeVisible();
@@ -357,9 +356,11 @@ test("persists period and facet filters in the URL across reload and clears them
   await page.reload();
   await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
   await expect(page.getByRole("link", { name: awaitingApprovalOtherRequester.title })).toHaveCount(0);
-  // Navigating to or reloading a URL with active period params opens the period filter panel.
-  await expect(page.getByLabel("Period from (UTC)", { exact: true })).toBeVisible();
-  await expect(page.getByLabel("Period to (UTC)", { exact: true })).toBeVisible();
+  // Reloading a URL with active period params restores both dates in the toolbar's date fields.
+  await openOverflowFilters(page);
+  await expect(page.getByLabel("Period from (UTC)", { exact: true })).toHaveValue("1 Dec 2026");
+  await expect(page.getByLabel("Period to (UTC)", { exact: true })).toHaveValue("31 Dec 2026");
+  await page.keyboard.press("Escape");
   const lastQuery = listRequests.at(-1)!;
   expect(lastQuery.get("from")).toBe("2026-12-01");
   expect(lastQuery.get("to")).toBe("2026-12-31");
@@ -372,6 +373,50 @@ test("persists period and facet filters in the URL across reload and clears them
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
   await expect(page).toHaveURL("/changes");
   await expect(page.getByRole("link", { name: awaitingApprovalOtherRequester.title })).toBeVisible();
+});
+
+test("an active period date counts toward the toolbar's Filters button", async ({ page }) => {
+  await mockSession(page, operator);
+  await mockChangeRoutes(page, operator, {
+    pages: () => ({ changes: [unapprovedNormalChange], total: 1, nextAfter: null }),
+  });
+
+  await page.goto("/changes?from=2026-12-01");
+  await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
+  const filters = page.getByRole("search", { name: "Filter changes" }).getByRole("button", { name: "Filters (1)", exact: true });
+  await expect(filters).toBeVisible();
+
+  // Folded into the popover, the date fields show their labels; a hidden label is a 1 px box.
+  await filters.click();
+  for (const name of ["Period from (UTC)", "Period to (UTC)"]) {
+    await expect(page.getByLabel(name, { exact: true })).toBeVisible();
+    const label = await page.locator("label", { hasText: name }).boundingBox();
+    expect(label?.height ?? 0).toBeGreaterThan(1);
+  }
+});
+
+test("the change peek has no Time fact when an emergency change has no planned date", async ({ page }) => {
+  const emergencyWithoutDate: ChangeRecord = {
+    ...awaitingApprovalOtherRequester,
+    id: "303",
+    title: "Emergency firewall isolation without a planned date",
+    changeType: "emergency",
+    plannedAt: null,
+    actualAt: null,
+    approvedAt: null,
+    emergencyApprovalDueAt: null,
+    emergencyApprovalStatus: "not_applicable",
+  };
+  await mockSession(page, operator);
+  await mockChangeRoutes(page, operator, {
+    pages: () => ({ changes: [emergencyWithoutDate], total: 1, nextAfter: null }),
+    details: { "303": { change: emergencyWithoutDate } },
+  });
+
+  await page.goto("/changes?peek=change%3A303");
+  const peek = page.getByRole("dialog", { name: emergencyWithoutDate.title });
+  await expect(peek.getByText("Category", { exact: true })).toBeVisible();
+  await expect(peek.getByText("Time", { exact: true })).toHaveCount(0);
 });
 
 test("pages forward and backward through cursor pagination and keeps loaded rows under a warning banner on refresh failure", async ({ page }) => {
@@ -778,36 +823,29 @@ test("shows only the refresh warning banner when a self-authored awaiting-approv
   await page.goto("/changes/105");
   await expect(page.getByRole("heading", { level: 1, name: selfAuthoredAwaiting.title })).toBeVisible();
 
-  const awaitingNotice = page.getByRole("status").filter({
-    has: page.getByRole("button", { name: "Return to draft", exact: true }),
-  });
   const refreshNotice = page.getByRole("status").filter({
     has: page.getByRole("button", { name: "Retry", exact: true }),
   });
   const moreActions = page.getByRole("button", { name: `More actions for ${selfAuthoredAwaiting.title}` });
 
-  // Initial load shows the top self-approval notice without duplicating Return to draft in More actions.
-  await expect(awaitingNotice).toBeVisible();
+  // Initial load shows no banner and Return to draft lives in More actions.
   await expect(refreshNotice).toHaveCount(0);
-  await moreActions.click();
-  await expect(page.getByRole("menuitem", { name: "Return to draft", exact: true })).toHaveCount(0);
-  await page.keyboard.press("Escape");
-
-  // Trigger a background detail refresh that fails: only the refresh banner renders and Return to draft stays reachable in More actions.
-  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
-  await expect(refreshNotice).toBeVisible();
-  await expect(awaitingNotice).toHaveCount(0);
-
   await moreActions.click();
   await expect(page.getByRole("menuitem", { name: "Return to draft", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
 
-  // Retrying succeeds: refresh warning clears and the self-approval notice returns.
+  // Trigger a background detail refresh that fails: only the refresh banner renders and Return to draft stays reachable.
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(refreshNotice).toBeVisible();
+  await moreActions.click();
+  await expect(page.getByRole("menuitem", { name: "Return to draft", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Retrying succeeds: the refresh warning clears and Return to draft is still in More actions.
   await refreshNotice.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(refreshNotice).toHaveCount(0);
-  await expect(awaitingNotice).toBeVisible();
   await moreActions.click();
-  await expect(page.getByRole("menuitem", { name: "Return to draft", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Return to draft", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   expect(attempts).toBe(3);
 });
@@ -956,9 +994,9 @@ test("register hides unconfigured emergency window for read-only roles and omits
   });
   await page.goto("/changes");
   await expect(page.getByRole("link", { name: emergencyRow.title })).toBeVisible();
-  await expect(page.getByText("Emergency approval window: 24 hours.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Emergency approval window: 24 hours", { exact: true })).toBeVisible();
 
-  // 4. Operator sees the unconfigured window notice with no floating Configure window button.
+  // 4. Operator reads the unconfigured window on its menu item, with no floating Configure window button.
   await page.unrouteAll();
   await mockSession(page, operator);
   await mockChangeRoutes(page, operator, {
@@ -967,7 +1005,9 @@ test("register hides unconfigured emergency window for read-only roles and omits
   });
   await page.goto("/changes");
   await expect(page.getByRole("link", { name: emergencyRow.title })).toBeVisible();
-  await expect(page.getByText("Emergency approval window: Not configured.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "More change register actions" }).click();
+  await expect(page.getByRole("menuitem", { name: /Emergency approval window.*Not configured/ })).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Configure window", exact: true })).toHaveCount(0);
 });
 
@@ -1003,13 +1043,13 @@ test("register emergency rows keep their state label beside the due date with a 
   await expect(table).toBeVisible();
 
   const pendingRow = table.getByRole("row", { name: new RegExp(pendingWithDue.title) });
-  const pendingStateCell = pendingRow.getByRole("cell").nth(2);
+  const pendingStateCell = pendingRow.getByRole("cell").nth(1);
   await expect(pendingStateCell.locator("[data-status-form]")).toHaveCount(1);
   await expect(pendingStateCell).toContainText("Waiting for review");
   await expect(pendingStateCell).toContainText(/due 13 Dec 2026/i);
 
   const overdueRow = table.getByRole("row", { name: new RegExp(overdueWithDue.title) });
-  const overdueStateCell = overdueRow.getByRole("cell").nth(2);
+  const overdueStateCell = overdueRow.getByRole("cell").nth(1);
   await expect(overdueStateCell.locator("[data-status-form]")).toHaveCount(1);
   await expect(overdueStateCell).toContainText("Follow-up approval overdue");
   await expect(overdueStateCell).toContainText(/due 10 Dec 2026/i);

@@ -428,7 +428,7 @@ function FullCheckContent({
               key={group.title}
               title={group.title}
               level={3}
-              actions={<Link href={views.connectors.href} hasUnderline>Manage connectors</Link>}
+              actions={<Link href={views.connectors.href}>Manage connectors</Link>}
             >
               <Rows aria-label="Connectors items">
                 {active.map((probe) => <ProbeRow key={probe.id} probe={probe} isExampleWorkspace={isExampleWorkspace} />)}
@@ -587,7 +587,7 @@ export default function SetupCheck({
                   ? [{
                     label: "Connectors",
                     value: (
-                      <Link href={views.connectors.href} hasUnderline>
+                      <Link href={views.connectors.href}>
                         {connectorSummary(shown.probes)}
                       </Link>
                     ),
