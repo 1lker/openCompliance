@@ -219,6 +219,38 @@ test("filters the controls register by framework, shows the total, and opens an 
   await expect(page.getByRole("heading", { level: 1, name: overdueControl.title })).toBeVisible();
 });
 
+test("keeps each row's actions button inside the page's content inset on a phone", { tag: "@narrow" }, async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        controls: pageOneAll,
+        nextBefore: null,
+        hasMore: true,
+        totalCount: 82,
+        owners: [priya],
+        frameworks: [iso27001, soc2],
+      },
+    }));
+
+  await page.goto("/controls");
+  const table = page.getByRole("table", { name: "Control definitions" });
+  await expect(table).toBeVisible();
+  const actions = table.getByRole("row").nth(1).getByRole("button", { name: `Actions for ${overdueControl.title}`, exact: true });
+  await expect(actions).toBeVisible();
+
+  // The page's content inset is the heading's distance from the viewport's left edge; the row's
+  // trailing control keeps the same distance from the right edge instead of being cut off by it.
+  const heading = await page.getByRole("heading", { level: 1, name: "Controls", exact: true }).boundingBox();
+  const button = await actions.boundingBox();
+  expect(heading).not.toBeNull();
+  expect(button).not.toBeNull();
+  expect(button!.x + button!.width).toBeLessThanOrEqual(360 - heading!.x);
+});
+
 test("keeps the bulk request evidence draft open on 403 and 401 until retried and reloads session on scope mismatch", async ({ page }) => {
   let sessionStatus: 200 | 401 = 200;
   let sessionReads = 0;

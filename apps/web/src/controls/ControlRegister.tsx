@@ -31,6 +31,7 @@ import {
   ContentStack,
   FilterBar,
   InlineFacts,
+  InlineRow,
   ItemLines,
   Page,
   PageFailure,
@@ -594,9 +595,15 @@ export default function ControlRegister({
             ]}
           />
         );
+        const actions = rowActions(control);
         return (
           <ItemLines
-            lead={titleLink(control)}
+            lead={actions ? (
+              <InlineRow justify="between" vAlign="start" wrap="nowrap" fill="start">
+                {titleLink(control)}
+                {actions}
+              </InlineRow>
+            ) : titleLink(control)}
             supporting={meta.length > 0 ? <InlineFacts items={meta} /> : undefined}
           >
             {statusLine}
@@ -604,7 +611,6 @@ export default function ControlRegister({
         );
       },
     },
-    ...(hasRowActions ? [actionsColumn] : []),
   ];
 
   const columns: TableColumn<Control>[] = [
