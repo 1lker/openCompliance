@@ -177,8 +177,10 @@ test("a record shows its facts strip, comparison diff, expandable history links,
   await expect(strip).not.toContainText("priya-shah");
   await expect(strip).toContainText("Revision 1 since 2 Nov 2026");
   await expect(strip).toContainText("2 Nov 2027");
-  await expect(strip).toContainText("Revision 2 by Marcus Lee");
-  await expect(strip.locator('time[datetime="2026-12-02T12:34:50Z"]')).toHaveText(/12:34 UTC$/);
+  await expect(strip).toContainText("Revision 2");
+  const current = page.getByRole("region", { name: "Current revision" });
+  await expect(current).toContainText("Drafted by Marcus Lee");
+  await expect(current.locator('time[datetime="2026-12-02T12:34:50Z"]')).toHaveText(/12:34 UTC$/);
   await expect(page.getByRole("button", { name: "Review revision", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: /^Export revision/ })).toHaveCount(0);
 

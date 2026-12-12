@@ -1,10 +1,9 @@
-import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
-import type { Ref } from "react";
+import { Fragment, type Ref } from "react";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
-import { ContentStack, InlineRow, TightStack } from "../ui/layout";
+import { ContentStack, InlineFacts, InlineRow, TightStack } from "../ui/layout";
 import type { PersonRecord } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
 import { PolicyDate } from "./dates";
@@ -13,9 +12,12 @@ import type { Policy, PolicyRevision } from "./transport";
 
 function RecordLine({ label, member, timestamp }: { label: string; member: PersonRecord | string; timestamp: string }) {
   return (
-    <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-      {label} <bdi>{personInSentence(member)}</bdi> · <DateText value={timestamp} withTime />
-    </Text>
+    <InlineFacts
+      items={[
+        <Fragment key="who">{label} <bdi>{personInSentence(member)}</bdi></Fragment>,
+        <DateText key="at" value={timestamp} withTime />,
+      ]}
+    />
   );
 }
 
@@ -35,15 +37,13 @@ function PolicyPublication({
   return (
     <TightStack>
       <RecordLine label="Scheduled by" member={publication.publishedBy ?? publication.publishedByMemberId} timestamp={publication.publishedAt} />
-      <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-        Effective from <PolicyDate value={publication.effectiveFrom} missing="" /> ·{" "}
-        {nextReviewOn ? (
-          <>Next review <PolicyDate value={nextReviewOn} missing="" /></>
-        ) : (
-          "No review date"
-        )}
-        {publication.supersedesRevision !== null ? ` · Replaces revision ${publication.supersedesRevision}` : ""}
-      </Text>
+      <InlineFacts
+        items={[
+          <Fragment key="effective">Effective from <PolicyDate value={publication.effectiveFrom} missing="" /></Fragment>,
+          nextReviewOn ? <Fragment key="review">Next review <PolicyDate value={nextReviewOn} missing="" /></Fragment> : false,
+          publication.supersedesRevision !== null ? `Replaces revision ${publication.supersedesRevision}` : false,
+        ]}
+      />
       {!publication.approvalRecorded && (
         <Text as="p" color="secondary">Approval record not kept: this revision took effect before approvals recorded independence and effective dates.</Text>
       )}
@@ -98,25 +98,22 @@ export default function PolicyRevisionView({
       </InlineRow>
       <WrittenText as="p" dir="auto">{revision.content}</WrittenText>
       {hasProcessLog && (
-        <>
-          <Divider />
-          <TightStack>
-            {showDraftLine && (
-              <RecordLine label="Drafted by" member={revision.createdBy ?? revision.createdByMemberId} timestamp={revision.createdAt} />
-            )}
-            {revision.change && (
-              <WrittenText as="p" type="supporting" color="secondary">
-                {revision.change.class === "material" ? "Material change: people must acknowledge it again" : "Minor change"}
-                {revision.change.reason ? ` · ${revision.change.reason}` : ""}
-              </WrittenText>
-            )}
-            {revision.submission && (
-              <RecordLine label="Submitted for review by" member={revision.submission.submittedBy ?? revision.submission.submittedByMemberId} timestamp={revision.submission.submittedAt} />
-            )}
-            <PolicyApproval revision={revision} />
-            <PolicyPublication revision={revision} policy={policy} />
-          </TightStack>
-        </>
+        <TightStack>
+          {showDraftLine && (
+            <RecordLine label="Drafted by" member={revision.createdBy ?? revision.createdByMemberId} timestamp={revision.createdAt} />
+          )}
+          {revision.change && (
+            <WrittenText as="p" type="supporting" color="secondary">
+              {revision.change.class === "material" ? "Material change: people must acknowledge it again" : "Minor change"}
+              {revision.change.reason ? `. ${revision.change.reason}` : ""}
+            </WrittenText>
+          )}
+          {revision.submission && (
+            <RecordLine label="Submitted for review by" member={revision.submission.submittedBy ?? revision.submission.submittedByMemberId} timestamp={revision.submission.submittedAt} />
+          )}
+          <PolicyApproval revision={revision} />
+          <PolicyPublication revision={revision} policy={policy} />
+        </TightStack>
       )}
     </ContentStack>
   );
