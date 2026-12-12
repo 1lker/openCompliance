@@ -1996,7 +1996,7 @@ fn host_identity_is_an_explicit_setting_choice_in_google_cloud() {
     ])
     .unwrap()
     .unwrap();
-    assert_eq!(direct.credentials, Credentials::HostIdentity);
+    assert_eq!(direct.credentials, super::auth::Credentials::HostIdentity);
 
     let host_impersonate = load(&[
         ("WORKSPACE", "northwind"),
@@ -2011,7 +2011,7 @@ fn host_identity_is_an_explicit_setting_choice_in_google_cloud() {
     .unwrap();
     assert_eq!(
         host_impersonate.credentials,
-        Credentials::HostImpersonate {
+        super::auth::Credentials::HostImpersonate {
             service_account: "oc-reader@northwind-ops.iam.gserviceaccount.com".to_owned()
         }
     );
@@ -8269,9 +8269,9 @@ mod routes {
                         (
                             "application/json",
                             serde_json::json!({
-                                "permissions": super::rules::permissions_for(
+                                "permissions": crate::google_cloud::rules::permissions_for(
                                     &Scope::Projects(vec![PROJECT.into()]),
-                                    &super::essential_eight::EssentialEightSettings::defaults(),
+                                    &crate::google_cloud::essential_eight::EssentialEightSettings::defaults(),
                                 )
                             })
                             .to_string(),
@@ -8301,16 +8301,16 @@ mod routes {
             },
             parameters: Parameters::default(),
         });
-        let missing_resp = super::auth::scope_adc_path(
+        let missing_resp = crate::google_cloud::auth::scope_adc_path(
             Some(missing_adc),
-            super::auth::scope_metadata_urls(
+            crate::google_cloud::auth::scope_metadata_urls(
                 format!("{origin}/metadata/token"),
                 format!("{origin}/metadata/email"),
                 crate::route_guard_app::serving(
                     &state.access,
                     axum::http::Method::POST,
                     "/connectors/google-cloud/verify",
-                    super::routes::verify_with_origin(
+                    crate::google_cloud::routes::verify_with_origin(
                         &state,
                         Some(Extension(adc_only_cfg.clone())),
                         &operator,
@@ -8340,17 +8340,17 @@ mod routes {
             .to_string(),
         )
         .unwrap();
-        let adc_resp = super::auth::scope_adc_path(
+        let adc_resp = crate::google_cloud::auth::scope_adc_path(
             Some(adc_file),
-            super::auth::scope_token_uri(
+            crate::google_cloud::auth::scope_token_uri(
                 format!("{origin}/oauth2/token"),
-                super::auth::scope_iam_credentials(
+                crate::google_cloud::auth::scope_iam_credentials(
                     format!("{origin}/v1/projects/-/serviceAccounts"),
                     crate::route_guard_app::serving(
                         &state.access,
                         axum::http::Method::POST,
                         "/connectors/google-cloud/verify",
-                        super::routes::verify_with_origin(
+                        crate::google_cloud::routes::verify_with_origin(
                             &state,
                             Some(Extension(adc_only_cfg)),
                             &operator,
@@ -8379,16 +8379,16 @@ mod routes {
             },
             parameters: Parameters::default(),
         });
-        let host_imp_resp = super::auth::scope_metadata_urls(
+        let host_imp_resp = crate::google_cloud::auth::scope_metadata_urls(
             format!("{origin}/metadata/token"),
             format!("{origin}/metadata/email"),
-            super::auth::scope_iam_credentials(
+            crate::google_cloud::auth::scope_iam_credentials(
                 format!("{origin}/v1/projects/-/serviceAccounts"),
                 crate::route_guard_app::serving(
                     &state.access,
                     axum::http::Method::POST,
                     "/connectors/google-cloud/verify",
-                    super::routes::verify_with_origin(
+                    crate::google_cloud::routes::verify_with_origin(
                         &state,
                         Some(Extension(host_impersonate_cfg)),
                         &operator,
@@ -8415,14 +8415,14 @@ mod routes {
             credentials: Credentials::HostIdentity,
             parameters: Parameters::default(),
         });
-        let host_direct_resp = super::auth::scope_metadata_urls(
+        let host_direct_resp = crate::google_cloud::auth::scope_metadata_urls(
             format!("{origin}/metadata/token"),
             format!("{origin}/metadata/email"),
             crate::route_guard_app::serving(
                 &state.access,
                 axum::http::Method::POST,
                 "/connectors/google-cloud/verify",
-                super::routes::verify_with_origin(
+                crate::google_cloud::routes::verify_with_origin(
                     &state,
                     Some(Extension(host_direct_cfg)),
                     &operator,
@@ -8456,7 +8456,12 @@ mod routes {
             &state.access,
             axum::http::Method::POST,
             "/connectors/google-cloud/verify",
-            super::routes::verify_with_origin(&state, Some(Extension(key_cfg)), &operator, &origin),
+            crate::google_cloud::routes::verify_with_origin(
+                &state,
+                Some(Extension(key_cfg)),
+                &operator,
+                &origin,
+            ),
         )
         .await
         .unwrap()
