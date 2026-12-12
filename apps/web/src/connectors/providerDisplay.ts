@@ -281,13 +281,13 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     label: "Tenable VM",
     resources: "Assets and vulnerability findings",
     category: "security",
-    setup: { href: null, label: "Open setup guide", guideAnchor: "tenable-vulnerability-management-setup" },
+    setup: { view: null, href: null, label: "Open setup guide", guideAnchor: "tenable-vulnerability-management-setup" },
   },
   qualys_vmdr: {
     label: "Qualys VMDR",
     resources: "Hosts and vulnerability detections",
     category: "security",
-    setup: { href: null, label: "Open setup guide", guideAnchor: "qualys-vmdr-setup" },
+    setup: { view: null, href: null, label: "Open setup guide", guideAnchor: "qualys-vmdr-setup" },
   },
 };
 

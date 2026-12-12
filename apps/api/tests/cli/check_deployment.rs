@@ -120,7 +120,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
             "heroku":"disabled","render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled",
             "intune":"disabled","jamfPro":"disabled","kandji":"disabled",
             "encryptionSecret":"disabled","azureDevops":"disabled","bitbucket":"disabled","gitlab":"disabled",
-            "crowdstrikeFalcon":"disabled","microsoftDefenderEndpoint":"disabled","datadog":"disabled","knowbe4":"disabled","onepassword":"disabled","pagerduty":"disabled","bamboohr":"disabled","deel":"disabled","jira":"disabled","linear":"disabled","snyk":"disabled"
+            "crowdstrikeFalcon":"disabled","microsoftDefenderEndpoint":"disabled","datadog":"disabled","knowbe4":"disabled","onepassword":"disabled","pagerduty":"disabled","bamboohr":"disabled","deel":"disabled","jira":"disabled","linear":"disabled","snyk":"disabled","tenableVm":"disabled","qualysVmdr":"disabled"
         })
     );
     assert_eq!(
