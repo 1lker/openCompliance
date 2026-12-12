@@ -201,7 +201,7 @@ test("lists Settings last in the operator navigation", { tag: "@narrow" }, async
   }
   const navigation = page.getByRole("navigation", { name: "Workspace navigation" }).or(page.getByRole("dialog", { name: "Navigation" }));
   const links = navigation.getByRole("link");
-  await expect(links.last()).toHaveText("Settings");
+  await expect(links.last()).toHaveAccessibleName("Settings");
   await expect(links.last()).toHaveAttribute("href", "/settings");
   await expect(links.last()).toHaveAttribute("aria-current", "page");
   await expect(navigation.getByText("success", { exact: true })).toHaveCount(0);
