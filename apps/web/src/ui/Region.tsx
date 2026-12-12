@@ -16,6 +16,7 @@ import "./ui.css";
  * - Title → description: `gap={1}` ([T:settings:143], [spacing] Rhythm)
  * - Heading row: single stable DOM structure inside `.oc-region-title-row` ([T:work-item-detail:349])
  *   with `.oc-region-heading` (title/meta + optional description) and `.oc-region-tools` (actions + menu).
+ * - Controls in `.oc-region-tools`: the page header's height (decision D1), 28 at a fine pointer from 640 px.
  * - Description: `<Text color="secondary">` at body size (LAYOUT-SPEC §4)
  * - Absorbs `ActionRegion`: a wrapping flexbox at every width, so whatever `actions` holds (one button, several, a
  *   SegmentedControl) sits at the end of the title's row when it fits and takes its own line under the title when it
