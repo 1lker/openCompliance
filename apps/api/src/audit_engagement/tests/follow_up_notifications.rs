@@ -1898,7 +1898,13 @@ async fn check_level_reply_skips_restricted_and_redacted_checks() {
         &["check_receipts"],
     )
     .await;
-    let (status, body) = call(&app, "/api/checks/chk-restricted/review", &auditor_eng, None).await;
+    let (status, body) = call(
+        &app,
+        "/api/checks/chk-restricted/review",
+        &auditor_eng,
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["error"], "unredacted_export_restricted");
 
@@ -2154,7 +2160,10 @@ async fn check_level_reply_skips_restricted_and_redacted_checks() {
     let rows = outbox_rows(&pool, &workspace).await;
     assert_eq!(rows.len(), count_before + 1);
     let reply = rows.last().unwrap();
-    assert_eq!(reply.event_kind, NotificationEventKind::AuditorReply.as_str());
+    assert_eq!(
+        reply.event_kind,
+        NotificationEventKind::AuditorReply.as_str()
+    );
     assert_eq!(
         reply.recipient_scope.0,
         RecipientScope::engagement_reviewers(&eng_dual_open_id),
@@ -2263,7 +2272,13 @@ async fn engagement_reply_skips_access_ended_and_reviewer_removed() {
         call(&app, &format!("{ENGAGEMENTS}/{eng_ae_id}"), &operator, None).await;
     assert_eq!(status, StatusCode::OK, "{ae_detail}");
     assert_eq!(ae_detail["engagement"]["state"], "access_ended");
-    let (status, _) = call(&app, &format!("{ENGAGEMENTS}/{eng_ae_id}"), &auditor_a, None).await;
+    let (status, _) = call(
+        &app,
+        &format!("{ENGAGEMENTS}/{eng_ae_id}"),
+        &auditor_a,
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 
     let count_before = outbox_rows(&pool, &workspace).await.len();
@@ -2484,13 +2499,17 @@ async fn draft_engagement_invites_emit_on_release_and_dedupe_on_replay() {
             RecipientScope::members([expected_member])
         );
         assert!(
-            row.dedupe_key
-                .starts_with(&format!("audit_reviewer_invited:{eng_id}:{expected_member}:")),
+            row.dedupe_key.starts_with(&format!(
+                "audit_reviewer_invited:{eng_id}:{expected_member}:"
+            )),
             "unexpected dedupe key: {}",
             row.dedupe_key
         );
         assert_eq!(row.payload.0["engagementId"], eng_id);
-        assert_eq!(row.payload.0["engagementTitle"], "Draft Deferred Invite Audit");
+        assert_eq!(
+            row.payload.0["engagementTitle"],
+            "Draft Deferred Invite Audit"
+        );
         assert_eq!(row.payload.0["reviewerMemberId"], expected_member);
         assert_eq!(row.payload.0["lead"], expected_lead);
     }
