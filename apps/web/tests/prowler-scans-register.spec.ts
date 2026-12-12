@@ -512,10 +512,10 @@ test("reads and updates Prowler import settings and respects account lock and 40
   await drawer.getByLabel("AWS account ID").fill("222233334444");
 
   await drawer.getByRole("button", { name: /^Expected checks/ }).click();
-  const unmappedOption = page.getByRole("option", { name: /Account-level public access blocks/ });
+  const unmappedOption = page.getByRole("option", { name: /S3 account level public access blocks/ });
   await expect(unmappedOption).toContainText("s3_account_level_public_access_blocks");
   await expect(unmappedOption).not.toContainText("null");
-  await expect(page.getByRole("option", { name: /Root hardware MFA enabled/ })).toContainText("1 control");
+  await expect(page.getByRole("option", { name: /IAM root hardware MFA enabled/ })).toContainText("1 control");
   await unmappedOption.click();
   await page.keyboard.press("Escape");
 

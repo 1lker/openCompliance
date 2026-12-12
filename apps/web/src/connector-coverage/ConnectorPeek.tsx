@@ -145,7 +145,7 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
         <MetadataListItem label="Last complete run">
           {connector.lastCompleteRunAt
             ? <Text><DateText value={connector.lastCompleteRunAt} withTime /></Text>
-            : <Text color="secondary">None yet</Text>}
+            : <Text color="secondary">No runs</Text>}
         </MetadataListItem>
         <MetadataListItem label="Setup">
           <InlineRow>
