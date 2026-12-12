@@ -448,13 +448,11 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 }
 
 .oc-page-regions > :not([hidden]) + :not([hidden]) {
-  padding-block-start: var(--spacing-6);
-  border-block-start: 1px solid var(--color-border);
+  padding-block-start: var(--spacing-2);
 }
 
 .oc-peek-blocks > :not([hidden]) + :not([hidden]) {
-  padding-block-start: var(--spacing-4);
-  border-block-start: 1px solid var(--color-border);
+  padding-block-start: var(--spacing-2);
 }
 
 .oc-divider-rows {

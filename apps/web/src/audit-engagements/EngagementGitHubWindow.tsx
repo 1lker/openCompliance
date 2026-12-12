@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -9,7 +8,7 @@ import { ApiError, isAuthError } from "../shared/apiError";
 import { SELECTION_LIST_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, Rows } from "../ui/layout";
+import { ContentStack, ListRow, Rows } from "../ui/layout";
 import { Region } from "../ui/Region";
 import GitHubWindowFacts from "./GitHubWindowFacts";
 import GitHubWindowPicker from "./GitHubWindowPicker";
@@ -112,18 +111,11 @@ export default function EngagementGitHubWindow({
           {sampledChecks.length > 0 && (
             <Rows aria-label="Sampled checks">
               {sampledChecks.map((selection) => (
-                <ListItem
+                <ListRow
                   key={selection.checkId}
-                  label={<Text>{selection.title}</Text>}
-                  endContent={
-                    <Button
-                      label={`Inspect sample ${selection.title}`}
-                      variant="ghost"
-                      onClick={() => onSelectSample(selection)}
-                    >
-                      Inspect
-                    </Button>
-                  }
+                  title={<Text>{selection.title}</Text>}
+                  onActivate={() => onSelectSample(selection)}
+                  activateLabel={`Inspect sample ${selection.title}`}
                 />
               ))}
             </Rows>

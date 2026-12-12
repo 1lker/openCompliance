@@ -104,7 +104,7 @@ function FrameworkCounts({ access, active, failed, loaded }: { access: Workspace
             <Text color="secondary">Ready:</Text>
             <Link
               href={workspaceHref("frameworks", { pack: packKey(pack) })}
-              hasUnderline
+              color="inherit"
               label={`${pack.name} readiness: ${readinessWords(figure, "long")}`}
             >
               <Text hasTabularNumbers>{readinessWords(figure, "short")}</Text>
