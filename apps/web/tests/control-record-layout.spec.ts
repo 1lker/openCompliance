@@ -206,13 +206,13 @@ test("renders breadcrumbs preserving register filters, one facts strip of at mos
   await expect(crumbs.getByRole("link", { name: "Controls", exact: true }))
     .toHaveAttribute("href", "/controls?q=approval&applicability=applicable");
 
-  // Facts strip: one MetadataList of 5 facts with DueText and FreshnessText.
+  // Facts strip: one MetadataList of at most 5 facts (omitting constant Applicability: Applicable).
   const detail = page.getByRole("region", { name: automatedControl.title, exact: true });
   const facts = detail.locator("dl");
   await expect(facts).toHaveCount(1);
-  await expect(facts.locator("dt")).toHaveCount(5);
+  await expect(facts.locator("dt")).toHaveCount(4);
   await expect(facts).toContainText("Priya Shah");
-  await expect(facts).toContainText("Applicable");
+  await expect(facts).not.toContainText("Applicable");
   await expect(facts).toContainText("Overdue");
   await expect(facts.locator('time[datetime="2026-11-20"]')).toBeVisible();
   await expect(facts).toContainText("Current");
@@ -225,12 +225,12 @@ test("renders breadcrumbs preserving register filters, one facts strip of at mos
   }
   await expect(page.getByRole("button", { name: /^(View|Hide) / })).toHaveCount(0);
 
-  // Evidence tab shows its sections directly without toggles.
+  // Evidence tab leads with Evidence items and hides empty legacy secondary sections.
   await expect(page.getByRole("region", { name: "Evidence items", exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Linked evidence", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Evidence requests", exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Manual evidence", exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Pinned documents", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Linked checks", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Manual evidence", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Pinned documents", exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Prowler scanner results", exact: true })).toHaveCount(0);
 
   // Details tab: URL updates, shows Definition, Automated test and Reviews.
@@ -250,7 +250,8 @@ test("renders breadcrumbs preserving register filters, one facts strip of at mos
   await expect(references).toBeVisible();
   await expect(page.getByRole("region", { name: "Policies", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Scope assignments", exact: true })).toBeVisible();
-  await references.getByRole("button", { name: "Add external reference", exact: true }).click();
+  await references.getByRole("button", { name: "Add mapping", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Add external reference", exact: true }).click();
   const refDrawer = page.getByRole("dialog", { name: "Add external reference", exact: true });
   await expect(refDrawer).toBeVisible();
   await expect(refDrawer.getByRole("button", { name: "Save external reference" })).toBeVisible();
@@ -265,13 +266,13 @@ test("renders breadcrumbs preserving register filters, one facts strip of at mos
   // Activity tab: shows control-scoped activity table excluding unrelated controls.
   await tab("Activity").click();
   await expect(page).toHaveURL(/\/controls\/12\?tab=activity&from=/);
-  const activity = page.getByRole("region", { name: "Activity", exact: true });
+  const activity = page.getByRole("region", { name: "Control activity", exact: true });
   await expect(activity.getByRole("table")).toContainText("Control revised");
   await expect(activity).not.toContainText("Unrelated control");
 
   // Reload keeps the active tab and preserved breadcrumb params.
   await page.reload();
-  await expect(page.getByRole("region", { name: "Activity", exact: true }).getByRole("table")).toContainText("Control revised");
+  await expect(page.getByRole("region", { name: "Control activity", exact: true }).getByRole("table")).toContainText("Control revised");
   await expect(page.getByRole("navigation", { name: "Control navigation" }).getByRole("link", { name: "Controls", exact: true }))
     .toHaveAttribute("href", "/controls?q=approval&applicability=applicable");
 

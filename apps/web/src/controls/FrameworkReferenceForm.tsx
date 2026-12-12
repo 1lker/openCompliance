@@ -8,9 +8,9 @@ import { checkFrameworkCitation, frameworkLabels, type FrameworkCitation, type F
 const frameworks = Object.entries(frameworkLabels).map(([value, label]) => ({ value, label }));
 
 export default function FrameworkReferenceForm({
-  revision, busy, error, onSave, onCancel,
+  controlTitle, busy, error, onSave, onCancel,
 }: {
-  revision: number;
+  controlTitle: string;
   busy: boolean;
   error: string;
   onSave: (citation: FrameworkCitation) => void;
@@ -39,15 +39,23 @@ export default function FrameworkReferenceForm({
   }
 
   const isDirty = Boolean(framework || edition || referenceCode);
+  const missing = !framework
+    ? "Choose a framework."
+    : !edition.trim()
+      ? "Enter an edition."
+      : !referenceCode.trim()
+        ? "Enter a reference code."
+        : undefined;
   return (
     <FormDrawer
       title="Add external reference"
-      subtitle={`Control revision ${revision} · Does not count toward readiness`}
+      subtitle={controlTitle}
       formRef={formRef}
       onClose={onCancel}
       onSubmit={submit}
       submitLabel="Save external reference"
       isSubmitting={busy}
+      disabledReason={missing}
       isDirty={isDirty}
       error={serverError.shown || undefined}
       onFormChange={serverError.edited}
@@ -64,6 +72,7 @@ export default function FrameworkReferenceForm({
       />
       <TextInput
         label="Edition"
+        placeholder="e.g. 2.0"
         value={edition}
         onChange={setEdition}
         isRequired
@@ -73,6 +82,7 @@ export default function FrameworkReferenceForm({
       />
       <TextInput
         label="Reference code"
+        placeholder="e.g. PR.AA-01"
         value={referenceCode}
         onChange={setReferenceCode}
         isRequired

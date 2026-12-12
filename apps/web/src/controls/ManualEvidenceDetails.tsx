@@ -1,14 +1,22 @@
 import { Code } from "@astryxdesign/core/Code";
 import { Text } from "@astryxdesign/core/Text";
-import { BreakAtSeparators } from "../ui/BreakAtSeparators";
-import { Identifier } from "../ui/Identifier";
+import { createContext, useContext } from "react";
 import { ReferenceOnly } from "../evidence-documents/ReferenceOnly";
 import { StoredFile } from "../evidence-documents/StoredFile";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
+import { Identifier } from "../ui/Identifier";
 import { InlineFacts, InlineRow, TightStack } from "../ui/layout";
-import { LifecycleText } from "../ui/status/LifecycleText";
 import { DispositionText } from "../ui/status/DispositionText";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import type { ManualEvidence, StoredEvidenceFile } from "./manualEvidenceTransport";
+
+/**
+ * When true, `ManualEvidenceDetails` renders compact list rows (omitting `Control revision`,
+ * `Document reference`, and raw SHA-256 hashes) so everyday Evidence tab lists stay scannable
+ * while detail pages and review drawers still show full verification receipt metadata.
+ */
+export const ManualEvidenceCompactContext = createContext(false);
 
 /** The day or period the evidence is about, and beside it when the server received it. */
 export function EvidenceDates({ evidence }: {
@@ -57,29 +65,56 @@ type ShownEvidence = Pick<ManualEvidence, "controlRevision" | "documentReference
  * Control evidence, or what a submission proposes as evidence. Who submitted and who accepted it
  * are named where the record is shown, never here.
  */
-export default function ManualEvidenceDetails({ evidence, file, canDownload, hideControlRevision = false }: {
+export default function ManualEvidenceDetails({
+  evidence,
+  file,
+  canDownload,
+  showReceiptDetails,
+  hideControlRevision = false,
+}: {
   evidence: ShownEvidence;
   file: StoredEvidenceFile | null | undefined;
   canDownload: boolean;
+  /** Explicitly show or hide receipt-only metadata (control revision, reference, SHA-256 hash). */
+  showReceiptDetails?: boolean;
+  /** Leave out the control revision where the surrounding view already names it. */
   hideControlRevision?: boolean;
 }) {
+  const compact = useContext(ManualEvidenceCompactContext);
+  const includeReceipt = showReceiptDetails ?? !compact;
   const { controlRevision, documentReference, documentDigest, acceptance } = evidence;
   return (
     <TightStack>
-      {!hideControlRevision && <Text type="supporting">Control revision {controlRevision}</Text>}
-      <EvidenceFile file={file} canDownload={canDownload} />
-      <EvidenceDates evidence={evidence} />
-      <Text type="supporting">
-        Document reference{" "}
-        <Code size="inherit">
-          <BreakAtSeparators value={documentReference} />
-        </Code>
-      </Text>
-      {documentDigest && (
-        <InlineRow>
-          <Text type="supporting">SHA-256</Text>
-          <Identifier value={documentDigest} label="SHA-256 hash" />
-        </InlineRow>
+      {includeReceipt && !hideControlRevision && (
+        <Text type="supporting">Control revision {controlRevision}</Text>
+      )}
+      <InlineRow>
+        <EvidenceFile file={file} canDownload={canDownload} />
+        <InlineFacts
+          items={[
+            <>Evidence date <DateText value={evidence.evidenceOn} /></>,
+            evidence.coversFrom && evidence.coversTo && (
+              <>Covers <DateText value={evidence.coversFrom} /> – <DateText value={evidence.coversTo} /></>
+            ),
+            evidence.validUntil && <>Valid until <DateText value={evidence.validUntil} /></>,
+          ]}
+        />
+      </InlineRow>
+      {includeReceipt && (
+        <>
+          <Text type="supporting" color="secondary">
+            Document reference{" "}
+            <Code size="inherit">
+              <BreakAtSeparators value={documentReference} />
+            </Code>
+          </Text>
+          {documentDigest && (
+            <InlineRow>
+              <Text type="supporting" color="secondary">SHA-256</Text>
+              <Identifier value={documentDigest} label="SHA-256 hash" />
+            </InlineRow>
+          )}
+        </>
       )}
       <EvidenceAcceptanceText acceptance={acceptance} />
     </TightStack>

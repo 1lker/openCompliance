@@ -179,7 +179,7 @@ export default function ControlProwlerEvidence({
     && access.workspaceId !== "demo"
     && !lacksViewCapability(access, "prowler-scans");
   const canImportScans = canReadScans && reachesSection(access, "manageProwlerImports");
-  const canAttachLegacy = vm.attachAvailability?.kind === "allowed" && changesControl(access, control);
+  const canAttachLegacy = !control.retirement && vm.attachAvailability?.kind === "allowed" && changesControl(access, control);
 
   const legacyBusy =
     vm.listState.kind === "loading"
@@ -464,7 +464,7 @@ export default function ControlProwlerEvidence({
                                     </bdi>
                                   </MachineText>,
                                   <>Observed <DateText value={finding.observedAt} withTime /></>,
-                                  <Link href={prowlerScanRecordHref(finding.scanId)} hasUnderline>
+                                  <Link href={prowlerScanRecordHref(finding.scanId)} color="inherit">
                                     Scan #{finding.scanId}
                                   </Link>,
                                 ]}
@@ -617,7 +617,7 @@ export default function ControlProwlerEvidence({
             />
           )}
 
-          {vm.attachAvailability?.kind === "allowed" && (
+          {!control.retirement && vm.attachAvailability?.kind === "allowed" && (
             <Text as="p" color="secondary">
               Configured import scope: AWS account{" "}
               <Code size="inherit">{vm.attachAvailability.configuredAccountId}</Code> · Attaching to
@@ -625,7 +625,7 @@ export default function ControlProwlerEvidence({
             </Text>
           )}
 
-          {vm.uploadState.kind === "open" && vm.attachAvailability?.kind === "allowed" && (
+          {!control.retirement && vm.uploadState.kind === "open" && vm.attachAvailability?.kind === "allowed" && (
             <ProwlerEvidenceForm
               revision={control.revision}
               configuredAccountId={vm.attachAvailability.configuredAccountId}

@@ -459,7 +459,7 @@ test(
       // 4. Evidence -> add a required evidence item on the control, upload a PDF document and link it.
       await clickStageAction(page, "Evidence", /\/controls$/);
       await openRecord(page, controlTitle);
-      await page.getByRole("button", { name: "Add item", exact: true }).click();
+      await page.getByRole("button", { name: "Add evidence", exact: true }).click();
       const itemDrawer = page.getByRole("dialog", { name: "Add evidence item", exact: true });
       await expect(itemDrawer).toBeVisible();
       await itemDrawer.getByLabel(/^Name/).fill(evidenceItemName);
@@ -504,14 +504,14 @@ test(
         .getByRole("region", { name: "Evidence items", exact: true })
         .getByRole("listitem")
         .filter({ hasText: evidenceItemName })
-        .getByRole("button", { name: "Link document", exact: true })
+        .getByRole("button", { name: new RegExp(`^${evidenceItemName}`) })
         .click();
       const linkDocDrawer = page.getByRole("dialog", { name: "Link document", exact: true });
       await expect(linkDocDrawer).toBeVisible();
       await selectOption(page, linkDocDrawer, /^Document/, documentTitle);
       await expect(linkDocDrawer.getByRole("combobox", { name: "Version" })).toContainText("Version 1");
       await fillDate(linkDocDrawer, "Evidence date", todayUtc);
-      await linkDocDrawer.getByRole("button", { name: "Link version", exact: true }).click();
+      await linkDocDrawer.getByRole("button", { name: "Link document", exact: true }).click();
       await expect(linkDocDrawer).toBeHidden();
 
       const afterEvidence = await goHomeAndReadChecklist(page);
