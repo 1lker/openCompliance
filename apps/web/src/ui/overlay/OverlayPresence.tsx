@@ -185,12 +185,35 @@ const TOAST_BLOCK_END_INSET = "--astryx-layer-inset-block-end";
 
 let toastViewport: HTMLElement | null = null;
 let stopWatchingPanels: Array<() => void> = [];
+let toastPlacementFrame: number | null = null;
 
-/** The pinned footer of an open side panel, not a footer nested in its scrolling content. */
-function openPanelFooters(): HTMLElement[] {
-  const footers: HTMLElement[] = [];
+function schedulePlaceToastViewport(): void {
+  if (typeof window === "undefined" || toastPlacementFrame !== null) return;
+  toastPlacementFrame = window.requestAnimationFrame(() => {
+    toastPlacementFrame = null;
+    placeToastViewport();
+  });
+}
+
+function clearPanelWatchers(): void {
+  for (const stop of stopWatchingPanels) stop();
+  stopWatchingPanels = [];
+}
+
+/** Open, non-closing side panels (`FormDrawer`, `InfoDrawer`, `PeekPanel`). */
+function openSidePanels(): HTMLDialogElement[] {
+  const panels: HTMLDialogElement[] = [];
   for (const panel of document.querySelectorAll<HTMLDialogElement>(SIDE_PANEL_SELECTOR)) {
     if (!isDialogElementOpen(panel) || panel.getAttribute(DRAWER_CLOSING_ATTR) === "true") continue;
+    panels.push(panel);
+  }
+  return panels;
+}
+
+/** The pinned footer of an open side panel, not a footer nested in its scrolling content. */
+function openPanelFooters(panels: readonly HTMLDialogElement[]): HTMLElement[] {
+  const footers: HTMLElement[] = [];
+  for (const panel of panels) {
     for (const footer of panel.querySelectorAll<HTMLElement>(PANEL_FOOTER_SELECTOR)) {
       if (footer.parentElement?.closest(".astryx-layout-content, dialog") === panel) footers.push(footer);
     }
@@ -201,27 +224,63 @@ function openPanelFooters(): HTMLElement[] {
 /**
  * Keeps toasts clear of side-panel footers: while a drawer or peek with a pinned footer is open, the
  * toast viewport's block-end inset is the height that footer covers at the bottom of the screen, so a
- * toast raised after a save sits above the panel's buttons instead of on top of them. The inset is
- * measured, and it goes back to Astryx's default once the panel closes.
+ * toast raised after a save or record creation sits above the panel's buttons instead of on top of
+ * them. Open side panels are also observed for asynchronously mounted or resized footers and for
+ * closing modals whose exit relocates Astryx's toast viewport back to the root outlet.
  */
 export function placeToastViewport(): void {
   if (typeof document === "undefined") return;
   const found = document.querySelector<HTMLElement>(TOAST_VIEWPORT_SELECTOR);
   if (found) toastViewport = found;
   const viewport = toastViewport;
-  for (const stop of stopWatchingPanels) stop();
-  stopWatchingPanels = [];
+  clearPanelWatchers();
   if (!viewport?.isConnected) return;
-  const footers = openPanelFooters();
-  const covered = Math.max(0, ...footers.map((footer) => window.innerHeight - footer.getBoundingClientRect().top));
+
+  const panels = openSidePanels();
+  const footers = openPanelFooters(panels);
+  const covered = Math.max(0, ...footers.map((footer) => {
+    const rect = footer.getBoundingClientRect();
+    return rect.height > 0 ? window.innerHeight - rect.top : 0;
+  }));
+
   if (covered > 0) {
     viewport.style.setProperty(TOAST_BLOCK_END_INSET, `${Math.ceil(covered)}px`);
-    for (const footer of footers) {
-      const panel = footer.closest<HTMLDialogElement>("dialog");
-      if (panel) stopWatchingPanels.push(watchDialogClose(panel, placeToastViewport));
-    }
   } else {
     viewport.style.removeProperty(TOAST_BLOCK_END_INSET);
+  }
+
+  if (panels.length > 0) {
+    const resizeObserver = typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(schedulePlaceToastViewport)
+      : null;
+    for (const footer of footers) {
+      resizeObserver?.observe(footer);
+    }
+    if (resizeObserver) {
+      stopWatchingPanels.push(() => resizeObserver.disconnect());
+    }
+
+    const mutationObserver = typeof MutationObserver !== "undefined"
+      ? new MutationObserver(schedulePlaceToastViewport)
+      : null;
+    for (const panel of panels) {
+      stopWatchingPanels.push(watchDialogClose(panel, placeToastViewport));
+      mutationObserver?.observe(panel, { childList: true, subtree: true });
+    }
+    if (mutationObserver) {
+      stopWatchingPanels.push(() => mutationObserver.disconnect());
+    }
+
+    window.addEventListener("resize", schedulePlaceToastViewport);
+    stopWatchingPanels.push(() => window.removeEventListener("resize", schedulePlaceToastViewport));
+  }
+
+  for (const modal of document.querySelectorAll<HTMLDialogElement>('dialog[aria-modal="true"][open]')) {
+    if (modal.getAttribute(DRAWER_CLOSING_ATTR) === "true" || modal.getAttribute("data-oc-dialog-closing") === "true") {
+      stopWatchingPanels.push(watchDialogClose(modal, () => {
+        window.requestAnimationFrame(raiseToastViewport);
+      }));
+    }
   }
 }
 

@@ -20,6 +20,7 @@ import {
   hasOpenMenuOrListbox,
   isDialogElementOpen,
   OverlayPresenceReset,
+  placeToastViewport,
   raiseToastViewport,
   useDrawerClosingState,
   useDrawerPresenceSync,
@@ -311,6 +312,14 @@ export function PeekPanel({
     },
     isClosing,
   );
+
+  const hasFooter = Boolean(retained.footer);
+  useLayoutEffect(() => {
+    if (!effectiveOpen) return;
+    placeToastViewport();
+    const frame = window.requestAnimationFrame(raiseToastViewport);
+    return () => window.cancelAnimationFrame(frame);
+  }, [effectiveOpen, hasFooter]);
 
   // Never retain live `headerEndContent` (`MoreMenu` / tooltip triggers) while closing: an open
   // depth-1 tooltip or menu inside an exiting peek stays registered in Astryx's layerStack and
