@@ -325,8 +325,9 @@ test("maps and unmaps active framework requirements from the Mappings tab and re
   await expect(mappedList.getByRole("listitem")).toHaveCount(2);
   await expect(mappedList).toContainText("CC6.1");
 
-  // Navigate in-app back to Frameworks: cached readiness refreshes to 100%.
+  // Navigate in-app back to Frameworks via the requirement peek: cached readiness refreshes to 100%.
   await mappedList.getByRole("link", { name: /CC6\.1/ }).click();
+  await page.getByRole("dialog", { name: "CC6.1", exact: true }).getByRole("link", { name: "Open in framework", exact: true }).click();
   await expect(page.getByText("100%")).toBeVisible();
   expect(readinessReads.length).toBeGreaterThan(initialReadinessReads);
 
@@ -347,6 +348,7 @@ test("maps and unmaps active framework requirements from the Mappings tab and re
 
   // Readiness stays 100% in-app after Undo.
   await mappedList.getByRole("link", { name: /CC6\.1/ }).click();
+  await page.getByRole("dialog", { name: "CC6.1", exact: true }).getByRole("link", { name: "Open in framework", exact: true }).click();
   await expect(page.getByText("100%")).toBeVisible();
 
   // Unmap CC6.1 again without Undo and follow CC8.1 in-app to confirm readiness drops back to 50%.
@@ -359,6 +361,7 @@ test("maps and unmaps active framework requirements from the Mappings tab and re
   expect(unmapCalls).toEqual(["CC6.1", "CC6.1"]);
 
   await mappedList.getByRole("link", { name: /CC8\.1/ }).click();
+  await page.getByRole("dialog", { name: "CC8.1", exact: true }).getByRole("link", { name: "Open in framework", exact: true }).click();
   await expect(page.getByText("50%")).toBeVisible();
 });
 

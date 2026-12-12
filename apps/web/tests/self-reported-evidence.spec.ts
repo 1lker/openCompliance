@@ -174,12 +174,13 @@ test("Link evidence and pinned evidence receipts distinguish self-reported check
     .getByRole("button", { name: "Add evidence", exact: true }).click();
   await page.getByRole("menuitem", { name: "Link check", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Link check", exact: true });
-  const choice = drawer.getByRole("button", { name: new RegExp(scripted.title) });
+  const choice = drawer.getByRole("listitem").filter({ hasText: scripted.title });
   await expect(choice).toBeVisible();
   await expect(choice).toContainText("billing-db");
   await expect(choice).toContainText("Self-reported");
-  await expect(drawer.getByRole("button", { name: new RegExp(connector.title) })).not.toContainText("Self-reported");
-  await expect(choice).toBeDisabled();
+  await expect(choice).toContainText("Linked");
+  await expect(drawer.getByRole("listitem").filter({ hasText: connector.title })).not.toContainText("Self-reported");
+  await expect(drawer.getByRole("button", { name: new RegExp(scripted.title) })).toHaveCount(0);
 });
 
 test("a reviewer reads a self-reported check that was not applicable in the review and in a prior snapshot", async ({ page }) => {

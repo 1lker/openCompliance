@@ -457,7 +457,7 @@ test(
         .getByRole("region", { name: "Evidence items", exact: true })
         .getByRole("button", { name: "Add evidence", exact: true })
         .click();
-      await page.getByRole("menuitem", { name: "Add evidence item", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Add item", exact: true }).click();
       const itemDrawer = page.getByRole("dialog", { name: "Add evidence item", exact: true });
       await expect(itemDrawer).toBeVisible();
       await itemDrawer.getByLabel(/^Name/).fill(evidenceItemName);
