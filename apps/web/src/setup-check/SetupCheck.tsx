@@ -428,7 +428,7 @@ function FullCheckContent({
               key={group.title}
               title={group.title}
               level={3}
-              actions={<Link href={views.connectors.href} hasUnderline>Manage connectors</Link>}
+              actions={<Link href={views.connectors.href}>Manage connectors</Link>}
             >
               <Rows aria-label="Connectors items">
                 {active.map((probe) => <ProbeRow key={probe.id} probe={probe} isExampleWorkspace={isExampleWorkspace} />)}
@@ -446,7 +446,7 @@ function FullCheckContent({
                     endContent={(
                       <Button
                         label={showUnconfigured ? "Hide list" : "Show list"}
-                        variant="secondary"
+                        variant="ghost"
                         aria-expanded={showUnconfigured}
                         onClick={() => setShowUnconfigured((open) => !open)}
                       />
@@ -563,7 +563,7 @@ export default function SetupCheck({
           <>
             <Button
               label={showFullCheck ? "Hide full check" : "Show full check"}
-              variant="secondary"
+              variant="ghost"
               isDisabled={!shown}
               aria-expanded={showFullCheck}
               aria-controls={showFullCheck ? fullCheckId : undefined}
@@ -587,7 +587,7 @@ export default function SetupCheck({
                   ? [{
                     label: "Connectors",
                     value: (
-                      <Link href={views.connectors.href} hasUnderline>
+                      <Link href={views.connectors.href}>
                         {connectorSummary(shown.probes)}
                       </Link>
                     ),

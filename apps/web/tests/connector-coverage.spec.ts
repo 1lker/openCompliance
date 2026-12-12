@@ -47,9 +47,9 @@ test("an operator sees active framework counts and links to All connectors witho
   await expect(frameworks.getByText("3 active")).toBeVisible();
 
   await expect(page.getByRole("table", { name: "Connectors" })).toHaveCount(0);
-  const connectorsRegion = page.getByRole("region", { name: "Connectors" });
-  await expect(connectorsRegion).toBeVisible();
-  await expect(connectorsRegion.getByRole("link", { name: "All connectors", exact: true })).toHaveAttribute("href", "/connectors");
+  await expect(page.getByRole("region", { name: "Connectors" })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Connectors navigation", exact: true }).getByRole("link", { name: "All connectors", exact: true }))
+    .toHaveAttribute("href", "/connectors");
   await expect(page.locator(".oc-page-regions > :not(section)")).toHaveCount(0);
   expect(await page.locator("body").innerText()).not.toContain("%");
   expect(reads.count).toBe(1);
@@ -259,6 +259,20 @@ test("a connector that is not set up lists what it would test and says none of i
   const frameworks = page.getByRole("region", { name: "Frameworks" });
   await expect(frameworks).toContainText("0 of 33");
   await expect(frameworks).not.toContainText("2 of 33");
+});
+
+test("a connector that is not set up says once, above its tests, that none of them has run", async ({ page }) => {
+  await mockSession(page);
+  const view = nothingConnected();
+  view.connectors = view.connectors.map((connector) => connector.provider === "google_workspace"
+    ? { ...connector, tests: [...connector.tests, { ...connector.tests[0]!, ruleId: "google-workspace.second-test", title: "Second administrator check" }] }
+    : connector);
+  await mockConnectorCoverage(page, view);
+  await page.goto("/connector-coverage?peek=connector%3Agoogle_workspace");
+  const panel = page.getByRole("dialog", { name: "Google Workspace" });
+  await expect(panel.getByRole("link", { name: "Administrator 2-Step Verification" })).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Second administrator check" })).toBeVisible();
+  await expect(panel.getByText("Not connected, so none of its tests has run yet.")).toHaveCount(1);
 });
 
 test("a never run or failing connector's tests do not count", async ({ page }) => {
