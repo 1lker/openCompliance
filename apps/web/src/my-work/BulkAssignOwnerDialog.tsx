@@ -115,7 +115,7 @@ export default function BulkAssignOwnerDialog({
   }
 
   const subtitle = items.length < totalSelectedCount
-    ? `${items.length} of ${totalSelectedCount} selected items allow assigning an owner`
+    ? `${items.length} of ${totalSelectedCount} selected items can be assigned`
     : items.length === 1
       ? items[0]!.title
       : `${itemCount(items.length)} selected`;

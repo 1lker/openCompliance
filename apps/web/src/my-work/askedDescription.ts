@@ -49,13 +49,18 @@ const askedList = new Intl.ListFormat("en-GB", { type: "conjunction" });
 /** Shared subject used when a member's permissions map to no queue work kinds. */
 const FALLBACK_ASKED_PHRASE = "items that need your action";
 
+/** What an empty queue of a member asked for many kinds of work says: one plain sentence, never the list of kinds. */
+const TEAM_QUEUE_DESCRIPTION = "Your reviews, requests and checks appear here.";
+
 /**
- * What an empty queue says will appear in it: the kinds of work the API asks this member for,
- * falling back to one shared plain description when the list is empty, and who sends it.
+ * What an empty queue says will appear in it. An external member is asked for one or two kinds of
+ * work, which it names and says who sends. Everyone else is asked for many kinds, so it says so
+ * in one plain sentence instead of listing them.
  */
 export function askedDescription(asked: readonly WorkKind[], role: WorkspaceAccess["role"]): string {
+  const sender = askedBy[role];
+  if (!sender) return TEAM_QUEUE_DESCRIPTION;
   const phrases = [...new Set(asked.map((kind) => askedPhrases[kind]).filter(Boolean))];
   const subject = phrases.length > 0 ? askedList.format(phrases) : FALLBACK_ASKED_PHRASE;
-  const sender = askedBy[role];
-  return `${subject.charAt(0).toUpperCase()}${subject.slice(1)} appear here.${sender ? ` ${sender}` : ""}`;
+  return `${subject.charAt(0).toUpperCase()}${subject.slice(1)} appear here. ${sender}`;
 }

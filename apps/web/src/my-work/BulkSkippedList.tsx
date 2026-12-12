@@ -15,7 +15,7 @@ export function BulkSkippedList({ items }: { items: readonly BulkSkippedEntry[] 
   if (items.length === 0) return null;
   return (
     <TightStack>
-      <Text type="label">Will be skipped</Text>
+      <Text type="supporting" color="secondary">Will be skipped</Text>
       <Rows kind="log" aria-label="Skipped items">
         {items.map((entry) => (
           <ListItem

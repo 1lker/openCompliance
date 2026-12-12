@@ -92,11 +92,7 @@ function EvidenceRequestPeek({
     && isOwnRequest
     && Boolean(request && awaitsSubmission(request));
 
-  const subtitle = request
-    ? (request.controlTitle === item.title
-      ? `Evidence request · Revision ${request.controlRevision}`
-      : `${request.controlTitle} · Revision ${request.controlRevision}`)
-    : kindLabels.evidence_request;
+  const subtitle = request && request.controlTitle !== item.title ? request.controlTitle : kindLabels.evidence_request;
 
   const footer = Boolean(request) && (canOpen || canUpload) ? (
     <>
@@ -161,7 +157,7 @@ function EvidenceRequestPeek({
               />
             )}
             <Facts placement="peek">
-              <MetadataListItem label={request.status === "submitted" ? "Status" : "Due"}>
+              <MetadataListItem label="Status">
                 <EvidenceRequestStatus request={request} />
               </MetadataListItem>
               {request.period && (

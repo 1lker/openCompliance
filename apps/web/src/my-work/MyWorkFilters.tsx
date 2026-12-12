@@ -4,7 +4,6 @@ import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Text } from "@astryxdesign/core/Text";
 import { useIsNarrow } from "../ui/breakpoints";
-import { DateText } from "../ui/DateText";
 import { FilterBar } from "../ui/layout";
 import {
   allWorkKinds,
@@ -130,7 +129,6 @@ export function MyWorkFilterBar({
   onClearFilters,
   total,
   visibleTotal,
-  asOf,
   isLoaded,
   hasFilters,
 }: {
@@ -146,7 +144,6 @@ export function MyWorkFilterBar({
   onClearFilters: () => void;
   total: number;
   visibleTotal: number;
-  asOf?: string;
   isLoaded: boolean;
   hasFilters: boolean;
 }) {
@@ -154,15 +151,16 @@ export function MyWorkFilterBar({
   const urgencyOptions = workGroupKeys
     .filter((key) => (groups ? groups[key].total > 0 : false) || selectedUrgencies.includes(key))
     .map((key) => ({ value: key, label: groupTitle(key, scope) }));
-  const showKindFilter = selectedKinds.length > 0 || ((!isLoaded || total > 0) && kindOptions.length > 1);
+  // A queue of one item has nothing to narrow down, so the kind filter appears once there is more than one.
+  const showKindFilter = selectedKinds.length > 0 || ((!isLoaded || total > 1) && kindOptions.length > 1);
   const showUrgencyFilter =
     urgencyOptions.length > 1
     || selectedUrgencies.length > 0
     || (canManageTeam && urgencyOptions.length > 0);
   const showCount = visibleTotal > 0 || scope !== "mine" || hasFilters;
-  const countNode = isLoaded && asOf && showCount ? (
+  const countNode = isLoaded && showCount ? (
     <Text type="supporting" color="secondary" hasTabularNumbers>
-      {visibleTotal} {visibleTotal === 1 ? "item" : "items"} · As of <DateText value={asOf} withTime />
+      {visibleTotal} {visibleTotal === 1 ? "item" : "items"}
     </Text>
   ) : undefined;
 

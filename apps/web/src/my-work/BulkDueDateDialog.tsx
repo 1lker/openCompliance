@@ -87,7 +87,7 @@ export default function BulkDueDateDialog({
   }
 
   const subtitle = items.length < totalSelectedCount
-    ? `${items.length} of ${totalSelectedCount} selected items allow moving due dates`
+    ? `${items.length} of ${totalSelectedCount} selected items can be moved`
     : items.length === 1
       ? items[0]!.title
       : `${itemCount(items.length)} selected`;
@@ -116,7 +116,6 @@ export default function BulkDueDateDialog({
       <BulkSkippedList items={skippedEntries} />
       <DateField
         label="New due date (UTC)"
-        description="Today or later."
         value={dueOn}
         onChange={setDueOn}
         isDisabled={busy}
