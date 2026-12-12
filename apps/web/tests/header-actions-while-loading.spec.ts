@@ -245,21 +245,21 @@ test("closed drawers on Frameworks, Controls and Policies add no busy or status 
 
   await page.goto("/frameworks");
   await expect(page.getByRole("table")).toBeVisible();
-  await expectClean(["2 frameworks"]);
+  await expectClean(["2 frameworks, 1 active"]);
 
   await pageHeader(page).getByRole("button", { name: "Add starter controls", exact: true }).click();
   const starterDrawer = page.getByRole("dialog", { name: "Add starter controls", exact: true });
   await expect(starterDrawer.getByRole("group", { name: "Frameworks" })).toBeVisible();
   await starterDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(starterDrawer).toBeHidden();
-  await expectClean(["2 frameworks"]);
+  await expectClean(["2 frameworks, 1 active"]);
 
   await pageHeader(page).getByRole("button", { name: "Import custom pack", exact: true }).click();
   const importDrawer = page.getByRole("dialog", { name: "Import custom pack", exact: true });
   await expect(importDrawer).toBeVisible();
   await importDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(importDrawer).toBeHidden();
-  await expectClean(["2 frameworks"]);
+  await expectClean(["2 frameworks, 1 active"]);
 
   const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
   await nav.getByRole("link", { name: "Controls", exact: true }).click();
