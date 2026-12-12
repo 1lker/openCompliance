@@ -254,7 +254,7 @@ async function mountWorld(page: Page, world: World, access: WorkspaceAccess) {
         return {
           id: fu.id,
           prompt: fu.message ?? "",
-          status: turn === "resolved" ? "resolved" : turn === "waiting_on_reviewer" ? "responded" : "open",
+          turnState: turn,
           authorMemberId: fu.authorMemberId,
           author: fu.author,
           recordedAt: fu.recordedAt,
@@ -662,6 +662,7 @@ test(
       await threadRegion.getByRole("combobox", { name: /^Attach evidence document/ }).click();
       await opPage.getByRole("option", { name: /SOC 2 Change Ticket Log/ }).click();
       await threadRegion.getByRole("button", { name: "Send response", exact: true }).click();
+      await expect(threadRegion).toContainText("Approved under emergency ticket CHG-42; sign-off log attached.");
 
       // Post a second operator reply so chronological ordering is proved across >= 2 replies.
       await threadRegion.getByLabel("Operator response").fill("Second clarification: deployment log verified by SRE.");
@@ -721,6 +722,14 @@ test(
     const redactedDigest = `sha256:${"c".repeat(64)}`;
     const withdrawnDigest = `sha256:${"d".repeat(64)}`;
     const liveDigest = `sha256:${"e".repeat(64)}`;
+    const redactionSummary = {
+      id: "red-1",
+      originalDigest: digestA,
+      redactedDigest,
+      redactedFields: ["repository"],
+      reason: "Mask internal repository name.",
+      createdAt: "2026-06-20T10:00:00Z",
+    };
 
     await page.route("**/api/session", (route) => {
       sessionChecks += 1;
@@ -802,13 +811,13 @@ test(
             {
               kind: "check",
               checkId: "chk-redacted",
-              evidenceRevisionDigest: redactedDigest,
+              evidenceRevisionDigest: digestA,
               title: "Redacted change review",
               status: "passed",
               repository: "redacted",
               checkedAt: "2026-03-14T10:15:00Z",
               redacted: true,
-              redactedFields: ["repository"],
+              redaction: redactionSummary,
               originalDigest: digestA,
             },
             {
@@ -848,7 +857,7 @@ test(
             evidenceRevisionDigest: redactedDigest,
             originalDigest: digestA,
             redacted: true,
-            redactedFields: ["repository"],
+            redaction: redactionSummary,
             captureDigest: null,
             evidence: { ...sharedCheck, id: "chk-redacted", title: "Redacted change review", repository: "[REDACTED]" },
             exception: null,
@@ -877,7 +886,8 @@ test(
     // 2. Direct URL to withdrawn shared check makes zero /api/checks/* or /revisions/ calls and shows inline refusal.
     const revCallsBeforeWithdrawn = revisionRequests.length;
     await page.goto("/evidence?check=chk-withdrawn");
-    await expect(page.getByText(/Access withdrawn/i)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Withdrawn check" })).toBeVisible();
+    await expect(page.getByText(/Reviewer access to this record has ended/i)).toBeVisible();
     expect(legacyCheckRequests).toEqual([]);
     expect(revisionRequests.slice(revCallsBeforeWithdrawn).some((p) => p.includes("chk-withdrawn"))).toBe(false);
 
@@ -1041,7 +1051,8 @@ test(
     // 2. HTTP 500 on engagement detail renders PageFailure instead of empty "No checks yet".
     failDetails = true;
     await page.goto("/evidence");
-    await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+    await expect(page.getByText("Could not load shared checks")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
     await expect(page.getByText("No checks yet")).toHaveCount(0);
   },
 );

@@ -10082,10 +10082,16 @@ export interface components {
             createdByMemberId: string;
             /**
              * Format: int64
-             * @description Selected items whose latest disposition is `follow_up_requested` or `exception_noted`.
+             * @description Available selected items whose latest disposition is `follow_up_requested` or `exception_noted`.
              *     Left out of the handoff export, which keeps its format.
              */
             flaggedItems?: number | null;
+            /**
+             * Format: int64
+             * @description Available selected items with a recorded disposition (`accepted + flagged`), matching
+             *     `ReviewSummary`. Left out of the handoff export, which keeps its format.
+             */
+            reviewedItems?: number | null;
             frameworkPack?: null | components["schemas"]["FrameworkPackRef"];
             id: string;
             /** @description Who invited the current member, when the current member is on the audit team. */
@@ -15641,7 +15647,7 @@ export interface components {
             recordedAt: string;
             /** Format: int64 */
             responseCount: number;
-            status: components["schemas"]["EngagementFollowUpStatus"];
+            turnState: components["schemas"]["FollowUpTurnState"];
         };
         EngagementCheckReview: {
             disposition?: null | components["schemas"]["EngagementCheckDisposition"];
@@ -15686,7 +15692,6 @@ export interface components {
             restrictedExportClasses: components["schemas"]["RestrictedExportClass"][];
         };
         /** @enum {string} */
-        EngagementFollowUpStatus: "open" | "responded" | "resolved";
         /** @description Framework readiness figure attached to an engagement detail for operators. */
         EngagementFrameworkReadiness: {
             figure: components["schemas"]["ReadinessFigure"];
@@ -16926,9 +16931,15 @@ export interface components {
         FalsePositiveState: "pending" | "confirmed" | "rejected";
         FeedbackDocumentAttachment: {
             contentType: string;
+            digest?: string | null;
             documentId: string;
+            file?: string | null;
             fileName: string;
+            originalDigest?: string | null;
             redacted?: boolean;
+            redactedDigest?: string | null;
+            redactedFields?: string[];
+            redaction?: null | components["schemas"]["RedactionSummary"];
             redactionMissing?: boolean;
             /** Format: int64 */
             sizeBytes: number;
@@ -16937,6 +16948,9 @@ export interface components {
             tombstonedAt?: string | null;
             /** Format: int32 */
             version: number;
+            withdrawn?: boolean;
+            withheld?: boolean;
+            withheldReason?: string | null;
         };
         FeedbackDocumentAttachmentInput: {
             documentId: string;
@@ -31323,7 +31337,7 @@ export interface components {
          *     contain 1..=2000 non-whitespace characters.
          */
         WithdrawDocumentVersionRequest: components["schemas"]["EngagementActor"] & {
-            reason?: string | null;
+            reason: string;
         };
         WithdrawRiskAcceptance: {
             memberId: string;

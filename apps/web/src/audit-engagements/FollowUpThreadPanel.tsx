@@ -14,7 +14,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { WorkspaceAccess } from "../api";
 import { formatBytes, listDocuments, type EvidenceDocument } from "../evidence-documents/transport";
 import { sameMemberScope } from "../shared/access";
-import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
+import { isAuthError, isNotFoundError, isRecordLevelForbiddenError, type ApiError } from "../shared/apiError";
+import { SEARCH_DEBOUNCE_MS } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { useActionToast } from "../ui/feedback";
@@ -80,7 +81,11 @@ export function FeedbackAttachments({
         </Text>
       )}
       {attachment && (
-        attachment.tombstonedAt ? (
+        attachment.withdrawn ? (
+          <Text type="supporting" color="secondary">
+            Attached document access withdrawn.
+          </Text>
+        ) : attachment.tombstonedAt ? (
           <Text type="supporting" color="secondary">
             Attached document tombstoned under retention.
           </Text>
@@ -154,7 +159,14 @@ export function FollowUpThreadPanel({
   const [replyNote, setReplyNote] = useState("");
   const [sourceReference, setSourceReference] = useState("");
   const [selectedAttachmentKey, setSelectedAttachmentKey] = useState(NO_ATTACHMENT_VALUE);
+  const [selectedDoc, setSelectedDoc] = useState<EvidenceDocument | null>(null);
   const [attachableDocs, setAttachableDocs] = useState<EvidenceDocument[]>([]);
+  const [docSearch, setDocSearch] = useState("");
+  const [committedDocSearch, setCommittedDocSearch] = useState("");
+  const [docNextBefore, setDocNextBefore] = useState<string | null>(null);
+  const [loadingMoreDocs, setLoadingMoreDocs] = useState(false);
+  const [docsError, setDocsError] = useState("");
+  const [docsReloadKey, setDocsReloadKey] = useState(0);
   const [replyBusy, setReplyBusy] = useState(false);
   const [replyError, setReplyError] = useState("");
 
@@ -196,6 +208,10 @@ export function FollowUpThreadPanel({
       setReplyNote("");
       setSourceReference("");
       setSelectedAttachmentKey(NO_ATTACHMENT_VALUE);
+      setSelectedDoc(null);
+      setDocSearch("");
+      setCommittedDocSearch("");
+      setDocsError("");
       setReplyError("");
       setResolutionNote("");
       setResolveError("");
@@ -224,30 +240,98 @@ export function FollowUpThreadPanel({
   }, [engagement, followUpId, isCompletedOnServer, isRevoked]);
 
   useEffect(() => {
+    const trimmed = docSearch.trim();
+    if (trimmed === committedDocSearch) return undefined;
+    const timer = window.setTimeout(() => setCommittedDocSearch(trimmed), SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [committedDocSearch, docSearch]);
+
+  const docsControllerRef = useRef<AbortController | null>(null);
+  const onAuthFailureRef = useRef(onAuthFailure);
+  onAuthFailureRef.current = onAuthFailure;
+
+  useEffect(() => {
     if (access.role !== "operator" || !isActiveEngagement || thread?.resolved) {
       return undefined;
     }
+    docsControllerRef.current?.abort();
     const controller = new AbortController();
-    void listDocuments({ search: "", classification: null }, null, controller.signal).then(
+    docsControllerRef.current = controller;
+    setDocsError("");
+    void listDocuments(
+      { search: committedDocSearch, classification: null },
+      null,
+      withRequestTimeout(controller.signal),
+    ).then(
       (page) => {
-        if (controller.signal.aborted || !sameMemberScope(page.access, access)) return;
+        if (controller.signal.aborted) return;
+        if (!sameMemberScope(page.access, access)) {
+          onAuthFailureRef.current();
+          return;
+        }
         setAttachableDocs(page.documents.filter((doc) => !doc.currentVersion.tombstonedAt));
+        setDocNextBefore(page.nextBefore ?? null);
       },
-      () => {
-        // Optional picker: operators can still post responses and references if documents fail to load.
+      (failure: unknown) => {
+        if (controller.signal.aborted) return;
+        if (isAuthError(failure)) {
+          onAuthFailureRef.current(failure);
+          return;
+        }
+        setDocsError("Could not load evidence documents. You can still send a response or retry.");
       },
     );
     return () => controller.abort();
-  }, [access, isActiveEngagement, thread?.resolved]);
+  }, [access, committedDocSearch, docsReloadKey, isActiveEngagement, thread?.resolved]);
+
+  async function loadMoreDocs() {
+    if (!docNextBefore || loadingMoreDocs) return;
+    setLoadingMoreDocs(true);
+    setDocsError("");
+    const controller = new AbortController();
+    docsControllerRef.current = controller;
+    try {
+      const page = await listDocuments(
+        { search: committedDocSearch, classification: null },
+        docNextBefore,
+        withRequestTimeout(controller.signal),
+      );
+      if (controller.signal.aborted) return;
+      if (!sameMemberScope(page.access, access)) {
+        onAuthFailureRef.current();
+        return;
+      }
+      setAttachableDocs((prev) => {
+        const seen = new Set(prev.map((doc) => doc.id));
+        const extra = page.documents.filter((doc) => !doc.currentVersion.tombstonedAt && !seen.has(doc.id));
+        return [...prev, ...extra];
+      });
+      setDocNextBefore(page.nextBefore ?? null);
+    } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
+      if (isAuthError(failure)) {
+        onAuthFailureRef.current(failure);
+        return;
+      }
+      setDocsError("Could not load additional evidence documents.");
+    } finally {
+      if (!controller.signal.aborted) setLoadingMoreDocs(false);
+    }
+  }
+
+  const allKnownDocs = useMemo(() => {
+    if (!selectedDoc || attachableDocs.some((doc) => doc.id === selectedDoc.id)) return attachableDocs;
+    return [selectedDoc, ...attachableDocs];
+  }, [attachableDocs, selectedDoc]);
 
   const selectedAttachment = useMemo(() => {
     if (selectedAttachmentKey === NO_ATTACHMENT_VALUE) return undefined;
-    const match = attachableDocs.find(
+    const match = allKnownDocs.find(
       (doc) => `${doc.id}:${doc.currentVersion.version}` === selectedAttachmentKey,
     );
     if (!match) return undefined;
     return { documentId: match.id, version: match.currentVersion.version };
-  }, [attachableDocs, selectedAttachmentKey]);
+  }, [allKnownDocs, selectedAttachmentKey]);
 
   const replyKey = useMemo(
     () =>
@@ -309,12 +393,21 @@ export function FollowUpThreadPanel({
       setReplyNote("");
       setSourceReference("");
       setSelectedAttachmentKey(NO_ATTACHMENT_VALUE);
+      setSelectedDoc(null);
       setReplyRetired(true);
       toast.done("Response sent.");
       onFeedbackCommitted();
       refreshThread();
     } catch (failure: unknown) {
       if (signal.aborted) return;
+      if (isRecordLevelForbiddenError(failure)) {
+        setReplyError(
+          failure.code === "audit_record_withdrawn"
+            ? "Access to this record has been withdrawn."
+            : "This engagement requires a redacted copy before replying.",
+        );
+        return;
+      }
       if (isAuthError(failure)) {
         onAuthFailure(failure);
         return;
@@ -443,12 +536,12 @@ export function FollowUpThreadPanel({
   const attachmentOptions = useMemo(
     () => [
       { value: NO_ATTACHMENT_VALUE, label: "No attachment" },
-      ...attachableDocs.map((doc) => ({
+      ...allKnownDocs.map((doc) => ({
         value: `${doc.id}:${doc.currentVersion.version}`,
         label: `${doc.title} (v${doc.currentVersion.version} · ${doc.currentVersion.fileName})`,
       })),
     ],
-    [attachableDocs],
+    [allKnownDocs],
   );
 
   return (
@@ -585,15 +678,53 @@ export function FollowUpThreadPanel({
                     isOptional
                     isDisabled={replyBusy}
                   />
-                  {attachableDocs.length > 0 && (
+                  {docsError && (
+                    <PageFailure
+                      kind="load"
+                      title={docsError}
+                      onRetry={() => setDocsReloadKey((value) => value + 1)}
+                    />
+                  )}
+                  {(docNextBefore !== null || docSearch.length > 0) && (
+                    <TextInput
+                      label="Search evidence documents"
+                      type="search"
+                      placeholder="Filter documents by title"
+                      value={docSearch}
+                      onChange={setDocSearch}
+                      hasClear
+                      isOptional
+                      isDisabled={replyBusy}
+                    />
+                  )}
+                  {(allKnownDocs.length > 0 || committedDocSearch.length > 0) && (
                     <Selector
                       label="Attach evidence document"
                       value={selectedAttachmentKey}
-                      onChange={(next) => setSelectedAttachmentKey(next ?? NO_ATTACHMENT_VALUE)}
+                      onChange={(next) => {
+                        const key = next ?? NO_ATTACHMENT_VALUE;
+                        setSelectedAttachmentKey(key);
+                        setSelectedDoc(
+                          key === NO_ATTACHMENT_VALUE
+                            ? null
+                            : (allKnownDocs.find((doc) => `${doc.id}:${doc.currentVersion.version}` === key) ?? null),
+                        );
+                      }}
                       options={attachmentOptions}
                       isOptional
                       isDisabled={replyBusy}
                     />
+                  )}
+                  {docNextBefore !== null && (
+                    <Actions stretchBelow="narrow">
+                      <Button
+                        label="Load more documents"
+                        variant="ghost"
+                        isLoading={loadingMoreDocs}
+                        isDisabled={replyBusy}
+                        onClick={() => void loadMoreDocs()}
+                      />
+                    </Actions>
                   )}
                   <Actions stretchBelow="narrow">
                     <Button

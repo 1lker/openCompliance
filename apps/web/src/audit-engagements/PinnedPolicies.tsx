@@ -16,7 +16,6 @@ export default function PinnedPolicies({
   onInspect,
 }: {
   items: readonly SelectedPolicy[];
-  pointInTime?: boolean;
   headingLevel?: 2 | 3;
   dispositions?: ReadonlyMap<string, TargetDispositionSummary>;
   activePolicy?: { policyId: string; revision: number } | null;

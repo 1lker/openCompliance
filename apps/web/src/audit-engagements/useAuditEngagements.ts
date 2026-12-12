@@ -30,6 +30,7 @@ export function useAuditEngagements({
   const [loadedAt, setLoadedAt] = useState<string>();
   const [loading, setLoading] = useState(true);
   const [loadingPage, setLoadingPage] = useState(false);
+  const [fetchedFiltersKey, setFetchedFiltersKey] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
   const [unavailableForRole, setUnavailableForRole] = useState(access.role === "tester");
   const [errorMessage, setErrorMessage] = useState("");
@@ -48,6 +49,7 @@ export function useAuditEngagements({
   onAfterChangeRef.current = onAfterChange;
   const filterQ = filters?.q?.trim() || undefined;
   const filterState = filters?.state || undefined;
+  const currentFiltersKey = JSON.stringify({ q: filterQ ?? "", state: filterState ?? "" });
   const prevEffectDepsRef = useRef<{
     access: WorkspaceAccess;
     attempt: number;
@@ -66,6 +68,7 @@ export function useAuditEngagements({
     setCursors([]);
     setNextAfter(null);
     setLoadedAt(undefined);
+    setFetchedFiltersKey(null);
     setLoadingPage(false);
     setStale(false);
     setErrorMessage("");
@@ -130,6 +133,7 @@ export function useAuditEngagements({
         setEngagements(pageData.engagements);
         setNextAfter(pageData.nextAfter ?? null);
         setLoadedAt(new Date().toISOString());
+        setFetchedFiltersKey(currentFiltersKey);
         setLoading(false);
         setLoadingPage(false);
         setErrorMessage("");
@@ -162,7 +166,7 @@ export function useAuditEngagements({
         }
       },
     );
-  }, [access, clearListState, filterQ, filterState, handleAuthFailure]);
+  }, [access, clearListState, currentFiltersKey, filterQ, filterState, handleAuthFailure]);
 
   useEffect(() => {
     const prev = prevEffectDepsRef.current;
@@ -249,6 +253,7 @@ export function useAuditEngagements({
 
   const page = cursors.length + 1;
   const hasMore = nextAfter !== null;
+  const filtersPending = Boolean(loadedAt && (loadingPage || fetchedFiltersKey !== currentFiltersKey));
 
   const goToPage = useCallback((target: number) => {
     if (loadingPage) return;
@@ -268,6 +273,7 @@ export function useAuditEngagements({
     loadedAt,
     loading,
     loadingPage,
+    filtersPending,
     stale,
     unavailableForRole,
     errorMessage,

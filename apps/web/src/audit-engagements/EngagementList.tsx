@@ -11,7 +11,7 @@ import { isOpenEnded, NO_END_DATE } from "../ui/format";
 import { ContentStack, InlineFacts, InlineRow, RegisterTable, TightStack } from "../ui/layout";
 import { assuranceLabel, isAuditTypeStated } from "./assurance";
 import { EngagementLifecycleState } from "./EngagementStates";
-import { engagementHref, lastIncludedDay } from "./helpers";
+import { dayBefore, engagementHref } from "./helpers";
 import type { AuditEngagement } from "./types";
 
 /** The audit team as people counts, with removals kept visible: `2 reviewers · 1 removed`. */
@@ -57,14 +57,17 @@ export function AccessWindowText({ engagement }: { engagement: AuditEngagement }
 function EngagementPeriodText({ engagement }: { engagement: AuditEngagement }) {
   return engagement.asOfOn
     ? <>As of <CalendarDate value={engagement.asOfOn} /></>
-    : <><CalendarDate value={engagement.periodFrom} /> – <CalendarDate value={lastIncludedDay(engagement.periodUntil)} /></>;
+    : <><CalendarDate value={engagement.periodFrom} /> – <CalendarDate value={dayBefore(engagement.periodUntil)} /></>;
 }
 
 function reviewProgressPrimary(engagement: AuditEngagement): string {
   if (engagement.reviewItems === 0) return "No items";
-  const reviewed = Math.max(0, engagement.reviewItems - engagement.itemsToReview);
+  const reviewed = engagement.reviewedItems ?? Math.max(0, engagement.reviewItems - engagement.itemsToReview);
+  const total = engagement.reviewedItems !== undefined
+    ? reviewed + engagement.itemsToReview
+    : engagement.reviewItems;
   const flagged = engagement.flaggedItems ?? 0;
-  const base = `${reviewed} of ${engagement.reviewItems} reviewed`;
+  const base = `${reviewed} of ${total} reviewed`;
   return flagged > 0 ? `${base} · ${flagged} flagged` : base;
 }
 

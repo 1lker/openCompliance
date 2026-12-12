@@ -9,14 +9,14 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
+import { FollowUpTurnStateText } from "../audit-engagements/FollowUpThreadPanel";
 import { engagementHref } from "../audit-engagements/helpers";
 import { pinnedCheckEngagementHref } from "../audit-engagements/reviewerRunLinks";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { TEXT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
-import { Actions, ContentStack, Facts, InlineFacts, InlineRow, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, IndentedRow, InlineFacts, InlineRow, Rows, TightStack } from "../ui/layout";
 import { DispositionText } from "../ui/status/DispositionText";
-import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { dispositionChoices, nextAttempt } from "./selectors";
@@ -189,37 +189,42 @@ export function DispositionSection({
                   {!entry.disposition && !entry.matchesCurrentRevision && (
                     <Text type="supporting" color="secondary">Recorded on an earlier revision</Text>
                   )}
-                  {entry.followUps.map((followUp) => {
-                    const detail = followUp.status === "open"
-                      ? "Waiting on operator"
-                      : followUp.status === "responded"
-                        ? "Waiting on reviewer"
-                        : undefined;
-                    return (
-                      <TightStack key={followUp.id}>
-                        <InlineRow justify="between" vAlign="center">
-                          <InlineFacts
-                            items={[
-                              <LifecycleText kind="follow_up" state={followUp.status} detail={detail} />,
-                              people(followUp.author),
-                              <CheckTimestamp value={followUp.recordedAt} />,
-                            ]}
+                  {entry.followUps.length > 0 && (
+                    <IndentedRow>
+                      <Rows kind="log" aria-label={`Follow-ups in ${entry.engagementTitle}`}>
+                        {entry.followUps.map((followUp) => (
+                          <ListItem
+                            key={followUp.id}
+                            align="start"
+                            label={<FollowUpTurnStateText state={followUp.turnState} />}
+                            description={
+                              <TightStack>
+                                <InlineFacts
+                                  items={[
+                                    people(followUp.author),
+                                    <CheckTimestamp value={followUp.recordedAt} />,
+                                  ]}
+                                />
+                                {followUp.prompt && <WrittenText>{followUp.prompt}</WrittenText>}
+                              </TightStack>
+                            }
+                            endContent={
+                              <Link
+                                href={engagementHref({
+                                  engagementId: entry.engagementId,
+                                  section: "feedback",
+                                  followUpId: followUp.id,
+                                })}
+                                hasUnderline
+                              >
+                                {followUp.turnState === "waiting_on_operator" ? "Respond in engagement" : "Open thread"}
+                              </Link>
+                            }
                           />
-                          <Link
-                            href={engagementHref({
-                              engagementId: entry.engagementId,
-                              section: "feedback",
-                              followUpId: followUp.id,
-                            })}
-                            hasUnderline
-                          >
-                            {followUp.status === "open" ? "Respond in engagement" : "Open thread"}
-                          </Link>
-                        </InlineRow>
-                        {followUp.prompt && <WrittenText>{followUp.prompt}</WrittenText>}
-                      </TightStack>
-                    );
-                  })}
+                        ))}
+                      </Rows>
+                    </IndentedRow>
+                  )}
                 </TightStack>
               }
             />

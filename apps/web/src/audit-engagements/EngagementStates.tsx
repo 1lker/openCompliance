@@ -3,7 +3,7 @@ import { DateText } from "../ui/DateText";
 import { PageFailure } from "../ui/layout";
 import { DueText, TimeNoteText } from "../ui/status/DueText";
 import { lifecycleEntry, LifecycleText } from "../ui/status/LifecycleText";
-import { lastIncludedDay } from "./helpers";
+import { dayBefore } from "./helpers";
 import type { AuditEngagement, GoverningDateKind, PeriodState, RecordPeriod } from "./types";
 
 type StatedEngagement = Pick<AuditEngagement, "state" | "accessStartsOn" | "revokedAt">;
@@ -44,7 +44,7 @@ export function EngagementPeriodState({ state, periodUntil, asOfOn }: {
   asOfOn?: string;
 }) {
   if (asOfOn) return <DueText date={asOfOn} state="none" prefix="As of" />;
-  if (state === "ended") return <DueText date={lastIncludedDay(periodUntil)} state="period_ended" />;
+  if (state === "ended") return <DueText date={dayBefore(periodUntil)} state="period_ended" />;
   if (state === "not_started") return <TimeNoteText note="period_not_started" />;
   return null;
 }

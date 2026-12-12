@@ -284,6 +284,7 @@ export function isAuditEngagement(value: unknown): value is AuditEngagement {
     && isNonNegativeSafeInteger(value.itemsToReview)
     && (value.openFollowUps === undefined || value.openFollowUps === null || isNonNegativeSafeInteger(value.openFollowUps))
     && (value.answeredFollowUps === undefined || value.answeredFollowUps === null || isNonNegativeSafeInteger(value.answeredFollowUps))
+    && (value.reviewedItems === undefined || value.reviewedItems === null || isNonNegativeSafeInteger(value.reviewedItems))
     && (value.flaggedItems === undefined || value.flaggedItems === null || isNonNegativeSafeInteger(value.flaggedItems))
     && isNullableString(value.invitedByDisplayName)
     && (value.createdByDisplayName === undefined || isNullableString(value.createdByDisplayName))
@@ -357,8 +358,17 @@ export function isFeedbackDocumentAttachment(value: unknown): value is FeedbackD
     && typeof value.fileName === "string"
     && typeof value.contentType === "string"
     && isNonNegativeSafeInteger(value.sizeBytes)
+    && (value.digest === undefined || value.digest === null || typeof value.digest === "string")
+    && (value.originalDigest === undefined || value.originalDigest === null || typeof value.originalDigest === "string")
+    && (value.redactedDigest === undefined || value.redactedDigest === null || typeof value.redactedDigest === "string")
+    && (value.redactedFields === undefined || isStringArray(value.redactedFields))
+    && (value.redaction === undefined || value.redaction === null || isRedactionSummary(value.redaction))
     && (value.redacted === undefined || typeof value.redacted === "boolean")
     && (value.redactionMissing === undefined || typeof value.redactionMissing === "boolean")
+    && (value.withdrawn === undefined || typeof value.withdrawn === "boolean")
+    && (value.withheld === undefined || typeof value.withheld === "boolean")
+    && (value.withheldReason === undefined || value.withheldReason === null || typeof value.withheldReason === "string")
+    && (value.file === undefined || value.file === null || typeof value.file === "string")
     && (value.tombstonedAt === undefined || value.tombstonedAt === null || isTimestamp(value.tombstonedAt));
 }
 
@@ -384,10 +394,10 @@ export function auditFeedbackAttachmentHref(engagementId: string, feedbackId: st
   return `/api/audit-engagements/${encodeURIComponent(engagementId)}/feedback/${encodeURIComponent(feedbackId)}/attachment`;
 }
 
-/** Converts an API half-open exclusive `periodUntil` date to the last included calendar day. */
-export function lastIncludedDay(periodUntil: string): string {
-  if (!isValidIsoDate(periodUntil)) return periodUntil;
-  const [y, m, d] = periodUntil.split("-").map(Number) as [number, number, number];
+/** The UTC day before an ISO date, converting an exclusive `periodUntil` to the last included calendar day. */
+export function dayBefore(date: string): string {
+  if (!isValidIsoDate(date)) return date;
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
   return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
 }
 

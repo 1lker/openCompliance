@@ -1,11 +1,13 @@
+import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { FollowUpTurnStateText } from "../audit-engagements/FollowUpThreadPanel";
 import {
   engagementHref,
   feedbackSelectionKey,
@@ -32,31 +34,35 @@ import {
 import type {
   AuditCheckEvidence,
   AuditEngagement,
+  AuditFeedbackEvent,
   FollowUpTurnState,
   PinnedSelection,
 } from "../audit-engagements/types";
 import { ControlScopeError } from "../controls/transport";
-import { isTransientFailure } from "../data/queryClient";
 import { myWorkKeys } from "../my-work/queries";
 import { hrefForViewSearch } from "../routes/paths";
 import { sameMemberScope, sessionScopeKey } from "../shared/access";
-import { isAuthError, isNotFoundError } from "../shared/apiError";
+import { isAuthError, isNotFoundError, isRecordLevelForbiddenError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useRecordTitle } from "../ui/documentTitle";
 import {
   ContentStack,
   InlineFacts,
   InlineRow,
+  ItemLines,
   Page,
   PageFailure,
+  RegisterTable,
   Rows,
   SplitView,
   TightStack,
 } from "../ui/layout";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { Region } from "../ui/Region";
+import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { DispositionText } from "../ui/status/DispositionText";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import { WrittenText } from "../ui/WrittenText";
 import { views } from "../workspace-nav";
 import { CheckDetailPending, WorkspacePending } from "../WorkspaceFeedback";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -74,6 +80,11 @@ type SharedCheckItem = {
   selection: PinnedCheckSelection;
   disposition?: TargetDispositionSummary;
   followUps: SharedCheckFollowUp[];
+};
+
+type LoadedSharedChecks = {
+  items: SharedCheckItem[];
+  failedCount: number;
 };
 
 function isOpenForReviewer(engagement: AuditEngagement): boolean {
@@ -106,20 +117,53 @@ async function listAllOpenReviewerEngagements(
   return engagements;
 }
 
+async function listAllEngagementFeedback(
+  engagementId: string,
+  access: WorkspaceAccess,
+  signal: AbortSignal,
+): Promise<{ entries: AuditFeedbackEvent[]; followUpStates: Record<string, FollowUpTurnState> }> {
+  const entries: AuditFeedbackEvent[] = [];
+  const followUpStates: Record<string, FollowUpTurnState> = {};
+  const seenIds = new Set<string>();
+  const seenCursors = new Set<string>();
+  let before: string | undefined;
+
+  while (true) {
+    const page = await listAuditEngagementFeedback(engagementId, before, withRequestTimeout(signal));
+    if (!sameMemberScope(page.access, access)) throw new ControlScopeError();
+    for (const entry of page.entries) {
+      if (seenIds.has(entry.id)) continue;
+      seenIds.add(entry.id);
+      entries.push(entry);
+    }
+    if (page.followUpStates) {
+      for (const [id, state] of Object.entries(page.followUpStates)) {
+        if (!(id in followUpStates)) followUpStates[id] = state;
+      }
+    }
+    const next = page.nextBefore ?? undefined;
+    if (!next || seenCursors.has(next)) break;
+    seenCursors.add(next);
+    before = next;
+  }
+
+  return { entries, followUpStates };
+}
+
 async function loadSharedChecks(
   access: WorkspaceAccess,
   signal: AbortSignal,
-): Promise<SharedCheckItem[]> {
+): Promise<LoadedSharedChecks> {
   const engagements = await listAllOpenReviewerEngagements(access, signal);
-  if (engagements.length === 0) return [];
+  if (engagements.length === 0) return { items: [], failedCount: 0 };
 
   const settled = await Promise.allSettled(
     engagements.map(async (engagement) => {
       const [detail, feedback] = await Promise.all([
         getAuditEngagement(engagement.id, withRequestTimeout(signal)),
-        listAuditEngagementFeedback(engagement.id, undefined, withRequestTimeout(signal)),
+        listAllEngagementFeedback(engagement.id, access, signal),
       ]);
-      if (!sameMemberScope(detail.access, access) || !sameMemberScope(feedback.access, access)) {
+      if (!sameMemberScope(detail.access, access)) {
         throw new ControlScopeError();
       }
       return { detail, feedback };
@@ -127,27 +171,33 @@ async function loadSharedChecks(
   );
   signal.throwIfAborted();
 
-  let firstTransient: unknown;
+  let firstError: unknown;
+  let failedCount = 0;
   let fulfilled = 0;
   const items: SharedCheckItem[] = [];
 
   for (const result of settled) {
     if (result.status === "rejected") {
-      if (isAuthError(result.reason) || result.reason instanceof ControlScopeError) {
+      if (
+        result.reason instanceof ControlScopeError
+        || (isAuthError(result.reason) && !isRecordLevelForbiddenError(result.reason))
+      ) {
         throw result.reason;
       }
-      if (firstTransient === undefined && isTransientFailure(result.reason)) {
-        firstTransient = result.reason;
+      if (isNotFoundError(result.reason)) {
+        continue;
       }
+      failedCount += 1;
+      if (firstError === undefined) firstError = result.reason;
       continue;
     }
     fulfilled += 1;
     const { detail, feedback } = result.value;
     if (!isOpenForReviewer(detail.engagement)) continue;
     const dispositions = latestDispositionsByTarget(feedback.entries);
-    const statesById = feedback.followUpStates ?? {};
+    const statesById = feedback.followUpStates;
     for (const selection of detail.selections) {
-      if (selection.kind !== "check" || !isReviewerInspectableSelection(selection)) continue;
+      if (selection.kind !== "check") continue;
       const targetKey = feedbackSelectionKey(selection);
       const followUps = followUpsForTarget(feedback.entries, selection).map((entry) => ({
         ...entry,
@@ -169,8 +219,40 @@ async function loadSharedChecks(
     }
   }
 
-  if (fulfilled === 0 && firstTransient !== undefined) throw firstTransient;
-  return items;
+  if (fulfilled === 0 && firstError !== undefined) throw firstError;
+  return { items, failedCount };
+}
+
+function checkSelectionStatus(selection: PinnedCheckSelection) {
+  if (selection.withdrawnAt) return <LifecycleText kind="retention" state="withdrawn" />;
+  if (selection.redactionMissing) return <LifecycleText kind="retention" state="restricted_export" />;
+  if (selection.tombstonedAt && !selection.redacted) return <LifecycleText kind="retention" state="tombstoned" />;
+  if (selection.status) return <CheckResultBadge result={selection.status} />;
+  return null;
+}
+
+function rowFollowUpSummary(followUps: readonly SharedCheckFollowUp[]): string | null {
+  const open = followUps.filter((fu) => fu.turnState !== "resolved");
+  if (open.length === 0) return null;
+  const answered = open.filter((fu) => fu.turnState === "waiting_on_reviewer").length;
+  const waitingOp = open.length - answered;
+  const parts: string[] = [];
+  if (answered > 0) {
+    parts.push(answered === 1 ? "1 answered follow-up" : `${answered} answered follow-ups`);
+  }
+  if (waitingOp > 0) {
+    parts.push(waitingOp === 1 ? "1 follow-up awaiting operator" : `${waitingOp} follow-ups awaiting operator`);
+  }
+  return parts.join(" · ");
+}
+
+function checkLoadErrorText(error: unknown): string {
+  if (isRecordLevelForbiddenError(error)) {
+    return error.code === "audit_record_withdrawn"
+      ? "Access to this record has been withdrawn."
+      : "This engagement restricts connector check receipts to redacted derivatives, and no redacted derivative is available for this check yet.";
+  }
+  return "Could not load this shared check revision.";
 }
 
 /**
@@ -190,6 +272,7 @@ export default function ReviewerSharedEvidence({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const queryClient = useQueryClient();
+  const [selectedKey, setSelectedKey] = useState<string | undefined>(undefined);
   const [feedbackDrawer, setFeedbackDrawer] = useState<FeedbackDrawerKind>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -209,20 +292,32 @@ export default function ReviewerSharedEvidence({
     const error = sharedQuery.error;
     if (!error) return;
     if (error instanceof ControlScopeError) onAccessChangeRef.current();
-    else if (isAuthError(error)) onAccessChangeRef.current(error);
+    else if (isAuthError(error) && !isRecordLevelForbiddenError(error)) onAccessChangeRef.current(error);
   }, [sharedQuery.error]);
 
-  const items = sharedQuery.data ?? [];
+  const items = useMemo(() => sharedQuery.data?.items ?? [], [sharedQuery.data?.items]);
+  const failedCount = sharedQuery.data?.failedCount ?? 0;
 
   const activeItem = useMemo(() => {
     if (items.length === 0) return undefined;
     if (requestedCheckId) {
+      if (selectedKey) {
+        const pinnedMatch = items.find(
+          (item) => item.key === selectedKey && item.selection.checkId === requestedCheckId,
+        );
+        if (pinnedMatch) return pinnedMatch;
+      }
       return items.find((item) => item.selection.checkId === requestedCheckId);
     }
-    return items[0];
-  }, [items, requestedCheckId]);
+    if (selectedKey) {
+      const match = items.find((item) => item.key === selectedKey);
+      if (match) return match;
+    }
+    return items.find((item) => isReviewerInspectableSelection(item.selection)) ?? items[0];
+  }, [items, requestedCheckId, selectedKey]);
 
   const missingRequestedCheck = Boolean(requestedCheckId && sharedQuery.isSuccess && !activeItem);
+  const canInspectActive = Boolean(activeItem && isReviewerInspectableSelection(activeItem.selection));
   useRecordTitle(requestedCheckId ? activeItem?.selection.title : undefined);
 
   const checkQuery = useQuery<AuditCheckEvidence>({
@@ -234,7 +329,7 @@ export default function ReviewerSharedEvidence({
       activeItem?.selection.checkId ?? "",
       activeItem?.selection.evidenceRevisionDigest ?? "",
     ] as const,
-    enabled: Boolean(activeItem),
+    enabled: canInspectActive,
     queryFn: async ({ signal }) => {
       if (!activeItem) throw new Error("No shared check selected");
       const evidence = await readAuditCheckRevision(
@@ -251,15 +346,18 @@ export default function ReviewerSharedEvidence({
   useEffect(() => {
     const error = checkQuery.error;
     if (!error) return;
-    if (error instanceof ControlScopeError) onAccessChangeRef.current();
-    else if (isAuthError(error)) onAccessChangeRef.current(error);
-    else if (isNotFoundError(error)) {
+    if (error instanceof ControlScopeError) {
+      onAccessChangeRef.current();
+    } else if (isRecordLevelForbiddenError(error) || isNotFoundError(error)) {
       void queryClient.invalidateQueries({ queryKey });
+    } else if (isAuthError(error)) {
+      onAccessChangeRef.current(error);
     }
   }, [checkQuery.error, queryClient, queryKey]);
 
   const handleSelectItem = useCallback(
     (item: SharedCheckItem) => {
+      setSelectedKey(item.key);
       setFeedbackDrawer(null);
       onNavigateSearch(openCheckSearch("?view=evidence", { id: item.selection.checkId }), { settled: true });
     },
@@ -288,10 +386,20 @@ export default function ReviewerSharedEvidence({
     );
   }
 
+  const partialFailureNotice = failedCount > 0 ? (
+    <PageFailure
+      kind="refresh"
+      title={failedCount === 1
+        ? "One audit engagement could not be loaded"
+        : `${failedCount} audit engagements could not be loaded`}
+      onRetry={() => void sharedQuery.refetch()}
+    />
+  ) : undefined;
+
   if (items.length === 0) {
     if (requestedCheckId) {
       return (
-        <Page type="register">
+        <Page type="register" notice={partialFailureNotice}>
           <EmptyState
             title="Check unavailable"
             description="This check could not be found in your open audit engagements."
@@ -302,7 +410,7 @@ export default function ReviewerSharedEvidence({
       );
     }
     return (
-      <Page type="register">
+      <Page type="register" notice={partialFailureNotice}>
         <EmptyState
           title="No checks yet"
           description="Check results selected for your audit engagements appear here. An operator of this workspace shares them in an engagement."
@@ -312,66 +420,107 @@ export default function ReviewerSharedEvidence({
     );
   }
 
+  const renderCheckLink = (item: SharedCheckItem, selected: boolean) => {
+    const href = hrefForViewSearch(openCheckSearch("?view=evidence", { id: item.selection.checkId }));
+    return (
+      <Link
+        href={href}
+        weight="semibold"
+        aria-current={selected ? "true" : undefined}
+        onClick={(event) => {
+          if (!isPlainLinkClick(event)) return;
+          event.preventDefault();
+          handleSelectItem(item);
+        }}
+      >
+        {pinnedSelectionLabel(item.selection)}
+      </Link>
+    );
+  };
+
+  const renderCheckSupporting = (item: SharedCheckItem) => {
+    const followUpSummary = rowFollowUpSummary(item.followUps);
+    return (
+      <TightStack>
+        <InlineFacts
+          items={[
+            item.selection.repository,
+            item.engagement.title,
+          ]}
+        />
+        <InlineRow>
+          {item.disposition ? (
+            <DispositionText disposition={item.disposition.disposition} />
+          ) : isReviewerInspectableSelection(item.selection) ? (
+            <Text type="supporting" color="secondary">Needs review</Text>
+          ) : null}
+          {followUpSummary && (
+            <Text type="supporting" color="secondary" hasTabularNumbers>
+              {followUpSummary}
+            </Text>
+          )}
+        </InlineRow>
+      </TightStack>
+    );
+  };
+
+  const columns: TableColumn<SharedCheckItem>[] = [
+    {
+      key: "check",
+      header: "Check",
+      width: proportional(1, { minWidth: 160 }),
+      renderCell: (item) => (
+        <ItemLines
+          lead={renderCheckLink(item, activeItem?.key === item.key)}
+          supporting={renderCheckSupporting(item)}
+        />
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      width: pixel(CHECK_RESULT_COLUMN_WIDTH),
+      renderCell: (item) => checkSelectionStatus(item.selection),
+    },
+  ];
+
+  const narrowColumns: TableColumn<SharedCheckItem>[] = [
+    {
+      key: "check",
+      header: "Check",
+      width: proportional(1, { minWidth: 0 }),
+      renderCell: (item) => (
+        <ItemLines
+          lead={renderCheckLink(item, activeItem?.key === item.key)}
+          supporting={renderCheckSupporting(item)}
+        >
+          {checkSelectionStatus(item.selection)}
+        </ItemLines>
+      ),
+    },
+  ];
+
   const openFollowUps = activeItem?.followUps.filter((fu) => fu.turnState !== "resolved") ?? [];
 
   const listPane = (
-    <ContentStack as="section" aria-labelledby="shared-checks-heading">
-      <InlineRow justify="between" vAlign="center">
-        <Heading level={2} id="shared-checks-heading">Shared checks</Heading>
+    <Region
+      title="Shared checks"
+      headingId="shared-checks-heading"
+      meta={
         <Text type="supporting" color="secondary" hasTabularNumbers>
           {items.length === 1 ? "1 check" : `${items.length} checks`}
         </Text>
-      </InlineRow>
-      <Rows aria-label="Checks shared in open audit engagements">
-        {items.map((item) => {
-          const isSelected = activeItem?.key === item.key;
-          const href = hrefForViewSearch(openCheckSearch("?view=evidence", { id: item.selection.checkId }));
-          const openCount = item.followUps.filter((fu) => fu.turnState !== "resolved").length;
-          return (
-            <ListItem
-              key={item.key}
-              align="start"
-              label={
-                <Link
-                  href={href}
-                  aria-current={isSelected ? "true" : undefined}
-                  onClick={(event) => {
-                    if (!isPlainLinkClick(event)) return;
-                    event.preventDefault();
-                    handleSelectItem(item);
-                  }}
-                >
-                  {pinnedSelectionLabel(item.selection)}
-                </Link>
-              }
-              description={
-                <TightStack>
-                  <InlineFacts
-                    items={[
-                      item.selection.repository,
-                      item.engagement.title,
-                    ]}
-                  />
-                  <InlineRow>
-                    {item.selection.status && <CheckResultBadge result={item.selection.status} />}
-                    {item.disposition ? (
-                      <DispositionText disposition={item.disposition.disposition} />
-                    ) : (
-                      <Text type="supporting" color="secondary">Needs review</Text>
-                    )}
-                    {openCount > 0 && (
-                      <Text type="supporting" color="secondary" hasTabularNumbers>
-                        {openCount === 1 ? "1 open follow-up" : `${openCount} open follow-ups`}
-                      </Text>
-                    )}
-                  </InlineRow>
-                </TightStack>
-              }
-            />
-          );
-        })}
-      </Rows>
-    </ContentStack>
+      }
+    >
+      <RegisterTable
+        kind="log"
+        aria-labelledby="shared-checks-heading"
+        data={items}
+        idKey="key"
+        columns={columns}
+        narrowColumns={narrowColumns}
+      />
+    </Region>
   );
 
   const detailPane = missingRequestedCheck ? (
@@ -382,81 +531,89 @@ export default function ReviewerSharedEvidence({
       actions={<Link href={views.evidence.href} hasUnderline>Back to checks</Link>}
     />
   ) : activeItem ? (
-    checkQuery.isPending ? (
+    canInspectActive && checkQuery.isPending ? (
       <CheckDetailPending />
     ) : (
       <ContentStack>
-        <InlineRow justify="between" vAlign="center">
+        <PinnedEvidencePanel
+          engagementId={activeItem.engagement.id}
+          selection={activeItem.selection}
+          pinnedSelection={activeItem.selection}
+          checkEvidence={canInspectActive ? checkQuery.data : undefined}
+          loading={canInspectActive && checkQuery.isPending}
+          error={canInspectActive && checkQuery.isError ? checkLoadErrorText(checkQuery.error) : undefined}
+          viewer={access}
+          headingRef={headingRef}
+          headerActions={
+            canInspectActive && !checkQuery.isError ? (
+              <ReviewerFeedbackForms onOpenMode={(mode) => setFeedbackDrawer(mode)} />
+            ) : undefined
+          }
+          onRetry={() => void checkQuery.refetch()}
+          onClearInvalid={() => onNavigateSearch(evidencePageSearch(null), { settled: true })}
+          isInvalidItem={false}
+        />
+
+        <Divider />
+
+        <Region
+          title="Audit engagement"
+          level={3}
+          actions={
+            <Link
+              href={pinnedCheckEngagementHref(
+                activeItem.engagement.id,
+                activeItem.selection.checkId,
+                activeItem.selection.evidenceRevisionDigest,
+              )}
+              hasUnderline
+            >
+              Open in engagement
+            </Link>
+          }
+        >
           <InlineFacts
             items={[
               activeItem.engagement.title,
               activeItem.disposition && <DispositionText disposition={activeItem.disposition.disposition} />,
             ]}
           />
-          <Link
-            href={pinnedCheckEngagementHref(
-              activeItem.engagement.id,
-              activeItem.selection.checkId,
-              activeItem.selection.evidenceRevisionDigest,
-            )}
-            hasUnderline
-          >
-            Open in engagement
-          </Link>
-        </InlineRow>
+        </Region>
 
         {openFollowUps.length > 0 && (
-          <Rows aria-label="Open follow-ups on this check">
-            {openFollowUps.map((fu) => (
-              <ListItem
-                key={fu.id}
-                align="start"
-                label={
-                  <LifecycleText
-                    kind="follow_up"
-                    state={fu.turnState === "waiting_on_reviewer" ? "responded" : "open"}
-                    detail={fu.turnState === "waiting_on_reviewer" ? "Waiting on reviewer" : "Waiting on operator"}
+          <>
+            <Divider />
+            <Region title="Follow-ups" level={3}>
+              <Rows kind="log" aria-label="Open follow-ups on this check">
+                {openFollowUps.map((fu) => (
+                  <ListItem
+                    key={fu.id}
+                    align="start"
+                    label={<FollowUpTurnStateText state={fu.turnState} />}
+                    description={fu.prompt ? <WrittenText>{fu.prompt}</WrittenText> : undefined}
+                    endContent={
+                      <Link
+                        href={engagementHref({
+                          engagementId: activeItem.engagement.id,
+                          section: "feedback",
+                          followUpId: fu.id,
+                        })}
+                        hasUnderline
+                      >
+                        Open thread
+                      </Link>
+                    }
                   />
-                }
-                description={fu.prompt ? <Text color="secondary">{fu.prompt}</Text> : undefined}
-                endContent={
-                  <Link
-                    href={engagementHref({
-                      engagementId: activeItem.engagement.id,
-                      section: "feedback",
-                      followUpId: fu.id,
-                    })}
-                    hasUnderline
-                  >
-                    Open thread
-                  </Link>
-                }
-              />
-            ))}
-          </Rows>
+                ))}
+              </Rows>
+            </Region>
+          </>
         )}
-
-        <PinnedEvidencePanel
-          engagementId={activeItem.engagement.id}
-          selection={activeItem.selection}
-          pinnedSelection={activeItem.selection}
-          checkEvidence={checkQuery.data}
-          loading={checkQuery.isPending}
-          error={checkQuery.isError ? "Could not load this shared check revision." : undefined}
-          viewer={access}
-          headingRef={headingRef}
-          headerActions={
-            <ReviewerFeedbackForms onOpenMode={(mode) => setFeedbackDrawer(mode)} />
-          }
-          onRetry={() => void checkQuery.refetch()}
-          onClearInvalid={() => onNavigateSearch(evidencePageSearch(null), { settled: true })}
-          isInvalidItem={false}
-        />
       </ContentStack>
     )
   ) : undefined;
 
-  const overlays = activeItem ? (
+  const overlays = activeItem && canInspectActive ? (
     <ReviewerFeedbackDrawers
       access={access}
       engagementId={activeItem.engagement.id}
@@ -474,7 +631,7 @@ export default function ReviewerSharedEvidence({
   ) : undefined;
 
   return (
-    <Page type="split" overlays={overlays}>
+    <Page type="split" notice={partialFailureNotice} overlays={overlays}>
       <SplitView
         list={listPane}
         detail={detailPane}

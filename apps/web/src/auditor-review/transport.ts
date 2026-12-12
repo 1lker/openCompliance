@@ -17,10 +17,10 @@ import type {
   EngagementCheckDisposition,
   EngagementCheckFollowUp,
   EngagementCheckReview,
-  EngagementFollowUpStatus,
   FollowUpResponse,
   FollowUpResponseRequest,
   FollowUpStatus,
+  FollowUpTurnState,
   ParsedMutationResult,
   RecordedDisposition,
   RecordDispositionRequest,
@@ -47,7 +47,7 @@ const reviewDispositions = new Set<string>([
 ]);
 
 const followUpStatuses = new Set<string>(["open", "responded", "resolved", "superseded"]);
-const engagementFollowUpStatuses = new Set<string>(["open", "responded", "resolved"]);
+const followUpTurnStates = new Set<string>(["waiting_on_operator", "waiting_on_reviewer", "resolved"]);
 const reviewRoles = new Set<string>(["operator", "reviewer"]);
 const revisionDigestPattern = /^sha256:[0-9a-f]{64}$/;
 
@@ -234,8 +234,8 @@ function parseEngagementCheckFollowUp(value: unknown): EngagementCheckFollowUp {
     !isRecord(value)
     || !isNonEmptyString(value.id)
     || typeof value.prompt !== "string"
-    || typeof value.status !== "string"
-    || !engagementFollowUpStatuses.has(value.status)
+    || typeof value.turnState !== "string"
+    || !followUpTurnStates.has(value.turnState)
     || !isNonEmptyString(value.authorMemberId)
     || !isPersonOf(value.author, value.authorMemberId)
     || !isTimestamp(value.recordedAt)
@@ -248,7 +248,7 @@ function parseEngagementCheckFollowUp(value: unknown): EngagementCheckFollowUp {
   return {
     id: value.id,
     prompt: value.prompt,
-    status: value.status as EngagementFollowUpStatus,
+    turnState: value.turnState as FollowUpTurnState,
     authorMemberId: value.authorMemberId,
     author: value.author,
     recordedAt: value.recordedAt,

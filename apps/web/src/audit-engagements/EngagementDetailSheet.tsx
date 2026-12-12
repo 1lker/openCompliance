@@ -86,7 +86,7 @@ import {
   formatSelectionLabel,
   isReviewerInspectableSelection,
   isTombstonedUnredactedCheck,
-  lastIncludedDay,
+  dayBefore,
   latestDispositionsByTarget,
   parseEngagementSection,
   pinnedSelectionLabel,
@@ -1158,7 +1158,7 @@ export function EngagementDetailSheet({
       ) : (
         <MetadataListItem label="Period (UTC)">
           <Text hasTabularNumbers>
-            <DateText value={engagement.periodFrom} /> – <DateText value={lastIncludedDay(engagement.periodUntil)} />
+            <DateText value={engagement.periodFrom} /> – <DateText value={dayBefore(engagement.periodUntil)} />
           </Text>
         </MetadataListItem>
       )}
@@ -2275,7 +2275,6 @@ export function EngagementDetailSheet({
               {pinnedPolicies.length > 0 && (
                 <PinnedPolicies
                   items={pinnedPolicies}
-                  pointInTime={isPointInTime(engagement.assuranceType)}
                   dispositions={dispositionsByTarget}
                   activePolicy={inspectedPolicy}
                   onInspect={(policy) => openPolicyInspect({ policyId: policy.policyId, revision: policy.revision })}

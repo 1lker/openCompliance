@@ -1,6 +1,6 @@
 import { QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-import { ApiError } from "../shared/apiError";
+import { ApiError, isRecordLevelForbiddenError } from "../shared/apiError";
 import { sessionScopeKey } from "../shared/access";
 
 export { sessionScopeKey };
@@ -45,7 +45,12 @@ export function useQuerySessionScope(sessionKey: string | undefined, onAccessCha
 
   useEffect(() => {
     const expire = (error: unknown) => {
-      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) onAccessChangeRef.current(error);
+      if (
+        error instanceof ApiError
+        && (error.status === 401 || (error.status === 403 && !isRecordLevelForbiddenError(error)))
+      ) {
+        onAccessChangeRef.current(error);
+      }
     };
     const stopQueries = queryClient.getQueryCache().subscribe((event) => {
       if (event.type === "updated" && event.action.type === "error") {

@@ -82,7 +82,8 @@ export default function AuditEngagements({
       : undefined),
     [committedQuery, stateFilter],
   );
-  const hasActiveFilters = Boolean(searchInput.trim() || stateFilter);
+  const searchPending = searchInput.trim() !== committedQuery;
+  const hasActiveFilters = Boolean(committedQuery || searchInput.trim() || stateFilter);
 
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
   const focusedRecordIdRef = useRef<string | undefined>(undefined);
@@ -101,6 +102,7 @@ export default function AuditEngagements({
     loadedAt,
     loading,
     loadingPage,
+    filtersPending,
     stale,
     unavailableForRole,
     errorMessage,
@@ -178,8 +180,6 @@ export default function AuditEngagements({
     );
   }
 
-  const reviewerDescription = undefined;
-
   if (verifyingNavigation) {
     if (requestedEngagementId && !unavailableForRole && access.role !== "tester") {
       return (
@@ -189,7 +189,7 @@ export default function AuditEngagements({
       );
     }
     return (
-      <Page type="register" description={reviewerDescription}>
+      <Page type="register">
         <EngagementsSkeleton label="Verifying workspace access" />
       </Page>
     );
@@ -197,7 +197,7 @@ export default function AuditEngagements({
 
   if (access.role === "tester" || unavailableForRole) {
     return (
-      <Page type="register" description={reviewerDescription} actions={null}>
+      <Page type="register" actions={null}>
         <PageFailure
           kind="denied"
           headingLevel={2}
@@ -258,7 +258,7 @@ export default function AuditEngagements({
 
   if (loading && engagements.length === 0) {
     return (
-      <Page type="register" description={reviewerDescription}>
+      <Page type="register">
         <EngagementsSkeleton />
       </Page>
     );
@@ -266,7 +266,7 @@ export default function AuditEngagements({
 
   if (errorMessage && engagements.length === 0 && !loadedAt) {
     return (
-      <Page type="register" description={reviewerDescription}>
+      <Page type="register">
         <PageFailure
           kind="load"
           title={errorMessage}
@@ -332,7 +332,7 @@ export default function AuditEngagements({
 
   if (access.role === "reviewer" && (engagements.length > 0 || page > 1 || hasMore)) {
     return (
-      <Page type="register" description={reviewerDescription} notice={notices}>
+      <Page type="register" notice={notices}>
         <ReviewerStartList
           engagements={engagements}
           page={page}
@@ -450,13 +450,18 @@ export default function AuditEngagements({
   return (
     <Page
       type="register"
-      description={reviewerDescription}
       toolbar={filterBar}
       notice={notices}
       overlays={overlays}
     >
       {engagements.length === 0 && page === 1 && !hasMore ? (
-        hasActiveFilters ? filteredEmptyState : emptyState
+        !hasActiveFilters && (loadingPage || filtersPending || searchPending) ? (
+          <EngagementsSkeleton />
+        ) : hasActiveFilters ? (
+          filteredEmptyState
+        ) : (
+          emptyState
+        )
       ) : (
         <EngagementList
           access={access}

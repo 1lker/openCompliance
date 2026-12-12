@@ -6,6 +6,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../../api";
+import { dayBefore } from "../../audit-engagements/helpers";
 import { listAuditEngagements } from "../../audit-engagements/transport";
 import type { AuditEngagement } from "../../audit-engagements/types";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
@@ -463,7 +464,9 @@ function PinEngagementDialog({
     () => availableEngagements.map((engagement) => ({
       value: engagement.id,
       label: engagement.title,
-      description: `${formatDate(engagement.periodFrom)} – ${formatDate(engagement.periodUntil)}`,
+      description: engagement.asOfOn
+        ? `As of ${formatDate(engagement.asOfOn)}`
+        : `${formatDate(engagement.periodFrom)} – ${formatDate(dayBefore(engagement.periodUntil))}`,
     })),
     [availableEngagements],
   );

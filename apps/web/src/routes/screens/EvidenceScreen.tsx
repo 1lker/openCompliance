@@ -65,13 +65,20 @@ export default function EvidenceScreen() {
     || evidenceRoute.cursor !== null
     || waitingForClearedFilters,
   );
+  const engagementScopedReviewer = access?.role === "reviewer"
+    && session.checks.length === 0
+    && !session.selected
+    && !session.detailFailed
+    && !hasActiveEvidenceFilters(filters)
+    && evidenceRoute.cursor === null
+    && !waitingForClearedFilters;
 
   // Engagement-scoped reviewers read checks pinned to their open audit engagements without
   // widening `/api/check-summaries` or bypassing pinned revisions and redaction boundaries.
   // Legacy check-grant reviewers already have checks in `session.checks` and keep the legacy
   // check workspace and Check unavailable flow.
   const requestedCheckId = new URLSearchParams(search).get("check")?.trim() || undefined;
-  if (access?.role === "reviewer" && session.checks.length === 0 && !hasLegacyChecksView) {
+  if (engagementScopedReviewer) {
     return (
       <ReviewerSharedEvidence
         key={sessionKey}

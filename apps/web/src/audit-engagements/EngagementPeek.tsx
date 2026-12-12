@@ -28,7 +28,7 @@ import {
   buildHandoffRecordTitles,
   countSelectedEvidence,
   engagementHref,
-  lastIncludedDay,
+  dayBefore,
   type EngagementSectionId,
 } from "./helpers";
 import { getAuditEngagement } from "./transport";
@@ -295,7 +295,7 @@ export function EngagementPeek({
                   ) : (
                     <MetadataListItem label="Period (UTC)">
                       <Text hasTabularNumbers>
-                        <DateText value={engagement.periodFrom} /> – <DateText value={lastIncludedDay(engagement.periodUntil)} />
+                        <DateText value={engagement.periodFrom} /> – <DateText value={dayBefore(engagement.periodUntil)} />
                       </Text>
                     </MetadataListItem>
                   )}

@@ -53,6 +53,16 @@ export function isAuthError(error: unknown): error is ApiError {
   return error instanceof ApiError && (error.status === 401 || error.status === 403);
 }
 
+/**
+ * Whether `error` is a record-level audit refusal (`403 audit_record_withdrawn` or
+ * `403 unredacted_export_restricted`) that renders inline without revalidating or ending the session.
+ */
+export function isRecordLevelForbiddenError(error: unknown): error is ApiError {
+  return error instanceof ApiError
+    && error.status === 403
+    && (error.code === "audit_record_withdrawn" || error.code === "unredacted_export_restricted");
+}
+
 /** Whether `error` is an `ApiError` representing a not-found (404) response. */
 export function isNotFoundError(error: unknown): error is ApiError {
   return error instanceof ApiError && error.status === 404;
