@@ -2023,11 +2023,13 @@ test(
     const payrollDoc = {
       id: "12",
       title: "Payroll export Q4",
-      classification: "confidential",
+      classification: "confidential" as const,
       ownerMemberId: priya.id,
       owner: priya,
+      createdByMemberId: priya.id,
+      createdBy: priya,
       createdAt: "2026-11-01T10:00:00Z",
-      updatedAt: "2026-12-01T10:00:00Z",
+      versionCount: 2,
       currentVersion: {
         version: 2,
         fileName: "payroll-q4-v2.csv",
@@ -2044,11 +2046,13 @@ test(
     const handbookDoc = {
       id: "13",
       title: "Employee handbook",
-      classification: "internal",
+      classification: "internal" as const,
       ownerMemberId: priya.id,
       owner: priya,
+      createdByMemberId: priya.id,
+      createdBy: priya,
       createdAt: "2026-10-01T10:00:00Z",
-      updatedAt: "2026-10-01T10:00:00Z",
+      versionCount: 1,
       currentVersion: {
         version: 1,
         fileName: "handbook.pdf",
@@ -2142,7 +2146,7 @@ test(
       const search = (new URL(route.request().url()).searchParams.get("search") ?? "").toLowerCase();
       const matched = [payrollDoc, handbookDoc].filter((doc) => doc.title.toLowerCase().includes(search));
       return route.fulfill({
-        json: { access: privacyOperator, documents: matched, nextBefore: null, limits: null },
+        json: { access: privacyOperator, documents: matched, total: matched.length, nextBefore: null, limits: null },
       });
     });
     await page.route(/\/api\/documents\/12(?:\?|$)/, (route) =>
