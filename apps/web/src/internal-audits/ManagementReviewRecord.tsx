@@ -744,20 +744,23 @@ export default function ManagementReviewRecord({
                     title={action.title}
                     status={<ReviewActionStatusText status={action.status} />}
                     meta={(
-                      <InlineRow>
-                        <Person person={action.owner} secondary="Owner" inline />
-                        {action.status === "open" ? (
-                          <DueText
-                            date={action.dueOn}
-                            state={action.overdue ? "overdue" : "none"}
-                            prefix="Due"
-                          />
-                        ) : action.completedAt ? (
-                          <Text type="supporting" color="secondary">
-                            Completed <DateText value={action.completedAt} withTime />
-                          </Text>
-                        ) : null}
-                      </InlineRow>
+                      <InlineFacts
+                        items={[
+                          <Person key="owner" person={action.owner} secondary="Owner" inline />,
+                          action.status === "open" ? (
+                            <DueText
+                              key="due"
+                              date={action.dueOn}
+                              state={action.overdue ? "overdue" : "none"}
+                              prefix="Due"
+                            />
+                          ) : action.completedAt ? (
+                            <span key="completed">
+                              Completed <DateText value={action.completedAt} withTime />
+                            </span>
+                          ) : null,
+                        ]}
+                      />
                     )}
                     body={action.description ? <WrittenText as="p">{action.description}</WrittenText> : undefined}
                     menu={canMutate && action.status === "open" ? (
