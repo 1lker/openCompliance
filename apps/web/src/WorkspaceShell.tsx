@@ -3,7 +3,6 @@ import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore,
 import AboutDialog from "./about/AboutDialog";
 import type { WorkspaceAccess } from "./api";
 import { AppearanceMenu, AppearanceMenuItems, useAppearance } from "./appearance";
-import { auditsRouteShowsInnerSidebar, isAuditsView } from "./audits/AuditsShell";
 import { providerDisplay, providerOfScreen } from "./connectors/providerDisplay";
 import { dsrKeys, listDataSubjectRequests } from "./data-subject-requests/api";
 import { EMPTY_DSR_FILTERS } from "./data-subject-requests/route";
@@ -16,12 +15,11 @@ import { presetLabels } from "./members/transport";
 import { processingActivityKeys } from "./processing-activities/queries";
 import { listProcessingActivities } from "./processing-activities/transport";
 import type { ProcessingActivityDetail } from "./processing-activities/types";
+import { predictsInnerSidebar } from "./routes/innerSidebarRoutes";
 import { workspaceHref } from "./routes/paths";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
-import { isSettingsView, visibleSettingsSections } from "./settings/sections";
 import { sameMemberScope, sessionScopeKey } from "./shared/access";
 import { withRequestTimeout } from "./shared/timeouts";
-import { parseTestsRoute } from "./test-catalog/route";
 import { AccountMenu } from "./ui/AccountMenu";
 import { useDocumentTitle } from "./ui/documentTitle";
 import { ShellPageContext } from "./ui/layout/PageContext";
@@ -49,22 +47,6 @@ import { isRoleRestricted } from "./workspace-session/selectors";
 export { resolvePinnedSettingsItem, resolveWorkflowNavGroups, views, workflowNavGroups };
 
 const SHELL_PACKS_STALE_TIME_MS = 60_000;
-
-function readCachedPacksStatus(
-  queryClient: QueryClient,
-  access: WorkspaceAccess | undefined,
-): "idle" | "fetching" | "success" | "error" {
-  if (!access) return "idle";
-  const query = queryClient.getQueryCache().find<PackSummary[]>({
-    queryKey: packKeys.list(access),
-    exact: true,
-  });
-  if (!query) return "idle";
-  if (query.state.data !== undefined) return "success";
-  if (query.state.fetchStatus === "fetching") return "fetching";
-  if (query.state.status === "error") return "error";
-  return "idle";
-}
 
 function readCachedPrivacyRecords(queryClient: QueryClient, access: WorkspaceAccess | undefined): boolean {
   if (!access) return false;
@@ -243,7 +225,6 @@ export default function WorkspaceShell({
   banners,
   arrivalBack,
   hasOwnHeader = false,
-  screenMounted = true,
   onNavigate,
   children,
 }: {
@@ -259,14 +240,12 @@ export default function WorkspaceShell({
   arrivalBack?: ArrivalBackLinkData;
   /** The content renders its own PageHeader, as a record detail does with the record's name as its title. */
   hasOwnHeader?: boolean;
-  /** False when `App` renders a fallback (loading, denied, error, not-found) instead of the route screen. */
-  screenMounted?: boolean;
   onNavigate?: (event: MouseEvent) => void;
   children: ReactNode;
 }) {
   const [aboutOpen, setAboutOpen] = useState(false);
   const pageHeadingId = useId();
-  const { search } = useWorkspaceRoute();
+  const { search, locationHref } = useWorkspaceRoute();
   const identity = useExampleIdentity(access);
   const rememberedRail = access ? readRememberedRail(access) : {};
 
@@ -286,67 +265,34 @@ export default function WorkspaceShell({
     && !isRoleRestricted(access, "privacy"),
   );
 
-  // Only `/tests` (`catalog`) and `/tests?rule=<id>` (`record`) call `useActiveFrameworks`;
-  // `/tests?custom=<id>` (`custom`) does not, so the shell keeps its background read there.
-  const testsLoadsPacks =
-    view === "tests"
-    && !isRoleRestricted(access, "tests")
-    && parseTestsRoute(search).kind !== "custom";
-  const viewLoadsPacks =
-    screenMounted
-    && (view === "overview"
-      || view === "frameworks"
-      || view === "applicability-statements"
-      || testsLoadsPacks);
-
   const queryClient = useQueryClient();
   const subscribeToQueryCache = useCallback(
     (onStoreChange: () => void) => queryClient.getQueryCache().subscribe(() => onStoreChange()),
     [queryClient],
   );
 
-  // Passively observe the main framework-packs query cache directly via QueryCache so
-  // activating/deactivating GDPR, UK GDPR, or KVKK toggles Privacy immediately without
-  // creating a disabled observer that `removeQueries({ type: "inactive" })` can orphan.
-  const cachedPacksData = useSyncExternalStore(
-    subscribeToQueryCache,
-    () => (access ? queryClient.getQueryData<PackSummary[]>(packKeys.list(access)) : undefined),
-    () => undefined,
-  );
-  const cachedPacksStatus = useSyncExternalStore(
-    subscribeToQueryCache,
-    () => readCachedPacksStatus(queryClient, access),
-    () => "idle" as const,
-  );
-
-  // Isolated background fetch used only when neither the passive cache nor the current screen
-  // reads `/api/framework-packs`; `meta.shellBackground` suppresses session expiry while letting
-  // aborts and 5xx errors reject naturally instead of poisoning the 60 s cache.
-  const bgPacksEnabled = shouldCheckPrivacyPacks && !viewLoadsPacks && cachedPacksData === undefined;
-  const bgPacks = useQuery<PackSummary[]>({
+  // Share the framework-packs list query key so the request runs once even when the active screen
+  // reads `/api/framework-packs` too, and never suppress it so routes that do not fetch packs
+  // (such as `/frameworks?tab=applicability`, invalid `?pack=`, or error fallbacks) cannot stall
+  // the fresh-device rail skeleton.
+  const packs = useQuery<PackSummary[]>({
     queryKey: access
-      ? (["shell-privacy-packs", ...sessionScopeKey(access)] as const)
+      ? packKeys.list(access)
       : (["shell-privacy-packs", "signed-out"] as const),
     queryFn: ({ signal }) => {
       if (!access) return Promise.resolve([]);
       return listPacks(access, withRequestTimeout(signal));
     },
-    enabled: bgPacksEnabled,
-    retry: false,
+    enabled: shouldCheckPrivacyPacks,
     staleTime: SHELL_PACKS_STALE_TIME_MS,
     meta: { shellBackground: true },
   });
 
-  const activePacks = cachedPacksData ?? bgPacks.data;
+  const activePacks = packs.data;
   const privacyActive = Boolean(
     activePacks?.some((pack) => pack.active && PRIVACY_FRAMEWORK_IDS.has(pack.framework)),
   );
-  const packsSettled = Boolean(
-    activePacks !== undefined
-    || (cachedPacksStatus !== "fetching"
-      && !bgPacks.isFetching
-      && (bgPacksEnabled ? bgPacks.isError : cachedPacksStatus === "error")),
-  );
+  const packsSettled = Boolean(activePacks !== undefined || (!packs.isFetching && packs.isError));
 
   const cachedHasPrivacyRecords = useSyncExternalStore(
     subscribeToQueryCache,
@@ -474,18 +420,9 @@ export default function WorkspaceShell({
     <PublicRailDock onOpenAbout={() => setAboutOpen(true)} />
   );
 
-  // Predict inner-sidebar routes synchronously on render 1 so SideNav mounts already collapsed
-  // across cold loads, `/settings` redirects, and `/audits` -> engagement detail loads instead of
-  // animating closed over freshly rendered page content.
-  const expectInnerSidebar = Boolean(
-    access
-    && view
-    && (
-      ((view === "settings" || (isSettingsView(view) && !isRoleRestricted(access, view)))
-        && visibleSettingsSections(access).length > 1)
-      || (isAuditsView(view) && auditsRouteShowsInnerSidebar(view, search, access))
-    ),
-  );
+  // Predict inner-sidebar routes synchronously on render 1 until the mounted screen reports,
+  // so cold loads, redirects, and area sub-navigation hold collapsed state without bouncing.
+  const expectInnerSidebar = predictsInnerSidebar(view, search, locationHref, access);
 
   return (
     <WorkspaceShellFrame

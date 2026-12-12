@@ -14,6 +14,7 @@ import { slackConnectionKeys } from "../slack-connection/queries";
 import { readSlackConnection, type SlackConnection } from "../slack-connection/transport";
 import { InnerNavLayout, type InnerNavGroup } from "../ui/layout/InnerNavLayout";
 import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostContext";
+import { useReportInnerSidebar } from "../ui/layout/RailInnerSidebarContext";
 import { Mark } from "../ui/marks/Mark";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
@@ -133,6 +134,18 @@ export function firstAllowedConnectorsAreaView(access: WorkspaceAccess | undefin
 export function firstAllowedConnectorsAreaHref(access: WorkspaceAccess | undefined): string | undefined {
   const first = firstAllowedConnectorsAreaView(access);
   return first ? workspaceHref(first) : undefined;
+}
+
+/** True when this desktop Connectors route renders the multi-item Connectors inner sidebar. */
+export function connectorsRouteShowsInnerSidebar(
+  view: ConnectorAreaView,
+  locationHref: string,
+  access: WorkspaceAccess | undefined,
+): boolean {
+  if (!access || isRoleRestricted(access, view)) return false;
+  const pathname = locationHref.split(/[?#]/, 1)[0] ?? "";
+  if (view === "prowler-scans" && PROWLER_RECORD_PATH.test(pathname)) return false;
+  return CONNECTOR_OVERVIEW_ITEMS.filter((item) => !isRoleRestricted(access, item.view)).length > 1;
 }
 
 /**
@@ -297,6 +310,7 @@ export default function ConnectorsShell({
   const activeInnerId = activeProvider ?? view;
   const pathname = locationHref.split(/[?#]/, 1)[0] ?? "";
   const isProwlerRecord = view === "prowler-scans" && PROWLER_RECORD_PATH.test(pathname);
+  useReportInnerSidebar(isProwlerRecord ? false : undefined);
 
   const allowedOverview = useMemo(
     () => (access ? CONNECTOR_OVERVIEW_ITEMS.filter((item) => !isRoleRestricted(access, item.view)) : []),

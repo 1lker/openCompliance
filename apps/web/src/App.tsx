@@ -8,6 +8,7 @@ import { Outlet, RouterProvider, useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ContentStack, NavigationRoot, Page, PageFailure } from "./ui/layout";
 import { NavigationLinkProvider } from "./ui/layout/NavigationLink";
+import { NoInnerSidebar } from "./ui/layout/RailInnerSidebarContext";
 import { AppearanceMenu, useAppearance } from "./appearance";
 import { isStatementRecordRoute } from "./applicability-statements/route";
 import { CREATE_ENGAGEMENT_BUTTON_ID } from "./AuditEngagements";
@@ -183,7 +184,6 @@ function WorkspaceApp({
     && reachesSection(access, "evidenceDocuments");
   let content: ReactNode;
   let screenHeader = false;
-  let screenMounted = false;
   if (needsStartRedirect && startView) {
     content = <WorkspacePending view={startView} />;
   } else if (protectedView && state.kind === "loading") {
@@ -191,38 +191,44 @@ function WorkspaceApp({
     content = <WorkspacePending view={notFound ? undefined : view} />;
   } else if (protectedView && state.kind === "denied") {
     content = (
-      <Page type="register">
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title={checkView ? "Evidence access unavailable" : "Workspace access unavailable"}
-          description={(
-            <>
-              {checkView
-                ? "You do not have permission to view these checks."
-                : "You do not have permission to view this workspace area."} {state.publicDemo ? demoAccessGuidance : accessGuidance}
-              {(notFound || view !== "overview") && <> <Link href={views.overview.href} hasUnderline>Back to overview</Link></>}
-            </>
-          )}
-        />
-      </Page>
+      <>
+        <NoInnerSidebar />
+        <Page type="register">
+          <PageFailure
+            kind="denied"
+            headingLevel={2}
+            title={checkView ? "Evidence access unavailable" : "Workspace access unavailable"}
+            description={(
+              <>
+                {checkView
+                  ? "You do not have permission to view these checks."
+                  : "You do not have permission to view this workspace area."} {state.publicDemo ? demoAccessGuidance : accessGuidance}
+                {(notFound || view !== "overview") && <> <Link href={views.overview.href} hasUnderline>Back to overview</Link></>}
+              </>
+            )}
+          />
+        </Page>
+      </>
     );
   } else if (protectedView && state.kind === "error") {
     const errorTitle = checkView ? "Could not load evidence" : "Could not verify workspace session";
     content = (
-      <Page type="register" tabs={!notFound && view === "evidence" && documentsAvailable ? <EvidenceSections current="checks" hasDivider={false} /> : undefined}>
-        <ContentStack as="section" aria-label={errorTitle}>
-          <PageFailure
-            kind="load"
-            headingLevel={2}
-            title={errorTitle}
-            description={checkView
-              ? "The checks could not be retrieved. Try again."
-              : "Your workspace session could not be verified. Try again."}
-            onRetry={refresh}
-          />
-        </ContentStack>
-      </Page>
+      <>
+        <NoInnerSidebar />
+        <Page type="register" tabs={!notFound && view === "evidence" && documentsAvailable ? <EvidenceSections current="checks" hasDivider={false} /> : undefined}>
+          <ContentStack as="section" aria-label={errorTitle}>
+            <PageFailure
+              kind="load"
+              headingLevel={2}
+              title={errorTitle}
+              description={checkView
+                ? "The checks could not be retrieved. Try again."
+                : "Your workspace session could not be verified. Try again."}
+              onRetry={refresh}
+            />
+          </ContentStack>
+        </Page>
+      </>
     );
   } else if (roleRestricted && access) {
     content = <ViewUnavailable access={access} view={view} refused={refusedConnector} />;
@@ -233,7 +239,6 @@ function WorkspaceApp({
     screenHeader = true;
   } else {
     content = <WorkspaceRouteOutlet view={view} />;
-    screenMounted = true;
     screenHeader = screenOwnsHeader && (
       (!verifyingNavigation && (
         (view === "vendors" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
@@ -298,7 +303,6 @@ function WorkspaceApp({
       description={notFound || roleRestricted ? undefined : headerDescription(view, search)}
       arrivalBack={notFound || roleRestricted ? undefined : arrivalBack}
       hasOwnHeader={screenHeader}
-      screenMounted={screenMounted}
       banners={shellBanners}
       actions={notFound ? undefined : access?.role === "operator" && view === "google-workspace" && !roleRestricted && !verifyingNavigation ? (
         googleHeaderAction

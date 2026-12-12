@@ -833,8 +833,14 @@ function measureActiveDesktopFadeClearance(nav: ReturnType<Page["getByRole"]>) {
     const bottomFade = navEl.getAttribute("data-oc-rail-overflow-bottom") === "true"
       ? Number.parseFloat(window.getComputedStyle(footerWrap, "::before").height) || 0
       : 0;
+    const cueEl = navEl.querySelector<HTMLElement>(".workspace-rail-scroll-cue:not(.workspace-rail-scroll-cue-collapsed)");
+    const cueRect = cueEl?.getBoundingClientRect() ?? null;
     const hit = document.elementFromPoint(
       itemRect.left + itemRect.width / 2,
+      itemRect.top + itemRect.height / 2,
+    );
+    const trailingHit = document.elementFromPoint(
+      itemRect.right - 8,
       itemRect.top + itemRect.height / 2,
     );
     return {
@@ -842,7 +848,9 @@ function measureActiveDesktopFadeClearance(nav: ReturnType<Page["getByRole"]>) {
       overflowBottom: navEl.getAttribute("data-oc-rail-overflow-bottom"),
       clearsTopFade: itemRect.top >= scrollerRect.top + topFade - 1,
       clearsBottomFade: itemRect.bottom <= scrollerRect.bottom - bottomFade + 1,
+      clearsScrollCue: !cueRect || itemRect.bottom <= cueRect.top + 1,
       hitsSelf: selected.contains(hit),
+      trailingHitsSelf: selected.contains(trailingHit),
     };
   });
 }
@@ -898,7 +906,7 @@ test(
   },
 );
 
-test("desktop 17-item rail shows an interactive scroll cue at 1280x720 that reveals Trust Center", async ({ page }) => {
+test("desktop 17-item rail shows accurate scroll cues with no stranded headings at laptop heights and moves focus on cue activation", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await mock17ItemDesktopRail(page);
 
@@ -908,9 +916,56 @@ test("desktop 17-item rail shows an interactive scroll cue at 1280x720 that reve
   await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
   await expect.poll(() => nav.getAttribute("data-oc-rail-overflow-bottom")).toBe("true");
 
-  const cue = nav.getByRole("button", { name: /^Scroll down to \d+ more navigation/ });
-  await expect(cue).toBeVisible();
-  await cue.click();
+  const measureStrandedHeadings = () =>
+    nav.evaluate((navEl) => {
+      const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
+      let scroller: HTMLElement | null = items;
+      while (scroller && scroller !== navEl) {
+        const overflowY = window.getComputedStyle(scroller).overflowY;
+        if (overflowY === "auto" || overflowY === "scroll") break;
+        scroller = scroller.parentElement;
+      }
+      const footerWrap = navEl.querySelector<HTMLElement>(".workspace-rail-footer")?.parentElement ?? null;
+      if (!scroller || !footerWrap) return null;
+      const scrollerRect = scroller.getBoundingClientRect();
+      const bottomFade = Number.parseFloat(window.getComputedStyle(footerWrap, "::before").height) || 0;
+      const stranded: string[] = [];
+      for (const group of scroller.querySelectorAll<HTMLElement>('[role="group"]')) {
+        const heading = group.querySelector<HTMLElement>(':scope > div:first-child:not([class*="visually"])');
+        const firstLink = group.querySelector<HTMLElement>("a[href]");
+        if (!heading || !firstLink) continue;
+        const headingRect = heading.getBoundingClientRect();
+        if (headingRect.bottom <= scrollerRect.top || headingRect.top >= scrollerRect.bottom) continue;
+        const linkRect = firstLink.getBoundingClientRect();
+        const linkClearsFadeStart = linkRect.top < scrollerRect.bottom - bottomFade;
+        const linkMidVisible = linkRect.top + linkRect.height / 2 < scrollerRect.bottom;
+        if (!linkClearsFadeStart || !linkMidVisible) {
+          stranded.push(heading.textContent?.trim() ?? "unknown");
+        }
+      }
+      return stranded;
+    });
+
+  // At 1280x720, Privacy is readable above the fold and only Audits + Trust Center sit below (2 more).
+  const cue1280 = nav.getByRole("button", { name: "Scroll down to 2 more navigation items", exact: true });
+  await expect(cue1280).toBeVisible();
+  await expect.poll(measureStrandedHeadings).toEqual([]);
+
+  // At 1366x768 and 1024x768, Audits is readable with no stranded heading and only Trust Center sits below (1 more).
+  for (const viewport of [
+    { width: 1366, height: 768 },
+    { width: 1024, height: 768 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expect(nav.getByRole("button", { name: "Scroll down to 1 more navigation item", exact: true })).toBeVisible();
+    await expect.poll(measureStrandedHeadings).toEqual([]);
+  }
+
+  // Return to 1280x720 and activate the scroll cue via keyboard: focus moves to the first newly revealed link (Audits).
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(cue1280).toBeVisible();
+  await cue1280.focus();
+  await page.keyboard.press("Enter");
   await expect.poll(() =>
     nav.evaluate((navEl) => {
       const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
@@ -935,7 +990,8 @@ test("desktop 17-item rail shows an interactive scroll cue at 1280x720 that reve
     overflowBottom: null,
     trustCenterInView: true,
   });
-  await expect(cue).toHaveCount(0);
+  await expect(cue1280).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Audits", exact: true })).toBeFocused();
 });
 
 test(
@@ -956,7 +1012,9 @@ test(
       overflowBottom: "true",
       clearsTopFade: true,
       clearsBottomFade: true,
+      clearsScrollCue: true,
       hitsSelf: true,
+      trailingHitsSelf: true,
     });
 
     await page.setViewportSize({ width: 1440, height: 640 });
@@ -965,7 +1023,9 @@ test(
       overflowBottom: "true",
       clearsTopFade: true,
       clearsBottomFade: true,
+      clearsScrollCue: true,
       hitsSelf: true,
+      trailingHitsSelf: true,
     });
 
     await spaNavigate(page, "/evidence");
@@ -973,7 +1033,9 @@ test(
     await expect.poll(() => measureActiveDesktopFadeClearance(nav)).toMatchObject({
       clearsTopFade: true,
       clearsBottomFade: true,
+      clearsScrollCue: true,
       hitsSelf: true,
+      trailingHitsSelf: true,
     });
   },
 );
@@ -996,7 +1058,9 @@ test(
       overflowBottom: null,
       clearsTopFade: true,
       clearsBottomFade: true,
+      clearsScrollCue: true,
       hitsSelf: true,
+      trailingHitsSelf: true,
     });
 
     await nav.locator(".rail-collapse-btn").click();
@@ -1011,10 +1075,13 @@ test(
       overflowBottom: null,
       clearsTopFade: true,
       clearsBottomFade: true,
+      clearsScrollCue: true,
       hitsSelf: true,
+      trailingHitsSelf: true,
     });
 
-    // Scrolling the live collapsed rail to the top must update live overflow edge attributes.
+    // Scrolling the live collapsed rail to the top must update live overflow edge attributes
+    // and place the collapsed scroll cue below the scroller so it does not cover any icon.
     await nav.evaluate((navEl) => {
       const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
       let scroller: HTMLElement | null = items;
@@ -1030,13 +1097,27 @@ test(
     });
 
     await expect.poll(() =>
-      nav.evaluate((navEl) => ({
-        overflowTop: navEl.getAttribute("data-oc-rail-overflow-top"),
-        overflowBottom: navEl.getAttribute("data-oc-rail-overflow-bottom"),
-      })),
+      nav.evaluate((navEl) => {
+        const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
+        let scroller: HTMLElement | null = items;
+        while (scroller && scroller !== navEl) {
+          const overflowY = window.getComputedStyle(scroller).overflowY;
+          if (overflowY === "auto" || overflowY === "scroll") break;
+          scroller = scroller.parentElement;
+        }
+        const cue = navEl.querySelector<HTMLElement>(".workspace-rail-scroll-cue-collapsed");
+        const scrollerRect = scroller?.getBoundingClientRect();
+        const cueRect = cue?.getBoundingClientRect();
+        return {
+          overflowTop: navEl.getAttribute("data-oc-rail-overflow-top"),
+          overflowBottom: navEl.getAttribute("data-oc-rail-overflow-bottom"),
+          cueBelowScroller: Boolean(scrollerRect && cueRect && cueRect.top >= scrollerRect.bottom - 1),
+        };
+      }),
     ).toEqual({
       overflowTop: null,
       overflowBottom: "true",
+      cueBelowScroller: true,
     });
   },
 );

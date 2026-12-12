@@ -10,6 +10,7 @@ import PrivacyShell, { isPrivacyView } from "../privacy/PrivacyShell";
 import { isSettingsView } from "../settings/sections";
 import SettingsShell from "../settings/SettingsShell";
 import { Page, PageFailure, useIsInsidePage } from "../ui/layout";
+import { useReportInnerSidebar } from "../ui/layout/RailInnerSidebarContext";
 import { pageTypeForView, WorkspacePending } from "../WorkspaceFeedback";
 import { viewLabel, views } from "../workspace-nav";
 import { meets } from "../workspace-session/capabilities";
@@ -40,6 +41,7 @@ export function ViewUnavailable({ access, view, refused }: {
   view: WorkspaceView;
   refused?: ConnectorReturn;
 }) {
+  useReportInnerSidebar(false);
   const insidePage = useIsInsidePage();
   const start = roleStartView(access);
   const back = view === start ? null : <Link href={views[start].href} hasUnderline>Go to {viewLabel(start, access)}</Link>;
@@ -63,6 +65,7 @@ export function ViewUnavailable({ access, view, refused }: {
 }
 
 export function WorkspaceRouteError({ error }: ErrorComponentProps) {
+  useReportInnerSidebar(false);
   const insidePage = useIsInsidePage();
   const router = useRouter();
   const { access } = useWorkspaceRoute();

@@ -316,6 +316,10 @@ function readPseudoBlockSize(element: Element | null, pseudo: "::before" | "::af
   return Number.isFinite(value) && value > 0 ? value : 0;
 }
 
+function isRailLinkHiddenBelow(rect: DOMRect, scrollerBottom: number): boolean {
+  return rect.height > 0 && rect.top + rect.height / 2 >= scrollerBottom;
+}
+
 function updateRailOverflowEdges(container: HTMLElement, scroller: HTMLElement): number {
   const hasTop = scroller.scrollTop > 1;
   const hasBottom = scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1;
@@ -333,8 +337,7 @@ function updateRailOverflowEdges(container: HTMLElement, scroller: HTMLElement):
   const scrollerRect = scroller.getBoundingClientRect();
   let hiddenBelow = 0;
   for (const link of scroller.querySelectorAll<HTMLElement>("a.workspace-sidebar-link")) {
-    const rect = link.getBoundingClientRect();
-    if (rect.height > 0 && rect.bottom > scrollerRect.bottom + 2) {
+    if (isRailLinkHiddenBelow(link.getBoundingClientRect(), scrollerRect.bottom)) {
       hiddenBelow += 1;
     }
   }
@@ -363,25 +366,57 @@ function RailSelectedItemAligner({
   const compactRail = isCollapsed && renderMode !== "drawer" && renderMode !== "drawer-content";
   const [hiddenBelowCount, setHiddenBelowCount] = useState(0);
   const scrollerRef = useRef<HTMLElement | null>(null);
+  const containerRef = useRef<HTMLElement | null>(null);
+  const pendingFocusTargetRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => () => {
+    const container = containerRef.current;
+    if (container) {
+      container.removeAttribute("data-oc-rail-overflow-top");
+      container.removeAttribute("data-oc-rail-overflow-bottom");
+      containerRef.current = null;
+    }
+  }, []);
 
   const handleScrollMore = useCallback(() => {
     const scroller = scrollerRef.current;
     if (!scroller) return;
     const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
     if (maxScroll <= scroller.scrollTop) return;
+    const scrollerRect = scroller.getBoundingClientRect();
+    const firstHiddenLink = [...scroller.querySelectorAll<HTMLElement>("a.workspace-sidebar-link")].find(
+      (link) => isRailLinkHiddenBelow(link.getBoundingClientRect(), scrollerRect.bottom),
+    );
+    const fallbackLink = railFooterRef.current?.querySelector<HTMLElement>("a.workspace-sidebar-link") ?? null;
+    pendingFocusTargetRef.current = firstHiddenLink ?? fallbackLink;
     const remaining = maxScroll - scroller.scrollTop;
     const target = remaining <= scroller.clientHeight
       ? maxScroll
       : Math.min(maxScroll, scroller.scrollTop + Math.floor(scroller.clientHeight * 0.75));
     const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     scroller.scrollTo({ top: target, behavior: reducedMotion ? "auto" : "smooth" });
-  }, []);
+    if (reducedMotion && containerRef.current) {
+      const hiddenBelow = updateRailOverflowEdges(containerRef.current, scroller);
+      const focusTarget = pendingFocusTargetRef.current;
+      pendingFocusTargetRef.current = null;
+      if (focusTarget?.isConnected) {
+        focusTarget.focus({ preventScroll: true });
+      }
+      setHiddenBelowCount((prev) => (prev === hiddenBelow ? prev : hiddenBelow));
+    }
+  }, [railFooterRef]);
 
   // Keep the selected outer rail item scrolled inside the visible middle region above Settings
   // and the account dock, and keep scroll-edge cues in step with viewport, dock, and nav changes.
   useEffect(() => {
     if (isCompact && !mobileNavOpen) {
+      if (containerRef.current) {
+        containerRef.current.removeAttribute("data-oc-rail-overflow-top");
+        containerRef.current.removeAttribute("data-oc-rail-overflow-bottom");
+        containerRef.current = null;
+      }
       scrollerRef.current = null;
+      pendingFocusTargetRef.current = null;
       setHiddenBelowCount(0);
       return;
     }
@@ -394,10 +429,25 @@ function RailSelectedItemAligner({
 
     const syncEdges = (container: HTMLElement, scroller: HTMLElement) => {
       const hiddenBelow = updateRailOverflowEdges(container, scroller);
+      const pendingTarget = pendingFocusTargetRef.current;
+      if (pendingTarget) {
+        if (!pendingTarget.isConnected) {
+          pendingFocusTargetRef.current = null;
+        } else {
+          const scrollerRect = scroller.getBoundingClientRect();
+          const revealed = hiddenBelow === 0
+            || !isRailLinkHiddenBelow(pendingTarget.getBoundingClientRect(), scrollerRect.bottom);
+          if (revealed) {
+            pendingFocusTargetRef.current = null;
+            pendingTarget.focus({ preventScroll: true });
+          }
+        }
+      }
       setHiddenBelowCount((prev) => (prev === hiddenBelow ? prev : hiddenBelow));
     };
 
     const alignSelectedRailItem = (container: HTMLElement, scroller: HTMLElement) => {
+      const initialHidden = updateRailOverflowEdges(container, scroller);
       if (selectedKey) {
         const selected = scroller.querySelector<HTMLElement>('[aria-current="page"]');
         if (selected) {
@@ -417,10 +467,20 @@ function RailSelectedItemAligner({
               ? readPseudoBlockSize(scroller.closest("nav"), "::before")
               : readPseudoBlockSize(container.firstElementChild, "::after");
             const bottomFade = readPseudoBlockSize(railFooterRef.current?.parentElement ?? null, "::before");
+            const cueEl = !compactRail
+              ? railFooterRef.current?.querySelector<HTMLElement>(".workspace-rail-scroll-cue") ?? null
+              : null;
+            const cueReach = cueEl
+              ? Math.max(0, scrollerRect.bottom - cueEl.getBoundingClientRect().top)
+              : 0;
+            const scrollPadEnd = !compactRail && initialHidden > 0
+              ? Number.parseFloat(scrollerStyle.scrollPaddingBlockEnd) || 0
+              : 0;
+            const bottomOverlay = Math.max(bottomFade, cueReach, scrollPadEnd);
             const availableHeight = Math.max(0, visibleBottom - scrollerRect.top);
-            const fitsWithFades = itemRect.height + topFade + bottomFade + padTop + padBottom <= availableHeight;
+            const fitsWithFades = itemRect.height + topFade + bottomOverlay + padTop + padBottom <= availableHeight;
             const topClearance = fitsWithFades ? topFade + padTop : padTop;
-            const bottomClearance = fitsWithFades ? bottomFade + padBottom : padBottom;
+            const bottomClearance = fitsWithFades ? bottomOverlay + padBottom : padBottom;
             const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
             const edgeSnapThreshold = itemRect.height / 2;
             let nextScrollTop = scroller.scrollTop;
@@ -495,6 +555,7 @@ function RailSelectedItemAligner({
 
       attachedContainer = container;
       attachedScroller = scroller;
+      containerRef.current = container;
       scrollerRef.current = scroller;
       scroller.addEventListener("scroll", onScroll, { passive: true });
       if (typeof ResizeObserver !== "undefined") {
@@ -515,23 +576,25 @@ function RailSelectedItemAligner({
       if (attachedScroller) attachedScroller.removeEventListener("scroll", onScroll);
       resizeObserver?.disconnect();
     };
-  }, [selectedKey, navSignature, isCompact, mobileNavOpen, isCollapsed, sideNavRef, railItemsRef, railFooterRef]);
+  }, [selectedKey, navSignature, isCompact, mobileNavOpen, isCollapsed, compactRail, sideNavRef, railItemsRef, railFooterRef]);
 
   if (hiddenBelowCount <= 0) return null;
 
   const cueLabel = `Scroll down to ${hiddenBelowCount} more navigation ${hiddenBelowCount === 1 ? "item" : "items"}`;
   if (compactRail) {
     return (
-      <Tooltip content={`${hiddenBelowCount} more`} placement="end">
-        <button
-          type="button"
-          className="workspace-rail-scroll-cue workspace-rail-scroll-cue-collapsed"
-          aria-label={cueLabel}
-          onClick={handleScrollMore}
-        >
-          <Icon icon="chevronDown" size="xsm" />
-        </button>
-      </Tooltip>
+      <HStack justify="center" className="workspace-rail-scroll-cue-collapsed-row">
+        <Tooltip content={`${hiddenBelowCount} more`} placement="end">
+          <button
+            type="button"
+            className="workspace-rail-scroll-cue workspace-rail-scroll-cue-collapsed"
+            aria-label={cueLabel}
+            onClick={handleScrollMore}
+          >
+            <Icon icon="chevronDown" size="xsm" />
+          </button>
+        </Tooltip>
+      </HStack>
     );
   }
 
@@ -580,8 +643,8 @@ export function WorkspaceShellFrame({
 }) {
   const isCompact = useIsCompact();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const { hasInnerSidebar: reportedInnerSidebar, controller: innerSidebarController } = useRailInnerSidebarState();
-  const hasInnerSidebar = reportedInnerSidebar || (!isCompact && expectInnerSidebar);
+  const { reportedShown, reportedHidden, controller: innerSidebarController } = useRailInnerSidebarState();
+  const hasInnerSidebar = reportedShown || (!reportedHidden && !isCompact && expectInnerSidebar);
   const [userCollapsed, setUserCollapsed] = useState<boolean>(() => readRailCollapsed());
   const [innerSidebarExpanded, setInnerSidebarExpanded] = useState(false);
   const expandFocusPendingRef = useRef(false);
@@ -640,8 +703,8 @@ export function WorkspaceShellFrame({
       ref={sideNavRef}
       aria-label="Workspace navigation"
       className="workspace-sidebar"
-      // Controlled collapse combines the member's remembered preference with PO-11 (a):
-      // whenever an inner sidebar shows, the rail collapses to icons and the toggle still expands it.
+      // Controlled collapse combines the member's remembered preference with inner-sidebar auto-collapse:
+      // whenever a desktop inner sidebar shows, the rail collapses to icons while the toggle still expands it.
       collapsible={!isCompact ? { hasButton: false, isCollapsed: isRailCollapsed, onCollapsedChange: handleRailCollapsedChange } : false}
       header={(
         <RailNavScope>

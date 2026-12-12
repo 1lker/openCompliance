@@ -8,7 +8,7 @@ import "../ui.css";
 
 /**
  * Minimal full-height canvas frame used while the initial `/api/session` check is in flight
- * so signed-in full loads do not flash the public sign-in banner or Appearance menu (G3-12).
+ * so signed-in full loads do not flash the public sign-in banner or Appearance menu.
  */
 export function EntryPendingFrame({ children }: { children: ReactNode }) {
   return (

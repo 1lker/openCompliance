@@ -56,6 +56,8 @@ export type InnerNavLayoutProps = {
   hideCompactPicker?: boolean;
   /** Visually hides the `< 1024 px` section picker's label while keeping `label` as its accessible name. */
   hideCompactPickerLabel?: boolean;
+  /** False when this host defers desktop inner-sidebar reporting to a nested child screen. */
+  reportPresence?: boolean;
   children: ReactNode;
 };
 
@@ -89,6 +91,7 @@ export function InnerNavLayout({
   kind = "default",
   hideCompactPicker = false,
   hideCompactPickerLabel = false,
+  reportPresence = true,
   children,
 }: InnerNavLayoutProps) {
   const isCompact = useIsCompact();
@@ -179,7 +182,7 @@ export function InnerNavLayout({
   );
 
   const showsInnerSidebar = !isCompact && itemCount > 1;
-  useReportInnerSidebar(showsInnerSidebar);
+  useReportInnerSidebar(reportPresence ? showsInnerSidebar : undefined);
 
   const panel = showsInnerSidebar ? (
     <LayoutPanel

@@ -1,7 +1,8 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
-import { mockOperatorWorkspace } from "./support/headerViews";
+import { connector, routeInventory } from "./support/connectorInventory";
+import { mockOperatorWorkspace, operator as northwindOperator } from "./support/headerViews";
 
 type ExampleRoster = components["schemas"]["ExampleRoster"];
 type PackSummary = components["schemas"]["PackSummary"];
@@ -231,4 +232,151 @@ test("the rail collapses to icons beside an inner sidebar, lets the toggle expan
   await nav.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(page.getByRole("navigation", { name: "Settings sections", exact: true })).toBeVisible();
   await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
+});
+
+test("on a fresh device /frameworks?tab=applicability and /frameworks?pack=invalid settle the rail and account menu", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await routeWorkspace(page);
+  await page.route(/\/api\/applicability-statements(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, statements: [], nextBefore: null } }),
+  );
+
+  await page.addInitScript(() => window.localStorage.clear());
+  for (const path of ["/frameworks?tab=applicability", "/frameworks?pack=invalid"] as const) {
+    await page.goto(path);
+    await expect(railItem(page, "Privacy")).toBeVisible();
+    await expect(railItem(page, "Settings")).toBeVisible();
+    const accountTrigger = page.getByRole("button", { name: /^Priya Shah/ });
+    await expect(accountTrigger).toBeVisible();
+    await accountTrigger.click();
+    await expect(page.getByRole("menuitem", { name: "Sign out", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
+});
+
+test("Connectors and /audits mount collapsed on render 1 and manual expand survives Connectors sub-navigation", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await mockOperatorWorkspace(page);
+  await routeInventory(page, northwindOperator, () => [connector("github")]);
+  await recordRailFrames(page);
+
+  await page.goto("/connectors");
+  const nav = rail(page);
+  const innerNav = page.getByRole("navigation", { name: "Connectors navigation", exact: true });
+  await expect(innerNav).toBeVisible();
+  await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
+  const connectorsFrames = await railFrames(page);
+  expect(connectorsFrames.length).toBeGreaterThan(0);
+  expect(connectorsFrames.every((frame) => {
+    const width = Number(frame.match(/^rail (\d+) wide/)?.[1] ?? 999);
+    return width > 0 && width <= 64;
+  }), `Connectors initial frames: ${connectorsFrames.join(" | ")}`).toBe(true);
+
+  // Expanding the outer rail must persist when moving across Connectors inner-sidebar routes.
+  await nav.getByRole("button", { name: "Expand sidebar", exact: true }).click();
+  await expect(nav.getByRole("button", { name: "Collapse sidebar", exact: true })).toBeVisible();
+
+  await innerNav.getByRole("link", { name: "Connector coverage", exact: true }).click();
+  await expect(page).toHaveURL(/\/connectors\/coverage$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Connector coverage", exact: true })).toBeVisible();
+  await expect(nav.getByRole("button", { name: "Collapse sidebar", exact: true })).toBeVisible();
+
+  await innerNav.getByRole("link", { name: "GitHub", exact: true }).click();
+  await expect(page).toHaveURL(/\/github$/);
+  await expect(nav.getByRole("button", { name: "Collapse sidebar", exact: true })).toBeVisible();
+
+  // Cold-loading /audits mounts collapsed on render 1 across the redirect to /audits/engagements.
+  await page.goto("/audits");
+  await expect(page).toHaveURL(/\/audits\/engagements$/);
+  await expect(page.getByRole("navigation", { name: "Audits sections", exact: true })).toBeVisible();
+  await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
+  const auditsFrames = await railFrames(page);
+  expect(auditsFrames.length).toBeGreaterThan(0);
+  expect(auditsFrames.every((frame) => {
+    const width = Number(frame.match(/^rail (\d+) wide/)?.[1] ?? 999);
+    return width > 0 && width <= 64;
+  }), `/audits initial frames: ${auditsFrames.join(" | ")}`).toBe(true);
+});
+
+test("missing engagement and session-error fallback drop the inner-sidebar prediction so the rail stays expanded", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await mockOperatorWorkspace(page);
+  await page.route(/\/api\/audit-engagements\/nonexistent(?:\?|$)/, (route) =>
+    route.fulfill({ status: 404, json: { error: "not_found" } }),
+  );
+
+  await page.goto("/audits/engagements?engagement=nonexistent");
+  await expect(page.getByRole("heading", { level: 1, name: "Engagement unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Audit engagement sections", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Audits sections", exact: true })).toHaveCount(0);
+  const nav = rail(page);
+  await expect(nav.getByRole("button", { name: "Collapse sidebar", exact: true })).toBeVisible();
+  await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toHaveCount(0);
+
+  // Navigating to a predicted inner-sidebar route when /api/session fails with 500 keeps the rail expanded.
+  await page.goto("/controls");
+  await expect(page.getByRole("heading", { level: 1, name: "Controls", exact: true })).toBeVisible();
+  await expect(nav.getByRole("button", { name: "Collapse sidebar", exact: true })).toBeVisible();
+
+  await page.route("**/api/session", (route) => route.fulfill({ status: 500, json: { error: "internal_error" } }));
+  await nav.getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Could not verify workspace session", exact: true })).toBeVisible();
+  await expect(nav.getByRole("button", { name: "Collapse sidebar", exact: true })).toBeVisible();
+  await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toHaveCount(0);
+});
+
+test("switching to an uncached role removes stale rail overflow attributes while the rail skeleton shows", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const secondOperator: WorkspaceAccess = {
+    ...operator,
+    memberId: "example-operator-2",
+  };
+  const twoMemberRoster: ExampleRoster = {
+    workspaceId: operator.workspaceId,
+    members: [
+      { memberId: operator.memberId, displayName: "Priya Shah", role: "operator" },
+      { memberId: secondOperator.memberId, displayName: "Nadia Benali", role: "operator" },
+    ],
+  };
+  let activeAccess = operator;
+  let holdNextReads = false;
+  let releaseNext = () => {};
+  const nextGate = () => new Promise<void>((resolve) => {
+    releaseNext = resolve;
+  });
+  let gatePromise = Promise.resolve();
+
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: activeAccess }));
+  await page.route("**/api/example/session", (route) => {
+    activeAccess = secondOperator;
+    holdNextReads = true;
+    gatePromise = nextGate();
+    return route.fulfill({ status: 204 });
+  });
+  await page.route(/\/api\/framework-packs(?:\?|$)/, async (route) => {
+    if (holdNextReads) await gatePromise;
+    return route.fulfill({ json: { access: activeAccess, packs: [gdpr], nextBefore: null } });
+  });
+  await page.route("**/api/example/roster", (route) => route.fulfill({ json: twoMemberRoster }));
+
+  await page.goto("/my-work");
+  const nav = rail(page);
+  await expect(railItem(page, "Privacy")).toBeVisible();
+  await expect.poll(() => nav.getAttribute("data-oc-rail-overflow-bottom")).toBe("true");
+
+  await page.getByRole("button", { name: /^Priya Shah/ }).click();
+  await page.getByRole("menuitem", { name: "Switch role", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: /Nadia Benali/ }).click();
+
+  // While the uncached member's rail skeleton is mounted, stale overflow attributes must be cleared.
+  await expect(nav.locator(".workspace-rail-skeleton")).toBeVisible();
+  await expect.poll(() => ({
+    overflowTop: nav.getAttribute("data-oc-rail-overflow-top"),
+    overflowBottom: nav.getAttribute("data-oc-rail-overflow-bottom"),
+  })).toEqual({ overflowTop: null, overflowBottom: null });
+
+  releaseNext();
+  await expect(railItem(page, "Privacy")).toBeVisible();
 });
