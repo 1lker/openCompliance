@@ -166,7 +166,7 @@
   position: absolute;
   inset-inline: 0;
   inset-block-end: calc(100% + 1px);
-  block-size: var(--spacing-6);
+  block-size: var(--spacing-4);
   pointer-events: none;
   background: linear-gradient(
     to top,
@@ -321,7 +321,7 @@
   position: absolute;
   inset-inline: 0;
   inset-block-end: calc(100% + 1px);
-  block-size: var(--spacing-6);
+  block-size: var(--spacing-4);
   pointer-events: none;
   background: linear-gradient(
     to top,
@@ -373,8 +373,13 @@
   }
 
   .workspace-top-actions [data-testid="mobile-nav-toggle"],
-  .astryx-mobile-nav-drawer > div:first-child button {
+  .astryx-mobile-nav-drawer > div:first-child button:not(.workspace-rail-scroll-cue) {
     min-inline-size: var(--spacing-11);
     min-block-size: var(--spacing-11);
+  }
+
+  .astryx-mobile-nav-drawer .workspace-rail-scroll-cue {
+    min-block-size: var(--size-element-md);
+    padding-inline: var(--spacing-3);
   }
 }

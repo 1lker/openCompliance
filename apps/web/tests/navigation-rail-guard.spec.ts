@@ -848,7 +848,7 @@ function measureActiveDesktopFadeClearance(nav: ReturnType<Page["getByRole"]>) {
 }
 
 test(
-  "desktop 17-item rail avoids stranded section headings at 1440x900",
+  "desktop 17-item rail fits at 1440x900 and shows a working scroll cue at 1280x720",
   { tag: "@webkit" },
   async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -860,8 +860,8 @@ test(
     await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
     await expect(nav.locator(".workspace-rail-dock").getByText("Administrator, Compliance manager").first()).toBeVisible();
 
-    await expect.poll(async () => {
-      return nav.evaluate((navEl) => {
+    const measureBottomVisibility = () =>
+      nav.evaluate((navEl) => {
         const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
         let scroller: HTMLElement | null = items;
         while (scroller && scroller !== navEl) {
@@ -869,34 +869,45 @@ test(
           if (overflowY === "auto" || overflowY === "scroll") break;
           scroller = scroller.parentElement;
         }
-        const footerWrap = navEl.querySelector<HTMLElement>(".workspace-rail-footer")?.parentElement ?? null;
-        if (!scroller || !footerWrap) return null;
-
+        if (!scroller) return null;
         const scrollerRect = scroller.getBoundingClientRect();
-        const bottomFade = Number.parseFloat(window.getComputedStyle(footerWrap, "::before").height) || 0;
-        const stranded: string[] = [];
-        for (const group of scroller.querySelectorAll<HTMLElement>('[role="group"]')) {
-          const heading = group.querySelector<HTMLElement>(':scope > div:first-child:not([class*="visually"])');
-          const firstLink = group.querySelector<HTMLElement>("a[href]");
-          if (!heading || !firstLink) continue;
-          const headingRect = heading.getBoundingClientRect();
-          if (headingRect.bottom <= scrollerRect.top || headingRect.top >= scrollerRect.bottom) continue;
-          const linkRect = firstLink.getBoundingClientRect();
-          const linkClearsFadeStart = linkRect.top < scrollerRect.bottom - bottomFade;
-          const linkMidVisible = linkRect.top + linkRect.height / 2 < scrollerRect.bottom;
-          if (!linkClearsFadeStart || !linkMidVisible) {
-            stranded.push(heading.textContent?.trim() ?? "unknown");
-          }
-        }
+        const trustLink = [...scroller.querySelectorAll<HTMLElement>("a[href]")].find(
+          (link) => link.textContent?.trim() === "Trust Center",
+        );
+        const auditsLink = [...scroller.querySelectorAll<HTMLElement>("a[href]")].find(
+          (link) => link.textContent?.trim() === "Audits",
+        );
+        const inView = (el: HTMLElement | undefined) => {
+          if (!el) return false;
+          const r = el.getBoundingClientRect();
+          return r.top >= scrollerRect.top - 1 && r.bottom <= scrollerRect.bottom + 1;
+        };
         return {
           overflowBottom: navEl.getAttribute("data-oc-rail-overflow-bottom"),
-          stranded,
+          auditsInView: inView(auditsLink),
+          trustCenterInView: inView(trustLink),
         };
       });
-    }).toEqual({
-      overflowBottom: "true",
-      stranded: [],
+
+    await expect.poll(measureBottomVisibility).toEqual({
+      overflowBottom: null,
+      auditsInView: true,
+      trustCenterInView: true,
     });
+    await expect(nav.getByRole("button", { name: /^Scroll down to \d+ more navigation/ })).toHaveCount(0);
+
+    // At 1280x720 the 17-item rail overflows and shows an interactive scroll cue that reveals Trust Center.
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await expect.poll(() => nav.getAttribute("data-oc-rail-overflow-bottom")).toBe("true");
+    const cue = nav.getByRole("button", { name: /^Scroll down to \d+ more navigation/ });
+    await expect(cue).toBeVisible();
+    await cue.click();
+    await expect.poll(measureBottomVisibility).toEqual({
+      overflowBottom: null,
+      auditsInView: true,
+      trustCenterInView: true,
+    });
+    await expect(cue).toHaveCount(0);
   },
 );
 
@@ -904,13 +915,13 @@ test(
   "desktop 17-item rail clears scroll fades on aligned active items",
   { tag: "@webkit" },
   async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.setViewportSize({ width: 1280, height: 720 });
     await mock17ItemDesktopRail(page);
 
-    await page.goto("/audits");
-    await expect(page.getByRole("heading", { level: 1, name: "Audit engagements", exact: true })).toBeVisible();
+    await page.goto("/privacy/requests");
+    await expect(page.getByRole("heading", { level: 1, name: "Privacy", exact: true })).toBeVisible();
     const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(nav.locator(".workspace-rail-dock").getByText("Administrator, Compliance manager").first()).toBeVisible();
 
     await expect.poll(() => measureActiveDesktopFadeClearance(nav)).toEqual({
@@ -921,7 +932,7 @@ test(
       hitsSelf: true,
     });
 
-    await page.setViewportSize({ width: 1440, height: 768 });
+    await page.setViewportSize({ width: 1440, height: 640 });
     await expect.poll(() => measureActiveDesktopFadeClearance(nav)).toEqual({
       overflowTop: "true",
       overflowBottom: "true",
@@ -944,7 +955,7 @@ test(
   "desktop 17-item rail keeps live overflow cues attached across sidebar collapse",
   { tag: "@webkit" },
   async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 768 });
+    await page.setViewportSize({ width: 1440, height: 560 });
     await mock17ItemDesktopRail(page);
 
     await page.goto("/trust-center");

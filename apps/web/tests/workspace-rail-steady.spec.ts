@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { mockOperatorWorkspace } from "./support/headerViews";
 
 type ExampleRoster = components["schemas"]["ExampleRoster"];
 type PackSummary = components["schemas"]["PackSummary"];
@@ -169,3 +170,65 @@ for (const { width, height, collapsed } of cases) {
     }
   });
 }
+
+test("on a fresh device the first full load draws the settled rail and account row in one paint", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const reads = await routeWorkspace(page);
+  await recordRailFrames(page);
+
+  reads.hold();
+  const packsSeen = page.waitForRequest(/\/api\/framework-packs(?:\?|$)/);
+  const rosterSeen = page.waitForRequest("**/api/example/roster");
+  await page.goto("/my-work");
+  await expect(page.getByRole("heading", { level: 1, name: "My work", exact: true })).toBeVisible();
+  await Promise.all([packsSeen, rosterSeen]);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+  const answered = Promise.all([
+    page.waitForResponse(/\/api\/framework-packs(?:\?|$)/),
+    page.waitForResponse("**/api/example/roster"),
+  ]);
+  reads.release();
+  await answered;
+
+  await expect(railItem(page, "Privacy")).toBeVisible();
+  await expect(railItem(page, "Trust Center")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Priya Shah/ })).toBeVisible();
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+  // Every frame that drew rail links must already be the final settled rail and account row.
+  const populatedFrames = (await railFrames(page)).filter((frame) => frame.includes("My work at "));
+  expect(populatedFrames.length).toBeGreaterThan(0);
+  expect(populatedFrames, "populated rail frames on a fresh device").toEqual([populatedFrames[0]]);
+  expect(populatedFrames[0]).toContain("Privacy at ");
+  expect(populatedFrames[0]).toContain("Trust Center at ");
+  expect(populatedFrames[0]).not.toContain("account row at none");
+});
+
+test("the rail collapses to icons beside an inner sidebar, lets the toggle expand it, and restores on leaving", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await mockOperatorWorkspace(page);
+
+  await page.goto("/controls");
+  await expect(page.getByRole("heading", { level: 1, name: "Controls", exact: true })).toBeVisible();
+  const nav = rail(page);
+  await expect(nav.getByRole("button", { name: "Collapse sidebar", exact: true })).toBeVisible();
+
+  await nav.getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Settings sections", exact: true })).toBeVisible();
+  await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.localStorage.getItem("open-compliance.rail-collapsed"))).toBeNull();
+
+  // The rail toggle still expands the rail while the inner sidebar is open.
+  await nav.getByRole("button", { name: "Expand sidebar", exact: true }).click();
+  await expect(nav.getByRole("button", { name: "Collapse sidebar", exact: true })).toBeVisible();
+
+  // Leaving the inner-sidebar area restores the user's expanded preference, and returning collapses again.
+  await nav.getByRole("link", { name: "Controls", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Controls", exact: true })).toBeVisible();
+  await expect(nav.getByRole("button", { name: "Collapse sidebar", exact: true })).toBeVisible();
+
+  await nav.getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Settings sections", exact: true })).toBeVisible();
+  await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
+});
