@@ -261,6 +261,20 @@ test("a connector that is not set up lists what it would test and says none of i
   await expect(frameworks).not.toContainText("2 of 33");
 });
 
+test("a connector that is not set up says once, above its tests, that none of them has run", async ({ page }) => {
+  await mockSession(page);
+  const view = nothingConnected();
+  view.connectors = view.connectors.map((connector) => connector.provider === "google_workspace"
+    ? { ...connector, tests: [...connector.tests, { ...connector.tests[0]!, ruleId: "google-workspace.second-test", title: "Second administrator check" }] }
+    : connector);
+  await mockConnectorCoverage(page, view);
+  await page.goto("/connector-coverage?peek=connector%3Agoogle_workspace");
+  const panel = page.getByRole("dialog", { name: "Google Workspace" });
+  await expect(panel.getByRole("link", { name: "Administrator 2-Step Verification" })).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Second administrator check" })).toBeVisible();
+  await expect(panel.getByText("Not connected, so none of its tests has run yet.")).toHaveCount(1);
+});
+
 test("a never run or failing connector's tests do not count", async ({ page }) => {
   for (const [state, reason] of [
     ["never_run", "Connected, and none of its tests has completed a run yet."],
