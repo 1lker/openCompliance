@@ -353,8 +353,8 @@ export default function VulnerabilitiesView({
     </>
   );
 
-  const foundDateInputs = (
-    <InlineRow vAlign="end">
+  const foundDateFields = (
+    <>
       <DateField
         label="Found from (UTC)"
         hasClear
@@ -367,12 +367,12 @@ export default function VulnerabilitiesView({
         value={dateInputValue(route.filters.foundTo)}
         onChange={(value) => updateFilters({ foundTo: value || undefined })}
       />
-    </InlineRow>
+    </>
   );
 
   const foundDateCount = [route.filters.foundFrom, route.filters.foundTo].filter(Boolean).length;
   const foundDateFilter = (
-    <Popover label="Found date" alignment="start" content={foundDateInputs}>
+    <Popover label="Found date" alignment="start" content={<ContentStack>{foundDateFields}</ContentStack>}>
       <Button
         label={foundDateCount > 0 ? `Found date (${foundDateCount})` : "Found date"}
         variant="ghost"
@@ -382,7 +382,9 @@ export default function VulnerabilitiesView({
   );
 
   const countText = pageData && (currentData || rows.length > 0)
-    ? `${rows.length} ${rows.length === 1 ? "vulnerability" : "vulnerabilities"} shown · ${pageData.summary.total} total`
+    ? (rows.length === pageData.summary.total
+      ? `${rows.length} ${rows.length === 1 ? "vulnerability" : "vulnerabilities"}`
+      : `${rows.length} of ${pageData.summary.total} vulnerabilities`)
     : undefined;
 
   const desktopColumns: TableColumn<Vulnerability>[] = [
@@ -517,7 +519,7 @@ export default function VulnerabilitiesView({
       >
         <ContentStack>
           <InlineRow>{facetSelectors}</InlineRow>
-          {foundDateInputs}
+          <InlineRow vAlign="end">{foundDateFields}</InlineRow>
         </ContentStack>
       </Collapsible>
     </TightStack>
