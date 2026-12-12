@@ -6,10 +6,11 @@ import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
+import { type MemberViewer, SIGNED_IN_PERSON_LABEL, useMemberPeople } from "../people/useMemberPeople";
 import { hrefForViewSearch } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { ContentStack, FilterBar, InlineFacts, ItemLines, RegisterTable, TightStack } from "../ui/layout";
+import { personName } from "../ui/personName";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import {
@@ -117,6 +118,13 @@ export function FindingsList({
 }: FindingsListProps) {
   const people = useMemberPeople(viewer);
 
+  /** "Lena Fischer (tester, you)": the person's name on the meta line, with how they relate to the finding. */
+  const named = (person: Finding["tester"], memberId: string, role: string) => {
+    if (!person) return people(memberId, role);
+    const marks = memberId === viewer.memberId ? `${role}, ${SIGNED_IN_PERSON_LABEL.toLowerCase()}` : role;
+    return <>{personName(person)} ({marks})</>;
+  };
+
   const peekHref = (findingId: string) =>
     hrefForViewSearch(buildFindingsRouteSearch({ ...route, findingId: null, peekId: findingId }));
   const recordHref = (findingId: string) =>
@@ -137,8 +145,8 @@ export function FindingsList({
           </Link>
           <InlineFacts
             items={[
-              people(finding.tester ?? finding.testerMemberId, "Tester"),
-              people(finding.remediationOwner ?? finding.remediationOwnerMemberId, "Owner"),
+              named(finding.tester, finding.testerMemberId, "tester"),
+              named(finding.remediationOwner, finding.remediationOwnerMemberId, "owner"),
               <DateText value={finding.createdAt} />,
             ]}
           />
@@ -173,8 +181,8 @@ export function FindingsList({
             supporting={(
               <InlineFacts
                 items={[
-                  people(finding.tester ?? finding.testerMemberId, "Tester"),
-                  people(finding.remediationOwner ?? finding.remediationOwnerMemberId, "Owner"),
+                  named(finding.tester, finding.testerMemberId, "tester"),
+                  named(finding.remediationOwner, finding.remediationOwnerMemberId, "owner"),
                   <DateText value={finding.createdAt} />,
                 ]}
               />
