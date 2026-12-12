@@ -148,6 +148,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/reviewers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAuditReviewers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/{id}": {
         parameters: {
             query?: never;
@@ -10565,6 +10581,12 @@ export interface components {
         AuditReportEvidence: {
             access: components["schemas"]["Member"];
             report: components["schemas"]["Report"];
+        };
+        AuditReviewerDirectory: {
+            access: components["schemas"]["Member"];
+            nextAfter: string | null;
+            reviewers: components["schemas"]["WorkspaceReviewer"][];
+            signInMethod: components["schemas"]["SignInMethod"];
         };
         AuditScopeEntryRef: {
             id: string;
@@ -32210,6 +32232,12 @@ export interface components {
             access: components["schemas"]["Member"];
             settings: components["schemas"]["WorkspaceNotificationSettings"];
         };
+        /** @description An active reviewer member available to invite to an audit engagement. */
+        WorkspaceReviewer: {
+            contactEmail: string | null;
+            displayName: string | null;
+            memberId: string;
+        };
         WorkspaceStatus: {
             /** @description The workspace's checks by their latest recorded result. */
             checks: components["schemas"]["CheckTotals"];
@@ -33015,6 +33043,76 @@ export interface operations {
                 };
             };
             /** @description Preview could not be computed, for example when selected evidence could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listAuditReviewers: {
+        parameters: {
+            query?: {
+                /** @description Copy nextAfter from the preceding page */
+                after?: string;
+                /** @description Text the display name or contact email contains, ignoring case; at most 254 characters */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 active reviewers in the workspace in member ID order, with the workspace's sign-in method */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditReviewerDirectory"];
+                };
+            };
+            /** @description Invalid page cursor or search */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management capability required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Reviewers unavailable in this mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Reviewers could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
