@@ -196,7 +196,7 @@
 
 /*
  * The current rail, drawer and inner-menu item is the selected fill alone: no card, ring, accent bar or
- * weight change (sidebar-rail.md). Hovering it layers the hover fill over the selected one.
+ * weight change. Hovering it layers the hover fill over the selected one.
  */
 .workspace-sidebar-link[aria-current="page"],
 .oc-inner-nav-body .oc-inner-nav-item:has([aria-current="page"]),
@@ -210,6 +210,15 @@
 .oc-inner-nav-body .oc-inner-nav-item:has([aria-current="page"]):hover,
 .oc-inner-nav-body .oc-inner-nav-item[aria-current="page"]:hover {
   background-image: linear-gradient(var(--color-overlay-hover), var(--color-overlay-hover));
+}
+
+/* Forced colors drop the fill, so the current item is marked by a border in the system highlight colour. */
+@media (forced-colors: active) {
+  .workspace-sidebar-link[aria-current="page"],
+  .oc-inner-nav-body .oc-inner-nav-item:has([aria-current="page"]),
+  .oc-inner-nav-body .oc-inner-nav-item[aria-current="page"] {
+    border: var(--border-width) solid Highlight;
+  }
 }
 
 .astryx-mobile-nav-drawer nav {

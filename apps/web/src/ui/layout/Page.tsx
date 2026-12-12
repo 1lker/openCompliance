@@ -48,16 +48,17 @@ const CONTENT_WIDTH_BY_TYPE: Record<PageType, number> = {
   form: 640,
 };
 
-/** D1 (12 Dec): record tabs are control height (`sm`) at a fine pointer from 640 px; touch and narrow keep the Astryx default. */
-const TAB_CONTROL_SIZE_MEDIA_QUERY = "(hover: hover) and (pointer: fine) and (width >= 40rem)";
+/** Record tabs are control height (`sm`) at a fine pointer from 640 px; touch and narrow keep the Astryx default. */
+const TAB_CONTROL_SIZE_MEDIA_QUERY = "(pointer: fine) and (width >= 40rem)";
 
 const TAB_SELECTOR = '[role="tab"], [data-tab-value]';
 const TAB_STOP_SELECTOR = '[role="tab"], [data-tab-value], [data-tab-menu]';
 
 function getActiveTabValue(tabs: ReactNode): string | undefined {
-  if (!isValidElement<{ value?: unknown; current?: unknown }>(tabs)) return undefined;
+  if (!isValidElement<{ value?: unknown; current?: unknown; currentId?: unknown }>(tabs)) return undefined;
   if (typeof tabs.props.value === "string") return tabs.props.value;
   if (typeof tabs.props.current === "string") return tabs.props.current;
+  if (typeof tabs.props.currentId === "string") return tabs.props.currentId;
   return undefined;
 }
 

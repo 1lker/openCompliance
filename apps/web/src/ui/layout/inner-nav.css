@@ -69,8 +69,8 @@
 }
 
 /*
- * Tabs (tabs.md): every tab in primary ink at one weight; the current one differs by a thin ink
- * underline alone. The row scrolls sideways inside itself instead of wrapping.
+ * Every tab sits in primary ink at one weight; the current one differs by a thin ink underline
+ * alone. The row scrolls sideways inside itself instead of wrapping.
  */
 .oc-area-nav-link {
   position: relative;
@@ -110,6 +110,14 @@
   block-size: var(--spacing-0-5);
   border-radius: var(--radius-full);
   background-color: var(--color-text-primary);
+}
+
+/* Forced colors drop the underline's fill, so the border draws it in the system text colour. */
+@media (forced-colors: active) {
+  .oc-area-nav-link[aria-current="page"]::after {
+    box-sizing: border-box;
+    border-block-end: var(--spacing-0-5) solid CanvasText;
+  }
 }
 
 @media (pointer: coarse), (width < 40rem) {

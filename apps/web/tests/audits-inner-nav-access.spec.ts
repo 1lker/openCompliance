@@ -241,12 +241,13 @@ test("AreaNav renders Tab-reachable links with aria-current=page and non-looping
   await expect(docsLink).toBeFocused();
 });
 
-test("area tabs stay on one row and scroll sideways when they do not fit", { tag: "@narrow" }, async ({ page }) => {
+test("area tabs stay on one row and scroll sideways, keeping the current tab in view", { tag: "@narrow" }, async ({ page }) => {
   await mockOperatorWorkspace(page);
   await page.setViewportSize({ width: 320, height: 700 });
 
   await page.goto("/privacy/requests");
-  const links = page.getByRole("navigation", { name: "Privacy sections", exact: true }).getByRole("link");
+  const privacyNav = page.getByRole("navigation", { name: "Privacy sections", exact: true });
+  const links = privacyNav.getByRole("link");
   await expect(links).toHaveCount(2);
   const row = await links.evaluateAll((anchors) => {
     const strip = anchors[0]?.closest("ul");
@@ -257,6 +258,41 @@ test("area tabs stay on one row and scroll sideways when they do not fit", { tag
     };
   });
   expect(row).toEqual({ tops: [expect.any(Number)], scrolls: true, pageOverflow: 0 });
+
+  const currentLink = privacyNav.locator('a[aria-current="page"]');
+  const clippedBy = () => currentLink.evaluate((anchor) => {
+    const strip = anchor.closest("ul")?.getBoundingClientRect();
+    const link = anchor.getBoundingClientRect();
+    return strip ? Math.round(Math.max(strip.left - link.left, link.right - strip.right, 0)) : -1;
+  });
+
+  // A page opened on the second tab shows that tab whole.
+  await page.goto("/privacy/processing-activities");
+  await expect(currentLink).toHaveText("Processing activities");
+  await expect.poll(clippedBy).toBe(0);
+
+  // So does a route change to it from the first tab; the click skips the scroll Playwright would add.
+  await page.goto("/privacy/requests");
+  await expect(currentLink).toHaveText("Data subject requests");
+  await privacyNav.getByRole("link", { name: "Processing activities", exact: true }).evaluate((anchor) => (anchor as HTMLElement).click());
+  await expect(currentLink).toHaveText("Processing activities");
+  await expect.poll(clippedBy).toBe(0);
+});
+
+test("under forced colors the current area tab keeps its underline as a border", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await mockOperatorWorkspace(page);
+
+  await page.goto("/privacy/requests");
+  const privacyNav = page.getByRole("navigation", { name: "Privacy sections", exact: true });
+  const underlineOf = (selector: string) =>
+    privacyNav.locator(selector).evaluate((anchor) => {
+      const { borderBottomStyle, borderBottomWidth } = getComputedStyle(anchor, "::after");
+      return `${borderBottomWidth} ${borderBottomStyle}`;
+    });
+  await expect(privacyNav.locator('a[aria-current="page"]')).toHaveText("Data subject requests");
+  expect(await underlineOf('a[aria-current="page"]')).toBe("2px solid");
+  expect(await underlineOf('a:not([aria-current="page"])')).toBe("0px none");
 });
 
 test("control owner and contributor without program management see only Corrective actions with no Audits sidebar", async ({ page }) => {
