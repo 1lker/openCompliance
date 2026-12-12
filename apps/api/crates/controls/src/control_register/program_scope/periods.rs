@@ -588,6 +588,7 @@ pub async fn open_work(
               ON (request.workspace_id, request.control_id) = (controls.workspace_id, controls.control_id)
             JOIN program_controls control
               ON (control.workspace_id, control.id) = (controls.workspace_id, controls.control_id)
+             AND control.retired_at IS NULL
             LEFT JOIN LATERAL (
                 SELECT definition FROM program_control_revisions revision
                 WHERE (revision.workspace_id, revision.control_id) = (control.workspace_id, control.id)

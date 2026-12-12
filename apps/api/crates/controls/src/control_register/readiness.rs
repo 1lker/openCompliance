@@ -190,7 +190,8 @@ pub async fn list(
             FROM scope_history history
             JOIN program_controls c ON (c.workspace_id,c.id)=(history.workspace_id,history.control_id)
             {LATEST_CONTROL_REVISION}
-            WHERE CASE WHEN latest.revision IS NULL THEN c.applicability='applicable'
+            WHERE c.retired_at IS NULL
+              AND CASE WHEN latest.revision IS NULL THEN c.applicability='applicable'
                        ELSE latest.definition->>'applicability'='applicable' END
          ), current_evidence AS MATERIALIZED (
             SELECT control.*,

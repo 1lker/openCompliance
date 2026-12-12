@@ -1,0 +1,212 @@
+import { Text } from "@astryxdesign/core/Text";
+import type { ReactNode } from "react";
+import type { WorkspaceAccess } from "../api";
+import { canOpenProviderSetup, providerDisplay } from "../connectors/providerDisplay";
+import { DateText } from "../ui/DateText";
+import { TightStack } from "../ui/layout";
+import { FRESHNESS_LABELS, FreshnessText } from "../ui/status/FreshnessText";
+import { StatusMark, type StatusTextSize } from "../ui/status/StatusMark";
+import type { Control, ControlHealth, ControlFreshness } from "./transport";
+
+export type ControlNextAction =
+  | { kind: "review"; label: "Record review" }
+  | { kind: "connect"; label: string; href: string }
+  | { kind: "evidence"; label: "Add evidence" }
+  | { kind: "edit"; label: "Edit control" };
+
+function providerInfo(provider: string | null) {
+  if (!provider || !Object.hasOwn(providerDisplay, provider)) return undefined;
+  return providerDisplay[provider as keyof typeof providerDisplay];
+}
+
+function sourceLabel(provider: string | null): string {
+  return providerInfo(provider)?.label ?? "Source";
+}
+
+function StackedStatus({
+  mark,
+  detail,
+}: {
+  mark: ReactNode;
+  detail?: ReactNode;
+}) {
+  if (!detail) return <>{mark}</>;
+  return (
+    <TightStack>
+      {mark}
+      <Text type="supporting" color="secondary">{detail}</Text>
+    </TightStack>
+  );
+}
+
+/**
+ * Shared control health mark composed from `StatusMark` so the register, peek, and record header
+ * always show the exact same server-computed health (never claiming "Current" when a linked check
+ * failed or lacked evidence, a required item is missing/stale, the automated source connector is
+ * disconnected, or a "Needs work" review has open remediation).
+ */
+export function ControlHealthMark({
+  control,
+  size,
+  stacked = false,
+  compact = false,
+}: {
+  control: Control;
+  size?: StatusTextSize;
+  stacked?: boolean;
+  /** The state alone, without its date or count, for register cells. */
+  compact?: boolean;
+}) {
+  const health = control.health;
+  if (!health) {
+    if (!control.freshness) {
+      return <Text type={size} color="secondary">Not available</Text>;
+    }
+    if (compact) return <FreshnessStateMark state={control.freshness.state} size={size} />;
+    if (stacked && control.freshness.date) {
+      return (
+        <StackedStatus
+          mark={<FreshnessStateMark state={control.freshness.state} size={size} />}
+          detail={<DateText value={control.freshness.date} />}
+        />
+      );
+    }
+    return <FreshnessText state={control.freshness.state} date={control.freshness.date} size={size} />;
+  }
+  return <HealthStateMark health={health} size={size} stacked={stacked} compact={compact} />;
+}
+
+/** A freshness state without its date: a register cell, or the line above a stacked date. */
+function FreshnessStateMark({ state, size }: { state: ControlFreshness["state"]; size?: StatusTextSize }) {
+  const label = FRESHNESS_LABELS[state];
+  if (state === "current") return <StatusMark form="done" label={label} size={size} />;
+  if (state === "stale") return <StatusMark form="attention" label={label} size={size} />;
+  return <StatusMark form="plain" icon={state === "due_soon" ? "clock" : "oc:evidenceNeverProvided"} label={label} size={size} />;
+}
+
+/** Every pinned check the server counted for the control, whatever its result. */
+function totalChecks(health: ControlHealth): number {
+  return health.failedChecks + health.insufficientChecks + health.notReportedChecks + health.passedChecks;
+}
+
+export function HealthStateMark({
+  health,
+  size,
+  stacked = false,
+  compact = false,
+}: {
+  health: ControlHealth;
+  size?: StatusTextSize;
+  stacked?: boolean;
+  compact?: boolean;
+}) {
+  const renderMark = (
+    mark: (detail?: ReactNode) => ReactNode,
+    detail?: ReactNode,
+  ) => (compact
+    ? <>{mark(undefined)}</>
+    : stacked ? <StackedStatus mark={mark(undefined)} detail={detail} /> : <>{mark(detail)}</>);
+
+  switch (health.state) {
+    case "retired":
+      return <StatusMark form="plain" label="Retired" size={size} />;
+    case "excluded":
+      return <StatusMark form="plain" label="Excluded" size={size} />;
+    case "check_failed": {
+      const failedAt = health.latestFailedCheckAt
+        ?? (health.latestCheckResult === "failed" ? health.latestCheckAt : null);
+      const total = totalChecks(health);
+      const detail = total > 1
+        ? `${health.failedChecks} of ${total} checks failed`
+        : failedAt
+          ? <DateText value={failedAt} />
+          : undefined;
+      return renderMark((d) => <StatusMark form="failure" label="Check failed" detail={d} size={size} />, detail);
+    }
+    case "check_insufficient": {
+      const insufficient = health.insufficientChecks > 0;
+      const label = insufficient ? "Check insufficient" : "Check not reported";
+      const count = insufficient ? health.insufficientChecks : health.notReportedChecks;
+      const total = totalChecks(health);
+      const insufficientAt = health.latestCheckResult === "insufficient_evidence"
+        || (health.latestCheckResult === "passed" && health.notReportedChecks > 0)
+        ? health.latestCheckAt
+        : null;
+      const detail = total > 1
+        ? `${count} of ${total} checks ${insufficient ? "insufficient" : "not reported"}`
+        : insufficientAt
+          ? <DateText value={insufficientAt} />
+          : undefined;
+      return renderMark((d) => <StatusMark form="attention" label={label} detail={d} size={size} />, detail);
+    }
+    case "needs_work": {
+      const detail = health.openRemediationDueOn
+        ? <>due <DateText value={health.openRemediationDueOn} /></>
+        : health.openRemediationCount > 1
+          ? `${health.openRemediationCount} open items`
+          : "open remediation";
+      return renderMark((d) => <StatusMark form="attention" label="Needs work" detail={d} size={size} />, detail);
+    }
+    case "source_disconnected": {
+      const name = sourceLabel(health.sourceProvider);
+      const label = health.sourceExplicitlyDisconnected ? `${name} disconnected` : `${name} not connected`;
+      const detail = health.evidenceDate ? <DateText value={health.evidenceDate} /> : undefined;
+      return renderMark((d) => <StatusMark form="attention" label={label} detail={d} size={size} />, detail);
+    }
+    case "required_items_missing": {
+      const evidenced = Math.max(0, health.totalRequiredItems - health.missingRequiredItems);
+      const detail = health.totalRequiredItems > 0
+        ? `${evidenced} of ${health.totalRequiredItems} required`
+        : undefined;
+      return renderMark((d) => <StatusMark form="attention" label="Required evidence missing" detail={d} size={size} />, detail);
+    }
+    case "stale":
+      return renderMark(
+        (d) => <StatusMark form="attention" label="Stale" detail={d} size={size} />,
+        health.evidenceDate ? <DateText value={health.evidenceDate} /> : undefined,
+      );
+    case "due_soon":
+      return renderMark(
+        (d) => <StatusMark form="plain" icon="clock" label="Due soon" detail={d} size={size} />,
+        health.evidenceDate ? <>due <DateText value={health.evidenceDate} /></> : undefined,
+      );
+    case "never_provided":
+      return <StatusMark form="plain" label="No evidence" size={size} />;
+    case "current":
+      return renderMark(
+        (d) => <StatusMark form="done" label="Current" detail={d} size={size} />,
+        health.evidenceDate ? <DateText value={health.evidenceDate} /> : undefined,
+      );
+  }
+}
+
+/**
+ * Picks the adaptive primary action for an active control from its review urgency and server
+ * health: overdue/due-soon reviews come first, then permitted source setup or failing/missing
+ * evidence, otherwise editing.
+ */
+export function controlNextAction(control: Control, access?: WorkspaceAccess): ControlNextAction | null {
+  if (control.retirement) return null;
+  if (control.reviewState === "overdue" || control.reviewState === "due_soon") {
+    return { kind: "review", label: "Record review" };
+  }
+  const state = control.health?.state;
+  if (state === "source_disconnected") {
+    const provider = control.health?.sourceProvider ?? null;
+    const info = providerInfo(provider);
+    const canOpen = access ? canOpenProviderSetup(access, provider) : Boolean(info?.setup.href);
+    if (canOpen && info?.setup.href) {
+      return { kind: "connect", label: `Connect ${info.label}`, href: info.setup.href };
+    }
+  }
+  if (
+    state === "check_failed"
+    || state === "check_insufficient"
+    || state === "required_items_missing"
+    || state === "stale"
+    || state === "never_provided"
+  ) {
+    return { kind: "evidence", label: "Add evidence" };
+  }
+  return { kind: "edit", label: "Edit control" };
+}

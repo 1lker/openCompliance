@@ -12,6 +12,7 @@ use chrono::Datelike;
 
 use super::{
     ControlQuery, PAGE_SIZE,
+    retirement::require_not_retired,
     revisions::{batch_ids, current_revision, require_control, require_own_control},
 };
 use crate::{
@@ -190,6 +191,7 @@ pub async fn create(
         }
         (StatusCode::OK, saved)
     } else {
+        require_not_retired(&mut tx, &member, id).await?;
         eligible?;
         if current_revision(&mut tx, &member, id).await? != input.expected_revision {
             return Err(conflict(ErrorCode::RevisionChanged));
@@ -296,6 +298,7 @@ pub async fn bulk_create(
     let sorted_ids: BTreeSet<i64> = control_ids.iter().copied().collect();
     for control_id in sorted_ids {
         require_control(&mut tx, &member, control_id, true).await?;
+        require_not_retired(&mut tx, &member, control_id).await?;
     }
     let mut created = Vec::with_capacity(control_ids.len());
     for control_id in control_ids {

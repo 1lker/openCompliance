@@ -144,6 +144,8 @@ export default function TreatmentControls({
         setFormOpen(false);
       } else if (failure instanceof ApiError && failure.status === 409 && failure.code === "risk_closed") {
         setError("This risk is closed. Reopen it before linking a treatment control.");
+      } else if (failure instanceof ApiError && failure.status === 409 && failure.code === "control_retired") {
+        setError("This control is retired and cannot be linked as a treatment control.");
       } else {
         setError("Could not link the treatment control. Try again.");
       }

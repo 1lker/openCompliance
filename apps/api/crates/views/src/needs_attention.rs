@@ -220,6 +220,8 @@ pub(crate) fn open_remediations(org_rules_param: &str, installation_param: &str)
     LEFT JOIN program_control_reviews control_review
       ON task.source_kind='control_review'
      AND (control_review.workspace_id,control_review.id::text)=(task.workspace_id,task.source_id)
+    LEFT JOIN program_controls review_control
+      ON (review_control.workspace_id,review_control.id)=(control_review.workspace_id,control_review.control_id)
     LEFT JOIN nonconformities nonconformity
       ON (nonconformity.workspace_id,nonconformity.remediation_task_id)=(task.workspace_id,task.id)
     LEFT JOIN LATERAL (
@@ -239,6 +241,7 @@ pub(crate) fn open_remediations(org_rules_param: &str, installation_param: &str)
         LIMIT 1
     ) dsr_source ON TRUE
     WHERE task.workspace_id=$1 AND task.verified_at IS NULL
+      AND (task.source_kind<>'control_review' OR review_control.retired_at IS NULL)
       AND (task.source_kind<>'connector_check' OR connector_check_fixed_by($1,task.failure_check_id) IS NULL)
       AND {current_org}",
         control_title = remediation_tasks::store::reviewed_control_title("control_review"),
@@ -457,7 +460,9 @@ pub async fn list(
                               ELSE revision.definition->>'title' END AS control_title
                   FROM control_evidence_requests request
                   {PINNED_REQUEST_JOINS}
-                  WHERE request.workspace_id=$1 AND {REQUEST_AWAITING_SUBMISSION}
+                  WHERE request.workspace_id=$1
+                    AND control.retired_at IS NULL
+                    AND {REQUEST_AWAITING_SUBMISSION}
                     AND NOT {assignable}
               ) requests) source",
             control_row("'scopeEntries',scope_entries"),

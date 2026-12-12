@@ -530,7 +530,10 @@ test("opens the vendor review questionnaire page and re-evaluates conditional fo
   });
 
   await page.goto(`/?view=vendors&vendor=${mediumVendor.id}`);
-  const questionnaireLink = page.getByRole("link", { name: "Review questionnaire", exact: true });
+  // Below 640 px the header carries the link as an item of its "..." menu.
+  const folded = (page.viewportSize()?.width ?? 1440) < 640;
+  if (folded) await page.getByRole("button", { name: /^More actions for / }).click();
+  const questionnaireLink = page.getByRole(folded ? "menuitem" : "link", { name: "Review questionnaire", exact: true });
   await expect(questionnaireLink).toHaveAttribute("href", /tab=questionnaire/);
   await questionnaireLink.click();
   await expect(page).toHaveURL(/tab=questionnaire/);

@@ -441,11 +441,12 @@ export default function ControlEvidenceRequests({
   }
 
   function renderRequest(request: EvidenceRequest) {
+    const isRetired = Boolean(control.retirement);
     const selected = action?.kind !== "create" && action?.id === request.id ? action : undefined;
     const waiting = awaitsSubmission(request);
-    const canSubmit = waiting && request.assigneeActive && request.assigneeMemberId === access.memberId;
-    const canReassign = waiting && meets(access, MANAGE_CONTROL_REQUIRES);
-    const canReview = changesControl(access, control);
+    const canSubmit = !isRetired && waiting && request.assigneeActive && request.assigneeMemberId === access.memberId;
+    const canReassign = !isRetired && waiting && meets(access, MANAGE_CONTROL_REQUIRES);
+    const canReview = !isRetired && changesControl(access, control);
     const subject = selected?.kind === "review" && reviewSubject?.id === request.id ? reviewSubject : undefined;
     const showReviewTrigger = Boolean(canReview && request.submission && !request.review && selected?.kind !== "review");
     const reviewHeadingId = `evidence-request-review-${request.id}`;
@@ -584,15 +585,19 @@ export default function ControlEvidenceRequests({
     );
   }
 
+  if (control.retirement && !linked && records.status !== "error" && (!records.page || records.page.items.length === 0)) {
+    return null;
+  }
+
   const activeRequest = action && action.kind !== "create"
     ? (linked?.kind === "ready" && linked.request.id === action.id
       ? linked.request
       : records.page?.items.find((item) => item.id === action.id))
     : undefined;
   const activeWaiting = activeRequest ? awaitsSubmission(activeRequest) : false;
-  const activeCanSubmit = Boolean(activeRequest && activeWaiting && activeRequest.assigneeActive && activeRequest.assigneeMemberId === access.memberId);
-  const activeCanReassign = Boolean(activeRequest && activeWaiting && meets(access, MANAGE_CONTROL_REQUIRES));
-  const activeCanReview = Boolean(activeRequest && changesControl(access, control) && activeRequest.submission && !activeRequest.review);
+  const activeCanSubmit = Boolean(!control.retirement && activeRequest && activeWaiting && activeRequest.assigneeActive && activeRequest.assigneeMemberId === access.memberId);
+  const activeCanReassign = Boolean(!control.retirement && activeRequest && activeWaiting && meets(access, MANAGE_CONTROL_REQUIRES));
+  const activeCanReview = Boolean(!control.retirement && activeRequest && changesControl(access, control) && activeRequest.submission && !activeRequest.review);
   const activeSubject = activeRequest && action?.kind === "review" && reviewSubject?.id === activeRequest.id ? reviewSubject : undefined;
   const onAuthFailure = (failure?: ApiError) => void records.rejectScope(failure ?? new ControlScopeError());
 
@@ -602,7 +607,7 @@ export default function ControlEvidenceRequests({
       level={sectionLevel}
       headingId="evidence-requests-heading"
       isFocusTarget
-      actions={!linked && !needsReload && action?.kind !== "create" && changesControl(access, control) ? (
+      actions={!control.retirement && !linked && !needsReload && action?.kind !== "create" && changesControl(access, control) ? (
         <Button ref={createButton} label="Request evidence" variant="secondary" isDisabled={!canAct || Boolean(action)}
           onClick={() => open({ kind: "create" })} />
       ) : undefined}
@@ -675,7 +680,9 @@ export default function ControlEvidenceRequests({
               isCompact
               headingLevel={subsectionLevel}
               title="No evidence requests for this control."
-              description="Request evidence from an operator or participant with a due date."
+              description={control.retirement
+                ? "No evidence requests were recorded before retirement."
+                : "Request evidence from an operator or participant with a due date."}
             />
           )}
           <ScopePageActions label="evidence requests" status={records.status} hasOlder={!requiresRefresh && cursor !== null}

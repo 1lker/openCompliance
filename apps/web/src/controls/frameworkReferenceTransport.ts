@@ -103,3 +103,14 @@ export async function attachFrameworkReference(
     || (status === 201 && reference.mappedByMemberId !== access.memberId)) throw new ControlScopeError();
   return { status, reference };
 }
+
+export async function removeFrameworkReference(
+  access: WorkspaceAccess, controlId: string, referenceId: string, signal: AbortSignal,
+): Promise<void> {
+  const { status } = await requestControlResponse(
+    `${referencePath(controlId)}/${encodeURIComponent(referenceId)}`,
+    access,
+    { method: "DELETE", signal },
+  );
+  if (status !== 200) throw new ControlScopeError();
+}

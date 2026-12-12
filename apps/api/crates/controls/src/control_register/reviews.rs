@@ -18,7 +18,9 @@ use utoipa::ToSchema;
 
 use super::{
     Applicability, CONTROL_OWNERS, ControlActivity, ControlDefinition, ControlQuery,
-    ORIGINAL_DEFINITION, PAGE_SIZE, TEXT_MAX, TODAY_UTC, date_overdue, record_activity, revisions,
+    ORIGINAL_DEFINITION, PAGE_SIZE, TEXT_MAX, TODAY_UTC, date_overdue, record_activity,
+    retirement::{require_active_control, require_not_retired},
+    revisions,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -401,6 +403,7 @@ pub async fn record(
     }
 
     let head = revisions::current_head(&mut *connection, member, id).await?;
+    require_not_retired(&mut *connection, member, id).await?;
     let current = head.revision;
     let mut definition = head.definition;
     if current != input.expected_revision {
@@ -629,7 +632,7 @@ pub async fn set_interval(
     if input.interval_months.is_some_and(|months| months < 1) {
         return Err(invalid());
     }
-    revisions::require_control(&mut tx, &member, id, true).await?;
+    require_active_control(&mut tx, &member, id).await?;
     revisions::require_own_control(&mut tx, &member, id).await?;
     if let Some(months) = input.interval_months {
         let max: i32 = sqlx::query_scalar("SELECT program_control_review_interval_max()")
