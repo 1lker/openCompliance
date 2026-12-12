@@ -1007,7 +1007,6 @@ export default function MyWork({
 
   const renderSection = (
     { key, view }: { key: WorkGroupKey; view: GroupPageView },
-    index: number,
     loaded: MyWorkData,
   ) => (
     <WorkGroupSection
@@ -1057,13 +1056,13 @@ export default function MyWork({
           {visibleViews.map((entry, index) => (
             <Fragment key={entry.key}>
               {index > 0 && <Divider />}
-              {renderSection(entry, index, data)}
+              {renderSection(entry, data)}
             </Fragment>
           ))}
           {selectionToolbar}
         </ContentStack>
       ) : (
-        visibleViews.map((entry, index) => renderSection(entry, index, data))
+        visibleViews.map((entry) => renderSection(entry, data))
       )}
     </Page>
   );
