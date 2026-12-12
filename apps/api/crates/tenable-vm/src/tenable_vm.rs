@@ -26,12 +26,12 @@ use utoipa::ToSchema;
 use self::client::{ApiKeys, TenableVmClient};
 #[cfg(test)]
 pub(crate) use self::model::is_official_origin;
-pub(crate) use self::model::{PERM_ASSETS_AND_VULNS, PERM_SCANS_VIEW};
 pub use self::model::{
     Deployment, DisposedVulnerability, EXTERNAL_KEY_MAX, Inputs, ScannedParameters, SlaParameters,
     SourceError, TenableAsset, TenableFinding, TenableFindingState, TenableScan, TenableSeverity,
     TenableVmParameters, VulnerabilityDisposition, cap_external_key, finding_external_key,
 };
+pub(crate) use self::model::{PERM_ASSETS_AND_VULNS, PERM_SCANS_VIEW};
 pub use self::{
     rules::{
         CATALOG, EvaluatedRun, JUDGES, PARAMETER_INPUTS, PARAMETERS, RULES, Receipt, RuleSettings,

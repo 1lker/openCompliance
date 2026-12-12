@@ -4,8 +4,8 @@
 //! vulnerabilities register, evaluate host scan coverage and critical/high remediation SLA
 //! compliance, and store receipts that replay offline. It uses `core` and `connectors`.
 
-mod routes;
 pub mod qualys_vmdr;
+mod routes;
 
 use open_compliance_connectors::{
     connector_contract, connector_inventory, http_support, secret_file, test_settings,

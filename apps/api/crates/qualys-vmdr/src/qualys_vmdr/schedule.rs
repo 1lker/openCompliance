@@ -11,8 +11,7 @@ use super::{
     observe,
     rules::RuleSettings,
     store::{
-        Claim, QUALYS_SCANNER_NAME, RunError, RunSummary, claim_due, lock_claim, release,
-        write_run,
+        Claim, QUALYS_SCANNER_NAME, RunError, RunSummary, claim_due, lock_claim, release, write_run,
     },
 };
 use crate::{

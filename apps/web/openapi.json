@@ -16418,7 +16418,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear or snyk",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, tenable_vm or qualys_vmdr",
             "required": true,
             "schema": {
               "type": "string"
@@ -16490,7 +16490,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear or snyk",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, tenable_vm or qualys_vmdr",
             "required": true,
             "schema": {
               "type": "string"
@@ -16562,7 +16562,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear or snyk",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, tenable_vm or qualys_vmdr",
             "required": true,
             "schema": {
               "type": "string"
@@ -16654,7 +16654,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear or snyk",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, tenable_vm or qualys_vmdr",
             "required": true,
             "schema": {
               "type": "string"
@@ -16756,7 +16756,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear or snyk",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, tenable_vm or qualys_vmdr",
             "required": true,
             "schema": {
               "type": "string"
@@ -20202,6 +20202,239 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/connectors/qualys-vmdr": {
+      "get": {
+        "tags": [
+          "qualys_vmdr::routes"
+        ],
+        "operationId": "readQualysVmdrConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's Qualys VMDR connection, required read-only permissions, current test parameters, and latest run assessments",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QualysVmdrConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/qualys-vmdr/runs": {
+      "post": {
+        "tags": [
+          "qualys_vmdr::routes"
+        ],
+        "operationId": "runQualysVmdrCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QualysVmdrOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QualysVmdrConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Qualys VMDR connection is configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (qualys_vmdr_run_in_progress), the connector is disconnected in the inventory (connector_disconnected), or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/qualys-vmdr/schedule": {
+      "post": {
+        "tags": [
+          "qualys_vmdr::routes"
+        ],
+        "operationId": "scheduleQualysVmdrCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QualysVmdrScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; returns the updated connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QualysVmdrConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Qualys VMDR connection is configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/connectors/render": {
       "get": {
         "tags": [
@@ -21772,6 +22005,239 @@
           },
           "404": {
             "description": "No Supabase organization is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/tenable-vm": {
+      "get": {
+        "tags": [
+          "tenable_vm::routes"
+        ],
+        "operationId": "readTenableVmConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's Tenable VM connection, required read-only permissions, current test parameters, and latest run assessments",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenableVmConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/tenable-vm/runs": {
+      "post": {
+        "tags": [
+          "tenable_vm::routes"
+        ],
+        "operationId": "runTenableVmCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TenableVmOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenableVmConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Tenable VM connection is configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (tenable_vm_run_in_progress), the connector is disconnected in the inventory (connector_disconnected), or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/tenable-vm/schedule": {
+      "post": {
+        "tags": [
+          "tenable_vm::routes"
+        ],
+        "operationId": "scheduleTenableVmCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TenableVmScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; returns the updated connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenableVmConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Tenable VM connection is configured for this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -74732,7 +75198,9 @@
           "jira",
           "linear",
           "snyk",
-          "people_joins"
+          "people_joins",
+          "tenable_vm",
+          "qualys_vmdr"
         ]
       },
       "ConnectorResourceCheck": {
@@ -88986,6 +89454,7 @@
           "prowler_source_unavailable",
           "prowler_storage_unavailable",
           "prowler_suggestion_invalid",
+          "qualys_vmdr_run_in_progress",
           "rate_limited",
           "rationale_required",
           "reason_required",
@@ -89103,6 +89572,7 @@
           "suggestion_already_decided",
           "suggestion_requirement_unmappable",
           "supabase_run_in_progress",
+          "tenable_vm_run_in_progress",
           "tenant_and_client_required",
           "text_required",
           "tier_required",
@@ -122222,6 +122692,10 @@
           "linear_workspace",
           "snyk_connection",
           "snyk_workspace",
+          "tenable_vm_connection",
+          "tenable_vm_workspace",
+          "qualys_vmdr_connection",
+          "qualys_vmdr_workspace",
           "tls_certificate",
           "evidence_directory",
           "clock_skew",
@@ -124739,6 +125213,895 @@
             "type": "string"
           },
           "subject": {
+            "type": "string"
+          }
+        }
+      },
+      "QualysVmdrConnection": {
+        "type": "object",
+        "description": "Full connection response for `GET /api/connectors/qualys-vmdr` and POST mutations.",
+        "required": [
+          "access",
+          "configured",
+          "platform",
+          "scopeId",
+          "credentialSource",
+          "health",
+          "healthReason",
+          "healthCoverageReason",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "permissions",
+          "parameters",
+          "latestRun"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has Qualys VMDR configured in deployment settings."
+          },
+          "credentialSource": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Static display hint describing how the server reads credentials; never host paths or\nsecret values."
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when disconnected in the inventory: scheduled runs stop and Run now is refused."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "healthCoverageReason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorCoverageReason",
+                "description": "Machine-readable coverage reason recorded on health; null when verified, configured, or\nrevoked."
+              }
+            ]
+          },
+          "healthReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Human-readable reason when `health` is degraded or revoked; null otherwise."
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QualysVmdrRun"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off or the connector is disconnected."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/QualysVmdrParametersView"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QualysVmdrPermission"
+            }
+          },
+          "platform": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QualysVmdrPlatform"
+              }
+            ]
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run currently holds the schedule lease."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QualysVmdrSchedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before an operator enables\nit."
+              }
+            ]
+          },
+          "scopeId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "QualysVmdrFindingStatus": {
+        "type": "string",
+        "description": "SLA standing for one open critical or high Qualys VMDR finding.",
+        "enum": [
+          "within_deadline",
+          "past_deadline",
+          "accepted",
+          "false_positive",
+          "deadline_unset"
+        ]
+      },
+      "QualysVmdrFindingSummary": {
+        "type": "object",
+        "description": "One open critical or high Qualys VMDR finding recorded on the assessment and connection view.",
+        "required": [
+          "externalKey",
+          "assetId",
+          "assetName",
+          "identifier",
+          "title",
+          "severity",
+          "firstFound",
+          "ageDays",
+          "deadlineDays",
+          "status",
+          "ignoredUpstream",
+          "disabledUpstream"
+        ],
+        "properties": {
+          "ageDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "assetId": {
+            "type": "string"
+          },
+          "assetName": {
+            "type": "string"
+          },
+          "deadlineDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "disabledUpstream": {
+            "type": "boolean"
+          },
+          "externalKey": {
+            "type": "string"
+          },
+          "firstFound": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "identifier": {
+            "type": "string"
+          },
+          "ignoredUpstream": {
+            "type": "boolean"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/QualysVmdrSeverity"
+          },
+          "status": {
+            "$ref": "#/components/schemas/QualysVmdrFindingStatus"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "QualysVmdrHostScanStatus": {
+        "type": "string",
+        "description": "Scan freshness status established for one in-scope host.",
+        "enum": [
+          "recent",
+          "stale",
+          "never_scanned",
+          "missing_from_scanner",
+          "not_decided"
+        ]
+      },
+      "QualysVmdrHostStatus": {
+        "type": "object",
+        "description": "Per-host scan coverage and finding summary exposed in the receipt and connection response.",
+        "required": [
+          "id",
+          "name",
+          "ip",
+          "dns",
+          "netbios",
+          "os",
+          "trackingMethod",
+          "lastScanAt",
+          "scanStatus",
+          "openCritical",
+          "openHigh",
+          "openMedium",
+          "openLow",
+          "overdueCritical",
+          "overdueHigh",
+          "oldestOpenCriticalDays",
+          "oldestOpenHighDays",
+          "fixedCount",
+          "latestClosureAt",
+          "outcome",
+          "reason"
+        ],
+        "properties": {
+          "dns": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fixedCount": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string"
+          },
+          "ip": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastScanAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "latestClosureAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          },
+          "netbios": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "oldestOpenCriticalDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "oldestOpenHighDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "openCritical": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "openHigh": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "openLow": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "openMedium": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "os": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/QualysVmdrOutcome"
+          },
+          "overdueCritical": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "overdueHigh": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string"
+          },
+          "scanStatus": {
+            "$ref": "#/components/schemas/QualysVmdrHostScanStatus"
+          },
+          "trackingMethod": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "QualysVmdrOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "QualysVmdrOutcome": {
+        "type": "string",
+        "description": "Check outcome recorded on a Qualys VMDR assessment.",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "QualysVmdrParametersView": {
+        "type": "object",
+        "description": "Current operator test parameters across both Qualys VMDR rules.",
+        "required": [
+          "scanWindowDays",
+          "slaScanWindowDays",
+          "criticalDays",
+          "highDays",
+          "inScopeHosts",
+          "slaInScopeHosts"
+        ],
+        "properties": {
+          "criticalDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "highDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "inScopeHosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "scanWindowDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "slaInScopeHosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "slaScanWindowDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "QualysVmdrPermission": {
+        "type": "object",
+        "description": "One required Qualys VMDR read-only permission and whether the latest run held it.",
+        "required": [
+          "permission",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run succeeded under this permission; null before the first run, or when\nauthentication failed before reading the endpoint."
+          },
+          "permission": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          }
+        }
+      },
+      "QualysVmdrPlatform": {
+        "type": "string",
+        "description": "Official Qualys VMDR regional platforms (13 pods).\nSource: <https://www.qualys.com/platform-identification/>",
+        "enum": [
+          "US1",
+          "US2",
+          "US3",
+          "US4",
+          "EU1",
+          "EU2",
+          "EU3",
+          "IN1",
+          "CA1",
+          "AE1",
+          "UK1",
+          "AU1",
+          "KSA1"
+        ]
+      },
+      "QualysVmdrRun": {
+        "type": "object",
+        "description": "Latest recorded Qualys VMDR collection run, both rule assessments, and vulnerabilities\nregister sync.",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "complete",
+          "failure",
+          "scannedCheckId",
+          "slaCheckId",
+          "tests",
+          "scanned",
+          "sla",
+          "vulnerabilitySync"
+        ],
+        "properties": {
+          "complete": {
+            "type": "boolean"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QualysVmdrRunFailure",
+                "description": "Why the run failed before reading Qualys data; null when authentication succeeded."
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/QualysVmdrOutcome"
+          },
+          "scanned": {
+            "$ref": "#/components/schemas/QualysVmdrScannedAssessment"
+          },
+          "scannedCheckId": {
+            "type": "string"
+          },
+          "sla": {
+            "$ref": "#/components/schemas/QualysVmdrSlaAssessment"
+          },
+          "slaCheckId": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QualysVmdrTestSummary"
+            }
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/QualysVmdrRunTrigger"
+          },
+          "vulnerabilitySync": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/VulnerabilityFeedSyncSummary"
+              }
+            ]
+          }
+        }
+      },
+      "QualysVmdrRunFailure": {
+        "type": "string",
+        "description": "Why a Qualys VMDR collection run could not authenticate or reach Qualys.",
+        "enum": [
+          "secret_unreadable",
+          "credentials_refused",
+          "unavailable"
+        ]
+      },
+      "QualysVmdrRunTrigger": {
+        "type": "string",
+        "description": "Who started a Qualys VMDR collection run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "QualysVmdrScannedAssessment": {
+        "type": "object",
+        "description": "Assessment of Rule 1 (`qualys-vmdr.hosts-scanned@1`).",
+        "required": [
+          "outcome",
+          "reason",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "scopeSource",
+          "inScopeHosts",
+          "scannedRecent",
+          "staleScan",
+          "neverScanned",
+          "missingFromScanner",
+          "notDecided",
+          "hosts"
+        ],
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QualysVmdrHostStatus"
+            }
+          },
+          "inScopeHosts": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingFromScanner": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "neverScanned": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "notDecided": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/QualysVmdrOutcome"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "scannedRecent": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "scopeSource": {
+            "$ref": "#/components/schemas/QualysVmdrScopeSource"
+          },
+          "staleScan": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "QualysVmdrSchedule": {
+        "type": "object",
+        "description": "The workspace's Qualys VMDR schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours between scheduled runs."
+          }
+        }
+      },
+      "QualysVmdrScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "QualysVmdrScopeSource": {
+        "type": "string",
+        "description": "Where a Qualys VMDR rule's in-scope host list came from.",
+        "enum": [
+          "parameter",
+          "qualys_hosts"
+        ]
+      },
+      "QualysVmdrSeverity": {
+        "type": "string",
+        "description": "Normalized Qualys VMDR severity derived from QDS (1–100) with fallback to Qualys `SEVERITY`\n(1–5).",
+        "enum": [
+          "critical",
+          "high",
+          "medium",
+          "low"
+        ]
+      },
+      "QualysVmdrSlaAssessment": {
+        "type": "object",
+        "description": "Assessment of Rule 2 (`qualys-vmdr.critical-high-within-sla@1`).",
+        "required": [
+          "outcome",
+          "reason",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "scopeSource",
+          "inScopeHosts",
+          "scannedRecentHosts",
+          "openCritical",
+          "openHigh",
+          "openMedium",
+          "openLow",
+          "overdueCritical",
+          "overdueHigh",
+          "disposedCount",
+          "ignoredUpstreamCount",
+          "disabledUpstreamCount",
+          "missingFirstFoundCount",
+          "fixedCount",
+          "latestClosureAt",
+          "openFindings"
+        ],
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "disabledUpstreamCount": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "disposedCount": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "fixedCount": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "ignoredUpstreamCount": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "inScopeHosts": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "latestClosureAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "missingFirstFoundCount": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "openCritical": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "openFindings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QualysVmdrFindingSummary"
+            }
+          },
+          "openHigh": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "openLow": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "openMedium": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/QualysVmdrOutcome"
+          },
+          "overdueCritical": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "overdueHigh": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string"
+          },
+          "scannedRecentHosts": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "scopeSource": {
+            "$ref": "#/components/schemas/QualysVmdrScopeSource"
+          }
+        },
+        "additionalProperties": false
+      },
+      "QualysVmdrTestSummary": {
+        "type": "object",
+        "description": "Per-rule summary shown in the latest run's Tests table.",
+        "required": [
+          "ruleId",
+          "title",
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "checkId"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/QualysVmdrOutcome"
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "title": {
             "type": "string"
           }
         }
@@ -138900,6 +140263,921 @@
           }
         },
         "additionalProperties": false
+      },
+      "TenableVmAssetScanStatus": {
+        "type": "string",
+        "description": "Scan coverage status established for one in-scope asset.",
+        "enum": [
+          "recent",
+          "stale",
+          "never_scanned",
+          "missing_from_scanner",
+          "not_decided"
+        ]
+      },
+      "TenableVmAssetStatus": {
+        "type": "object",
+        "description": "Per-asset scan coverage and vulnerability posture exposed in the assessment and connection API.",
+        "required": [
+          "id",
+          "name",
+          "assetTypes",
+          "operatingSystems",
+          "sources",
+          "lastScanAt",
+          "scanStatus",
+          "openCritical",
+          "openHigh",
+          "openMedium",
+          "openLow",
+          "overdueCritical",
+          "overdueHigh",
+          "oldestOpenCriticalDays",
+          "oldestOpenHighDays",
+          "fixedCount",
+          "latestClosureAt",
+          "outcome",
+          "reason"
+        ],
+        "properties": {
+          "assetTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fixedCount": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastScanAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "latestClosureAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          },
+          "oldestOpenCriticalDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "oldestOpenHighDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "openCritical": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "openHigh": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "openLow": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "openMedium": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "operatingSystems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/TenableVmOutcome"
+          },
+          "overdueCritical": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "overdueHigh": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string"
+          },
+          "scanStatus": {
+            "$ref": "#/components/schemas/TenableVmAssetScanStatus"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "TenableVmConnection": {
+        "type": "object",
+        "description": "Full connection response for `GET /api/connectors/tenable-vm` and POST mutations.",
+        "required": [
+          "access",
+          "configured",
+          "deployment",
+          "scopeId",
+          "credentialSource",
+          "health",
+          "healthReason",
+          "healthCoverageReason",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "permissions",
+          "parameters",
+          "latestRun"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has Tenable VM configured in deployment settings."
+          },
+          "credentialSource": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Static display hint describing where the server reads the API keys; never a host path or\nsecret value."
+          },
+          "deployment": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TenableVmDeployment"
+              }
+            ]
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when disconnected in the inventory: scheduled runs stop and Run now is refused."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "healthCoverageReason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorCoverageReason",
+                "description": "Machine-readable coverage reason recorded on health; null when verified, configured, or\nrevoked."
+              }
+            ]
+          },
+          "healthReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Human-readable reason when `health` is degraded or revoked; null otherwise."
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TenableVmRun"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off or the connector is disconnected."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/TenableVmParametersView"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TenableVmPermission"
+            }
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run currently holds the schedule lease."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TenableVmSchedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before an operator enables\nit."
+              }
+            ]
+          },
+          "scopeId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "TenableVmDeployment": {
+        "type": "string",
+        "description": "Official Tenable Vulnerability Management cloud deployments.\nSource: <https://developer.tenable.com/docs/determine-your-tenable-cloud-region>",
+        "enum": [
+          "cloud",
+          "fedcloud"
+        ]
+      },
+      "TenableVmFindingStatus": {
+        "type": "string",
+        "description": "SLA standing for one open critical or high Tenable VM finding.",
+        "enum": [
+          "past_deadline",
+          "missing_first_found",
+          "deadline_unset",
+          "within_deadline",
+          "accepted",
+          "false_positive"
+        ]
+      },
+      "TenableVmFindingSummary": {
+        "type": "object",
+        "description": "One open critical or high Tenable VM finding on an in-scope asset.",
+        "required": [
+          "externalKey",
+          "assetId",
+          "assetName",
+          "identifier",
+          "pluginId",
+          "cves",
+          "title",
+          "severity",
+          "firstFound",
+          "ageDays",
+          "deadlineDays",
+          "status",
+          "ignoredUpstream",
+          "cvss3ScoreTenths",
+          "vprScoreTenths"
+        ],
+        "properties": {
+          "ageDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "assetId": {
+            "type": "string"
+          },
+          "assetName": {
+            "type": "string"
+          },
+          "cves": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cvss3ScoreTenths": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "deadlineDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "externalKey": {
+            "type": "string"
+          },
+          "firstFound": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "identifier": {
+            "type": "string"
+          },
+          "ignoredUpstream": {
+            "type": "boolean"
+          },
+          "pluginId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "severity": {
+            "$ref": "#/components/schemas/TenableVmSeverity"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TenableVmFindingStatus"
+          },
+          "title": {
+            "type": "string"
+          },
+          "vprScoreTenths": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TenableVmOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TenableVmOutcome": {
+        "type": "string",
+        "description": "Check outcome recorded on a Tenable VM assessment.",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "TenableVmParametersView": {
+        "type": "object",
+        "description": "Current operator test parameters across both Tenable VM rules.",
+        "required": [
+          "scanWindowDays",
+          "slaScanWindowDays",
+          "criticalDays",
+          "highDays",
+          "inScopeAssets",
+          "slaInScopeAssets"
+        ],
+        "properties": {
+          "criticalDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "highDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "inScopeAssets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "scanWindowDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "slaInScopeAssets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "slaScanWindowDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "TenableVmPermission": {
+        "type": "object",
+        "description": "One required Tenable VM read-only permission and whether the latest run held it.",
+        "required": [
+          "permission",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run succeeded under this permission; null before the first run, or when\nauthentication failed before reading the endpoint."
+          },
+          "permission": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          }
+        }
+      },
+      "TenableVmRun": {
+        "type": "object",
+        "description": "Latest recorded Tenable VM collection run, both rule assessments, and vulnerabilities register\nsync.",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "complete",
+          "failure",
+          "scannedCheckId",
+          "slaCheckId",
+          "tests",
+          "scanned",
+          "sla",
+          "vulnerabilitySync"
+        ],
+        "properties": {
+          "complete": {
+            "type": "boolean"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TenableVmRunFailure",
+                "description": "Why the run failed before completing exports; null when authentication succeeded."
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/TenableVmOutcome"
+          },
+          "scanned": {
+            "$ref": "#/components/schemas/TenableVmScannedAssessment"
+          },
+          "scannedCheckId": {
+            "type": "string"
+          },
+          "sla": {
+            "$ref": "#/components/schemas/TenableVmSlaAssessment"
+          },
+          "slaCheckId": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TenableVmTestSummary"
+            }
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/TenableVmRunTrigger"
+          },
+          "vulnerabilitySync": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/VulnerabilityFeedSyncSummary"
+              }
+            ]
+          }
+        }
+      },
+      "TenableVmRunFailure": {
+        "type": "string",
+        "description": "Why a Tenable VM collection run could not authenticate or reach Tenable VM at all.",
+        "enum": [
+          "secret_unreadable",
+          "credentials_refused",
+          "unavailable"
+        ]
+      },
+      "TenableVmRunTrigger": {
+        "type": "string",
+        "description": "Who started a Tenable VM collection run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "TenableVmScannedAssessment": {
+        "type": "object",
+        "description": "Assessment of Rule 1 (`tenable-vm.assets-scanned@1`).",
+        "required": [
+          "outcome",
+          "reason",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "scopeSource",
+          "inScopeAssets",
+          "recentlyScanned",
+          "staleAssets",
+          "neverScanned",
+          "missingFromScanner",
+          "notDecided",
+          "scansSummary",
+          "assets"
+        ],
+        "properties": {
+          "assets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TenableVmAssetStatus"
+            }
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "inScopeAssets": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingFromScanner": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "neverScanned": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "notDecided": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/TenableVmOutcome"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "recentlyScanned": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "scansSummary": {
+            "$ref": "#/components/schemas/TenableVmScansSummary"
+          },
+          "scopeSource": {
+            "$ref": "#/components/schemas/TenableVmScopeSource"
+          },
+          "staleAssets": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "TenableVmScansSummary": {
+        "type": "object",
+        "description": "Summary of configured Tenable VM scans read from `GET /scans`.",
+        "required": [
+          "configuredScans",
+          "completedScans",
+          "internalOrAgentScans",
+          "externalOrRemoteScans",
+          "latestScanAt"
+        ],
+        "properties": {
+          "completedScans": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "configuredScans": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "externalOrRemoteScans": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "internalOrAgentScans": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "latestScanAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TenableVmSchedule": {
+        "type": "object",
+        "description": "The workspace's Tenable VM schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours between scheduled runs."
+          }
+        }
+      },
+      "TenableVmScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TenableVmScopeSource": {
+        "type": "string",
+        "description": "Where a Tenable VM rule's in-scope asset list came from.",
+        "enum": [
+          "parameter",
+          "tenable_assets"
+        ]
+      },
+      "TenableVmSeverity": {
+        "type": "string",
+        "description": "Tenable VM vulnerability severities tracked by Open Compliance (`info` / `0` is skipped).",
+        "enum": [
+          "critical",
+          "high",
+          "medium",
+          "low"
+        ]
+      },
+      "TenableVmSlaAssessment": {
+        "type": "object",
+        "description": "Assessment of Rule 2 (`tenable-vm.critical-high-within-sla@1`).",
+        "required": [
+          "outcome",
+          "reason",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "scopeSource",
+          "inScopeAssets",
+          "recentlyScannedAssets",
+          "openCritical",
+          "openHigh",
+          "openMedium",
+          "openLow",
+          "overdueCritical",
+          "overdueHigh",
+          "missingFirstFoundCount",
+          "disposedCount",
+          "fixedCount",
+          "openFindings"
+        ],
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "disposedCount": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "fixedCount": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "inScopeAssets": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingFirstFoundCount": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "openCritical": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "openFindings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TenableVmFindingSummary"
+            }
+          },
+          "openHigh": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "openLow": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "openMedium": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/TenableVmOutcome"
+          },
+          "overdueCritical": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "overdueHigh": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string"
+          },
+          "recentlyScannedAssets": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "scopeSource": {
+            "$ref": "#/components/schemas/TenableVmScopeSource"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TenableVmTestSummary": {
+        "type": "object",
+        "description": "Per-rule summary shown in the latest run's Tests table.",
+        "required": [
+          "ruleId",
+          "title",
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "checkId"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/TenableVmOutcome"
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
       },
       "TestCadence": {
         "oneOf": [

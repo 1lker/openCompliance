@@ -21,9 +21,8 @@ use super::{
     finding_external_key, is_official_origin, observe,
     test_support::{
         ACCESS_KEY, ASSET_CONTAINER_UUID, ASSET_WEB_UUID, ASSETS_EXPORT_UUID, FakeTenableVm,
-        PLUGIN_OPENSSL_CRIT, Page, RAW_PLUGIN_OUTPUT_SENTINEL, SECRET_KEY,
-        UNKNOWN_SECRET_SENTINEL, VULNS_EXPORT_UUID, VulnSpec, key_files, key_files_with,
-        vuln_json,
+        PLUGIN_OPENSSL_CRIT, Page, RAW_PLUGIN_OUTPUT_SENTINEL, SECRET_KEY, UNKNOWN_SECRET_SENTINEL,
+        VULNS_EXPORT_UUID, VulnSpec, key_files, key_files_with, vuln_json,
     },
 };
 use crate::connector_contract::{CoverageReason, health::HealthState};
@@ -86,8 +85,14 @@ fn config_validates_workspace_key_files_and_deployment() {
     assert_eq!(default_cloud.workspace(), "northwind");
     assert_eq!(default_cloud.deployment(), Deployment::Cloud);
     assert_eq!(default_cloud.scope_id(), "cloud");
-    assert_eq!(default_cloud.access_key_file(), "/run/secrets/tenable_access");
-    assert_eq!(default_cloud.secret_key_file(), "/run/secrets/tenable_secret");
+    assert_eq!(
+        default_cloud.access_key_file(),
+        "/run/secrets/tenable_access"
+    );
+    assert_eq!(
+        default_cloud.secret_key_file(),
+        "/run/secrets/tenable_secret"
+    );
 
     // Case-insensitive `fedcloud` deployment.
     let fedcloud = Config::from_settings(
@@ -338,7 +343,12 @@ fn deduplicate_open_findings_keeps_earliest_first_found_and_highest_severity() {
     };
 
     let deduped = deduplicate_findings(vec![
-        make(TenableSeverity::High, later, TenableFindingState::Open, "CVE-2026-0001"),
+        make(
+            TenableSeverity::High,
+            later,
+            TenableFindingState::Open,
+            "CVE-2026-0001",
+        ),
         make(
             TenableSeverity::Critical,
             earlier,
@@ -372,7 +382,13 @@ async fn multi_chunk_export_polls_until_finished_and_merges_chunks() {
     assert_eq!(observed.inputs.assets_error, None);
     assert_eq!(observed.inputs.vulns_error, None);
     assert_eq!(observed.inputs.assets.len(), 2);
-    assert!(observed.inputs.assets.iter().any(|a| a.id == ASSET_WEB_UUID));
+    assert!(
+        observed
+            .inputs
+            .assets
+            .iter()
+            .any(|a| a.id == ASSET_WEB_UUID)
+    );
     assert!(
         observed
             .inputs
@@ -428,7 +444,10 @@ async fn client_handles_auth_401_missing_secret_and_permission_403() {
     let refused = observe(&bad_config, TenableVmParameters::default(), long_deadline()).await;
     assert_eq!(refused.failure, Some(Failure::CredentialsRefused));
     assert_eq!(refused.health.state, HealthState::Revoked);
-    assert_eq!(refused.inputs.scans_error, Some(SourceError::Authentication));
+    assert_eq!(
+        refused.inputs.scans_error,
+        Some(SourceError::Authentication)
+    );
     assert_eq!(
         refused.inputs.assets_error,
         Some(SourceError::Authentication)
@@ -457,7 +476,10 @@ async fn client_handles_auth_401_missing_secret_and_permission_403() {
         partial.health.reason,
         Some(CoverageReason::MissingPermission)
     );
-    assert_eq!(partial.inputs.assets_error, Some(SourceError::PermissionDenied));
+    assert_eq!(
+        partial.inputs.assets_error,
+        Some(SourceError::PermissionDenied)
+    );
     assert_eq!(partial.inputs.vulns_error, None);
     assert_eq!(partial.inputs.findings.len(), 1);
     assert!(
@@ -471,7 +493,10 @@ async fn client_handles_auth_401_missing_secret_and_permission_403() {
     fake.scanned_and_clean();
     fake.set_route("GET", "/scans", vec![Page::status(StatusCode::FORBIDDEN)]);
     let scans_403 = observe(&config, TenableVmParameters::default(), long_deadline()).await;
-    assert_eq!(scans_403.inputs.scans_error, Some(SourceError::PermissionDenied));
+    assert_eq!(
+        scans_403.inputs.scans_error,
+        Some(SourceError::PermissionDenied)
+    );
     assert_eq!(scans_403.inputs.assets_error, None);
     assert_eq!(scans_403.inputs.vulns_error, None);
     assert!(

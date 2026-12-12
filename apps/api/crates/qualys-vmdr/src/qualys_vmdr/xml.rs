@@ -112,10 +112,7 @@ fn is_valid_tag_name(name: &str) -> bool {
         return false;
     };
     let first_ok = first.is_ascii_alphabetic() || first == '_' || first == ':';
-    first_ok
-        && chars.all(|ch| {
-            ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | '.' | ':')
-        })
+    first_ok && chars.all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | '.' | ':'))
 }
 
 /// Finds the closing `>` of a tag starting at `start` (pointing just past `<`), ignoring `>`

@@ -305,7 +305,8 @@ impl RawScan {
     fn into_scan(self) -> Result<TenableScan, SourceError> {
         let id = self.id.ok_or(SourceError::InvalidResponse)?;
         let name = trimmed(self.name).ok_or(SourceError::InvalidResponse)?;
-        let last_modification_date = parse_optional_timestamp(self.last_modification_date.as_ref())?;
+        let last_modification_date =
+            parse_optional_timestamp(self.last_modification_date.as_ref())?;
         let start_time = parse_optional_timestamp(self.starttime.as_ref())?;
         Ok(TenableScan {
             id,
@@ -603,7 +604,9 @@ impl RawVuln {
             (Some(label), _) if label.eq_ignore_ascii_case("info") || label == "0" => {
                 return Ok(None);
             }
-            (Some(label), _) => TenableSeverity::parse(&label).ok_or(SourceError::InvalidResponse)?,
+            (Some(label), _) => {
+                TenableSeverity::parse(&label).ok_or(SourceError::InvalidResponse)?
+            }
             (None, Some(0)) => return Ok(None),
             (None, Some(id)) => {
                 TenableSeverity::from_severity_id(id).ok_or(SourceError::InvalidResponse)?
@@ -645,9 +648,8 @@ impl RawVuln {
         let (port, protocol) = match self.port {
             Some(p) => {
                 let port = p.port.filter(|&port_num| port_num > 0);
-                let protocol = port.and_then(|_| {
-                    trimmed(p.protocol).map(|proto| proto.to_ascii_lowercase())
-                });
+                let protocol =
+                    port.and_then(|_| trimmed(p.protocol).map(|proto| proto.to_ascii_lowercase()));
                 (port, protocol)
             }
             None => (None, None),
@@ -667,12 +669,8 @@ impl RawVuln {
         let cvss3_score_tenths = score_to_tenths(plugin.cvss3_base_score);
         let cvss3_vector = extract_cvss3_vector(plugin.cvss3_vector);
         // Use `vpr.score` / `vpr_score`; Tenable removed `vpr_v2_score` on 1 Oct 2026.
-        let vpr_score_tenths = score_to_tenths(
-            plugin
-                .vpr
-                .and_then(|vpr| vpr.score)
-                .or(plugin.vpr_score),
-        );
+        let vpr_score_tenths =
+            score_to_tenths(plugin.vpr.and_then(|vpr| vpr.score).or(plugin.vpr_score));
 
         Ok(Some(TenableFinding {
             asset_uuid,
@@ -702,8 +700,7 @@ fn merge_assets(assets: Vec<TenableAsset>) -> Vec<TenableAsset> {
         let key = asset.id.to_ascii_lowercase();
         match by_id.get_mut(&key) {
             Some(existing) => {
-                let mut idents: BTreeSet<String> =
-                    existing.identifiers.iter().cloned().collect();
+                let mut idents: BTreeSet<String> = existing.identifiers.iter().cloned().collect();
                 idents.extend(asset.identifiers);
                 existing.identifiers = idents.into_iter().collect();
 
@@ -749,10 +746,7 @@ pub(crate) fn deduplicate_findings(findings: Vec<TenableFinding>) -> Vec<Tenable
             finding.asset_uuid.to_ascii_lowercase(),
             finding.plugin_id,
             finding.port,
-            finding
-                .protocol
-                .as_deref()
-                .map(str::to_ascii_lowercase),
+            finding.protocol.as_deref().map(str::to_ascii_lowercase),
             finding.state.is_open(),
         );
         match by_key.get_mut(&key) {
@@ -1184,17 +1178,21 @@ impl TenableVmClient {
         let mut collected = Vec::new();
         for (chunk_idx, chunk_id) in chunks.into_iter().enumerate() {
             let chunk_id_str = chunk_id.to_string();
-            let chunk_url =
-                match self.endpoint_url(&["assets", "export", &export_uuid, "chunks", &chunk_id_str])
-                {
-                    Ok(url) => url,
-                    Err(error) => {
-                        return Listing {
-                            items: merge_assets(collected),
-                            error: Some(error),
-                        };
-                    }
-                };
+            let chunk_url = match self.endpoint_url(&[
+                "assets",
+                "export",
+                &export_uuid,
+                "chunks",
+                &chunk_id_str,
+            ]) {
+                Ok(url) => url,
+                Err(error) => {
+                    return Listing {
+                        items: merge_assets(collected),
+                        error: Some(error),
+                    };
+                }
+            };
             let chunk_bytes = match self
                 .fetch_request(Method::GET, chunk_url, None, keys, deadline)
                 .await
@@ -1303,17 +1301,21 @@ impl TenableVmClient {
         let mut collected = Vec::new();
         for (chunk_idx, chunk_id) in chunks.into_iter().enumerate() {
             let chunk_id_str = chunk_id.to_string();
-            let chunk_url =
-                match self.endpoint_url(&["vulns", "export", &export_uuid, "chunks", &chunk_id_str])
-                {
-                    Ok(url) => url,
-                    Err(error) => {
-                        return Listing {
-                            items: deduplicate_findings(collected),
-                            error: Some(error),
-                        };
-                    }
-                };
+            let chunk_url = match self.endpoint_url(&[
+                "vulns",
+                "export",
+                &export_uuid,
+                "chunks",
+                &chunk_id_str,
+            ]) {
+                Ok(url) => url,
+                Err(error) => {
+                    return Listing {
+                        items: deduplicate_findings(collected),
+                        error: Some(error),
+                    };
+                }
+            };
             let chunk_bytes = match self
                 .fetch_request(Method::GET, chunk_url, None, keys, deadline)
                 .await

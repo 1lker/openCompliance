@@ -2651,7 +2651,12 @@ async fn tenable_vm_and_qualys_vmdr_setup_check_probes_scope_to_workspace_and_ne
         assert_eq!(pick(&with_other), pick(&without));
     }
     for ws_probe_id in [ProbeId::TenableVmWorkspace, ProbeId::QualysVmdrWorkspace] {
-        assert!(!with_other.probes.iter().any(|probe| probe.id == ws_probe_id));
+        assert!(
+            !with_other
+                .probes
+                .iter()
+                .any(|probe| probe.id == ws_probe_id)
+        );
     }
     let other_text = serde_json::to_value(&with_other).unwrap().to_string();
     for secret in [

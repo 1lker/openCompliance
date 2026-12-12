@@ -256,12 +256,8 @@ pub async fn store_run(
     member: Option<&str>,
     collected: Collected,
 ) -> Result<RunSummary, RunError> {
-    connector_inventory::lock_provider(
-        &mut *connection,
-        config.workspace(),
-        Provider::QualysVmdr,
-    )
-    .await?;
+    connector_inventory::lock_provider(&mut *connection, config.workspace(), Provider::QualysVmdr)
+        .await?;
     if connector_inventory::disconnected_held(connection, config.workspace(), Provider::QualysVmdr)
         .await?
     {
@@ -396,8 +392,7 @@ pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, 
         return Ok(None);
     }
     let connector_inventory::ConnectedFence::Connected(inventory_fence) =
-        connector_inventory::lock_connected_fence(&mut tx, workspace, Provider::QualysVmdr)
-            .await?
+        connector_inventory::lock_connected_fence(&mut tx, workspace, Provider::QualysVmdr).await?
     else {
         return Ok(None);
     };

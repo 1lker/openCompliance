@@ -11,9 +11,7 @@ use url::{Host, Url};
 use utoipa::ToSchema;
 
 use crate::{
-    connector_contract::CoverageReason,
-    limits::TITLE_MAX,
-    vulnerability_feed::FeedSeverity,
+    connector_contract::CoverageReason, limits::TITLE_MAX, vulnerability_feed::FeedSeverity,
 };
 
 /// Matches `0156_vulnerabilities.sql`: `CHECK (length(external_key) BETWEEN 1 AND 160)`.

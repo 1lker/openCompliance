@@ -34,7 +34,8 @@ use crate::{
 
 /// Static non-secret display hint describing how the server loads Qualys VMDR credentials.
 /// Never contains host filesystem paths, environment variable names, or credential values.
-pub(crate) const CREDENTIAL_SOURCE_HINT: &str = "Qualys VMDR Reader API username and password files";
+pub(crate) const CREDENTIAL_SOURCE_HINT: &str =
+    "Qualys VMDR Reader API username and password files";
 
 /// Each Qualys VMDR read-only permission the connector requires and why.
 pub(crate) const PERMISSION_PURPOSES: [(&str, &str); 1] = [(
@@ -473,14 +474,13 @@ pub async fn run_now(
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
     let config = configured_for(&qualys, &member.workspace_id).ok_or_else(errors::not_found)?;
     let deadline = super::deadline();
-    let ConnectedFence::Connected(inventory_fence) =
-        connector_inventory::lock_connected_fence(
-            &mut tx,
-            &member.workspace_id,
-            Provider::QualysVmdr,
-        )
-        .await
-        .map_err(errors::database_unavailable)?
+    let ConnectedFence::Connected(inventory_fence) = connector_inventory::lock_connected_fence(
+        &mut tx,
+        &member.workspace_id,
+        Provider::QualysVmdr,
+    )
+    .await
+    .map_err(errors::database_unavailable)?
     else {
         return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
     };

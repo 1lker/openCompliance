@@ -19,12 +19,11 @@ use super::{
     },
     routes::{CREDENTIAL_SOURCE_HINT, PERMISSION_PURPOSES},
     rules::{
-        AssetScanStatus, CATALOG, CRITICAL_DAYS, FindingStatus, HIGH_DAYS, IN_SCOPE_ASSETS,
-        JUDGES, Outcome, PARAMETER_INPUTS, PARAMETERS, RULES, Receipt, RuleSettings,
-        SCAN_WINDOW_DAYS, SCANNED_PARAMETERS, SCANNED_RULE, SLA_PARAMETERS, SLA_RULE, ScopeSource,
-        assess_scanned, assess_sla, assets_and_vulns_permission_granted, scan_complete_for_feed,
-        scanned_result, scans_permission_granted, sla_result, valid_in_scope_asset,
-        vulnerability_feed_findings,
+        AssetScanStatus, CATALOG, CRITICAL_DAYS, FindingStatus, HIGH_DAYS, IN_SCOPE_ASSETS, JUDGES,
+        Outcome, PARAMETER_INPUTS, PARAMETERS, RULES, Receipt, RuleSettings, SCAN_WINDOW_DAYS,
+        SCANNED_PARAMETERS, SCANNED_RULE, SLA_PARAMETERS, SLA_RULE, ScopeSource, assess_scanned,
+        assess_sla, assets_and_vulns_permission_granted, scan_complete_for_feed, scanned_result,
+        scans_permission_granted, sla_result, valid_in_scope_asset, vulnerability_feed_findings,
     },
     store::receipt_rule_decided,
     test_support::{
@@ -164,7 +163,8 @@ async fn fixture_scanned_and_clean_passes_both_rules_feeds_register_and_replays(
     );
     let settings = configured_settings(Some(7), Some(14), Some(30), None);
 
-    let collected = collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let collected =
+        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
     assert_eq!(collected.failure, None);
     assert_eq!(collected.health.state, HealthState::Verified);
     assert_eq!(collected.receipt.scanned.outcome, Outcome::Passed);
@@ -174,11 +174,19 @@ async fn fixture_scanned_and_clean_passes_both_rules_feeds_register_and_replays(
     assert_eq!(collected.receipt.scanned.scans_summary.configured_scans, 2);
     assert_eq!(collected.receipt.scanned.scans_summary.completed_scans, 2);
     assert_eq!(
-        collected.receipt.scanned.scans_summary.internal_or_agent_scans,
+        collected
+            .receipt
+            .scanned
+            .scans_summary
+            .internal_or_agent_scans,
         1
     );
     assert_eq!(
-        collected.receipt.scanned.scans_summary.external_or_remote_scans,
+        collected
+            .receipt
+            .scanned
+            .scans_summary
+            .external_or_remote_scans,
         1
     );
 
@@ -269,7 +277,8 @@ async fn fixture_scan_too_old_and_never_scanned_fail_coverage_and_block_sla() {
     );
     let settings = configured_settings(Some(7), Some(14), Some(30), None);
 
-    let collected = collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let collected =
+        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
     assert_eq!(collected.receipt.scanned.outcome, Outcome::Failed);
     assert_eq!(collected.receipt.scanned.coverage, CoverageState::Complete);
     assert_eq!(collected.receipt.scanned.recently_scanned, 1);
@@ -345,7 +354,8 @@ async fn fixture_critical_and_high_past_deadline_and_open_compliance_disposition
     let settings = configured_settings(Some(7), Some(14), Some(30), None);
 
     // 1. Without dispositions -> scanned Passes, SLA Fails (1 overdue critical + 1 overdue high).
-    let collected = collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let collected =
+        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
     assert_eq!(collected.receipt.scanned.outcome, Outcome::Passed);
     assert_eq!(collected.receipt.sla.outcome, Outcome::Failed);
     assert_eq!(collected.receipt.sla.overdue_critical, 1);
@@ -369,7 +379,9 @@ async fn fixture_critical_and_high_past_deadline_and_open_compliance_disposition
     // 2. With active Open Compliance dispositions covering both overdue findings -> SLA Passes!
     let dispositions = vec![
         DisposedVulnerability {
-            external_key: format!("tenable_vm:cloud:{ASSET_WEB_UUID}:{PLUGIN_OPENSSL_CRIT}:443/tcp"),
+            external_key: format!(
+                "tenable_vm:cloud:{ASSET_WEB_UUID}:{PLUGIN_OPENSSL_CRIT}:443/tcp"
+            ),
             disposition: VulnerabilityDisposition::Accepted,
         },
         DisposedVulnerability {
@@ -417,9 +429,11 @@ async fn fixture_critical_and_high_past_deadline_and_open_compliance_disposition
         .unwrap();
     assert_eq!(replayed_scanned.outcome, Outcome::Passed);
     assert_eq!(replayed_sla.outcome, Outcome::Failed);
-    assert!(!replayed_sla
-        .coverage_reasons
-        .contains(&CoverageReason::SettingNotSet));
+    assert!(
+        !replayed_sla
+            .coverage_reasons
+            .contains(&CoverageReason::SettingNotSet)
+    );
 }
 
 #[tokio::test]
@@ -437,10 +451,17 @@ async fn fixture_unreadable_export_and_partial_assets_403_with_overdue_vuln() {
 
     // 1. Export status ERROR/CANCELLED -> both InsufficientEvidence, scan_complete = false.
     fake.unreadable_export_error();
-    let errored = collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
-    assert_eq!(errored.receipt.scanned.outcome, Outcome::InsufficientEvidence);
+    let errored =
+        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    assert_eq!(
+        errored.receipt.scanned.outcome,
+        Outcome::InsufficientEvidence
+    );
     assert_eq!(errored.receipt.sla.outcome, Outcome::InsufficientEvidence);
-    assert!(!scan_complete_for_feed(&errored.receipt.inputs, errored.failure));
+    assert!(!scan_complete_for_feed(
+        &errored.receipt.inputs,
+        errored.failure
+    ));
 
     let err_scanned_check = scanned_result(
         "northwind",
@@ -471,8 +492,12 @@ async fn fixture_unreadable_export_and_partial_assets_403_with_overdue_vuln() {
     //    assets-scanned@1 -> InsufficientEvidence (Unknown, MissingPermission),
     //    critical-high-within-sla@1 -> Failed (Partial, MissingPermission), scan_complete = false.
     fake.permission_denied_assets_with_overdue_vuln();
-    let partial = collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
-    assert_eq!(partial.receipt.scanned.outcome, Outcome::InsufficientEvidence);
+    let partial =
+        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    assert_eq!(
+        partial.receipt.scanned.outcome,
+        Outcome::InsufficientEvidence
+    );
     assert_eq!(partial.receipt.scanned.coverage, CoverageState::Unknown);
     assert_eq!(partial.receipt.sla.outcome, Outcome::Failed);
     assert_eq!(partial.receipt.sla.coverage, CoverageState::Partial);
@@ -483,7 +508,10 @@ async fn fixture_unreadable_export_and_partial_assets_403_with_overdue_vuln() {
             .coverage_reasons
             .contains(&CoverageReason::MissingPermission)
     );
-    assert!(!scan_complete_for_feed(&partial.receipt.inputs, partial.failure));
+    assert!(!scan_complete_for_feed(
+        &partial.receipt.inputs,
+        partial.failure
+    ));
 
     let partial_scanned = scanned_result(
         "northwind",
@@ -509,7 +537,8 @@ async fn fixture_unreadable_export_and_partial_assets_403_with_overdue_vuln() {
     // 3. /scans-only 403 does NOT block deciding assets-scanned@1 or SLA when exports succeed!
     fake.scanned_and_clean();
     fake.set_route("GET", "/scans", vec![Page::status(StatusCode::FORBIDDEN)]);
-    let scans_403 = collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let scans_403 =
+        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
     assert_eq!(scans_403.receipt.scanned.outcome, Outcome::Passed);
     assert_eq!(scans_403.receipt.scanned.coverage, CoverageState::Complete);
     assert_eq!(scans_403.receipt.sla.outcome, Outcome::Passed);
@@ -653,8 +682,14 @@ fn unset_settings_zero_assets_missing_first_found_and_rule_scope_decided() {
         assets: Vec::new(),
         findings: Vec::new(),
     };
-    assert_eq!(assess_scanned(&empty_inputs).outcome, Outcome::InsufficientEvidence);
-    assert_eq!(assess_sla(&empty_inputs).outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        assess_scanned(&empty_inputs).outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        assess_sla(&empty_inputs).outcome,
+        Outcome::InsufficientEvidence
+    );
     assert!(!scan_complete_for_feed(&empty_inputs, None));
 
     // 2. Unset scan_window_days on cleanly scanned assets -> SettingNotSet on both rules.
@@ -690,7 +725,10 @@ fn unset_settings_zero_assets_missing_first_found_and_rule_scope_decided() {
             .coverage_reasons
             .contains(&CoverageReason::SettingNotSet)
     );
-    assert_eq!(receipt_unset.scanned.missing_parameters, vec!["scan_window_days"]);
+    assert_eq!(
+        receipt_unset.scanned.missing_parameters,
+        vec!["scan_window_days"]
+    );
     assert_eq!(receipt_unset.sla.outcome, Outcome::InsufficientEvidence);
     assert!(
         receipt_unset
@@ -745,7 +783,10 @@ fn unset_settings_zero_assets_missing_first_found_and_rule_scope_decided() {
         }],
     };
     let missing_ff_receipt = Receipt::new(missing_ff_inputs);
-    assert_eq!(missing_ff_receipt.sla.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        missing_ff_receipt.sla.outcome,
+        Outcome::InsufficientEvidence
+    );
     assert_eq!(missing_ff_receipt.sla.missing_first_found_count, 1);
     let cfg = configured_settings(Some(7), Some(14), Some(30), None);
     let missing_ff_check = sla_result(
@@ -763,7 +804,8 @@ fn unset_settings_zero_assets_missing_first_found_and_rule_scope_decided() {
 
     // 4. `receipt_rule_decided` invalidates when scan_window_days tightens and flips Passed -> Failed.
     let mut decided_inputs = unset_inputs;
-    decided_inputs.parameters = TenableVmParameters::uniform(Some(7), Some(14), Some(30), Vec::new());
+    decided_inputs.parameters =
+        TenableVmParameters::uniform(Some(7), Some(14), Some(30), Vec::new());
     let decided_receipt = Receipt::new(decided_inputs);
     assert!(receipt_rule_decided(
         &decided_receipt,
@@ -850,7 +892,13 @@ fn large_fleet_fits_within_64kib_portable_limit_and_detects_tampering() {
         &settings.scanned,
         now,
     );
-    let sla_check = sla_result("northwind", &receipt.inputs, &receipt.sla, &settings.sla, now);
+    let sla_check = sla_result(
+        "northwind",
+        &receipt.inputs,
+        &receipt.sla,
+        &settings.sla,
+        now,
+    );
     verify_portable_round_trip("northwind", &scanned_check, ContractOutcome::Passed);
     verify_portable_round_trip("northwind", &sla_check, ContractOutcome::Failed);
 

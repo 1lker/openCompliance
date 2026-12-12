@@ -330,10 +330,7 @@ impl RuleSettings {
             scanned: ScannedParameters {
                 scan_window_days: self.scanned.days(SCAN_WINDOW_DAYS.key),
                 in_scope_hosts: normalize_host_overrides(
-                    &self
-                        .scanned
-                        .names(IN_SCOPE_HOSTS.key)
-                        .unwrap_or_default(),
+                    &self.scanned.names(IN_SCOPE_HOSTS.key).unwrap_or_default(),
                 ),
             },
             sla: SlaParameters {
@@ -698,7 +695,11 @@ impl DeduplicatedOpenDetection {
     }
 
     fn matches_override(&self, normalized_override: &str) -> bool {
-        if self.host_id.trim().eq_ignore_ascii_case(normalized_override) {
+        if self
+            .host_id
+            .trim()
+            .eq_ignore_ascii_case(normalized_override)
+        {
             return true;
         }
         if let Some(ip) = self.host_ip.as_deref()
@@ -799,12 +800,14 @@ impl HostFindingStats {
         self.open_low = self.open_low.saturating_add(other.open_low);
         self.overdue_critical = self.overdue_critical.saturating_add(other.overdue_critical);
         self.overdue_high = self.overdue_high.saturating_add(other.overdue_high);
-        self.oldest_open_critical_days =
-            match (self.oldest_open_critical_days, other.oldest_open_critical_days) {
-                (Some(a), Some(b)) => Some(a.max(b)),
-                (Some(a), None) | (None, Some(a)) => Some(a),
-                (None, None) => None,
-            };
+        self.oldest_open_critical_days = match (
+            self.oldest_open_critical_days,
+            other.oldest_open_critical_days,
+        ) {
+            (Some(a), Some(b)) => Some(a.max(b)),
+            (Some(a), None) | (None, Some(a)) => Some(a),
+            (None, None) => None,
+        };
         self.oldest_open_high_days = match (self.oldest_open_high_days, other.oldest_open_high_days)
         {
             (Some(a), Some(b)) => Some(a.max(b)),
@@ -861,14 +864,16 @@ impl<'a> IndexedInputs<'a> {
             .copied()
     }
 
-    fn host_display_name(&self, host_id: &str, fallback_dns: Option<&str>, fallback_ip: Option<&str>) -> String {
+    fn host_display_name(
+        &self,
+        host_id: &str,
+        fallback_dns: Option<&str>,
+        fallback_ip: Option<&str>,
+    ) -> String {
         if let Some(host) = self.hosts_by_id.get(host_id) {
             return host.display_name();
         }
-        fallback_dns
-            .or(fallback_ip)
-            .unwrap_or(host_id)
-            .to_owned()
+        fallback_dns.or(fallback_ip).unwrap_or(host_id).to_owned()
     }
 }
 
@@ -1104,7 +1109,9 @@ fn assess_scanned_with(
                 };
                 (
                     HostScanStatus::NeverScanned,
-                    format!("Host has no recorded Qualys VMDR vulnerability scan timestamp{extra}."),
+                    format!(
+                        "Host has no recorded Qualys VMDR vulnerability scan timestamp{extra}."
+                    ),
                 )
             } else {
                 summary.undecided = summary.undecided.saturating_add(1);
@@ -1369,7 +1376,10 @@ fn assess_sla_from_scanned(
 
         if let Some(disposition) = indexed.disposition_for_key(&det.external_key) {
             disposed_count = disposed_count.saturating_add(1);
-            if matches!(det.severity, QualysSeverity::Critical | QualysSeverity::High) {
+            if matches!(
+                det.severity,
+                QualysSeverity::Critical | QualysSeverity::High
+            ) {
                 let deadline_days = match det.severity {
                     QualysSeverity::Critical => critical_days,
                     QualysSeverity::High => high_days,
@@ -1514,8 +1524,7 @@ fn assess_sla_from_scanned(
             if in_scope {
                 fixed_count = fixed_count.saturating_add(1);
                 if let Some(ts) = det.last_fixed {
-                    latest_closure_at =
-                        Some(latest_closure_at.map_or(ts, |prev| prev.max(ts)));
+                    latest_closure_at = Some(latest_closure_at.map_or(ts, |prev| prev.max(ts)));
                 }
             }
         }
@@ -1746,10 +1755,7 @@ pub fn vulnerability_feed_findings(inputs: &Inputs) -> Vec<FeedFinding> {
             det.qid,
             det.severity.as_str()
         );
-        let found_at = det
-            .first_found
-            .unwrap_or(inputs.observed_at)
-            .date_naive();
+        let found_at = det.first_found.unwrap_or(inputs.observed_at).date_naive();
 
         findings.push(FeedFinding {
             external_key: det.external_key.clone(),
@@ -2224,14 +2230,12 @@ pub(crate) fn sla_result_with_judged(
     let mut item_observations = Vec::with_capacity(assessment.open_findings.len());
     for (idx, finding) in assessment.open_findings.iter().enumerate() {
         let status_note = match finding.status {
-            FindingSlaStatus::PastDeadline => format!(
-                "past {} day deadline",
-                finding.deadline_days.unwrap_or(0)
-            ),
-            FindingSlaStatus::WithinDeadline => format!(
-                "within {} day deadline",
-                finding.deadline_days.unwrap_or(0)
-            ),
+            FindingSlaStatus::PastDeadline => {
+                format!("past {} day deadline", finding.deadline_days.unwrap_or(0))
+            }
+            FindingSlaStatus::WithinDeadline => {
+                format!("within {} day deadline", finding.deadline_days.unwrap_or(0))
+            }
             FindingSlaStatus::Accepted => {
                 "excluded by active Open Compliance risk acceptance".to_owned()
             }

@@ -264,10 +264,7 @@ impl RuleSettings {
             scanned: ScannedParameters {
                 scan_window_days: self.scanned.days(SCAN_WINDOW_DAYS.key),
                 in_scope_assets: normalize_asset_overrides(
-                    &self
-                        .scanned
-                        .names(IN_SCOPE_ASSETS.key)
-                        .unwrap_or_default(),
+                    &self.scanned.names(IN_SCOPE_ASSETS.key).unwrap_or_default(),
                 ),
             },
             sla: SlaParameters {
@@ -510,12 +507,7 @@ impl EvaluatedRun {
                 == inputs.parameters.sla.scan_window_days
                 && scanned_overrides == sla_overrides;
             let (sla, sla_judged) = if reuse_scanned {
-                assess_sla_from_scanned(
-                    &indexed,
-                    &scanned,
-                    scanned_summary.clone(),
-                    sla_overrides,
-                )
+                assess_sla_from_scanned(&indexed, &scanned, scanned_summary.clone(), sla_overrides)
             } else {
                 let (scanned_for_sla, sla_scanned_summary) = assess_scanned_with(
                     &indexed,
@@ -570,7 +562,10 @@ impl Receipt {
             return None;
         }
         let evaluated = EvaluatedRun::new(self.inputs.clone());
-        Some((evaluated.receipt.scanned.outcome, evaluated.receipt.sla.outcome))
+        Some((
+            evaluated.receipt.scanned.outcome,
+            evaluated.receipt.sla.outcome,
+        ))
     }
 
     /// Replays both rules strictly offline from `self.inputs` under `settings` instead of the
@@ -630,8 +625,7 @@ fn summarize_scans(inputs: &Inputs) -> ScansSummary {
         }
         match scan.scan_type.as_deref() {
             Some("agent" | "local" | "internal") => {
-                summary.internal_or_agent_scans =
-                    summary.internal_or_agent_scans.saturating_add(1);
+                summary.internal_or_agent_scans = summary.internal_or_agent_scans.saturating_add(1);
             }
             Some("remote" | "external" | "webapp" | "public") => {
                 summary.external_or_remote_scans =
@@ -644,8 +638,7 @@ fn summarize_scans(inputs: &Inputs) -> ScansSummary {
             .flatten()
             .max();
         if let Some(ts) = candidate {
-            summary.latest_scan_at =
-                Some(summary.latest_scan_at.map_or(ts, |prev| prev.max(ts)));
+            summary.latest_scan_at = Some(summary.latest_scan_at.map_or(ts, |prev| prev.max(ts)));
         }
     }
     summary
@@ -694,9 +687,7 @@ fn asset_matches_override(asset: &TenableAsset, normalized_override: &str) -> bo
 
 fn finding_matches_override(finding: &TenableFinding, normalized_override: &str) -> bool {
     finding.asset_uuid.eq_ignore_ascii_case(normalized_override)
-        || finding
-            .asset_name
-            .eq_ignore_ascii_case(normalized_override)
+        || finding.asset_name.eq_ignore_ascii_case(normalized_override)
         || finding
             .asset_identifiers
             .iter()
@@ -765,8 +756,11 @@ fn finding_counts_by_asset(indexed: &IndexedInputs<'_>) -> BTreeMap<String, Asse
         if !finding.state.is_open() {
             entry.fixed_count = entry.fixed_count.saturating_add(1);
             if let Some(closed) = finding.last_fixed {
-                entry.latest_closure_at =
-                    Some(entry.latest_closure_at.map_or(closed, |prev| prev.max(closed)));
+                entry.latest_closure_at = Some(
+                    entry
+                        .latest_closure_at
+                        .map_or(closed, |prev| prev.max(closed)),
+                );
             }
             continue;
         }
@@ -1143,7 +1137,12 @@ fn assess_scanned_with(
 pub fn assess_scanned(inputs: &Inputs) -> ScannedAssessment {
     let indexed = IndexedInputs::new(inputs);
     let overrides = normalize_asset_overrides(&inputs.parameters.scanned.in_scope_assets);
-    assess_scanned_with(&indexed, inputs.parameters.scanned.scan_window_days, &overrides).0
+    assess_scanned_with(
+        &indexed,
+        inputs.parameters.scanned.scan_window_days,
+        &overrides,
+    )
+    .0
 }
 
 fn finding_identifier(finding: &TenableFinding) -> String {
@@ -1842,9 +1841,10 @@ fn judge_scanned(judged: &Judged<'_>) -> Option<ContractOutcome> {
     let parsed = serde_json::from_value::<ScannedJudged>(judged.judged.clone())
         .ok()
         .filter(|value| value.consistent(&expected_overrides))?;
-    parsed
-        .summary
-        .outcome(judged.settings.days(SCAN_WINDOW_DAYS.key), judged.finished_at)
+    parsed.summary.outcome(
+        judged.settings.days(SCAN_WINDOW_DAYS.key),
+        judged.finished_at,
+    )
 }
 
 fn judge_sla(judged: &Judged<'_>) -> Option<ContractOutcome> {

@@ -656,9 +656,7 @@ impl Configured {
         // run are decided.
         let mut tenable_vm_scopes = BTreeSet::new();
         let mut tenable_vm_decided = BTreeSet::new();
-        if let Some(config) =
-            tenable_vm::routes::configured_for(&platforms.tenable_vm, workspace)
-        {
+        if let Some(config) = tenable_vm::routes::configured_for(&platforms.tenable_vm, workspace) {
             let scope_id = config.scope_id();
             let display_name = format!("Tenable VM ({})", config.deployment().as_str());
             names.insert(
@@ -671,8 +669,7 @@ impl Configured {
             );
             tenable_vm_scopes.insert(scope_id.clone());
             for rule in tenable_vm::rules::RULES {
-                if tenable_vm::rule_scope_decided(connection, workspace, &scope_id, rule.id)
-                    .await?
+                if tenable_vm::rule_scope_decided(connection, workspace, &scope_id, rule.id).await?
                 {
                     tenable_vm_decided.insert(rule.id);
                 }
@@ -685,8 +682,7 @@ impl Configured {
         // current settings and the latest run are decided.
         let mut qualys_vmdr_scopes = BTreeSet::new();
         let mut qualys_vmdr_decided = BTreeSet::new();
-        if let Some(config) =
-            qualys_vmdr::routes::configured_for(&platforms.qualys_vmdr, workspace)
+        if let Some(config) = qualys_vmdr::routes::configured_for(&platforms.qualys_vmdr, workspace)
         {
             let scope_id = config.scope_id();
             let display_name = format!("Qualys VMDR {}", config.platform().as_str());

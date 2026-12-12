@@ -59,7 +59,10 @@ pub fn credential_files() -> (tempfile::TempDir, PathBuf, PathBuf) {
 }
 
 /// Writes `username` and `password` to temporary regular files.
-pub fn credential_files_with(username: &str, password: &str) -> (tempfile::TempDir, PathBuf, PathBuf) {
+pub fn credential_files_with(
+    username: &str,
+    password: &str,
+) -> (tempfile::TempDir, PathBuf, PathBuf) {
     let directory = tempfile::tempdir().unwrap();
     let user_path = directory.path().join("qualys-username");
     let pass_path = directory.path().join("qualys-password");
@@ -82,7 +85,10 @@ impl Page {
         Self {
             status: StatusCode::OK,
             body: xml.into().into_bytes(),
-            headers: vec![("content-type".to_owned(), "text/xml;charset=UTF-8".to_owned())],
+            headers: vec![(
+                "content-type".to_owned(),
+                "text/xml;charset=UTF-8".to_owned(),
+            )],
             delay: None,
         }
     }
@@ -91,7 +97,10 @@ impl Page {
         Self {
             status,
             body: bytes,
-            headers: vec![("content-type".to_owned(), "text/xml;charset=UTF-8".to_owned())],
+            headers: vec![(
+                "content-type".to_owned(),
+                "text/xml;charset=UTF-8".to_owned(),
+            )],
             delay: None,
         }
     }

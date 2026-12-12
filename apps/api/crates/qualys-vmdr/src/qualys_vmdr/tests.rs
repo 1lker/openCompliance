@@ -164,13 +164,8 @@ async fn fixture_scanned_and_clean_passes_both_rules_feeds_register_and_replays(
     );
     let settings = configured_settings(Some(7), Some(14), Some(30), None);
 
-    let collected = collect_with_settings(
-        &config,
-        Vec::new(),
-        &settings,
-        default_test_deadline(),
-    )
-    .await;
+    let collected =
+        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
 
     assert_eq!(collected.failure, None);
     assert_eq!(collected.health.state, HealthState::Verified);
@@ -238,7 +233,8 @@ async fn fixture_scan_too_old_and_never_scanned_fail_scanned_and_block_sla() {
 
     // 1. Scan too old (30d > 7d): scanned -> Failed, sla -> InsufficientEvidence.
     fake.scan_too_old();
-    let stale_run = collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let stale_run =
+        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
     assert_eq!(stale_run.receipt.scanned.outcome, Outcome::Failed);
     assert_eq!(stale_run.receipt.scanned.stale_scan, 1);
     assert_eq!(stale_run.receipt.sla.outcome, Outcome::InsufficientEvidence);
@@ -269,7 +265,8 @@ async fn fixture_scan_too_old_and_never_scanned_fail_scanned_and_block_sla() {
 
     // 2. Never scanned: scanned -> Failed, sla -> InsufficientEvidence.
     fake.never_scanned();
-    let never_run = collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let never_run =
+        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
     assert_eq!(never_run.receipt.scanned.outcome, Outcome::Failed);
     assert_eq!(never_run.receipt.scanned.never_scanned, 1);
     assert_eq!(never_run.receipt.sla.outcome, Outcome::InsufficientEvidence);
@@ -294,7 +291,8 @@ async fn fixture_overdue_findings_upstream_ignore_and_open_compliance_dispositio
 
     // 1. Overdue critical and high fail SLA while hosts-scanned passes.
     fake.critical_and_high_past_deadline();
-    let overdue = collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    let overdue =
+        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
     assert_eq!(overdue.receipt.scanned.outcome, Outcome::Passed);
     assert_eq!(overdue.receipt.sla.outcome, Outcome::Failed);
     assert_eq!(overdue.receipt.sla.overdue_critical, 1);
@@ -414,7 +412,8 @@ async fn fixture_failure_modes_fail_closed_and_never_mark_scan_complete_for_feed
         ),
     ] {
         setup(&fake);
-        let run = collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+        let run =
+            collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
         assert_eq!(
             run.receipt.scanned.outcome,
             Outcome::InsufficientEvidence,
@@ -657,7 +656,13 @@ fn failed_takes_precedence_over_setting_not_set_and_partial_host_errors() {
     let sla_mixed = assess_sla(&mixed_sla);
     assert_eq!(sla_mixed.outcome, Outcome::Failed);
     let mixed_settings = configured_settings(Some(7), None, Some(14), None);
-    let mixed_check = sla_result("northwind", &mixed_sla, &sla_mixed, &mixed_settings.sla, now);
+    let mixed_check = sla_result(
+        "northwind",
+        &mixed_sla,
+        &sla_mixed,
+        &mixed_settings.sla,
+        now,
+    );
     verify_portable_round_trip("northwind", &mixed_check, ContractOutcome::Failed);
 
     // 4. hosts_error = Unavailable while detections returned an overdue critical -> SLA still Fails!
@@ -813,10 +818,7 @@ fn large_fleet_fits_64kib_replays_offline_and_rejects_tampering() {
     assert_eq!(receipt.scanned.outcome, Outcome::Passed);
     assert_eq!(receipt.sla.outcome, Outcome::Failed);
     assert_eq!(receipt.sla.overdue_critical, 500);
-    assert_eq!(
-        receipt.replay(),
-        Some((Outcome::Passed, Outcome::Failed))
-    );
+    assert_eq!(receipt.replay(), Some((Outcome::Passed, Outcome::Failed)));
 
     let scanned_check = scanned_result(
         "northwind",
@@ -879,7 +881,8 @@ fn large_fleet_fits_64kib_replays_offline_and_rejects_tampering() {
     ));
 
     // Zero secret or raw results sentinel leakage in exported bundles.
-    let exported = serde_json::to_string(&portable::export("northwind", &sla_check).unwrap()).unwrap();
+    let exported =
+        serde_json::to_string(&portable::export("northwind", &sla_check).unwrap()).unwrap();
     assert!(!exported.contains(USERNAME));
     assert!(!exported.contains(PASSWORD));
     assert!(!exported.contains(UNKNOWN_XML_SENTINEL));

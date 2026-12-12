@@ -14,8 +14,8 @@ use super::{
     is_official_origin, observe,
     test_support::{
         DetectionSpec, FakeQualysVmdr, HOST_PAGE2_ID, HOST_WEB_ID, HostSpec, PASSWORD, Page,
-        UNKNOWN_XML_SENTINEL, USERNAME, credential_files, credential_files_with, detection_host_xml,
-        detection_list_xml, detection_xml, host_list_xml, host_xml,
+        UNKNOWN_XML_SENTINEL, USERNAME, credential_files, credential_files_with,
+        detection_host_xml, detection_list_xml, detection_xml, host_list_xml, host_xml,
     },
 };
 use crate::{
@@ -258,7 +258,10 @@ fn rate_limit_helpers_parse_retry_after_and_reset() {
     );
     let mut headers = HeaderMap::new();
     headers.insert("x-ratelimit-reset", HeaderValue::from_static("10"));
-    assert_eq!(rate_limit_wait(&headers, now), Some(Duration::from_secs(10)));
+    assert_eq!(
+        rate_limit_wait(&headers, now),
+        Some(Duration::from_secs(10))
+    );
 }
 
 #[tokio::test]
@@ -305,7 +308,10 @@ async fn client_rejects_cross_origin_looping_and_page_cap_1980_pagination() {
         pass_path.clone(),
     );
     let observed = observe(&config, QualysVmdrParameters::default(), long_deadline()).await;
-    assert_eq!(observed.inputs.hosts_error, Some(SourceError::InvalidResponse));
+    assert_eq!(
+        observed.inputs.hosts_error,
+        Some(SourceError::InvalidResponse)
+    );
     assert_eq!(observed.health.state, HealthState::Degraded);
 
     // Looping pagination back to exact page 1 URL -> PaginationGap.
@@ -376,7 +382,10 @@ async fn client_classifies_auth_auditor_rate_limit_xxe_malformed_and_oversized()
     let obs_401 = observe(&config, QualysVmdrParameters::default(), long_deadline()).await;
     assert_eq!(obs_401.failure, Some(Failure::CredentialsRefused));
     assert_eq!(obs_401.health.state, HealthState::Revoked);
-    assert_eq!(obs_401.inputs.hosts_error, Some(SourceError::Authentication));
+    assert_eq!(
+        obs_401.inputs.hosts_error,
+        Some(SourceError::Authentication)
+    );
     assert_eq!(
         obs_401.inputs.detections_error,
         Some(SourceError::Authentication)

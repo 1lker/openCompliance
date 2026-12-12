@@ -24,9 +24,9 @@ use url::Url;
 use utoipa::ToSchema;
 
 use self::client::{BasicCredentials, DetectionHostScan, QualysClient};
+pub(crate) use self::model::PERM_READER_API;
 #[cfg(test)]
 pub(crate) use self::model::is_official_origin;
-pub(crate) use self::model::PERM_READER_API;
 pub use self::model::{
     DisposedVulnerability, Inputs, QualysDetection, QualysDetectionStatus, QualysDetectionType,
     QualysHost, QualysPlatform, QualysSeverity, QualysVmdrParameters, ScannedParameters,
@@ -304,10 +304,8 @@ fn merge_detection_host_scans(hosts: &mut [QualysHost], host_scans: &[DetectionH
             host.last_vm_scanned_at = Some(host.last_vm_scanned_at.map_or(ts, |prev| prev.max(ts)));
         }
         if let Some(ts) = scan.last_vm_auth_scanned_at {
-            host.last_vm_auth_scanned_at = Some(
-                host.last_vm_auth_scanned_at
-                    .map_or(ts, |prev| prev.max(ts)),
-            );
+            host.last_vm_auth_scanned_at =
+                Some(host.last_vm_auth_scanned_at.map_or(ts, |prev| prev.max(ts)));
         }
         if let Some(ts) = scan.last_vuln_scan_at {
             host.last_vuln_scan_at = Some(host.last_vuln_scan_at.map_or(ts, |prev| prev.max(ts)));

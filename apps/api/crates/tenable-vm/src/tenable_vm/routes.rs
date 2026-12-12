@@ -481,14 +481,13 @@ pub async fn run_now(
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
     let config = configured_for(&tenable, &member.workspace_id).ok_or_else(errors::not_found)?;
     let deadline = super::deadline();
-    let ConnectedFence::Connected(inventory_fence) =
-        connector_inventory::lock_connected_fence(
-            &mut tx,
-            &member.workspace_id,
-            Provider::TenableVm,
-        )
-        .await
-        .map_err(errors::database_unavailable)?
+    let ConnectedFence::Connected(inventory_fence) = connector_inventory::lock_connected_fence(
+        &mut tx,
+        &member.workspace_id,
+        Provider::TenableVm,
+    )
+    .await
+    .map_err(errors::database_unavailable)?
     else {
         return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
     };
@@ -549,12 +548,8 @@ pub async fn configure_schedule(
         connector_inventory::lock_provider(&mut tx, &member.workspace_id, Provider::TenableVm)
             .await
             .map_err(errors::database_unavailable)?;
-        connector_inventory::require_connected(
-            &mut tx,
-            &member.workspace_id,
-            Provider::TenableVm,
-        )
-        .await?;
+        connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::TenableVm)
+            .await?;
     }
     sqlx::query(
         "INSERT INTO tenable_vm_check_schedules

@@ -372,7 +372,10 @@ async fn qualys_vmdr_role_boundaries_and_cross_workspace_isolation() {
                 "enabled": true,
             }),
         ),
-        ("/api/connectors/inventory/qualys_vmdr/disconnect", json!({})),
+        (
+            "/api/connectors/inventory/qualys_vmdr/disconnect",
+            json!({}),
+        ),
     ] {
         let (status_a, bytes_a) = request_raw(
             &deployment,
@@ -695,7 +698,8 @@ async fn qualys_vmdr_end_to_end_fixtures_pagination_offline_replay_and_zero_secr
     assert_eq!(status, StatusCode::ACCEPTED);
     recorded_qualys_runs(&pool, &workspace, 3).await;
 
-    let (status, auditor_refused) = get(&deployment, "/api/connectors/qualys-vmdr", &operator).await;
+    let (status, auditor_refused) =
+        get(&deployment, "/api/connectors/qualys-vmdr", &operator).await;
     assert_eq!(status, StatusCode::OK, "{auditor_refused}");
     assert_eq!(auditor_refused["latestRun"]["complete"], false);
     assert_eq!(
@@ -1127,11 +1131,13 @@ async fn qualys_vmdr_schedule_conflict_inventory_disconnect_reconnect_and_shared
     assert_eq!(conflict["error"], "qualys_vmdr_run_in_progress");
 
     // Release lease and run cleanly.
-    sqlx::query("UPDATE qualys_vmdr_check_schedules SET lease_until = NULL WHERE workspace_id = $1")
-        .bind(&workspace)
-        .execute(&pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE qualys_vmdr_check_schedules SET lease_until = NULL WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
     let (status, _) = post(
         &deployment,
         "/api/connectors/qualys-vmdr/runs",

@@ -299,8 +299,7 @@ fn parse_host_element(host_inner: &str) -> Result<Option<QualysHost>, xml::XmlEr
     if dns.is_none()
         && let Some(dns_data) = xml::optional_single_direct_child(host_inner, "DNS_DATA")?
     {
-        dns = xml::direct_text(dns_data, "FQDN")?
-            .or(xml::direct_text(dns_data, "HOSTNAME")?);
+        dns = xml::direct_text(dns_data, "FQDN")?.or(xml::direct_text(dns_data, "HOSTNAME")?);
     }
     let netbios = xml::direct_text(host_inner, "NETBIOS")?;
     let os = xml::direct_text(host_inner, "OS")?;
@@ -381,8 +380,8 @@ fn parse_detection_element(
         .as_deref()
         .and_then(parse_qualys_timestamp);
     let port = parse_optional_u16(xml::direct_text(detection_inner, "PORT")?);
-    let protocol = xml::direct_text(detection_inner, "PROTOCOL")?
-        .map(|proto| proto.to_ascii_lowercase());
+    let protocol =
+        xml::direct_text(detection_inner, "PROTOCOL")?.map(|proto| proto.to_ascii_lowercase());
     let is_ignored = parse_xml_bool_flag(xml::direct_text(detection_inner, "IS_IGNORED")?);
     let is_disabled = parse_xml_bool_flag(xml::direct_text(detection_inner, "IS_DISABLED")?);
 
