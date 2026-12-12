@@ -28,6 +28,7 @@ import type { RedactionRecord } from "../evidence-retention/redactionCodec";
 import { EvidenceRemediationWorkflow } from "../remediation";
 import { sessionScopeKey } from "../shared/access";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
@@ -68,6 +69,7 @@ function CheckRedactionsRegion({
   onView: (redaction: RedactionRecord) => void;
   onDownload: (redaction: RedactionRecord) => void;
 }) {
+  const narrow = useIsNarrow();
   const redactions = query.data?.pages.flatMap((page) => page.redactions) ?? [];
 
   return (
@@ -110,20 +112,34 @@ function CheckRedactionsRegion({
                     </Text>
                   )}
                   description={(
-                    <TightStack>
-                      <Text type="supporting" color="secondary">
-                        Hidden: {formatRedactedFieldList(redaction.redactedFields)}
-                      </Text>
-                      <Identifier value={redaction.redactedDigest} label="redacted copy fingerprint" />
+                    <TightStack as="span">
+                      <InlineFacts
+                        items={[
+                          <Text key="fields" type="supporting" color="secondary">
+                            Hidden: {formatRedactedFieldList(redaction.redactedFields)}
+                          </Text>,
+                          <Identifier key="fingerprint" value={redaction.redactedDigest} label="redacted copy fingerprint" />,
+                        ]}
+                      />
                       <Text color="secondary">{redaction.reason}</Text>
                     </TightStack>
                   )}
-                  endContent={(
+                  endContent={narrow ? (
+                    <MoreMenu
+                      label={`Actions for redacted copy ${redaction.id}`}
+                      alignment="end"
+                      isDisabled={downloadingId !== null}
+                      items={[
+                        { id: "view", label: "View", onClick: () => onView(redaction) },
+                        { id: "download", label: "Download", onClick: () => onDownload(redaction) },
+                      ]}
+                    />
+                  ) : (
                     <Actions>
                       <Button
                         label="View"
                         aria-label={`View redacted copy ${redaction.id}`}
-                        variant="secondary"
+                        variant="ghost"
                         onClick={() => onView(redaction)}
                       />
                       <Button

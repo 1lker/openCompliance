@@ -159,14 +159,19 @@ export function ViewCheckRedactionDrawer({
               <MetadataListItem label="Reason">
                 <WrittenText>{redaction.reason}</WrittenText>
               </MetadataListItem>
-              <MetadataListItem label="Copy fingerprint">
+            </Facts>
+          </ContentStack>
+
+          <PeekBlock title="Fingerprints">
+            <Facts placement="peek">
+              <MetadataListItem label="Copy">
                 <Identifier value={redaction.redactedDigest} label="redacted copy fingerprint" />
               </MetadataListItem>
-              <MetadataListItem label="Original fingerprint">
+              <MetadataListItem label="Original">
                 <Identifier value={redaction.originalDigest} label="original revision fingerprint" />
               </MetadataListItem>
             </Facts>
-          </ContentStack>
+          </PeekBlock>
 
           <PeekBlock title="Masked check">
             {query.isPending ? (
@@ -189,76 +194,75 @@ export function ViewCheckRedactionDrawer({
                 title="Could not load redacted copy"
                 onRetry={() => void query.refetch()}
               />
-            ) : (
-              <ContentStack>
-                {parsed && (
-                  <Facts placement="peek">
-                    {stringField(parsed, "title") && (
-                      <MetadataListItem label="Title">
-                        <Text>{stringField(parsed, "title")}</Text>
-                      </MetadataListItem>
-                    )}
-                    {stringField(parsed, "repository") && (
-                      <MetadataListItem label="Subject">
-                        <Text>{stringField(parsed, "repository")}</Text>
-                      </MetadataListItem>
-                    )}
-                    {stringField(parsed, "description") && (
-                      <MetadataListItem label="Summary">
-                        <WrittenText>{stringField(parsed, "description")}</WrittenText>
-                      </MetadataListItem>
-                    )}
-                    {stringField(parsed, "rule") && (
-                      <MetadataListItem label="Rule">
-                        <WrittenText>{stringField(parsed, "rule")}</WrittenText>
-                      </MetadataListItem>
-                    )}
-                  </Facts>
+            ) : parsed ? (
+              <Facts placement="peek">
+                {stringField(parsed, "title") && (
+                  <MetadataListItem label="Title">
+                    <Text>{stringField(parsed, "title")}</Text>
+                  </MetadataListItem>
                 )}
-
-                {observations.length > 0 && (
-                  <ContentStack>
-                    <Text type="label">Observations</Text>
-                    <Rows kind="log" listStyle="decimal" aria-label="Masked observations">
-                      {observations.map((observation) => (
-                        <ListItem
-                          key={observation.id}
-                          label={<Text type="label" weight="semibold">{observation.label}</Text>}
-                          description={(
-                            <TightStack as="span">
-                              {(observation.source || observation.recordedAt) && (
-                                <InlineFacts
-                                  items={[
-                                    observation.source && <bdi key="source">{observation.source}</bdi>,
-                                    observation.recordedAt && (
-                                      <DateText key="recorded" value={observation.recordedAt} withTime />
-                                    ),
-                                  ]}
-                                />
-                              )}
-                              <WrittenText>{observation.detail}</WrittenText>
-                            </TightStack>
-                          )}
-                        />
-                      ))}
-                    </Rows>
-                  </ContentStack>
+                {stringField(parsed, "repository") && (
+                  <MetadataListItem label="Subject">
+                    <Text>{stringField(parsed, "repository")}</Text>
+                  </MetadataListItem>
                 )}
-
-                <Collapsible
-                  defaultIsOpen={false}
-                  trigger={<Text as="span" type="label">Redacted JSON</Text>}
-                >
-                  <CodeBlock
-                    title={query.data.fileName}
-                    language="json"
-                    isWrapped
-                    code={query.data.text}
-                  />
-                </Collapsible>
-              </ContentStack>
-            )}
+                {stringField(parsed, "description") && (
+                  <MetadataListItem label="Summary">
+                    <WrittenText>{stringField(parsed, "description")}</WrittenText>
+                  </MetadataListItem>
+                )}
+                {stringField(parsed, "rule") && (
+                  <MetadataListItem label="Rule">
+                    <WrittenText>{stringField(parsed, "rule")}</WrittenText>
+                  </MetadataListItem>
+                )}
+              </Facts>
+            ) : null}
           </PeekBlock>
+
+          {!query.isPending && !tombstoned && !unavailable && !query.isError && query.data && observations.length > 0 && (
+            <PeekBlock title="Observations">
+              <Rows kind="log" listStyle="decimal" aria-label="Masked observations">
+                {observations.map((observation) => (
+                  <ListItem
+                    key={observation.id}
+                    label={<Text type="label" weight="semibold">{observation.label}</Text>}
+                    description={(
+                      <TightStack as="span">
+                        {(observation.source || observation.recordedAt) && (
+                          <InlineFacts
+                            items={[
+                              observation.source && <bdi key="source">{observation.source}</bdi>,
+                              observation.recordedAt && (
+                                <DateText key="recorded" value={observation.recordedAt} withTime />
+                              ),
+                            ]}
+                          />
+                        )}
+                        <WrittenText>{observation.detail}</WrittenText>
+                      </TightStack>
+                    )}
+                  />
+                ))}
+              </Rows>
+            </PeekBlock>
+          )}
+
+          {!query.isPending && !tombstoned && !unavailable && !query.isError && query.data && (
+            <ContentStack>
+              <Collapsible
+                defaultIsOpen={false}
+                trigger={<Text as="span" type="label">Redacted JSON</Text>}
+              >
+                <CodeBlock
+                  title={query.data.fileName}
+                  language="json"
+                  isWrapped
+                  code={query.data.text}
+                />
+              </Collapsible>
+            </ContentStack>
+          )}
         </>
       )}
     </InfoDrawer>

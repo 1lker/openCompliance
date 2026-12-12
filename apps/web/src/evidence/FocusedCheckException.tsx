@@ -1,5 +1,4 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -120,7 +119,6 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
       ) : state.kind === "ready" && target ? (
         <>
           <HistoricalSnapshotBody receipt={state.receipt} headingLevel={2} />
-          <Divider />
           <ExceptionGovernance
             access={access}
             checkId={target.checkId}
