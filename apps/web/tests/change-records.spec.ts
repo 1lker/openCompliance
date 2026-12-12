@@ -7,7 +7,7 @@ import type {
   ChangeRecord,
   ChangeSettings,
 } from "../src/change-records/types";
-import { revealFilterCombobox } from "./support/filterBar";
+import { revealFilterButton, revealFilterCombobox } from "./support/filterBar";
 import { person } from "./support/people";
 import { settleReads } from "./support/settledReads";
 
@@ -313,7 +313,7 @@ test("persists period and facet filters in the URL across reload and clears them
   await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
 
   await page.getByLabel("Search changes").fill("firewall");
-  await page.getByRole("button", { name: "Any period", exact: true }).click();
+  await (await revealFilterButton(page, "Any period")).click();
   const fromInput = page.getByLabel("Period from (UTC)", { exact: true });
   const toInput = page.getByLabel("Period to (UTC)", { exact: true });
   await fromInput.click();
@@ -358,7 +358,7 @@ test("persists period and facet filters in the URL across reload and clears them
   await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
   await expect(page.getByRole("link", { name: awaitingApprovalOtherRequester.title })).toHaveCount(0);
   // Reloading a URL with active period params marks the period trigger and restores both dates in its popover.
-  await page.getByRole("button", { name: "Period (active)", exact: true }).click();
+  await (await revealFilterButton(page, "Period (active)")).click();
   await expect(page.getByLabel("Period from (UTC)", { exact: true })).toHaveValue("1 Dec 2026");
   await expect(page.getByLabel("Period to (UTC)", { exact: true })).toHaveValue("31 Dec 2026");
   await page.keyboard.press("Escape");
