@@ -319,35 +319,39 @@ function auditSeparators(table: Locator): Promise<SeparatorAudit> {
             }
           } else {
             singleLineBadgeDetails += 1;
-            if (mark) {
-              const dotNode = mark.firstChild;
-              if (dotNode && dotNode.nodeType === Node.TEXT_NODE) {
-                const dotIdx = (dotNode.textContent ?? "").indexOf("·");
-                if (dotIdx >= 0) {
-                  range.setStart(dotNode, dotIdx);
-                  range.setEnd(dotNode, dotIdx + 1);
-                  const dotRect = range.getBoundingClientRect();
-                  const detailWalker = document.createTreeWalker(fact, NodeFilter.SHOW_TEXT);
-                  let detailLeft: number | null = null;
-                  for (let n = detailWalker.nextNode() as Text | null; n; n = detailWalker.nextNode() as Text | null) {
-                    if (n.parentElement?.closest(".oc-fact-mark")) continue;
-                    const match = /\S/.exec(n.data);
-                    if (!match) continue;
-                    range.setStart(n, match.index);
-                    range.setEnd(n, match.index + 1);
-                    detailLeft = range.getBoundingClientRect().left;
-                    break;
-                  }
-                  if (detailLeft !== null) {
-                    const leftGap = dotRect.left - badgeRect.right;
-                    const rightGap = detailLeft - dotRect.right;
-                    if (Math.abs(leftGap - rightGap) > 3) {
-                      lopsidedSingleLineDots.push({
-                        leftGap: Math.round(leftGap * 10) / 10,
-                        rightGap: Math.round(rightGap * 10) / 10,
-                      });
-                    }
-                  }
+            const dotWalkRoot = mark ?? fact;
+            const dotWalker = document.createTreeWalker(dotWalkRoot, NodeFilter.SHOW_TEXT);
+            let dotRect: DOMRect | null = null;
+            let dotNodeRef: Text | null = null;
+            for (let n = dotWalker.nextNode() as Text | null; n; n = dotWalker.nextNode() as Text | null) {
+              const dotIdx = n.data.indexOf("·");
+              if (dotIdx < 0) continue;
+              range.setStart(n, dotIdx);
+              range.setEnd(n, dotIdx + 1);
+              dotRect = range.getBoundingClientRect();
+              dotNodeRef = n;
+              break;
+            }
+            if (dotRect && dotRect.width > 0) {
+              const detailWalker = document.createTreeWalker(fact, NodeFilter.SHOW_TEXT);
+              let detailLeft: number | null = null;
+              for (let n = detailWalker.nextNode() as Text | null; n; n = detailWalker.nextNode() as Text | null) {
+                if (n.parentElement?.closest(".oc-fact-mark") || n === dotNodeRef) continue;
+                const match = /\S/.exec(n.data);
+                if (!match) continue;
+                range.setStart(n, match.index);
+                range.setEnd(n, match.index + 1);
+                detailLeft = range.getBoundingClientRect().left;
+                break;
+              }
+              if (detailLeft !== null) {
+                const leftGap = dotRect.left - badgeRect.right;
+                const rightGap = detailLeft - dotRect.right;
+                if (Math.abs(leftGap - rightGap) > 3) {
+                  lopsidedSingleLineDots.push({
+                    leftGap: Math.round(leftGap * 10) / 10,
+                    rightGap: Math.round(rightGap * 10) / 10,
+                  });
                 }
               }
             }
