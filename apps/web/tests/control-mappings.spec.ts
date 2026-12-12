@@ -301,7 +301,7 @@ test("maps and unmaps active framework requirements from the Mappings tab and re
   await page.getByRole("button", { name: "Mappings", exact: true }).click();
 
   const section = page.getByRole("region", { name: "Framework requirements", exact: true });
-  const mappedList = section.getByRole("list", { name: "Mapped framework requirements", exact: true });
+  const mappedList = section.getByRole("group", { name: "Mapped framework requirements", exact: true });
   await expect(mappedList.getByRole("listitem")).toHaveCount(1);
   await expect(mappedList).toContainText("CC8.1");
 
@@ -481,7 +481,7 @@ test("reconciles 404 on unmap, syncs partial multi-mapping failures, and hides a
   await page.getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(drawer).toHaveCount(0);
 
-  const mappedList = section.getByRole("list", { name: "Mapped framework requirements", exact: true });
+  const mappedList = section.getByRole("group", { name: "Mapped framework requirements", exact: true });
   await expect(mappedList.getByRole("listitem")).toHaveCount(2);
   await expect(mappedList).toContainText("CC6.1");
 

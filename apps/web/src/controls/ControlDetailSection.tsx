@@ -30,6 +30,7 @@ import ControlHistory from "./ControlHistory";
 import ControlManualEvidence from "./ControlManualEvidence";
 import ControlPolicies from "./ControlPolicies";
 import ControlProwlerEvidence from "./ControlProwlerEvidence";
+import { ManualEvidenceCompactContext } from "./ManualEvidenceDetails";
 import { evidenceLabel, evidenceTypeLabel } from "./evidenceType";
 import { CONTROL_TAB_LABELS, CONTROL_TABS, isControlTab, type ControlTab } from "./links";
 import { useControlSectionLevel } from "./outline";
@@ -286,17 +287,19 @@ export default function ControlDetailSection({
             onReloadControl={onReloadControl}
             onEvidenceChange={handleCheckLinked}
           />
-          <ControlEvidenceRequests
-            key={`requests:${pin}`}
-            access={access}
-            control={control}
-            refreshToken={requestsGeneration}
-            needsReload={stalePins.requests.has(pin)}
-            onAccessError={onAccessError}
-            onReloadControl={onReloadControl}
-            onStaleControl={() => stalePins.markRequests(pin)}
-            onEvidenceChange={handleEvidenceChanged}
-          />
+          <ManualEvidenceCompactContext.Provider value={true}>
+            <ControlEvidenceRequests
+              key={`requests:${pin}`}
+              access={access}
+              control={control}
+              refreshToken={requestsGeneration}
+              needsReload={stalePins.requests.has(pin)}
+              onAccessError={onAccessError}
+              onReloadControl={onReloadControl}
+              onStaleControl={() => stalePins.markRequests(pin)}
+              onEvidenceChange={handleEvidenceChanged}
+            />
+          </ManualEvidenceCompactContext.Provider>
           <ControlManualEvidence
             key={`manual:${pin}`}
             access={access}

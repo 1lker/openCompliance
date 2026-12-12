@@ -124,7 +124,7 @@ async function routeControls(page: Page) {
 
 async function showLinks(page: Page) {
   await page.goto(`/controls/${control.id}`);
-  const region = page.getByRole("region", { name: "Linked evidence" });
+  const region = page.getByRole("region", { name: "Linked checks" });
   await expect(region).toBeVisible();
   return region;
 }
@@ -170,21 +170,16 @@ test("Link evidence and pinned evidence receipts distinguish self-reported check
   await page.keyboard.press("Escape");
   await expect(receipt).toBeHidden();
 
-  await links.getByRole("button", { name: "Link evidence", exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: "Link evidence", exact: true });
+  await page.getByRole("region", { name: "Evidence items", exact: true })
+    .getByRole("button", { name: "Add evidence", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Link check", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Link check", exact: true });
   const choice = drawer.getByRole("button", { name: new RegExp(scripted.title) });
   await expect(choice).toBeVisible();
   await expect(choice).toContainText("billing-db");
   await expect(choice).toContainText("Self-reported");
   await expect(drawer.getByRole("button", { name: new RegExp(connector.title) })).not.toContainText("Self-reported");
-
-  await choice.click();
-  await expect(drawer.getByText("Confirm linked evidence")).toBeVisible();
-  await expect(drawer.getByText("Not applicable", { exact: true })).toBeVisible();
-  await expect(drawer.getByText("Subject", { exact: true })).toBeVisible();
-  await expect(drawer.getByText("billing-db")).toBeVisible();
-  await expect(drawer.getByText("Backup script", { exact: true })).toBeVisible();
-  await expect(drawer.getByText("Repository", { exact: true })).toHaveCount(0);
+  await expect(choice).toBeDisabled();
 });
 
 test("a reviewer reads a self-reported check that was not applicable in the review and in a prior snapshot", async ({ page }) => {

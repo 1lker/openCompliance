@@ -171,6 +171,7 @@ export function useDocumentVersionPicker(
   const [stored, setStored] = useState<{ key: string; choice: DocumentVersionChoice } | null>(null);
 
   const documentsRead = useRef<AbortController | null>(null);
+  const searchRead = useRef<AbortController | null>(null);
   const versionsRead = useRef<AbortController | null>(null);
   const uploadController = useRef<AbortController | null>(null);
   const returnedDocs = useRef<Map<string, EvidenceDocument>>(new Map());
@@ -255,6 +256,7 @@ export function useDocumentVersionPicker(
       return;
     }
     documentsRead.current?.abort();
+    searchRead.current?.abort();
     versionsRead.current?.abort();
     uploadController.current?.abort();
     setMode(resolvedInitialMode);
@@ -291,6 +293,7 @@ export function useDocumentVersionPicker(
 
   useEffect(() => () => {
     documentsRead.current?.abort();
+    searchRead.current?.abort();
     versionsRead.current?.abort();
     uploadController.current?.abort();
   }, []);
@@ -318,9 +321,9 @@ export function useDocumentVersionPicker(
   async function searchDocuments(term: string): Promise<EvidenceDocument[]> {
     const trimmed = term.trim();
     setSearch(trimmed);
-    documentsRead.current?.abort();
+    searchRead.current?.abort();
     const controller = new AbortController();
-    documentsRead.current = controller;
+    searchRead.current = controller;
     setLoadingDocuments(true);
     setLoadError(null);
     try {
@@ -484,7 +487,7 @@ export function useDocumentVersionPicker(
     search,
     setSearch,
     searchDocuments,
-    cancelSearch: () => documentsRead.current?.abort(),
+    cancelSearch: () => searchRead.current?.abort(),
     documents,
     documentId: chosen?.id,
     chosenDocument: chosen,

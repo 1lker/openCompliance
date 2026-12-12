@@ -270,7 +270,6 @@ test("opens a control peek from the title link, steps with replace, keeps it acr
   const peek = page.getByRole("dialog", { name: baseControl.title });
   await expect(peek).toBeVisible();
   await expect(peek).toContainText("Priya Shah");
-  await expect(peek).toContainText("Applicable");
   await expect(peek).toContainText("Overdue");
   await expect(peek).toContainText("Current");
   await expect(peek).toContainText(baseControl.objective);

@@ -886,8 +886,13 @@ async fn control_evidence_links_are_scoped_idempotent_and_pin_both_revisions() {
         control_history["revisions"][0]["freshness"]["state"],
         "current"
     );
+    assert_eq!(
+        control_history["revisions"][0]["health"]["state"],
+        "current"
+    );
     let mut latest_without_freshness = without_changes(&control_history["revisions"][0]);
     latest_without_freshness["freshness"] = updated_control["control"]["freshness"].clone();
+    latest_without_freshness["health"] = updated_control["control"]["health"].clone();
     assert_eq!(latest_without_freshness, updated_control["control"]);
     assert_eq!(
         without_changes(&control_history["revisions"][1]),

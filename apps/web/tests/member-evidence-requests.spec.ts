@@ -205,6 +205,7 @@ test("an operator reviews a resubmission beside its history and sees why a self-
   await expect(history).toContainText(first.title);
   await expect(history).toContainText(returnedReview.reason);
   await expect(history.locator('[data-status-form="progress"]')).toBeVisible();
+  await drawer.getByRole("radio", { name: "Accept evidence", exact: true }).check();
   await drawer.getByLabel("Review reason").fill("Signed and dated.");
   await drawer.getByRole("button", { name: "Record review", exact: true }).click();
   await expect(drawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
