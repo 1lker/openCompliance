@@ -214,9 +214,9 @@ test("operator reads both tests, opens a run's receipt and follows the link to t
   await expect(page).toHaveURL(/tab=mappings/);
   const controls = page.getByRole("region", { name: "Controls", exact: true });
   await expect(controls.getByRole("link", { name: "Independent change approval" }))
-    .toHaveAttribute("href", "/controls?control=12&revision=2");
+    .toHaveAttribute("href", "/controls/12?revision=2");
   await expect(controls.getByRole("link", { name: "Independent approval of production changes" }))
-    .toHaveAttribute("href", "/controls?control=15&revision=1");
+    .toHaveAttribute("href", "/controls/15?revision=1");
   await expect(controls.getByRole("row")).toHaveCount(3);
   await page.getByRole("navigation", { name: "Test navigation" }).getByRole("link", { name: "Tests", exact: true }).click();
   await expect(page).toHaveURL(/\/tests$/);
@@ -321,11 +321,11 @@ test("an adopted starter control is not offered again, and one revised away from
   };
 
   const adopted = await mappings("adopted");
-  await expect(adopted.getByRole("link", { name: twoStepControl.title })).toHaveAttribute("href", "/controls?control=21&revision=1");
+  await expect(adopted.getByRole("link", { name: twoStepControl.title })).toHaveAttribute("href", "/controls/21?revision=1");
   await expect(adopted.getByRole("link", { name: "Open Frameworks" })).toHaveCount(0);
 
   const revised = await mappings("revised_away");
-  await expect(revised.getByRole("link", { name: twoStepControl.title })).toHaveAttribute("href", "/controls?control=21&revision=2");
+  await expect(revised.getByRole("link", { name: twoStepControl.title })).toHaveAttribute("href", "/controls/21?revision=2");
   await expect(revised.getByRole("link", { name: "Open Frameworks" })).toHaveCount(0);
 
   const offered = await mappings("not_adopted");

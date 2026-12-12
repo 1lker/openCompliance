@@ -839,9 +839,9 @@ test(
     await page.getByRole("dialog", { name: sampleControl.title }).getByRole("link", { name: "Open full record" }).click();
     await expect(page).toHaveURL(/\/controls\/12(?:\?|$)/);
     await page.getByRole("button", { name: "Edit control", exact: true }).click();
-    const editDrawer = page.getByRole("dialog", { name: "Edit control definition" });
+    const editDrawer = page.getByRole("dialog", { name: "Edit control" });
     await editDrawer.getByLabel("Title").fill("Approve all production releases");
-    await editDrawer.getByRole("button", { name: "Save revision", exact: true }).click();
+    await editDrawer.getByRole("button", { name: "Save changes", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Approve all production releases", level: 1 })).toBeVisible();
 
     // Hold GET /api/controls across the return so the test fails if the stale cached title renders.
@@ -1092,7 +1092,7 @@ test(
     await expect(page.getByRole("link", { name: currentControl.title, exact: true })).toHaveCount(0);
     controlsGate = null;
     evidenceReturnGate.release.resolve();
-    await expect(registerTable.locator('time[datetime="2026-12-11"]')).toBeVisible();
+    await expect(registerTable.getByText("Current", { exact: true })).toBeVisible();
     await expect(registerTable.getByText("Never provided")).toHaveCount(0);
 
     // 2. Bulk owner assign and bulk due-date move in My work invalidate cached Controls (486-10).
@@ -1147,7 +1147,7 @@ test(
     const relistGate = { requested: deferred(), release: deferred() };
     controlsGate = relistGate;
     await page.getByRole("button", { name: "New control", exact: true }).click();
-    const createDrawer = page.getByRole("dialog", { name: "New control definition" });
+    const createDrawer = page.getByRole("dialog", { name: "New control" });
     await createDrawer.getByLabel("Title").fill("Access reviews");
     await createDrawer.getByLabel("Objective").fill("Review production access quarterly.");
     await createDrawer.getByLabel("Scope").fill("Production IAM accounts");
@@ -1159,7 +1159,7 @@ test(
     const newPeek = page.getByRole("dialog", { name: "Access reviews" });
     await expect(newPeek).toBeVisible();
     await relistGate.requested.promise;
-    await newPeek.getByRole("link", { name: "Evidence", exact: true }).click();
+    await newPeek.getByRole("link", { name: "Open full record", exact: true }).click();
     await expect(page).toHaveURL(/\/controls\/13\?/);
 
     // Release the aborted/superseded relist gate, then hold the return read to /controls?q=backup.

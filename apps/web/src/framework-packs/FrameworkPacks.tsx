@@ -17,7 +17,10 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
-import { starterKeys } from "../starter-controls/queries";
+import { libraryQuery, starterKeys } from "../starter-controls/queries";
+import type { StarterOpenTarget } from "../starter-controls/starterRoute";
+import { libraryPackKey } from "../starter-controls/transport";
+import { ADOPT_STARTER_CONTROLS_REQUIRES, meets } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { ActivateFrameworksDialog, DeactivateFrameworkDialog } from "./ActivateFrameworksDialog";
 import { frameworkApplicabilityHref, WorkspaceApplicabilitySection } from "./FrameworkApplicabilitySection";
@@ -41,6 +44,7 @@ import {
   PageFailure,
   RegisterTable,
   RowHoverActions,
+  RowWithAction,
   TightStack,
 } from "../ui/layout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
@@ -52,8 +56,8 @@ type Props = {
   search: string;
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
-  /** Opens the starter controls flow, as the requirement gaps offer it. */
-  onAddStarter: () => void;
+  /** Opens the starter controls flow, as the requirement gaps and mapping updates offer it. */
+  onAddStarter: (target?: StarterOpenTarget) => void;
   /** Changes when the starter flow added controls, so a framework's requirements are read again. */
   additions: number;
 };
@@ -139,9 +143,16 @@ export default function FrameworkPacks({ access, search, onNavigateSearch, onAcc
 
   return (
     <PageHostProvider areaTabs={frameworksTabs}>
-      <PackCatalogue access={access} search={search} onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
+      <PackCatalogue access={access} search={search} onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange}
+        onAddStarter={onAddStarter} />
     </PageHostProvider>
   );
+}
+
+function formatNameList(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
 function resultCount(shown: number, total: number, active: number) {
@@ -168,9 +179,16 @@ export function ReadinessCell({ pack }: { pack: Pick<PackSummary, "active" | "re
   );
 }
 
-function PackCatalogue({ access, search, onNavigateSearch, onAccessChange }: Pick<Props, "access" | "search" | "onNavigateSearch" | "onAccessChange">) {
+function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAddStarter }: Pick<Props, "access" | "search" | "onNavigateSearch" | "onAccessChange" | "onAddStarter">) {
   const queryClient = useQueryClient();
   const packs = useQuery(packsQuery(access));
+  const canAdoptStarter = meets(access, ADOPT_STARTER_CONTROLS_REQUIRES);
+  const starterLibrary = useQuery({
+    ...libraryQuery(access),
+    enabled: canAdoptStarter,
+    retry: false,
+    meta: { shellBackground: true },
+  });
   const urlParams = useMemo(() => new URLSearchParams(search), [search]);
   const committedQuery = urlParams.get("q") ?? "";
   const stateFilter = parseStateFilter(urlParams.get("state"));
@@ -426,7 +444,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange }: Pic
     status, readiness, coverage, actions,
   ];
 
-  const notice = packs.isError ? (
+  const staleNotice = packs.isError ? (
     <PageFailure
       kind="refresh"
       headingLevel={2}
@@ -435,6 +453,29 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange }: Pic
       onRetry={() => void packs.refetch()}
     />
   ) : undefined;
+  const mappingUpdates = starterLibrary.data?.mappingUpdates ?? [];
+  const mappableFrameworkNames = starterLibrary.data
+    ? [...new Set(mappingUpdates.flatMap((update) => update.requirements.map((req) => {
+      const key = libraryPackKey(req);
+      return starterLibrary.data.packs.find((pack) => libraryPackKey(pack) === key)?.name ?? req.framework;
+    })))]
+    : [];
+  const mappingsNotice = mappingUpdates.length > 0 ? (
+    <RowWithAction
+      summary={(
+        <Text color="secondary">
+          {mappingUpdates.length === 1 ? "1 control already in this workspace" : `${mappingUpdates.length} controls already in this workspace`} can be mapped to {formatNameList(mappableFrameworkNames)}.
+        </Text>
+      )}
+      action={<Button label="Review mappings" variant="secondary" onClick={() => onAddStarter("mappings")} />}
+    />
+  ) : undefined;
+  const notice = staleNotice && mappingsNotice ? (
+    <ContentStack>
+      {staleNotice}
+      {mappingsNotice}
+    </ContentStack>
+  ) : (staleNotice ?? mappingsNotice);
 
   const activeCount = all.filter((pack) => pack.active).length;
   const toolbar = (
