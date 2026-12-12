@@ -23,13 +23,12 @@ import {
   Page,
   PageFailure,
   RegisterTable,
-  TightStack,
 } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { OwnerField } from "../ui/people/OwnerField";
-import { NO_OWNER_LABEL, Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
+import { NO_OWNER_LABEL, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -197,26 +196,6 @@ function NonconformityPeek({
               <WrittenText as="p">{nc.correctiveAction}</WrittenText>
             </PeekBlock>
           )}
-          <PeekBlock>
-            <TightStack>
-              <Link
-                href={nonconformityHref(nc.id, "details")}
-                onClick={(event) => {
-                  if (!isPlainLinkClick(event)) return;
-                  event.preventDefault();
-                  onOpenFull(nc.id);
-                }}
-              >
-                Details and root cause
-              </Link>
-              <Link href={nonconformityHref(nc.id, "effectiveness")}>
-                Effectiveness reviews · {detail.effectivenessReviews.length}
-              </Link>
-              <Link href={nonconformityHref(nc.id, "history")}>
-                History · {detail.revisionCount} {detail.revisionCount === 1 ? "revision" : "revisions"}
-              </Link>
-            </TightStack>
-          </PeekBlock>
         </>
       ) : null}
     </PeekPanel>
@@ -349,16 +328,11 @@ export default function NonconformitiesSection({
               <InlineFact>NC-{nc.id}</InlineFact>
               <InlineFact>{NONCONFORMITY_SOURCE_LABELS[nc.sourceKind]}</InlineFact>
               <InlineFact>{SEVERITY_LABELS[nc.severity]}</InlineFact>
+              <InlineFact>{ownerLabel(nc)}</InlineFact>
             </InlineFacts>
           )}
         />
       ),
-    },
-    {
-      key: "owner",
-      header: "Owner",
-      width: proportional(1.3, { minWidth: 0 }),
-      renderCell: (nc) => <Person person={nc.owner} />,
     },
     {
       key: "status",
@@ -462,7 +436,6 @@ export default function NonconformitiesSection({
     <Page
       type="register"
       title={shell.title}
-      description={shell.description}
       primaryAction={shell.primaryAction}
       secondaryActions={shell.secondaryActions}
       toolbar={filterBar}

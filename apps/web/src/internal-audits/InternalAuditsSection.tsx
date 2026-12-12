@@ -24,7 +24,6 @@ import {
   Page,
   PageFailure,
   RegisterTable,
-  TightStack,
 } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -166,26 +165,6 @@ function AuditPeek({
           <PeekBlock title="Criteria">
             <WrittenText as="p">{audit.criteria}</WrittenText>
           </PeekBlock>
-          <PeekBlock>
-            <TightStack>
-              <Link
-                href={internalAuditHref(audit.id, "overview")}
-                onClick={(event) => {
-                  if (!isPlainLinkClick(event)) return;
-                  event.preventDefault();
-                  onOpenFull(audit.id);
-                }}
-              >
-                Overview · {detail.auditedControls.length} {detail.auditedControls.length === 1 ? "control" : "controls"}
-              </Link>
-              <Link href={internalAuditHref(audit.id, "findings")}>
-                Findings · {detail.findings.length}
-              </Link>
-              <Link href={internalAuditHref(audit.id, "history")}>
-                History · {detail.revisionCount} {detail.revisionCount === 1 ? "revision" : "revisions"}
-              </Link>
-            </TightStack>
-          </PeekBlock>
         </>
       ) : null}
     </PeekPanel>
@@ -300,6 +279,7 @@ export default function InternalAuditsSection({
           supporting={(
             <InlineFacts>
               <InlineFact>IA-{audit.id}</InlineFact>
+              <InlineFact>{audit.auditor ? personName(audit.auditor) : audit.auditorName}</InlineFact>
               {(audit.status !== "planned" || audit.findingCount > 0) && (
                 <InlineFact>{audit.findingCount} {audit.findingCount === 1 ? "finding" : "findings"}</InlineFact>
               )}
@@ -307,16 +287,6 @@ export default function InternalAuditsSection({
             </InlineFacts>
           )}
         />
-      ),
-    },
-    {
-      key: "auditor",
-      header: "Auditor",
-      width: proportional(1.3, { minWidth: 0 }),
-      renderCell: (audit) => (
-        audit.auditor
-          ? <Person person={audit.auditor} />
-          : <Text>{audit.auditorName}</Text>
       ),
     },
     {
@@ -427,7 +397,6 @@ export default function InternalAuditsSection({
     <Page
       type="register"
       title={shell.title}
-      description={shell.description}
       primaryAction={shell.primaryAction}
       secondaryActions={shell.secondaryActions}
       toolbar={filterBar}
