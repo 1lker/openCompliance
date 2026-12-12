@@ -202,13 +202,14 @@ fn review_state_sql(due_param: &str) -> String {
 }
 
 /// SQL expression computing `dpia_status` given latest screening `ls` and latest DPIA `ld`.
+/// Only an approved DPIA (`approved` or `approved_with_measures`) clears `required` to `completed`.
 const DPIA_STATUS_SQL: &str = "CASE
     WHEN ls.id IS NULL THEN 'unscreened'
     WHEN ls.outcome = 'not_required'
          AND r.special_categories AND r.large_scale
          AND (ls.reason IS NULL OR ls.approver_member_id IS NULL) THEN 'unscreened'
     WHEN ls.outcome = 'not_required' THEN 'not_required'
-    WHEN ld.id IS NOT NULL THEN 'completed'
+    WHEN ld.id IS NOT NULL AND ld.decision IN ('approved', 'approved_with_measures') THEN 'completed'
     ELSE 'required'
 END";
 
@@ -226,7 +227,7 @@ const DPIA_JOINS_SQL: &str = "LEFT JOIN LATERAL (
     ORDER BY s.id DESC LIMIT 1
 ) ls ON TRUE
 LEFT JOIN LATERAL (
-    SELECT d.id
+    SELECT d.id, d.decision
     FROM processing_activity_dpias d
     WHERE (d.workspace_id, d.activity_id) = (a.workspace_id, a.id)
       AND d.screening_id = ls.id
@@ -2190,7 +2191,7 @@ pub async fn build_export(
              ORDER BY s.id DESC LIMIT 1
          ) ls ON TRUE
          LEFT JOIN LATERAL (
-             SELECT d.id
+             SELECT d.id, d.decision
              FROM processing_activity_dpias d
              WHERE (d.workspace_id, d.activity_id) = (a.workspace_id, a.id)
                AND d.screening_id = ls.id

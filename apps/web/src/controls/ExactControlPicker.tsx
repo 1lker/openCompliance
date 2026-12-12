@@ -45,7 +45,7 @@ export default function ExactControlPicker({ access, disabled, onAccessError, ac
         <ContentStack as="section" aria-label="Control preview">
           <TightStack>
             <Text type="label" id={titleId}>{selected.title}</Text>
-            <Text as="p" id={revisionId} type="supporting">Control {selected.id} · Control revision {selected.revision}</Text>
+            <Text as="p" id={revisionId} type="supporting">Control revision {selected.revision}</Text>
           </TightStack>
           <Facts placement="stack">
             <MetadataListItem label="Objective"><WrittenText>{selected.objective}</WrittenText></MetadataListItem>

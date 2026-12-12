@@ -1,6 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
-import type { WorkspaceAccess } from "../api";
 import { emailDomainKeys } from "../email-domains/queries";
 import { emailDomainsHealth } from "../email-domains/text";
 import { loadEmailDomains, type EmailDomains } from "../email-domains/transport";
@@ -14,10 +13,20 @@ import { slackConnectionKeys } from "../slack-connection/queries";
 import { readSlackConnection, type SlackConnection } from "../slack-connection/transport";
 import { InnerNavLayout, type InnerNavGroup } from "../ui/layout/InnerNavLayout";
 import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostContext";
+import { useReportInnerSidebar } from "../ui/layout/RailInnerSidebarContext";
 import { Mark } from "../ui/marks/Mark";
 import { isRoleRestricted } from "../workspace-session/selectors";
-import type { WorkspaceView } from "../workspace-session/types";
 import { providerDisplay } from "./providerDisplay";
+import {
+  CONNECTOR_TAB_VIEWS,
+  firstAllowedConnectorsAreaHref,
+  isProwlerRecordPath,
+  PROVIDER_VIEW,
+  VIEW_TO_PROVIDER,
+  visibleConnectorOverviewItems,
+  type ConnectorAreaView,
+  type ScreenConnectorProvider,
+} from "./sections";
 import {
   isInventoryProvider,
   loadInventory,
@@ -29,59 +38,15 @@ import {
   type ConnectorProvider,
 } from "./transport";
 
-export type ConnectorTabView = "connectors" | "connector-coverage" | "prowler-scans";
-
-const CONNECTOR_OVERVIEW_ITEMS: readonly { view: ConnectorTabView; label: string }[] = [
-  { view: "connectors", label: "All connectors" },
-  { view: "connector-coverage", label: "Connector coverage" },
-  { view: "prowler-scans", label: "Prowler scans" },
-];
-
-/** Connectors that have no standalone screen (reached via Connectors, Connector coverage, or Tests). */
-type ScreenlessConnectorProvider = "people_joins";
-type ScreenConnectorProvider = Exclude<ConnectorProvider, ScreenlessConnectorProvider>;
-
-const PROVIDER_VIEW = {
-  github: "github",
-  google_workspace: "google-workspace",
-  google_cloud: "google-cloud",
-  slack: "slack",
-  email_domain: "email-domains",
-  azure: "azure",
-  aws: "aws",
-  entra: "entra",
-  okta: "okta",
-  rippling: "rippling",
-  jumpcloud: "jumpcloud",
-  supabase: "supabase",
-  vercel: "vercel",
-  cloudflare: "cloudflare",
-  netlify: "netlify",
-  heroku: "heroku",
-  render: "render",
-  digitalocean: "digitalocean",
-  mongodb_atlas: "mongodb-atlas",
-  intune: "intune",
-  jamf_pro: "jamf-pro",
-  kandji: "kandji",
-  azure_devops: "azure-devops",
-  bitbucket: "bitbucket",
-  gitlab: "gitlab",
-  crowdstrike_falcon: "crowdstrike-falcon",
-  microsoft_defender_endpoint: "microsoft-defender-endpoint",
-  datadog: "datadog",
-  knowbe4: "knowbe4",
-  onepassword: "onepassword",
-  pagerduty: "pagerduty",
-  bamboohr: "bamboohr",
-  deel: "deel",
-  jira: "jira",
-  linear: "linear",
-  snyk: "snyk",
-} as const satisfies Record<ScreenConnectorProvider, WorkspaceView>;
-
-export type ConnectorProviderView = (typeof PROVIDER_VIEW)[ScreenConnectorProvider];
-export type ConnectorAreaView = ConnectorTabView | ConnectorProviderView;
+export {
+  connectorsRouteShowsInnerSidebar,
+  firstAllowedConnectorsAreaHref,
+  firstAllowedConnectorsAreaView,
+  isConnectorAreaView,
+  type ConnectorAreaView,
+  type ConnectorProviderView,
+  type ConnectorTabView,
+} from "./sections";
 
 function hasStandaloneScreen(provider: ConnectorProvider): provider is ScreenConnectorProvider {
   return Object.hasOwn(PROVIDER_VIEW, provider) && providerDisplay[provider].setup.href !== null;
@@ -91,27 +56,7 @@ const SCREEN_PROVIDER_ORDER: readonly ScreenConnectorProvider[] = (
   Object.keys(providerDisplay) as ConnectorProvider[]
 ).filter(hasStandaloneScreen);
 
-const VIEW_TO_PROVIDER = new Map<string, ScreenConnectorProvider>(
-  (Object.entries(PROVIDER_VIEW) as [ScreenConnectorProvider, ConnectorProviderView][]).map(([provider, view]) => [
-    view,
-    provider,
-  ]),
-);
-
-const CONNECTOR_TAB_VIEWS: ReadonlySet<string> = new Set<ConnectorTabView>([
-  "connectors",
-  "connector-coverage",
-  "prowler-scans",
-]);
-
-const CONNECTOR_AREA_TAB_ORDER: readonly ConnectorTabView[] = [
-  "connectors",
-  "connector-coverage",
-  "prowler-scans",
-];
-
 const SHELL_STALE_TIME_MS = 60_000;
-const PROWLER_RECORD_PATH = /\/prowler-scans\/[^/]+/;
 
 function upsertConnector(items: readonly Connector[], updated: Connector): Connector[] {
   const index = items.findIndex((item) => item.provider === updated.provider);
@@ -119,20 +64,6 @@ function upsertConnector(items: readonly Connector[], updated: Connector): Conne
   const next = [...items];
   next[index] = updated;
   return next;
-}
-
-export function isConnectorAreaView(view: WorkspaceView | undefined): view is ConnectorAreaView {
-  return view !== undefined && (CONNECTOR_TAB_VIEWS.has(view) || VIEW_TO_PROVIDER.has(view));
-}
-
-export function firstAllowedConnectorsAreaView(access: WorkspaceAccess | undefined): ConnectorTabView | undefined {
-  if (!access) return undefined;
-  return CONNECTOR_AREA_TAB_ORDER.find((candidate) => !isRoleRestricted(access, candidate));
-}
-
-export function firstAllowedConnectorsAreaHref(access: WorkspaceAccess | undefined): string | undefined {
-  const first = firstAllowedConnectorsAreaView(access);
-  return first ? workspaceHref(first) : undefined;
 }
 
 /**
@@ -295,11 +226,11 @@ export default function ConnectorsShell({
 
   const activeProvider = VIEW_TO_PROVIDER.get(view);
   const activeInnerId = activeProvider ?? view;
-  const pathname = locationHref.split(/[?#]/, 1)[0] ?? "";
-  const isProwlerRecord = view === "prowler-scans" && PROWLER_RECORD_PATH.test(pathname);
+  const isProwlerRecord = isProwlerRecordPath(view, locationHref);
+  useReportInnerSidebar(isProwlerRecord ? false : undefined);
 
   const allowedOverview = useMemo(
-    () => (access ? CONNECTOR_OVERVIEW_ITEMS.filter((item) => !isRoleRestricted(access, item.view)) : []),
+    () => visibleConnectorOverviewItems(access),
     [access],
   );
 

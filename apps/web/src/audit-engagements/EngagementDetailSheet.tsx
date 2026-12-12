@@ -35,6 +35,7 @@ import { clearToasts, useActionToast } from "../ui/feedback";
 import { isOpenEnded } from "../ui/format";
 import { ContentStack, Facts, InlineFacts, InlineRow, Page, PageFailure, Rows, TightStack, TruncatedMachineValue } from "../ui/layout";
 import { InnerNavLayout, type InnerNavGroup } from "../ui/layout/InnerNavLayout";
+import { useReportInnerSidebar } from "../ui/layout/RailInnerSidebarContext";
 import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { Mark } from "../ui/marks/Mark";
@@ -811,6 +812,8 @@ export function EngagementDetailSheet({
   }, [detail, requestedSection]);
 
   useRecordTitle(detail?.engagement.title);
+  const showsNoInnerSidebar = !(detailLoading && !detail) && (detailMissing || (Boolean(detailError) && !detail));
+  useReportInnerSidebar(showsNoInnerSidebar ? false : undefined);
 
   const crumbs = (
     <Breadcrumbs label="Audit engagement navigation">

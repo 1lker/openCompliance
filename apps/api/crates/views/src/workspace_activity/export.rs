@@ -14,7 +14,7 @@ use open_compliance_core::{
 use serde::Serialize;
 
 use super::{
-    ActivityEvent,
+    ActivityEvent, TrustCenterDocumentChangedField,
     filters::{ActivityExportFormat, ParsedActivityFilters, RecordIdFilter},
     labels::{event_label, exception_reason_label},
 };
@@ -717,8 +717,35 @@ fn event_summary(event: &ActivityEvent) -> String {
             _ => {}
         }
     }
+    if let Some(reason) = &event.risk_lifecycle_reason {
+        parts.push(format!("Reason: {reason}"));
+    }
+    if event.kind == "risk_treatment_item_cancelled"
+        && let Some(item_title) = &event.risk_treatment_item_title
+    {
+        parts.push(format!("Treatment plan item: {item_title}"));
+    }
     if let Some(refusal) = &event.api_token_refusal {
         parts.push(format!("Refusal: {refusal}"));
+    }
+    if let Some(update) = &event.trust_center_document_update {
+        let fields: Vec<&str> = update
+            .changed_fields
+            .iter()
+            .map(|field| match field {
+                TrustCenterDocumentChangedField::Title => "title",
+                TrustCenterDocumentChangedField::Summary => "summary",
+                TrustCenterDocumentChangedField::Version => "version",
+            })
+            .collect();
+        if let Some(prev) = update.previous_document_version {
+            parts.push(format!(
+                "Updated: {} (from version {prev})",
+                fields.join(", ")
+            ));
+        } else {
+            parts.push(format!("Updated: {}", fields.join(", ")));
+        }
     }
     if let Some(ack) = &event.disclosure_acknowledgement {
         let confirmer = csv_person_name(&ack.confirmed_by.id, &ack.confirmed_by.display_name);
@@ -891,6 +918,7 @@ mod tests {
             risk_id: None,
             risk_title: None,
             risk_acceptance: None,
+            risk_lifecycle_reason: None,
             restore_drill: None,
             retention_due_at: None,
             lifecycle_event: None,
@@ -913,6 +941,7 @@ mod tests {
             in_scope_from: None,
             scope_first_day_reason: None,
             disclosure_acknowledgement: None,
+            trust_center_document_update: None,
         }
     }
 
@@ -1295,5 +1324,37 @@ mod tests {
         );
         assert!(!lines[1].contains("2027-04-01"), "{csv}");
         assert!(!lines[1].contains("Independent approver"), "{csv}");
+    }
+
+    #[test]
+    fn primary_record_and_summary_cover_risk_close_reopen_and_treatment_item_cancel() {
+        let mut closed = sample_event("41", "risk_closed", "operator", "Priya Shah");
+        closed.risk_id = Some("29".to_owned());
+        closed.risk_title = Some("Legacy VPN".to_owned());
+        closed.risk_lifecycle_reason = Some("VPN retired.".to_owned());
+        assert_eq!(
+            primary_record(&closed),
+            ("risk", "29".to_owned(), "Legacy VPN".to_owned())
+        );
+        assert_eq!(event_summary(&closed), "Reason: VPN retired.");
+
+        let mut cancelled = sample_event(
+            "42",
+            "risk_treatment_item_cancelled",
+            "operator",
+            "Priya Shah",
+        );
+        cancelled.risk_id = Some("29".to_owned());
+        cancelled.risk_title = Some("Legacy VPN".to_owned());
+        cancelled.audit_item_id = Some("55".to_owned());
+        cancelled.risk_treatment_item_title = Some("Rotate static keys".to_owned());
+        assert_eq!(
+            primary_record(&cancelled),
+            ("risk", "29".to_owned(), "Legacy VPN".to_owned())
+        );
+        assert_eq!(
+            event_summary(&cancelled),
+            "Treatment plan item: Rotate static keys"
+        );
     }
 }

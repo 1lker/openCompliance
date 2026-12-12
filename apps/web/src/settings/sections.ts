@@ -81,3 +81,12 @@ export function firstAllowedSettingsSection(access: WorkspaceAccess): SettingsSe
 export function firstAllowedSettingsHref(access: WorkspaceAccess): string | undefined {
   return firstAllowedSettingsSection(access)?.href;
 }
+
+/** True when this desktop Settings route renders the multi-section Settings inner sidebar. */
+export function settingsRouteShowsInnerSidebar(
+  view: SettingsSectionView | "settings",
+  access: WorkspaceAccess | undefined,
+): boolean {
+  if (!access || isRoleRestricted(access, view)) return false;
+  return visibleSettingsSections(access).length > 1;
+}
