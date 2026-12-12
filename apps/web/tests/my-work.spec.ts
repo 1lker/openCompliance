@@ -1103,8 +1103,9 @@ test("starts the item, owner and why columns at the same place in every group, a
     await startOf("Item", region.getByRole("link", { name: title, exact: true }));
     if (!isWide(page)) continue;
     for (const header of ["Item", "Owner", "Why"]) {
-      // Every group names its columns, a group with nothing to select too; the group with no date has no Why.
-      if (header === "Why" && name === "No due date") continue;
+      // Every group names its columns, a group with nothing to select too. No due date has no Why column when no row
+      // has a reason, so it shares its width over two columns and only its item column compares with the others.
+      if (name === "No due date" && header !== "Item") continue;
       const column = region.getByRole("columnheader", { name: header, exact: true });
       await expect(column, `${name} ${header}`).toBeVisible();
       await startOf(`${header} column`, column);
