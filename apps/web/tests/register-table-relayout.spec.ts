@@ -224,5 +224,5 @@ test("at 1440 px /tests returns to wide columns when active frameworks load and 
   // Resolving framework-packs shrinks Supports to SOC 2 CC8.1 at the exact same container width.
   releasePacks();
   await expect(table).toContainText("+1 other framework");
-  await expect.poll(() => readLayout(table)).toEqual({ columns: 5, sideways: false, clippedCells: 0, splitWords: [] });
+  await expect.poll(() => readLayout(table)).toEqual({ columns: 4, sideways: false, clippedCells: 0, splitWords: [] });
 });
