@@ -212,6 +212,7 @@ test("a record shows its facts strip, comparison diff, expandable history links,
   await expect(first).toHaveAttribute("aria-expanded", "true");
   const revision = historyRegion.getByRole("region", { name: "Policy revision 1", exact: true });
   await expect(revision.getByText("Access is reviewed yearly.")).toBeVisible();
+  await expect(revision.getByRole("heading")).toHaveCount(0);
   await expect(revision.getByRole("link", { name: "View acknowledgements" })).toHaveAttribute("href", "/policies/49?tab=acknowledgements");
   await expect(revision.getByRole("button", { name: "View point-in-time roster", exact: true })).toBeVisible();
   await first.press("Enter");

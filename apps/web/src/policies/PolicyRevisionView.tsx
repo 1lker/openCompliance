@@ -70,6 +70,7 @@ export default function PolicyRevisionView({
   headingRef,
   headingLevel = 2,
   headingText,
+  showHeading = true,
   showStatus = true,
   showDraftLine = true,
 }: {
@@ -78,6 +79,7 @@ export default function PolicyRevisionView({
   headingRef?: Ref<HTMLHeadingElement>;
   headingLevel?: 2 | 3;
   headingText?: string;
+  showHeading?: boolean;
   showStatus?: boolean;
   showDraftLine?: boolean;
 }) {
@@ -90,12 +92,16 @@ export default function PolicyRevisionView({
   );
   return (
     <ContentStack>
-      <InlineRow>
-        <Heading level={headingLevel} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>
-          {headingText ?? `Revision ${revision.revision}`}
-        </Heading>
-        {showStatus && <PolicyStatus state={revision.state} />}
-      </InlineRow>
+      {(showHeading || showStatus) && (
+        <InlineRow>
+          {showHeading && (
+            <Heading level={headingLevel} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>
+              {headingText ?? `Revision ${revision.revision}`}
+            </Heading>
+          )}
+          {showStatus && <PolicyStatus state={revision.state} />}
+        </InlineRow>
+      )}
       <WrittenText as="p" dir="auto">{revision.content}</WrittenText>
       {hasProcessLog && (
         <TightStack>

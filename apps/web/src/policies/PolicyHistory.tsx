@@ -272,6 +272,7 @@ export default function PolicyHistory({
                         policy={policy}
                         headingLevel={3}
                         headingText={revision.title}
+                        showHeading={revision.title !== policy.title}
                         showStatus={false}
                         showDraftLine={false}
                       />
