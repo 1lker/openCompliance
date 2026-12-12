@@ -31,8 +31,9 @@ use super::{
     store::{
         LockedChangeForEdit, ViewerScope, append_history, change_select_sql,
         check_transition_replay, fetch_change, fetch_change_for_member, fetch_evidence_documents,
-        fetch_history_page, lock_change_for_edit, lock_change_for_member, lock_change_workspace,
-        parse_cursor_id, parse_path_change_id, read_emergency_window_hours,
+        fetch_history_page, has_other_active_approver, lock_change_for_edit,
+        lock_change_for_member, lock_change_workspace, parse_cursor_id, parse_path_change_id,
+        read_emergency_window_hours,
         read_workspace_settings, record_activity, require_system_in_workspace,
         resolve_evidence_documents, reviewer_sampled_sql, self_approval_refused,
         self_rejection_refused, viewer_scope,
@@ -564,9 +565,6 @@ fn describe_edit(previous: &LockedChangeForEdit, next: &ValidChangeFields) -> St
     }
     if previous.linked_ticket_ref != next.linked_ticket_ref {
         changed.push("linked ticket");
-    }
-    if previous.checklist_steps != next.checklist {
-        changed.push("checklist");
     }
     if changed.is_empty() {
         "Updated change details".to_owned()
@@ -1265,18 +1263,30 @@ pub async fn close(
     )
     .await?
     {
-        match locked.state {
+        let closing_unapproved_emergency = match locked.state {
             ChangeState::Implemented => {
                 if locked.change_type == ChangeType::Emergency && locked.approved_at.is_none() {
-                    return Err(conflict(ErrorCode::EmergencyApprovalRequired));
+                    if has_other_active_approver(
+                        &mut tx,
+                        &member.workspace_id,
+                        &locked.requester_member_id,
+                    )
+                    .await?
+                    {
+                        return Err(conflict(ErrorCode::EmergencyApprovalRequired));
+                    }
+                    true
+                } else {
+                    false
                 }
             }
-            ChangeState::ImplementedWithoutApproval => {}
+            ChangeState::ImplementedWithoutApproval => false,
             _ => return Err(conflict(ErrorCode::InvalidStateTransition)),
-        }
+        };
         sqlx::query(
             "UPDATE change_records
              SET state = 'closed',
+                 implemented_without_approval = implemented_without_approval OR $5,
                  closed_at = statement_timestamp(),
                  closed_by_member_id = $3,
                  closure_note = $4,
@@ -1287,6 +1297,7 @@ pub async fn close(
         .bind(locked.id)
         .bind(&member.member_id)
         .bind(&note)
+        .bind(closing_unapproved_emergency)
         .execute(&mut *tx)
         .await
         .map_err(database_input)?;
