@@ -653,6 +653,18 @@ pub struct UpdateVulnerability {
     pub status: EditableVulnerabilityStatus,
 }
 
+/// Request body for `POST /api/vulnerabilities/{id}/owner`.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangeVulnerabilityOwner {
+    pub workspace_id: String,
+    pub member_id: String,
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    pub request_id: String,
+    /// An active operator in the same workspace.
+    pub owner_member_id: String,
+}
+
 /// Request body for `POST /api/vulnerabilities/{id}/fix`.
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

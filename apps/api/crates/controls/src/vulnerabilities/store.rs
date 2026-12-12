@@ -401,6 +401,7 @@ impl VulnerabilityRow {
 pub struct LockedVulnerability {
     pub id: i64,
     pub status: String,
+    pub owner_member_id: String,
     pub due_date: NaiveDate,
     pub ever_closed_late: bool,
     pub accepted_expires_on: Option<NaiveDate>,
@@ -413,7 +414,7 @@ pub async fn lock_vulnerability(
     id: i64,
 ) -> Result<LockedVulnerability, AppError> {
     sqlx::query_as::<_, LockedVulnerability>(
-        "SELECT id, status, due_date, ever_closed_late, accepted_expires_on
+        "SELECT id, status, owner_member_id, due_date, ever_closed_late, accepted_expires_on
          FROM vulnerabilities
          WHERE workspace_id = $1 AND id = $2
          FOR UPDATE",

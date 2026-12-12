@@ -16,10 +16,8 @@ import { formatDate } from "../ui/format";
 import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
   anonymiseDataSubjectRequest,
-  changeDataSubjectRequestOwner,
   dsrErrorMessage,
   extendDataSubjectRequestDeadline,
   pauseDataSubjectRequestClock,
@@ -491,7 +489,6 @@ function ExtendDeadlineDialogBody({ access, request, onClose, onSaved, onAccessC
     <FormDrawer
       title="Extend statutory deadline"
       subtitle={`${request.requesterRef} · GDPR Art. 12(3) allows one extension of up to 2 months with notice inside the first month.`}
-      size="wide"
       isOpen
       onClose={onClose}
       onSubmit={submit}
@@ -821,70 +818,6 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
   );
 }
 
-export type ChangeOwnerDialogProps = {
-  access: WorkspaceAccess;
-  request: DataSubjectRequestDetail;
-  isOpen: boolean;
-  onClose: () => void;
-  onSaved: (detail: DataSubjectRequestDetail, message: string) => void;
-  onAccessChange: (error?: ApiError) => void;
-};
-
-/** Single-fact dialog opened from MoreMenu to reassign a request owner (DESIGN-GATE check 3, Dialog width 480). */
-export function ChangeOwnerDialog(props: ChangeOwnerDialogProps) {
-  return (
-    <OverlayPresence value={props.isOpen}>
-      <ChangeOwnerDialogBody {...props} />
-    </OverlayPresence>
-  );
-}
-
-function ChangeOwnerDialogBody({ access, request, onClose, onSaved, onAccessChange }: ChangeOwnerDialogProps) {
-  const [ownerMemberId, setOwnerMemberId] = useState(request.ownerMemberId ?? "");
-  const [submitted, setSubmitted] = useState(false);
-  const mutation = useDialogMutation(onAccessChange);
-
-  const ownerError = !ownerMemberId ? "Choose an owner." : "";
-  const unchanged = ownerMemberId === (request.ownerMemberId ?? "");
-
-  function submit() {
-    setSubmitted(true);
-    if (ownerError) return;
-    void mutation.run(
-      (signal) => changeDataSubjectRequestOwner(access, request.id, { ownerMemberId }, signal),
-      "The owner could not be updated. Try again.",
-      (response) => onSaved(response.request, "Owner updated."),
-    );
-  }
-
-  return (
-    <FormDialog
-      title="Change owner"
-      subtitle={request.requesterRef}
-      onClose={onClose}
-      onSubmit={submit}
-      submitLabel="Save owner"
-      isSubmitting={mutation.busy}
-      isSubmitDisabled={unchanged}
-      disabledReason={unchanged && ownerMemberId !== "" ? "Choose a different operator to reassign this request." : undefined}
-      error={mutation.error || undefined}
-    >
-      <PersonPicker
-        access={access}
-        role="operator"
-        label="Owner"
-        value={ownerMemberId}
-        onChange={(value) => { setOwnerMemberId(value); mutation.clearErrors(); }}
-        onAuthFailure={onAccessChange}
-        isRequired
-        isDisabled={mutation.busy}
-        knownPeople={request.owner ? [request.owner] : undefined}
-        status={submitted && ownerError ? { type: "error", message: ownerError } : undefined}
-      />
-    </FormDialog>
-  );
-}
-
 export type AnonymiseRequestDialogProps = {
   access: WorkspaceAccess;
   request: DataSubjectRequestDetail;
@@ -909,17 +842,17 @@ function AnonymiseRequestDialogBody({ access, request, onClose, onSaved, onAcces
   return (
     <ConfirmDialog
       onClose={onClose}
-      title={`Anonymise ${request.requesterRef}?`}
+      title={`Anonymize ${request.requesterRef}?`}
       description="Identifying requester details will be permanently removed. The pseudonymous reference, statutory deadline, response date, and compliance audit trail stay recorded."
       error={mutation.error || undefined}
-      actionLabel={mutation.error ? "Retry anonymization" : "Anonymise request"}
+      actionLabel={mutation.error ? "Retry anonymization" : "Anonymize request"}
       cancelLabel="Cancel"
       isBusy={mutation.busy}
       onConfirm={() => {
         void mutation.run(
           (signal) => anonymiseDataSubjectRequest(access, request.id, signal),
           "This request could not be anonymized. Try again.",
-          (response) => onSaved(response.request, `${request.requesterRef} anonymised.`),
+          (response) => onSaved(response.request, `${request.requesterRef} anonymized.`),
         );
       }}
     />
@@ -987,34 +920,28 @@ function DsrSettingsDialogBody({ access, settings, onClose, onSaved, onAccessCha
   return (
     <FormDialog
       title="Retention settings"
-      subtitle="Workspace retention period before closed requests can be anonymized."
+      subtitle="Days after closure before closed requests can be anonymized."
       onClose={onClose}
       onSubmit={submit}
       submitLabel="Save settings"
       isSubmitting={mutation.busy}
       error={mutation.error || undefined}
       formRef={formRef}
-      useFormLayout={false}
     >
-      <Text color="secondary">
-        {settings.retentionDays === null
-          ? "The retention period is currently not set. No closed requests are anonymized until a period is configured."
-          : `Closed requests older than ${settings.retentionDays.toLocaleString("en")} ${settings.retentionDays === 1 ? "day" : "days"} become eligible for anonymization while keeping the statutory deadline audit trail.`}
-      </Text>
-      <FormLayout defaultOptionality="required">
-        <TextInput
-          label="Closed-request retention (days)"
-          isOptional
-          type="text"
-          inputMode="numeric"
-          placeholder="Not set"
-          description="Days after closure; leave blank to keep records until you set a period."
-          value={retentionText}
-          onChange={(value) => { setRetentionText(value); mutation.clearErrors(); }}
-          status={submitted && retentionError ? { type: "error", message: retentionError } : undefined}
-          isDisabled={mutation.busy}
-        />
-      </FormLayout>
+      <TextInput
+        label="Closed-request retention (days)"
+        isOptional
+        type="text"
+        inputMode="numeric"
+        placeholder="Not set"
+        description={settings.retentionDays === null
+          ? "Leave blank to clear; currently not set."
+          : `Currently ${settings.retentionDays.toLocaleString("en")} ${settings.retentionDays === 1 ? "day" : "days"}. Leave blank to clear; the deadline audit trail is always kept.`}
+        value={retentionText}
+        onChange={(value) => { setRetentionText(value); mutation.clearErrors(); }}
+        status={submitted && retentionError ? { type: "error", message: retentionError } : undefined}
+        isDisabled={mutation.busy}
+      />
     </FormDialog>
   );
 }

@@ -6,6 +6,7 @@ import { chooseEvidenceTypes } from "./support/engagementPicker";
 import { checklistRegion, clickStageAction, stageRow } from "./support/firstEngagementStageAction";
 import { peekFooterLink } from "./support/peekFooter";
 import { chosenPerson } from "./support/personPicker";
+import { chooseSectionPicker } from "./support/sectionPicker";
 
 type SetupChecklist = components["schemas"]["SetupChecklist"];
 type SetupStep = components["schemas"]["SetupChecklistStep"];
@@ -640,7 +641,11 @@ test(
       // 8b. Audit -> invite the auditor to the engagement; every stage except Systems is now done.
       await clickStageAction(page, "Audit", /\/audits\/engagements$/);
       await openRecord(page, engagementTitle);
-      await page.getByRole("region", { name: "Overview", exact: true }).getByRole("link", { name: "Audit team", exact: true }).click();
+      if ((page.viewportSize()?.width ?? 1440) >= 1024) {
+        await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: "Audit team", exact: true }).click();
+      } else {
+        await chooseSectionPicker(page, "Audit engagement sections", "Audit team");
+      }
       await page.getByRole("button", { name: "Invite reviewer", exact: true }).click();
       const inviteDrawer = page.getByRole("dialog", { name: "Invite reviewer", exact: true });
       await expect(inviteDrawer).toBeVisible();

@@ -109,7 +109,7 @@ test("pins a single saved statement explicitly and retries the exact statement-o
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not create the audit engagement" })).toBeVisible();
   await submit.click();
-  await page.getByRole("region", { name: "Overview", exact: true }).getByRole("link", { name: "Policies & scope", exact: true }).click();
+  await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: "Policies & scope", exact: true }).click();
   const pinned = page.getByRole("region", { name: "Pinned applicability statement" });
   await expect(pinned).toContainText(statement.title);
   expect(writes).toHaveLength(2);
