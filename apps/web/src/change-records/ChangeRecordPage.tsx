@@ -94,6 +94,7 @@ function renderTimeFact(record: ChangeRecord) {
     && record.state === "implemented"
     && record.approvedAt === null
     && record.emergencyApprovalStatus !== "not_applicable"
+    && (record.actualAt || record.emergencyApprovalDueAt)
   ) {
     return (
       <ItemLines>

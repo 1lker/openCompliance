@@ -228,7 +228,10 @@ export function ChangeRecordPeek({
                   </Text>
                 </MetadataListItem>
               )}
-              {(record.plannedAt || record.actualAt || record.approvedAt || record.changeType === "emergency") && (
+              {(record.plannedAt
+                || record.actualAt
+                || (record.changeType === "emergency"
+                  && (record.approvedAt || record.emergencyApprovalStatus !== "not_applicable"))) && (
                 <MetadataListItem label="Time">
                   <ItemLines>
                     {record.plannedAt && (
