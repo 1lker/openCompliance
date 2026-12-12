@@ -494,11 +494,12 @@ test("governance sections update the browser tab title and scope cadence menus p
   await page.goto("/internal-audits");
   await expect(page).toHaveTitle("Internal audits · Open Compliance");
   await expect(page.getByRole("button", { name: "More internal audit actions" })).toBeVisible();
+  await expect(page.getByLabel("Governance review cadences")).toHaveCount(0);
 
   await page.goto("/internal-audits?section=reviews");
   await expect(page).toHaveTitle("Management reviews · Open Compliance");
   await expect(page.getByRole("button", { name: "More management review actions" })).toBeVisible();
-  await expect(page.getByLabel("Management review cadence")).toHaveCount(0);
+  await expect(page.getByLabel("Governance review cadences")).toHaveCount(0);
 
   await page.goto("/internal-audits?section=corrective-actions");
   await expect(page).toHaveTitle("Corrective actions · Open Compliance");
