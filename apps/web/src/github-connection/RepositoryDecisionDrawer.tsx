@@ -5,11 +5,18 @@ import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ScopeEntryFields } from "../program-scope/ScopeEntryForm";
 import { personInSentence, ScopePageActions } from "../program-scope/ScopeRecords";
-import { createScopeEntry, listScopeEntries, normalizeScopeDefinition, scopeKinds } from "../program-scope/transport";
+import {
+  createScopeEntry,
+  listScopeEntries,
+  normalizeScopeDefinition,
+  scopeKinds,
+  type ScopeEntry,
+} from "../program-scope/transport";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
@@ -110,6 +117,11 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
   const [scopeSubmitted, setScopeSubmitted] = useState(false);
   const [savingScope, setSavingScope] = useState(false);
   const [scopeError, setScopeError] = useState("");
+  const [createdEntry, setCreatedEntry] = useState<ScopeEntry | null>(null);
+  const [scopeAnnouncement, setScopeAnnouncement] = useState("");
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const addScopeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const pendingFocusRef = useRef<"scope-type" | "add-scope" | "scope-selector" | "decision" | null>(null);
   const scopeRequestIdRef = useRef(createRequestId());
   const scopeAbortRef = useRef<AbortController | null>(null);
 
@@ -122,8 +134,29 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
     [access],
   );
   const entries = useScopeRecords(read, onAccessError);
-  const items = entries.page?.items ?? [];
+  const listedItems = entries.page?.items ?? [];
+  const items = createdEntry && !listedItems.some((entry) => entry.id === createdEntry.id)
+    ? [createdEntry, ...listedItems]
+    : listedItems;
   const chosen = items.find((entry) => entry.id === entryId);
+
+  useEffect(() => {
+    const target = pendingFocusRef.current;
+    if (!target) return;
+    pendingFocusRef.current = null;
+    const frame = window.requestAnimationFrame(() => {
+      const form = formRef.current;
+      if (!form || !form.isConnected) return;
+      const checkedRadio = 'input[type="radio"]:checked, [role="radio"][aria-checked="true"]';
+      const candidate = target === "scope-type" || target === "scope-selector"
+        ? form.querySelector<HTMLElement>('button[role="combobox"], [role="combobox"]')
+        : target === "add-scope"
+          ? (addScopeButtonRef.current ?? form.querySelector<HTMLElement>(checkedRadio))
+          : form.querySelector<HTMLElement>(checkedRadio);
+      (candidate ?? form.querySelector<HTMLElement>('button:not([disabled]), input:not([disabled]), [role="combobox"]'))?.focus();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [creatingScope, entryId, entries.status]);
   const trimmedReason = trimProgramText(reason);
   const reasonLength = codePointLength(trimmedReason);
 
@@ -148,6 +181,8 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
   }
 
   function openAddScope() {
+    pendingFocusRef.current = "scope-type";
+    setScopeAnnouncement("");
     setCreatingScope(true);
     setScopeSubmitted(false);
     setScopeError("");
@@ -155,6 +190,7 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
 
   function closeAddScope() {
     if (savingScope) return;
+    pendingFocusRef.current = "add-scope";
     setCreatingScope(false);
     setScopeSubmitted(false);
     setScopeError("");
@@ -176,10 +212,13 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
         withRequestTimeout(controller.signal),
       );
       if (controller.signal.aborted) return;
+      setCreatedEntry(created);
       entries.remember(created);
       setEntryId(created.id);
       setFailure(undefined);
       setSubmitted(false);
+      pendingFocusRef.current = "scope-selector";
+      setScopeAnnouncement(`Scope entry ${created.name} saved and selected.`);
       setCreatingScope(false);
       setScopeKind(undefined);
       setScopeName("");
@@ -189,8 +228,17 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
       scopeRequestIdRef.current = createRequestId();
     } catch (error) {
       if (controller.signal.aborted) return;
-      if (isAuthError(error)) {
-        onAccessError(error);
+      if (entries.rejectScope(error)) {
+        setCreatedEntry(null);
+        if (!isAuthError(error)) {
+          pendingFocusRef.current = "decision";
+          setCreatingScope(false);
+          setScopeKind(undefined);
+          setScopeName("");
+          setScopeDescription("");
+          setScopeSubmitted(false);
+          setScopeError("");
+        }
         return;
       }
       const conflictCode = error instanceof ApiError && error.status === 409 ? error.code : undefined;
@@ -224,6 +272,8 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
     <FormDrawer
       title={creatingScope ? "Add scope entry" : TITLE}
       size="wide"
+      stepKey={creatingScope ? "scope" : "decision"}
+      formRef={formRef}
       onClose={onClose}
       onSubmit={() => void (creatingScope ? submitScope() : submit())}
       subtitle={creatingScope
@@ -231,13 +281,16 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
         : `Saves your decision for ${repository.fullName}. It is recorded in Activity log.`}
       submitLabel={creatingScope ? "Save scope entry" : submitLabels[decision || "none"]}
       isSubmitting={creatingScope ? savingScope : busy}
-      isDirty={creatingScope ? (dirty || scopeDirty) : dirty}
+      isDirty={dirty || scopeDirty}
       disabledReason={(creatingScope ? scopeMissing : missing) || undefined}
       error={(creatingScope ? scopeError : bannerFailure) || undefined}
       secondaryActions={creatingScope ? (
         <Button label="Back" variant="ghost" isDisabled={savingScope} onClick={closeAddScope} />
       ) : undefined}
     >
+      <VisuallyHidden as="div" role="status" aria-live="polite" aria-atomic="true">
+        {scopeAnnouncement}
+      </VisuallyHidden>
       {creatingScope ? (
         <ScopeEntryFields
           kind={scopeKind}
@@ -284,6 +337,7 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
                   description="Add one here to select this repository."
                   actions={(
                     <Button
+                      ref={addScopeButtonRef}
                       label="Add scope entry"
                       variant="secondary"
                       isDisabled={busy}
@@ -292,7 +346,7 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
                   )}
                 />
               )}
-              {entries.status === "unavailable" && (
+              {entries.status === "unavailable" && !createdEntry && (
                 <Text as="p" color="secondary">Program scope entries could not be read.</Text>
               )}
               <ScopePageActions label="scope entries" status={entries.status}

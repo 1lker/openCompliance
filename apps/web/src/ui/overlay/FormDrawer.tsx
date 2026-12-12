@@ -61,7 +61,7 @@ export function FormDrawerFooterContent({ children }: { children: ReactNode }) {
 export function FormDrawer({
   title, subtitle, size = "default", isOpen = true, onClose, onSubmit, submitLabel, cancelLabel = "Cancel", isSubmitting,
   isSecondarySubmitting = false, isDirty, error, disabledReason, isSubmitDisabled = false, secondaryActions, controlSize, onFormChange, formRef,
-  returnFocusFallbackRef, children,
+  returnFocusFallbackRef, stepKey, children,
 }: {
   title: string;
   subtitle?: string;
@@ -93,6 +93,8 @@ export function FormDrawer({
   formRef?: RefObject<HTMLFormElement | null>;
   /** Fallback element to receive focus when closing if the opener is gone or came from a transient menu. */
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
+  /** Identifies the active step inside a stepped drawer so validation summaries and deferred auth refusals settle on step change. */
+  stepKey?: string;
   children: ReactNode;
 }) {
   const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
@@ -236,6 +238,33 @@ export function FormDrawer({
   useEffect(() => () => {
     settleDeferredAuth();
   }, [settleDeferredAuth]);
+
+  const stepKeyRef = useRef(stepKey);
+  useEffect(() => {
+    if (stepKeyRef.current === stepKey) return;
+    stepKeyRef.current = stepKey;
+    awaitingErrorsRef.current = 0;
+    setSummaryErrors([]);
+    setSummaryActive(false);
+    setSubmitTick(0);
+    setFocusSummaryTick(0);
+    if (deferredAuthRef.current !== null || authErrorRef.current !== null) {
+      if (!explicitDismissRef.current && retryStateRef.current === "retrying") {
+        const deferred = deferredAuthRef.current;
+        deferredAuthRef.current = null;
+        retryStateRef.current = "none";
+        saveActionActiveRef.current = false;
+        refusedInRetryRef.current = false;
+        authErrorRef.current = null;
+        setAuthError(null);
+        deferred?.onCancel?.();
+      } else {
+        authErrorRef.current = null;
+        setAuthError(null);
+        settleDeferredAuth();
+      }
+    }
+  }, [stepKey, settleDeferredAuth]);
 
   useEffect(() => {
     if (effectiveOpen) {

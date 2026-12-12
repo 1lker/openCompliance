@@ -15,6 +15,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../../api";
 import { listAssignmentMembers, type AssignmentMember, type AssignmentRole } from "../../assignment-members/transport";
+import { distinctContactEmail } from "../../people/personRecord";
 import { sameMemberScope } from "../../shared/access";
 import { withRequestTimeout } from "../../shared/timeouts";
 import { roleLabels } from "../../workspace-nav";
@@ -79,9 +80,10 @@ function pageName(memberId: string, members: ReadonlyMap<string, AssignmentMembe
   return member ? member.displayName : UNKNOWN_MEMBER_LABEL;
 }
 
-/** A person's supporting line from the server: the role, then the contact email that tells two people of one name apart. */
+/** A person's supporting line from the server: the role, then a contact email distinct from their display name. */
 function serverDetail(roleLabel: string, member: AssignmentMember | undefined): string {
-  return [roleLabel, member?.contactEmail].filter(Boolean).join(" · ");
+  const contactEmail = member ? distinctContactEmail(member.displayName, member.contactEmail) : undefined;
+  return [roleLabel, contactEmail].filter(Boolean).join(" · ");
 }
 
 function matches(person: PickerPerson, query: string): boolean {
