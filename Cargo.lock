@@ -3195,7 +3195,6 @@ dependencies = [
  "url",
  "utoipa",
  "x509-cert",
- "zeroize",
 ]
 
 [[package]]
