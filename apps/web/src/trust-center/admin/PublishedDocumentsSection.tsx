@@ -9,7 +9,7 @@ import type { WorkspaceAccess } from "../../api";
 import { formatBytes } from "../../evidence-documents/transport";
 import { useIsCompact } from "../../ui/breakpoints";
 import { DateText } from "../../ui/DateText";
-import { ContentStack, FilterBar, InlineFact, InlineFacts, ItemLines, RegisterTable } from "../../ui/layout";
+import { ContentStack, FilterBar, InlineFact, InlineFacts, ItemLines, RegisterTable, TightStack } from "../../ui/layout";
 import { NotSetUp } from "../../ui/NotSetUp";
 import { Person } from "../../ui/Person";
 import { Region } from "../../ui/Region";
@@ -139,14 +139,30 @@ export default function PublishedDocumentsSection({
     key: "publishedBy",
     header: "Published by",
     width: proportional(1),
-    renderCell: (item) => <Person person={item.publishedBy} inline />,
+    renderCell: (item) => item.updatedBy ? (
+      <TightStack>
+        <Person person={item.publishedBy} inline />
+        <Person person={item.updatedBy} markers="Updated" size="supporting" inline />
+      </TightStack>
+    ) : (
+      <Person person={item.publishedBy} inline />
+    ),
   };
 
   const publishedAtColumn: TableColumn<TrustCenterDocument> = {
     key: "publishedAt",
     header: "Published",
     width: pixel(192),
-    renderCell: (item) => <Text><DateText value={item.publishedAt} withTime /></Text>,
+    renderCell: (item) => item.updatedAt ? (
+      <TightStack>
+        <Text><DateText value={item.publishedAt} withTime /></Text>
+        <Text type="supporting" color="secondary">
+          Updated <DateText value={item.updatedAt} withTime />
+        </Text>
+      </TightStack>
+    ) : (
+      <Text><DateText value={item.publishedAt} withTime /></Text>
+    ),
   };
 
   const statusColumn: TableColumn<TrustCenterDocument> = {

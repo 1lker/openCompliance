@@ -16,6 +16,10 @@ interface StoredPublication {
   bytes: Buffer;
   publishedAt: string;
   withdrawnAt: string | null;
+  /** Internal attribution fields that must never appear on the public Trust Center. */
+  publishedBy?: { id: string; displayName: string };
+  updatedBy?: { id: string; displayName: string } | null;
+  updatedAt?: string | null;
 }
 
 interface StoredVendor {
@@ -46,6 +50,7 @@ function createTrustCenterHarness() {
   let updatedAt: string | null = "2026-12-06T12:00:00Z";
   let subprocessorsEnabled = false;
   let nextPublicStatus: number | null = null;
+  let extraDocumentAttribution = false;
 
   const publications = new Map<string, StoredPublication>([
     [
@@ -59,6 +64,9 @@ function createTrustCenterHarness() {
         bytes: SOC2_BYTES,
         publishedAt: "2026-12-05T09:30:00Z",
         withdrawnAt: null,
+        publishedBy: { id: "priya-shah", displayName: "Priya Shah" },
+        updatedBy: null,
+        updatedAt: null,
       },
     ],
   ]);
@@ -114,6 +122,13 @@ function createTrustCenterHarness() {
         sizeBytes: doc.bytes.length,
         publishedAt: doc.publishedAt,
         downloadPath: `/api/public/trust-center/${SLUG}/documents/${doc.id}/download`,
+        ...(extraDocumentAttribution
+          ? {
+            publishedBy: doc.publishedBy,
+            updatedBy: doc.updatedBy,
+            updatedAt: doc.updatedAt,
+          }
+          : {}),
       }));
 
     const liveSubprocessors: PublicSubprocessor[] = subprocessorsEnabled
@@ -198,7 +213,14 @@ function createTrustCenterHarness() {
     },
     updateDocument(
       id: string,
-      updates: { title?: string; summary?: string | null; fileName?: string; bytes?: Buffer },
+      updates: {
+        title?: string;
+        summary?: string | null;
+        fileName?: string;
+        bytes?: Buffer;
+        updatedBy?: { id: string; displayName: string };
+        updatedAt?: string;
+      },
     ) {
       const doc = publications.get(id);
       if (!doc) throw new Error(`Unknown publication ${id}`);
@@ -206,7 +228,9 @@ function createTrustCenterHarness() {
       if (updates.summary !== undefined) doc.summary = updates.summary;
       if (updates.fileName !== undefined) doc.fileName = updates.fileName;
       if (updates.bytes !== undefined) doc.bytes = updates.bytes;
-      updatedAt = "2026-12-06T17:00:00Z";
+      if (updates.updatedBy !== undefined) doc.updatedBy = updates.updatedBy;
+      doc.updatedAt = updates.updatedAt ?? "2026-12-06T17:00:00Z";
+      updatedAt = doc.updatedAt;
     },
     withdrawDocument(id: string) {
       const doc = publications.get(id);
@@ -217,6 +241,9 @@ function createTrustCenterHarness() {
     addDocument(doc: StoredPublication) {
       publications.set(doc.id, doc);
       updatedAt = doc.publishedAt;
+    },
+    setExtraDocumentAttribution(enabled: boolean) {
+      extraDocumentAttribution = enabled;
     },
     setSubprocessorsEnabled(enabled: boolean) {
       subprocessorsEnabled = enabled;
@@ -359,19 +386,29 @@ test(
       await expect(docsRegion.getByText("SOC 2 Type II Report", { exact: true })).toBeVisible();
       await expect(docsRegion.getByRole("link", { name: "Download SOC 2 Type II Report" })).toBeVisible();
 
-      // In-place update changes title, summary, filename, and downloaded bytes at the same publication ID.
+      // In-place update by a second operator changes title, summary, filename, and downloaded bytes at
+      // the same publication ID without exposing either the original publisher or the updater publicly.
       const v2Bytes = Buffer.from("%PDF-1.7 Northwind synthetic SOC 2 Type II report v2\n");
       harness.updateDocument(PUB_SOC2_ID, {
         title: "SOC 2 Type II Report (2027)",
         summary: "Updated annual attestation.",
         fileName: "soc2-2027.pdf",
         bytes: v2Bytes,
+        updatedBy: { id: "omar-haddad", displayName: "Omar Haddad" },
+        updatedAt: "2026-12-06T17:00:00Z",
       });
+
+      // Even if a raw public API payload carried extra publisher/updater attribution fields, the
+      // public client decoder and UI strip them and render neither.
+      harness.setExtraDocumentAttribution(true);
 
       await visitorPage.reload();
       await expect(docsRegion.getByText("SOC 2 Type II Report (2027)", { exact: true })).toBeVisible();
       await expect(docsRegion.getByText("Updated annual attestation.", { exact: true })).toBeVisible();
       await expect(docsRegion.getByText("soc2-2027.pdf", { exact: true })).toBeVisible();
+      await expect(visitorPage.getByText(/Priya Shah|priya-shah|Omar Haddad|omar-haddad/)).toHaveCount(0);
+      await expect(visitorPage.getByText(/Published by|Updated by/)).toHaveCount(0);
+      harness.setExtraDocumentAttribution(false);
       const updatedDownload = docsRegion.getByRole("link", { name: "Download SOC 2 Type II Report (2027)" });
       await expect(updatedDownload).toHaveAttribute("download", "soc2-2027.pdf");
 

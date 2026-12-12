@@ -12,7 +12,7 @@ import {
 } from "@astryxdesign/core/Typeahead";
 import { isCancelledError, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../../api";
+import type { ApiError, WorkspaceAccess } from "../../api";
 import {
   classificationLabels,
   listDocuments,
@@ -42,6 +42,7 @@ import {
 import {
   disclosureConfirmDescription,
   loadAllDocumentVersions,
+  recheckDocumentNotFoundScope,
   requiresDisclosureConfirm,
 } from "./disclosureConfirm";
 
@@ -60,9 +61,7 @@ const EVERY_RESULT = Number.POSITIVE_INFINITY;
 const toDocumentItem = (doc: EvidenceDocument): DocumentItem => ({ id: doc.id, label: doc.title });
 
 function isDocumentScopeFailure(failure: unknown): boolean {
-  return failure instanceof TrustCenterScopeError
-    || isAuthError(failure)
-    || (failure instanceof ApiError && failure.status === 404);
+  return failure instanceof TrustCenterScopeError || isAuthError(failure);
 }
 
 async function fetchEvidenceDocumentsPage(
@@ -70,11 +69,15 @@ async function fetchEvidenceDocumentsPage(
   search: string,
   signal: AbortSignal,
 ): Promise<DocumentPage> {
-  const page = await listDocuments({ search, classification: null }, null, signal);
-  if (!sameMemberScope(page.access, access)) {
-    throw new TrustCenterScopeError();
+  try {
+    const page = await listDocuments({ search, classification: null }, null, signal);
+    if (!sameMemberScope(page.access, access)) {
+      throw new TrustCenterScopeError();
+    }
+    return page;
+  } catch (failure: unknown) {
+    return recheckDocumentNotFoundScope(access, failure, signal);
   }
-  return page;
 }
 
 function titleProblem(value: string): FieldProblem<Field> | null {
@@ -266,7 +269,7 @@ export default function PublishDocumentDrawer({
             setSearchError(false);
             typeaheadHandleRef.current?.close();
             // 401 and 403 already trigger useQuerySessionScope -> onAccessChange(error) via QueryCache;
-            // route scope mismatches (TrustCenterScopeError) and 404 through onAccessChange here.
+            // route scope mismatches (TrustCenterScopeError) through onAccessChange here.
             if (!isAuthError(failure)) {
               latestOnAccessChangeRef.current();
             }
@@ -290,11 +293,16 @@ export default function PublishDocumentDrawer({
   });
 
   useEffect(() => {
-    const scopeError = initialDocumentsQuery.error ?? versionsQuery.error;
-    if (scopeError instanceof TrustCenterScopeError) {
+    if (initialDocumentsQuery.error instanceof TrustCenterScopeError) {
       latestOnAccessChangeRef.current();
     }
-  }, [initialDocumentsQuery.error, versionsQuery.error]);
+  }, [initialDocumentsQuery.error]);
+
+  useEffect(() => {
+    if (versionsQuery.error instanceof TrustCenterScopeError) {
+      latestOnAccessChangeRef.current();
+    }
+  }, [versionsQuery.error]);
 
   const versions = (versionsQuery.data?.versions ?? []).filter((item) => !item.tombstonedAt);
   const latestVersion = versions[0]?.version;
@@ -312,22 +320,27 @@ export default function PublishDocumentDrawer({
     if (problem?.field === "documentId" || problem?.field === "version") setProblem(null);
   }
 
-  const initialLoadFailed = initialDocumentsQuery.isError
-    && initialDocuments.length === 0
-    && !isDocumentScopeFailure(initialDocumentsQuery.error);
+  const initialScopeFailed = initialDocumentsQuery.isError
+    && isDocumentScopeFailure(initialDocumentsQuery.error);
+  const initialLoadFailed = initialDocumentsQuery.isError && !initialScopeFailed;
 
   const noDocumentsInWorkspace = canReadDocuments
     && initialDocumentsQuery.data !== undefined
     && initialDocuments.length === 0
     && !chosen;
 
+  const versionsScopeFailed = Boolean(chosen)
+    && versionsQuery.isError
+    && isDocumentScopeFailure(versionsQuery.error);
   const versionsPending = Boolean(chosen)
-    && (versionsQuery.isPending || (versionsQuery.isFetching && versions.length === 0));
+    && (versionsQuery.isPending || versionsScopeFailed || (versionsQuery.isFetching && versions.length === 0));
   const versionsFailed = Boolean(chosen)
     && versionsQuery.isError
-    && versions.length === 0
-    && !isDocumentScopeFailure(versionsQuery.error);
-  const versionsMissing = Boolean(chosen) && !versionsPending && !versionsFailed && versions.length === 0;
+    && !versionsScopeFailed;
+  const versionsMissing = Boolean(chosen)
+    && versionsQuery.isSuccess
+    && !versionsPending
+    && versions.length === 0;
   const selectedVersionRecord = version !== undefined
     ? versions.find((item) => item.version === version)
     : undefined;
@@ -335,7 +348,7 @@ export default function PublishDocumentDrawer({
 
   const disabledReason = !canReadDocuments
     ? "Your workspace capabilities do not include reading Evidence documents."
-    : initialDocumentsQuery.isPending
+    : initialDocumentsQuery.isPending || initialScopeFailed
       ? "Wait for Evidence documents to load."
       : initialLoadFailed
         ? "Retry loading Evidence documents to choose one."
@@ -417,7 +430,7 @@ export default function PublishDocumentDrawer({
           />
         ) : (
           <>
-            {initialDocumentsQuery.isPending ? (
+            {initialDocumentsQuery.isPending || initialScopeFailed ? (
               <RegionSkeleton label="Loading evidence documents" rows={2} />
             ) : initialLoadFailed ? (
               <PageFailure

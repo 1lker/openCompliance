@@ -45,6 +45,7 @@ const reviewer: WorkspaceAccess = {
 };
 
 const priya = person("priya-shah", "Priya Shah");
+const omar = person("omar-haddad", "Omar Haddad");
 
 const publishedDoc: TrustCenterDocument = {
   id: "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4",
@@ -1078,6 +1079,97 @@ test("edits published document details and publishes a newer version in place wi
   await expect(page.getByRole("table", { name: "Trust Center documents" })).toContainText("soc2-type-ii-2026.pdf");
 });
 
+test("shows original publisher and last updater in the admin table and peek, including when withdrawn", async ({ page }) => {
+  const updatedPublishedDoc: TrustCenterDocument = {
+    ...publishedDoc,
+    id: "11112222333344445555666677778888",
+    publicTitle: "SOC 2 Type II Report (v2)",
+    publishedAt: "2026-12-01T10:00:00Z",
+    publishedBy: priya,
+    updatedAt: "2026-12-05T14:00:00Z",
+    updatedBy: omar,
+  };
+  const updatedWithdrawnDoc: TrustCenterDocument = {
+    ...withdrawnDoc,
+    id: "99998888777766665555444433332222",
+    publicTitle: "Penetration test summary (Updated & Withdrawn)",
+    publishedAt: "2026-11-01T08:30:00Z",
+    publishedBy: priya,
+    updatedAt: "2026-11-15T11:20:00Z",
+    updatedBy: omar,
+    withdrawnAt: "2026-12-02T14:15:00Z",
+    withdrawnBy: priya,
+  };
+  const uneditedPublishedDoc: TrustCenterDocument = {
+    ...publishedDoc,
+    id: "aaaa1111bbbb2222cccc3333dddd4444",
+    publicTitle: "ISO 27001 Certificate (Unedited)",
+    publishedAt: "2026-12-01T10:00:00Z",
+    publishedBy: priya,
+    updatedAt: null,
+    updatedBy: null,
+  };
+
+  await signedInAs(page, operator);
+  await page.route(/\/api\/trust-center(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: makeOverview({ documents: [updatedPublishedDoc, uneditedPublishedDoc, updatedWithdrawnDoc] }),
+    }),
+  );
+
+  await page.goto("/trust-center");
+  const table = page.getByRole("table", { name: "Trust Center documents" });
+
+  // Section row shows original publisher alongside the updater and update timestamp.
+  const updatedRow = table.getByRole("row").filter({ hasText: updatedPublishedDoc.publicTitle });
+  await expect(updatedRow).toContainText("Priya Shah");
+  await expect(updatedRow).toContainText("Omar Haddad");
+  await expect(updatedRow.locator(`time[datetime="${updatedPublishedDoc.publishedAt}"]`)).toBeVisible();
+  await expect(updatedRow.locator(`time[datetime="${updatedPublishedDoc.updatedAt}"]`)).toBeVisible();
+
+  // Unedited document row shows only the original publisher and omits updater attribution.
+  const uneditedRow = table.getByRole("row").filter({ hasText: uneditedPublishedDoc.publicTitle });
+  await expect(uneditedRow).toContainText("Priya Shah");
+  await expect(uneditedRow).not.toContainText("Omar Haddad");
+
+  // Published peek shows both original publisher and updater with timestamp, plus fingerprint in Details.
+  await table.getByRole("link", { name: updatedPublishedDoc.publicTitle }).click();
+  const updatedPeek = page.getByRole("dialog", { name: updatedPublishedDoc.publicTitle });
+  await expect(updatedPeek).toBeVisible();
+  await expect(updatedPeek).toContainText("Published by");
+  await expect(updatedPeek).toContainText("Priya Shah");
+  await expect(updatedPeek).toContainText("Updated by");
+  await expect(updatedPeek).toContainText("Omar Haddad");
+  await expect(updatedPeek.locator(`time[datetime="${updatedPublishedDoc.publishedAt}"]`)).toBeVisible();
+  await expect(updatedPeek.locator(`time[datetime="${updatedPublishedDoc.updatedAt}"]`)).toBeVisible();
+  await expect(updatedPeek.getByRole("button", { name: "Copy document fingerprint", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(updatedPeek).toBeHidden();
+
+  // Unedited peek omits Updated by.
+  await table.getByRole("link", { name: uneditedPublishedDoc.publicTitle }).click();
+  const uneditedPeek = page.getByRole("dialog", { name: uneditedPublishedDoc.publicTitle });
+  await expect(uneditedPeek).toBeVisible();
+  await expect(uneditedPeek).toContainText("Published by");
+  await expect(uneditedPeek).not.toContainText("Updated by");
+  await page.keyboard.press("Escape");
+  await expect(uneditedPeek).toBeHidden();
+
+  // Updated + withdrawn peek shows Published by, Updated by, and Withdrawn by with timestamps, plus fingerprint.
+  await table.getByRole("link", { name: updatedWithdrawnDoc.publicTitle }).click();
+  const withdrawnPeek = page.getByRole("dialog", { name: updatedWithdrawnDoc.publicTitle });
+  await expect(withdrawnPeek).toBeVisible();
+  await expect(withdrawnPeek).toContainText("Published by");
+  await expect(withdrawnPeek).toContainText("Updated by");
+  await expect(withdrawnPeek).toContainText("Withdrawn by");
+  await expect(withdrawnPeek).toContainText("Priya Shah");
+  await expect(withdrawnPeek).toContainText("Omar Haddad");
+  await expect(withdrawnPeek.locator(`time[datetime="${updatedWithdrawnDoc.publishedAt}"]`)).toBeVisible();
+  await expect(withdrawnPeek.locator(`time[datetime="${updatedWithdrawnDoc.updatedAt}"]`)).toBeVisible();
+  await expect(withdrawnPeek.locator(`time[datetime="${updatedWithdrawnDoc.withdrawnAt}"]`).first()).toBeVisible();
+  await expect(withdrawnPeek.getByRole("button", { name: "Copy document fingerprint", exact: true })).toBeVisible();
+});
+
 test("refuses non-operator roles and administrators without program management without calling the API", async ({ page }) => {
   for (const access of [reviewer, administratorOnly]) {
     await page.unrouteAll();
@@ -1207,8 +1299,9 @@ test("navigates to Trust Center from the workspace navigation and opens a docume
   await expect(peek).toBeHidden();
 });
 
-test("shows error with Retry instead of an empty match message when publish drawer search fails, and handles 401, 403, and scope mismatch", async ({ page }) => {
-  const overview = makeOverview();
+test("shows error with Retry instead of an empty match message when publish drawer search fails, and handles 401, 403, 404, and scope mismatch", async ({ page }) => {
+  const otherWorkspaceOperator: WorkspaceAccess = { ...operator, workspaceId: "other-workspace" };
+  let activeSession: WorkspaceAccess = operator;
   const mockVersion: components["schemas"]["DocumentVersion"] = {
     version: 2,
     fileName: "soc2-type-ii-2026.pdf",
@@ -1252,17 +1345,54 @@ test("shows error with Retry instead of an empty match message when publish draw
 
   // 1. Server 500 on Typeahead search shows PageFailure with Retry, never "No evidence documents match.",
   //    and recovers when Retry is clicked.
+  let initialDocsMode: "ok" | "fail-404" = "ok";
+  let versionsMode: "ok" | "fail-404" = "ok";
   let searchMode: "ok" | "fail-500" | "fail-401" | "fail-403" | "wrong-scope" = "fail-500";
   let sessionReads = 0;
 
-  await signedInAs(page, operator);
-  await page.route(/\/api\/trust-center(?:\?|$)/, (route) => route.fulfill({ json: overview }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", (route) => {
+    sessionReads += 1;
+    return route.fulfill({ json: activeSession });
+  });
+  await page.route(/\/api\/trust-center(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: makeOverview({
+        access: activeSession,
+        settings: {
+          slug: activeSession.workspaceId,
+          title: "Trust Center",
+          summary: null,
+          subprocessorsEnabled: false,
+          updatedAt: null,
+          updatedBy: null,
+        },
+      }),
+    }),
+  );
+  await page.route(/\/api\/documents\/41(?:\?|$)/, (route) => {
+    if (versionsMode === "fail-404") {
+      return route.fulfill({ status: 404, json: { error: "not_found" } });
+    }
+    return route.fulfill({
+      json: {
+        access: activeSession,
+        limits: mockLimits,
+        document: initialDoc,
+        versions: [mockVersion],
+        nextBefore: null,
+      } satisfies components["schemas"]["DocumentDetail"],
+    });
+  });
   await page.route(/\/api\/documents(?:\?|$)/, (route) => {
     const search = new URL(route.request().url()).searchParams.get("search") ?? "";
     if (search === "") {
+      if (initialDocsMode === "fail-404") {
+        return route.fulfill({ status: 404, json: { error: "not_found" } });
+      }
       return route.fulfill({
         json: {
-          access: operator,
+          access: activeSession,
           limits: mockLimits,
           documents: [initialDoc],
           total: 1,
@@ -1282,7 +1412,7 @@ test("shows error with Retry instead of an empty match message when publish draw
     if (searchMode === "wrong-scope") {
       return route.fulfill({
         json: {
-          access: { ...operator, workspaceId: "other-workspace" },
+          access: otherWorkspaceOperator,
           limits: mockLimits,
           documents: [searchedDoc],
           total: 1,
@@ -1292,7 +1422,7 @@ test("shows error with Retry instead of an empty match message when publish draw
     }
     return route.fulfill({
       json: {
-        access: operator,
+        access: activeSession,
         limits: mockLimits,
         documents: [searchedDoc],
         total: 1,
@@ -1323,10 +1453,6 @@ test("shows error with Retry instead of an empty match message when publish draw
 
   // 2. Scope mismatch (foreign workspace in response access) discards the foreign result and triggers
   //    session re-verification without showing "No evidence documents match." or the foreign document.
-  await page.route("**/api/session", (route) => {
-    sessionReads += 1;
-    return route.fulfill({ json: operator });
-  });
   searchMode = "wrong-scope";
   const priorSessionReads = sessionReads;
   await combobox.fill("Foreign");
@@ -1334,7 +1460,66 @@ test("shows error with Retry instead of an empty match message when publish draw
   await expect(page.getByRole("option", { name: "SOC 2 Type II Report" })).toHaveCount(0);
   await expect(page.getByText("No evidence documents match.")).toHaveCount(0);
 
-  // 3. 403 during search routes through the app's refusal path.
+  // 3. 404 on initial documents query with unchanged session shows PageFailure with Retry (never an empty Typeahead)
+  //    and recovers when Retry succeeds.
+  await page.goto("/trust-center");
+  initialDocsMode = "fail-404";
+  await page.getByRole("button", { name: "Publish document", exact: true }).click();
+  await expect(drawer).toBeVisible();
+  const initialDocsAlert = drawer.getByRole("alert").filter({ hasText: "Could not load Evidence documents" });
+  await expect(initialDocsAlert).toBeVisible();
+  await expect(drawer.getByRole("combobox", { name: "Evidence document", exact: true })).toHaveCount(0);
+
+  initialDocsMode = "ok";
+  await drawer.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(initialDocsAlert).toHaveCount(0);
+  await expect(drawer.getByRole("combobox", { name: "Evidence document", exact: true })).toBeVisible();
+
+  // 4. 404 on versions query with unchanged session shows PageFailure with Retry (never "no uploaded versions")
+  //    and recovers when Retry succeeds.
+  versionsMode = "fail-404";
+  await drawer.getByRole("combobox", { name: "Evidence document", exact: true }).click();
+  await page.getByRole("option", { name: "Access Control Policy" }).click();
+  const versionsAlert = drawer.getByRole("alert").filter({ hasText: "Could not load document versions" });
+  await expect(versionsAlert).toBeVisible();
+  await expect(drawer.getByText("This document has no uploaded versions to publish.")).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Publish document", exact: true })).toBeDisabled();
+
+  versionsMode = "ok";
+  await drawer.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(versionsAlert).toHaveCount(0);
+  await expect(drawer.getByRole("combobox", { name: "Version", exact: true })).toContainText("Version 2");
+
+  // 5. 404 on versions query caused by a workspace scope change triggers onAccessChange and transitions scope.
+  await page.goto("/trust-center");
+  await page.getByRole("button", { name: "Publish document", exact: true }).click();
+  await expect(drawer).toBeVisible();
+  versionsMode = "fail-404";
+  activeSession = otherWorkspaceOperator;
+  const beforeVersionScopeReads = sessionReads;
+  await drawer.getByRole("combobox", { name: "Evidence document", exact: true }).click();
+  await page.getByRole("option", { name: "Access Control Policy" }).click();
+  await expect.poll(() => sessionReads).toBeGreaterThan(beforeVersionScopeReads);
+  await expect(page.getByRole("link", { name: /\/trust\/other-workspace$/ })).toBeVisible();
+  await expect(page.getByText("This document has no uploaded versions to publish.")).toHaveCount(0);
+
+  // 6. 404 on initial documents query caused by a workspace scope change triggers onAccessChange and transitions scope.
+  activeSession = operator;
+  initialDocsMode = "ok";
+  versionsMode = "ok";
+  await page.goto("/trust-center");
+  await expect(page.getByRole("link", { name: /\/trust\/northwind$/ })).toBeVisible();
+  initialDocsMode = "fail-404";
+  activeSession = otherWorkspaceOperator;
+  const beforeInitialScopeReads = sessionReads;
+  await page.getByRole("button", { name: "Publish document", exact: true }).click();
+  await expect.poll(() => sessionReads).toBeGreaterThan(beforeInitialScopeReads);
+  await expect(page.getByRole("link", { name: /\/trust\/other-workspace$/ })).toBeVisible();
+
+  // 7. 403 during search routes through the app's refusal path.
+  activeSession = operator;
+  initialDocsMode = "ok";
+  await page.goto("/trust-center");
   await page.getByRole("button", { name: "Publish document", exact: true }).click();
   await expect(drawer).toBeVisible();
   searchMode = "fail-403";
@@ -1343,7 +1528,7 @@ test("shows error with Retry instead of an empty match message when publish draw
   await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
   await expect(page.getByText("No evidence documents match.")).toHaveCount(0);
 
-  // 4. 401 during search routes through the app's session-expiry sign-in path.
+  // 8. 401 during search routes through the app's session-expiry sign-in path.
   await page.goto("/trust-center");
   await page.getByRole("button", { name: "Publish document", exact: true }).click();
   await expect(drawer).toBeVisible();

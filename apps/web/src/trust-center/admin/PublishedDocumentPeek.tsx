@@ -188,6 +188,15 @@ function PublishedDocumentPeekBody({
                   inline
                 />
               </MetadataListItem>
+              {activeDocument.updatedBy && (
+                <MetadataListItem label="Updated by">
+                  <Person
+                    person={activeDocument.updatedBy}
+                    secondary={activeDocument.updatedAt ? <DateText value={activeDocument.updatedAt} withTime /> : undefined}
+                    inline
+                  />
+                </MetadataListItem>
+              )}
               {!published && activeDocument.withdrawnBy && (
                 <MetadataListItem label="Withdrawn by">
                   <Person
@@ -197,9 +206,6 @@ function PublishedDocumentPeekBody({
                   />
                 </MetadataListItem>
               )}
-              <MetadataListItem label="Fingerprint">
-                <Identifier value={activeDocument.digest} label="document fingerprint" />
-              </MetadataListItem>
             </Facts>
           </ContentStack>
           {activeDocument.publicSummary && (
@@ -207,6 +213,13 @@ function PublishedDocumentPeekBody({
               <WrittenText>{activeDocument.publicSummary}</WrittenText>
             </PeekBlock>
           )}
+          <PeekBlock title="Details">
+            <Facts placement="peek">
+              <MetadataListItem label="Fingerprint">
+                <Identifier value={activeDocument.digest} label="document fingerprint" />
+              </MetadataListItem>
+            </Facts>
+          </PeekBlock>
           <PeekBlock>
             <TightStack>
               {published && (
