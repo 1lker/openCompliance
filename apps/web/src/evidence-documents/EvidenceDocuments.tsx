@@ -199,7 +199,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
     body = storageSetUp === false ? null : (
       <EmptyState
         title="No documents yet"
-        description="Upload a policy, report or other evidence file. It is stored privately with its SHA-256 hash and every later version."
+        description="Upload a policy, report or other evidence file."
         headingLevel={2}
       />
     );
