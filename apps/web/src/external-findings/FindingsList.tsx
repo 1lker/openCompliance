@@ -8,9 +8,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { hrefForViewSearch } from "../routes/paths";
-import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
-import { ContentStack, FilterBar, InlineFacts, RegisterTable, TightStack } from "../ui/layout";
+import { ContentStack, FilterBar, InlineFacts, ItemLines, RegisterTable, TightStack } from "../ui/layout";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import {
@@ -116,7 +115,6 @@ export function FindingsList({
   onClearFilters,
   onOpenPeek,
 }: FindingsListProps) {
-  const compact = useIsCompact();
   const people = useMemberPeople(viewer);
 
   const peekHref = (findingId: string) =>
@@ -140,6 +138,7 @@ export function FindingsList({
           <InlineFacts
             items={[
               people(finding.tester ?? finding.testerMemberId, "Tester"),
+              people(finding.remediationOwner ?? finding.remediationOwnerMemberId, "Owner"),
               <DateText value={finding.createdAt} />,
             ]}
           />
@@ -153,21 +152,34 @@ export function FindingsList({
     {
       key: "title",
       header: "Finding",
-      width: proportional(3),
+      width: proportional(4),
       renderCell: (finding) => {
         const isCurrent = finding.id === selectedPeekId;
         return (
-          <Link
-            href={peekHref(finding.id)}
-            aria-current={isCurrent ? "true" : undefined}
-            onClick={onOpenPeek ? (event) => {
-              if (!isPlainLinkClick(event)) return;
-              event.preventDefault();
-              onOpenPeek(finding.id);
-            } : undefined}
-          >
-            {finding.title}
-          </Link>
+          <ItemLines
+            lead={(
+              <Link
+                href={peekHref(finding.id)}
+                aria-current={isCurrent ? "true" : undefined}
+                onClick={onOpenPeek ? (event) => {
+                  if (!isPlainLinkClick(event)) return;
+                  event.preventDefault();
+                  onOpenPeek(finding.id);
+                } : undefined}
+              >
+                {finding.title}
+              </Link>
+            )}
+            supporting={(
+              <InlineFacts
+                items={[
+                  people(finding.tester ?? finding.testerMemberId, "Tester"),
+                  people(finding.remediationOwner ?? finding.remediationOwnerMemberId, "Owner"),
+                  <DateText value={finding.createdAt} />,
+                ]}
+              />
+            )}
+          />
         );
       },
     },
@@ -177,28 +189,6 @@ export function FindingsList({
       width: proportional(2.25),
       renderCell: (finding) => <LifecycleText kind="finding" state={findingStatus(finding)} />,
     },
-    {
-      key: "tester",
-      header: "Assigned tester",
-      width: proportional(2),
-      renderCell: (finding) => people(finding.tester ?? finding.testerMemberId),
-    },
-    {
-      key: "remediationOwner",
-      header: "Remediation owner",
-      width: proportional(2),
-      renderCell: (finding) => people(finding.remediationOwner ?? finding.remediationOwnerMemberId),
-    },
-    ...(compact
-      ? []
-      : [
-          {
-            key: "createdAt",
-            header: "Created",
-            width: proportional(1.5),
-            renderCell: (finding: Finding) => <DateText value={finding.createdAt} />,
-          },
-        ]),
   ];
 
   const pagination = (route.after !== null || nextAfter !== null) ? (
