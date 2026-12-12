@@ -30,7 +30,6 @@ import { EmptyState, ListRow, MachineText, Region, RowGroup, RowGroups, Rows } f
 import { formatDate } from "../ui/format";
 import { UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
 import { DividerRowsSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
-import { WrittenText } from "../ui/WrittenText";
 import { views } from "../workspace-nav";
 import { reachesSection, type Section } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
