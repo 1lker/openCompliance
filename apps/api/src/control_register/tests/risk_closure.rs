@@ -4,13 +4,13 @@ use super::*;
 
 const RISKS: &str = "/api/program/risks";
 
-async fn call_method(
+async fn call_raw(
     app: &Router,
     method: Method,
     path: &str,
     cookie: Option<&str>,
     body: Option<Value>,
-) -> (StatusCode, Value) {
+) -> (StatusCode, Vec<u8>) {
     let mut builder = Request::builder().method(method).uri(path);
     if body.is_some() {
         builder = builder
@@ -32,6 +32,17 @@ async fn call_method(
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
     let status = response.status();
     let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    (status, bytes.to_vec())
+}
+
+async fn call_method(
+    app: &Router,
+    method: Method,
+    path: &str,
+    cookie: Option<&str>,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let (status, bytes) = call_raw(app, method, path, cookie, body).await;
     (status, serde_json::from_slice(&bytes).unwrap())
 }
 
@@ -209,10 +220,30 @@ async fn risk_closure_reopen_blocks_mutations_and_records_history() {
             (StatusCode::FORBIDDEN, json!({"error": "role_not_allowed"}))
         );
     }
-    assert_eq!(
-        call(&app, &close_path, Some(&foreign), Some(close_body.clone())).await,
-        (StatusCode::NOT_FOUND, json!({"error": "not_found"}))
-    );
+    let foreign_close_body = json!({
+        "workspaceId": foreign_workspace, "memberId": "operator",
+        "requestId": "foreign-close-1", "expectedRevision": 1,
+        "reason": "Cross-workspace attempt."
+    });
+    let (foreign_close_status, foreign_close_bytes) = call_raw(
+        &app,
+        Method::POST,
+        &close_path,
+        Some(&foreign),
+        Some(foreign_close_body.clone()),
+    )
+    .await;
+    let (missing_close_status, missing_close_bytes) = call_raw(
+        &app,
+        Method::POST,
+        &format!("{RISKS}/999999999/close"),
+        Some(&foreign),
+        Some(foreign_close_body),
+    )
+    .await;
+    assert_eq!(foreign_close_status, StatusCode::NOT_FOUND);
+    assert_eq!(missing_close_status, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_close_bytes, missing_close_bytes);
     assert_eq!(
         call(&app, &close_path, Some(&owner), Some(close_body.clone())).await,
         (
@@ -344,7 +375,8 @@ async fn risk_closure_reopen_blocks_mutations_and_records_history() {
             &format!("{RISKS}/{risk_id}/treatment-items/{item_id}/cancel"),
             Some(&operator),
             Some(json!({
-                "workspaceId": workspace, "memberId": "operator", "requestId": "cancel-closed"
+                "workspaceId": workspace, "memberId": "operator", "requestId": "cancel-closed",
+                "expectedRevision": 1
             }))
         )
         .await,
@@ -442,11 +474,62 @@ async fn risk_closure_reopen_blocks_mutations_and_records_history() {
     );
     assert_eq!(isms_closed["riskSummary"]["overdueTreatmentItemCount"], 0);
 
-    // Reopen with reason restores mutations and preserves history.
+    // Reopen refusals while closed: role, foreign workspace (byte-identical 404), session binding,
+    // blank reason, and stale revision.
     let reopen_body = json!({
         "workspaceId": workspace, "memberId": "operator", "requestId": "reopen-1",
         "expectedRevision": 1, "reason": "Staging subnet still has a legacy jump host."
     });
+    for cookie in [&reviewer, &contributor] {
+        assert_eq!(
+            call(&app, &reopen_path, Some(cookie), Some(reopen_body.clone())).await,
+            (StatusCode::FORBIDDEN, json!({"error": "role_not_allowed"}))
+        );
+    }
+    let foreign_reopen_body = json!({
+        "workspaceId": foreign_workspace, "memberId": "operator", "requestId": "foreign-reopen-1",
+        "expectedRevision": 1, "reason": "Cross-workspace reopen attempt."
+    });
+    let (foreign_reopen_status, foreign_reopen_bytes) = call_raw(
+        &app,
+        Method::POST,
+        &reopen_path,
+        Some(&foreign),
+        Some(foreign_reopen_body.clone()),
+    )
+    .await;
+    let (missing_reopen_status, missing_reopen_bytes) = call_raw(
+        &app,
+        Method::POST,
+        &format!("{RISKS}/999999999/reopen"),
+        Some(&foreign),
+        Some(foreign_reopen_body),
+    )
+    .await;
+    assert_eq!(foreign_reopen_status, StatusCode::NOT_FOUND);
+    assert_eq!(missing_reopen_status, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_reopen_bytes, missing_reopen_bytes);
+    assert_eq!(
+        call(&app, &reopen_path, Some(&owner), Some(reopen_body.clone())).await,
+        (
+            StatusCode::FORBIDDEN,
+            json!({"error": "session_binding_mismatch"})
+        )
+    );
+    let mut blank_reopen = reopen_body.clone();
+    blank_reopen["reason"] = json!("   ");
+    assert_eq!(
+        call(&app, &reopen_path, Some(&operator), Some(blank_reopen)).await,
+        (StatusCode::BAD_REQUEST, json!({"error": "reason_required"}))
+    );
+    let mut stale_reopen = reopen_body.clone();
+    stale_reopen["expectedRevision"] = json!(2);
+    assert_eq!(
+        call(&app, &reopen_path, Some(&operator), Some(stale_reopen)).await,
+        (StatusCode::CONFLICT, json!({"error": "revision_changed"}))
+    );
+
+    // Reopen with reason restores mutations and preserves history.
     let (status, reopened) = call(
         &app,
         &reopen_path,
@@ -457,10 +540,17 @@ async fn risk_closure_reopen_blocks_mutations_and_records_history() {
     assert_eq!(status, StatusCode::OK, "{reopened}");
     assert!(reopened["risk"]["closure"].is_null());
 
-    // Exact replay of reopen -> 200 OK; second reopen -> 409 risk_not_closed.
+    // Exact replay of reopen -> 200 OK; reused requestId with different reason -> 409 request_id_reused;
+    // second reopen -> 409 risk_not_closed.
     assert_eq!(
-        call(&app, &reopen_path, Some(&operator), Some(reopen_body)).await,
+        call(&app, &reopen_path, Some(&operator), Some(reopen_body.clone())).await,
         (StatusCode::OK, reopened)
+    );
+    let mut reused_reopen = reopen_body;
+    reused_reopen["reason"] = json!("Different reopen reason.");
+    assert_eq!(
+        call(&app, &reopen_path, Some(&operator), Some(reused_reopen)).await,
+        (StatusCode::CONFLICT, json!({"error": "request_id_reused"}))
     );
     assert_eq!(
         call(
@@ -700,7 +790,8 @@ async fn treatment_item_cancellation_and_register_filters_and_sort() {
     assert_eq!(before_cancel["risk"]["treatmentItemCounts"]["overdue"], 1);
 
     let cancel_body = json!({
-        "workspaceId": workspace, "memberId": "operator", "requestId": "cancel-ti-1"
+        "workspaceId": workspace, "memberId": "operator", "requestId": "cancel-ti-1",
+        "expectedRevision": 1
     });
     let cancel_path = format!("{RISKS}/{r_high_id}/treatment-items/{item1_id}/cancel");
     let (status, cancelled) = call(
@@ -714,6 +805,7 @@ async fn treatment_item_cancellation_and_register_filters_and_sort() {
     assert!(cancelled["item"]["cancelledAt"].is_string());
     assert_eq!(cancelled["item"]["cancelledByMemberId"], "operator");
     assert_eq!(cancelled["item"]["overdue"], false);
+    assert_eq!(cancelled["item"]["revision"], 2);
 
     // Replay succeeds; second cancel with different requestId -> item_already_cancelled;
     // reusing same requestId on item2 -> request_id_reused; PUT on cancelled item -> item_already_cancelled.
@@ -733,7 +825,8 @@ async fn treatment_item_cancellation_and_register_filters_and_sort() {
             &cancel_path,
             Some(&operator),
             Some(json!({
-                "workspaceId": workspace, "memberId": "operator", "requestId": "cancel-ti-1-again"
+                "workspaceId": workspace, "memberId": "operator", "requestId": "cancel-ti-1-again",
+                "expectedRevision": 2
             }))
         )
         .await,
@@ -887,6 +980,20 @@ async fn treatment_item_cancellation_and_register_filters_and_sort() {
     assert_eq!(title_asc["hasMore"], false);
     assert!(title_asc["nextBefore"].is_null());
 
+    let (_, title_desc) = call(
+        &app,
+        &format!("{RISKS}?sort=title_desc"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(
+        ids(&title_desc),
+        vec![r_high_id, r_low_id, r_unassessed_id, r_med_id]
+    );
+    assert_eq!(title_desc["hasMore"], false);
+    assert!(title_desc["nextBefore"].is_null());
+
     let (_, rating_desc) = call(
         &app,
         &format!("{RISKS}?sort=rating_desc"),
@@ -941,4 +1048,830 @@ async fn treatment_item_cancellation_and_register_filters_and_sort() {
         .map(|p| p["id"].as_str().unwrap())
         .collect();
     assert_eq!(contrib_owners, vec!["contributor"]);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn frozen_snapshot_excludes_closed_risks() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+
+    let (status, ctrl) = call(
+        &app,
+        CONTROLS,
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "snap-ctrl",
+            "title": "Rotate service keys", "objective": "Rotate keys regularly.",
+            "scope": "API", "ownerMemberId": "operator", "applicability": "applicable",
+            "nextReviewOn": "2027-06-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{ctrl}");
+    let ctrl_id = ctrl["control"]["id"].as_str().unwrap();
+
+    let (status, open_risk) = call(
+        &app,
+        RISKS,
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "snap-open-risk",
+            "title": "Active database failover risk", "riskStatement": "Failover untested.",
+            "ownerMemberId": "operator", "likelihood": "medium", "impact": "high",
+            "treatment": { "strategy": "mitigate", "rationale": "Test failover." }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{open_risk}");
+    let open_risk_id = open_risk["risk"]["id"].as_str().unwrap();
+
+    let (status, closed_risk) = call(
+        &app,
+        RISKS,
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "snap-closed-risk",
+            "title": "Decommissioned VPN risk", "riskStatement": "Old VPN hardware.",
+            "ownerMemberId": "operator", "likelihood": "high", "impact": "high",
+            "treatment": { "strategy": "mitigate", "rationale": "Retire VPN." }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{closed_risk}");
+    let closed_risk_id = closed_risk["risk"]["id"].as_str().unwrap();
+
+    // Link a control and add an active treatment item to the risk before closing it.
+    let (status, _) = call(
+        &app,
+        &format!("{RISKS}/{closed_risk_id}/treatment-controls"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator",
+            "expectedRiskRevision": 1, "controlId": ctrl_id, "controlRevision": 1
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, _) = call(
+        &app,
+        &format!("{RISKS}/{closed_risk_id}/treatment-items"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "snap-closed-item",
+            "title": "Retire VPN appliance", "description": null, "ownerMemberId": "operator",
+            "dueOn": "2027-04-01", "status": "open", "controlId": ctrl_id
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // Close the second risk BEFORE freezing the snapshot.
+    let (status, _) = call(
+        &app,
+        &format!("{RISKS}/{closed_risk_id}/close"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "snap-close-req",
+            "expectedRevision": 1, "reason": "VPN appliance removed from network."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, snap) = call(
+        &app,
+        &format!("{RISKS}/snapshots"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "snap-after-close",
+            "title": "Post-closure ISO risk snapshot", "notes": null
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{snap}");
+    assert_eq!(snap["snapshot"]["riskCount"], 1, "{snap}");
+    let frozen_ids: Vec<&str> = snap["snapshot"]["risks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["riskId"].as_str().unwrap())
+        .collect();
+    assert_eq!(frozen_ids, vec![open_risk_id], "{snap}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn setup_checklist_and_needs_attention_exclude_closed_risks() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let _former = sign_in(&pool, &app, &workspace, "former-owner", Role::Operator).await;
+
+    let (status, assessed_risk) = call(
+        &app,
+        RISKS,
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "sc-assessed",
+            "title": "Assessed active risk", "riskStatement": "Already assessed.",
+            "ownerMemberId": "operator", "likelihood": "low", "impact": "medium",
+            "treatment": { "strategy": "mitigate", "rationale": "Monitored." }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{assessed_risk}");
+
+    let (status, unassessed_risk) = call(
+        &app,
+        RISKS,
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "sc-unassessed",
+            "title": "Duplicate unassessed risk", "riskStatement": "Duplicate entry.",
+            "ownerMemberId": "former-owner"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{unassessed_risk}");
+    let unassessed_id = unassessed_risk["risk"]["id"].as_str().unwrap();
+
+    // Demote former-owner so the open risk surfaces in Needs attention -> missingOwners.
+    sqlx::query(
+        "UPDATE workspace_members SET role = 'reviewer'
+         WHERE workspace_id = $1 AND member_id = 'former-owner'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let find_risks_step = |body: &Value| -> Value {
+        body["stages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|stage| stage["steps"].as_array().unwrap())
+            .find(|step| step["key"] == "risks_assessed")
+            .unwrap()
+            .clone()
+    };
+
+    let (status, checklist_before) =
+        call(&app, "/api/workspace/setup-checklist", Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{checklist_before}");
+    let step_before = find_risks_step(&checklist_before);
+    assert_eq!(step_before["state"], "to_do", "{step_before}");
+    assert_eq!(step_before["counts"][0]["done"], 1, "{step_before}");
+    assert_eq!(step_before["counts"][0]["total"], 2, "{step_before}");
+
+    let (status, attention_before) = call(
+        &app,
+        "/api/workspace/readiness/needs-attention",
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{attention_before}");
+    assert!(
+        attention_before["groups"]["missingOwners"]["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["recordKind"] == "risk" && row["id"] == unassessed_id),
+        "{attention_before}"
+    );
+
+    // Close the duplicate unassessed risk.
+    let (status, _) = call(
+        &app,
+        &format!("{RISKS}/{unassessed_id}/close"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "sc-close",
+            "expectedRevision": 1, "reason": "Duplicate of Assessed active risk."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Both Setup checklist and Needs attention exclude the closed risk.
+    let (status, checklist_after) =
+        call(&app, "/api/workspace/setup-checklist", Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{checklist_after}");
+    let step_after = find_risks_step(&checklist_after);
+    assert_eq!(step_after["state"], "done", "{step_after}");
+    assert_eq!(step_after["counts"][0]["done"], 1, "{step_after}");
+    assert_eq!(step_after["counts"][0]["total"], 1, "{step_after}");
+
+    let (status, attention_after) = call(
+        &app,
+        "/api/workspace/readiness/needs-attention",
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{attention_after}");
+    assert!(
+        !attention_after["groups"]["missingOwners"]["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["recordKind"] == "risk" && row["id"] == unassessed_id),
+        "{attention_after}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn risk_closure_reopen_and_cancel_record_distinct_workspace_activity() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
+         VALUES ($1, 'operator', 'Priya Shah')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, created) = call(
+        &app,
+        RISKS,
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "act-risk-1",
+            "title": "Legacy SSH bastion exposure", "riskStatement": "Shared bastion host.",
+            "ownerMemberId": "operator", "likelihood": "medium", "impact": "high",
+            "treatment": { "strategy": "mitigate", "rationale": "Move to SSM." }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let risk_id = created["risk"]["id"].as_str().unwrap();
+
+    let (status, item) = call(
+        &app,
+        &format!("{RISKS}/{risk_id}/treatment-items"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "act-item-1",
+            "title": "Rotate bastion host keys", "description": null, "ownerMemberId": "operator",
+            "dueOn": "2027-05-01", "status": "open", "controlId": null
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{item}");
+    let item_id = item["item"]["id"].as_str().unwrap();
+
+    let (status, _) = call(
+        &app,
+        &format!("{RISKS}/{risk_id}/treatment-items/{item_id}/cancel"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "act-cancel-1",
+            "expectedRevision": 1
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let close_reason = "Bastion host retired after SSM rollout.";
+    let (status, _) = call(
+        &app,
+        &format!("{RISKS}/{risk_id}/close"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "act-close-1",
+            "expectedRevision": 1, "reason": close_reason
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let reopen_reason = "Secondary staging jump box still uses SSH keys.";
+    let (status, _) = call(
+        &app,
+        &format!("{RISKS}/{risk_id}/reopen"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "act-reopen-1",
+            "expectedRevision": 1, "reason": reopen_reason
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Filter by each distinct event kind.
+    let (status, closed_act) = call(
+        &app,
+        "/api/workspace/activity?kind=risk_closed",
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{closed_act}");
+    let closed_events = closed_act["events"].as_array().unwrap();
+    assert_eq!(closed_events.len(), 1, "{closed_act}");
+    assert_eq!(closed_events[0]["kind"], "risk_closed");
+    assert_eq!(closed_events[0]["member"]["displayName"], "Priya Shah");
+    assert_eq!(closed_events[0]["riskId"], risk_id);
+    assert_eq!(closed_events[0]["riskTitle"], "Legacy SSH bastion exposure");
+    assert_eq!(closed_events[0]["riskLifecycleReason"], close_reason);
+
+    let (status, reopened_act) = call(
+        &app,
+        "/api/workspace/activity?kind=risk_reopened",
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reopened_act}");
+    let reopened_events = reopened_act["events"].as_array().unwrap();
+    assert_eq!(reopened_events.len(), 1, "{reopened_act}");
+    assert_eq!(reopened_events[0]["kind"], "risk_reopened");
+    assert_eq!(reopened_events[0]["member"]["displayName"], "Priya Shah");
+    assert_eq!(reopened_events[0]["riskId"], risk_id);
+    assert_eq!(reopened_events[0]["riskLifecycleReason"], reopen_reason);
+
+    let (status, cancelled_act) = call(
+        &app,
+        "/api/workspace/activity?kind=risk_treatment_item_cancelled",
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{cancelled_act}");
+    let cancelled_events = cancelled_act["events"].as_array().unwrap();
+    assert_eq!(cancelled_events.len(), 1, "{cancelled_act}");
+    assert_eq!(cancelled_events[0]["kind"], "risk_treatment_item_cancelled");
+    assert_eq!(cancelled_events[0]["member"]["displayName"], "Priya Shah");
+    assert_eq!(cancelled_events[0]["riskId"], risk_id);
+    assert_eq!(
+        cancelled_events[0]["riskTitle"],
+        "Legacy SSH bastion exposure"
+    );
+    assert_eq!(
+        cancelled_events[0]["riskTreatmentItemTitle"],
+        "Rotate bastion host keys"
+    );
+
+    // Filterable by recordType=risk & recordId=<risk_id>, and searchable by reason text.
+    let (status, by_risk) = call(
+        &app,
+        &format!("/api/workspace/activity?recordType=risk&recordId={risk_id}"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_risk}");
+    let risk_kinds: Vec<&str> = by_risk["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|event| event["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        risk_kinds,
+        vec![
+            "risk_reopened",
+            "risk_closed",
+            "risk_treatment_item_cancelled"
+        ]
+    );
+
+    let (status, by_reason) = call(
+        &app,
+        "/api/workspace/activity?q=SSM+rollout",
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_reason}");
+    assert_eq!(by_reason["events"].as_array().unwrap().len(), 1);
+    assert_eq!(by_reason["events"][0]["kind"], "risk_closed");
+
+    // Activity CSV export includes plain labels and reasons.
+    let (status, csv_bytes) = call_raw(
+        &app,
+        Method::GET,
+        &format!("/api/workspace/activity/export?format=csv&recordType=risk&recordId={risk_id}"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let csv = String::from_utf8(csv_bytes).unwrap();
+    assert!(csv.contains("risk_closed,Risk closed,"), "{csv}");
+    assert!(csv.contains(close_reason), "{csv}");
+    assert!(csv.contains("risk_reopened,Risk reopened,"), "{csv}");
+    assert!(csv.contains(reopen_reason), "{csv}");
+    assert!(
+        csv.contains("risk_treatment_item_cancelled,Risk treatment plan item cancelled,"),
+        "{csv}"
+    );
+    assert!(
+        csv.contains("Treatment plan item: Rotate bastion host keys"),
+        "{csv}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn treatment_item_cancel_refusals_and_expected_revision() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
+    let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
+    let contributor = sign_in(&pool, &app, &workspace, "contributor", Role::Operator).await;
+    sqlx::query(
+        "UPDATE workspace_members SET presets = ARRAY['control_owner','contributor']::member_preset[]
+         WHERE workspace_id = $1 AND member_id = 'contributor'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let foreign = sign_in(&pool, &app, &foreign_workspace, "operator", Role::Operator).await;
+
+    let (status, r1) = call(
+        &app,
+        RISKS,
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "cancel-r1",
+            "title": "Risk one", "riskStatement": "Statement one.", "ownerMemberId": "operator"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{r1}");
+    let r1_id = r1["risk"]["id"].as_str().unwrap();
+
+    let (status, r2) = call(
+        &app,
+        RISKS,
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "cancel-r2",
+            "title": "Risk two", "riskStatement": "Statement two.", "ownerMemberId": "operator"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{r2}");
+    let r2_id = r2["risk"]["id"].as_str().unwrap();
+
+    let (status, item) = call(
+        &app,
+        &format!("{RISKS}/{r1_id}/treatment-items"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "cancel-item-1",
+            "title": "Enable key rotation", "description": null, "ownerMemberId": "operator",
+            "dueOn": "2028-01-01", "status": "open", "controlId": null
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{item}");
+    let item_id = item["item"]["id"].as_str().unwrap();
+    let cancel_path = format!("{RISKS}/{r1_id}/treatment-items/{item_id}/cancel");
+
+    let cancel_body = json!({
+        "workspaceId": workspace, "memberId": "operator",
+        "requestId": "cancel-rev-test", "expectedRevision": 1
+    });
+
+    // Wrong roles -> 403 role_not_allowed.
+    for cookie in [&reviewer, &contributor] {
+        assert_eq!(
+            call(&app, &cancel_path, Some(cookie), Some(cancel_body.clone())).await,
+            (StatusCode::FORBIDDEN, json!({"error": "role_not_allowed"}))
+        );
+    }
+
+    // Session binding mismatch -> 403 session_binding_mismatch.
+    assert_eq!(
+        call(&app, &cancel_path, Some(&owner), Some(cancel_body.clone())).await,
+        (
+            StatusCode::FORBIDDEN,
+            json!({"error": "session_binding_mismatch"})
+        )
+    );
+
+    // Real foreign-workspace call gets a byte-identical 404 to a missing item.
+    let foreign_body = json!({
+        "workspaceId": foreign_workspace, "memberId": "operator",
+        "requestId": "foreign-cancel", "expectedRevision": 1
+    });
+    let (foreign_status, foreign_bytes) = call_raw(
+        &app,
+        Method::POST,
+        &cancel_path,
+        Some(&foreign),
+        Some(foreign_body.clone()),
+    )
+    .await;
+    let (missing_status, missing_bytes) = call_raw(
+        &app,
+        Method::POST,
+        &format!("{RISKS}/999999999/treatment-items/999999999/cancel"),
+        Some(&foreign),
+        Some(foreign_body),
+    )
+    .await;
+    assert_eq!(foreign_status, StatusCode::NOT_FOUND);
+    assert_eq!(missing_status, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_bytes, missing_bytes);
+
+    // Mismatched risk_id gets a byte-identical 404 to a missing item.
+    let (mismatch_status, mismatch_bytes) = call_raw(
+        &app,
+        Method::POST,
+        &format!("{RISKS}/{r2_id}/treatment-items/{item_id}/cancel"),
+        Some(&operator),
+        Some(cancel_body.clone()),
+    )
+    .await;
+    let (missing_op_status, missing_op_bytes) = call_raw(
+        &app,
+        Method::POST,
+        &format!("{RISKS}/{r2_id}/treatment-items/999999999/cancel"),
+        Some(&operator),
+        Some(cancel_body.clone()),
+    )
+    .await;
+    assert_eq!(mismatch_status, StatusCode::NOT_FOUND);
+    assert_eq!(missing_op_status, StatusCode::NOT_FOUND);
+    assert_eq!(mismatch_bytes, missing_op_bytes);
+
+    // Concurrent update bumps revision from 1 to 2; cancelling with stale expectedRevision 1 -> 409 revision_changed.
+    let (status, updated) = call_method(
+        &app,
+        Method::PUT,
+        &format!("{RISKS}/{r1_id}/treatment-items/{item_id}"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "expectedRevision": 1,
+            "title": "Enable key rotation", "description": "Done", "ownerMemberId": "operator",
+            "dueOn": "2028-01-01", "status": "completed", "controlId": null
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{updated}");
+    assert_eq!(updated["item"]["revision"], 2);
+
+    assert_eq!(
+        call(&app, &cancel_path, Some(&operator), Some(cancel_body)).await,
+        (StatusCode::CONFLICT, json!({"error": "revision_changed"}))
+    );
+
+    // Cancel with expectedRevision 2 succeeds and bumps revision to 3.
+    let cancel_rev2 = json!({
+        "workspaceId": workspace, "memberId": "operator",
+        "requestId": "cancel-rev-2", "expectedRevision": 2
+    });
+    let (status, cancelled) = call(&app, &cancel_path, Some(&operator), Some(cancel_rev2.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{cancelled}");
+    assert_eq!(cancelled["item"]["revision"], 3);
+    assert!(cancelled["item"]["cancelledAt"].is_string());
+
+    // Exact replay -> 200 OK; same requestId with different expectedRevision -> 409 request_id_reused;
+    // new requestId -> 409 item_already_cancelled.
+    assert_eq!(
+        call(&app, &cancel_path, Some(&operator), Some(cancel_rev2)).await,
+        (StatusCode::OK, cancelled)
+    );
+    assert_eq!(
+        call(
+            &app,
+            &cancel_path,
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace, "memberId": "operator",
+                "requestId": "cancel-rev-2", "expectedRevision": 1
+            }))
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error": "request_id_reused"}))
+    );
+    assert_eq!(
+        call(
+            &app,
+            &cancel_path,
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace, "memberId": "operator",
+                "requestId": "cancel-rev-3", "expectedRevision": 3
+            }))
+        )
+        .await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "item_already_cancelled"})
+        )
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn risk_register_rating_sort_matches_filter_and_paginates_sorted_pages() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+
+    let create = |req_id: String,
+                  title: String,
+                  likelihood: Option<&'static str>,
+                  impact: Option<&'static str>| {
+        let app = app.clone();
+        let workspace = workspace.clone();
+        let operator = operator.clone();
+        async move {
+            let (status, resp) = call(
+                &app,
+                RISKS,
+                Some(&operator),
+                Some(json!({
+                    "workspaceId": workspace, "memberId": "operator", "requestId": req_id,
+                    "title": title, "riskStatement": "Statement.", "ownerMemberId": "operator",
+                    "likelihood": likelihood, "impact": impact
+                })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::CREATED, "{resp}");
+            resp["risk"]["id"].as_str().unwrap().to_owned()
+        }
+    };
+
+    // Create risks spanning High x High, High x Low (peak High), Medium x Medium (peak Medium),
+    // Low x Low (peak Low), and Not assessed.
+    let id_hh = create("rs-hh".into(), "Item 01 HH".into(), Some("high"), Some("high")).await;
+    let id_hl = create("rs-hl".into(), "Item 02 HL".into(), Some("high"), Some("low")).await;
+    let id_mm = create("rs-mm".into(), "Item 03 MM".into(), Some("medium"), Some("medium")).await;
+    let id_ll = create("rs-ll".into(), "Item 04 LL".into(), Some("low"), Some("low")).await;
+    let id_na = create("rs-na".into(), "Item 05 NA".into(), None, None).await;
+
+    let ids = |page: &Value| -> Vec<String> {
+        page["risks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+
+    // High x Low (filtered under rating=high) must sort above Medium x Medium (rating=medium) on rating_desc
+    // and above Medium x Medium on rating_asc (i.e. Medium x Medium before High x Low).
+    let (_, high_filtered) = call(&app, &format!("{RISKS}?rating=high"), Some(&operator), None).await;
+    assert_eq!(ids(&high_filtered), vec![id_hl.clone(), id_hh.clone()]);
+
+    let (_, rating_desc) = call(&app, &format!("{RISKS}?sort=rating_desc"), Some(&operator), None).await;
+    assert_eq!(
+        ids(&rating_desc),
+        vec![id_hh.clone(), id_hl.clone(), id_mm.clone(), id_ll.clone(), id_na.clone()]
+    );
+
+    let (_, rating_asc) = call(&app, &format!("{RISKS}?sort=rating_asc"), Some(&operator), None).await;
+    assert_eq!(
+        ids(&rating_asc),
+        vec![id_ll.clone(), id_mm.clone(), id_hl.clone(), id_hh.clone(), id_na.clone()]
+    );
+
+    // Add 28 more risks (33 total > 30 PAGE_SIZE) to test page=2, hasMore, title_desc, and before+page (400).
+    for index in 6..=33 {
+        let _ = create(
+            format!("rs-pad-{index}"),
+            format!("Item {index:02} padded"),
+            Some("low"),
+            Some("low"),
+        )
+        .await;
+    }
+
+    let (status, page1) = call(
+        &app,
+        &format!("{RISKS}?sort=title_asc&page=1"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{page1}");
+    assert_eq!(page1["risks"].as_array().unwrap().len(), 30);
+    assert_eq!(page1["hasMore"], true);
+    assert!(page1["nextBefore"].is_null());
+
+    let (status, page2) = call(
+        &app,
+        &format!("{RISKS}?sort=title_asc&page=2"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{page2}");
+    assert_eq!(page2["risks"].as_array().unwrap().len(), 3);
+    assert_eq!(page2["hasMore"], false);
+    assert!(page2["nextBefore"].is_null());
+
+    let mut all_titles: Vec<String> = page1["risks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .chain(page2["risks"].as_array().unwrap().iter())
+        .map(|r| r["title"].as_str().unwrap().to_owned())
+        .collect();
+    let expected_titles = all_titles.clone();
+    all_titles.sort_by(|a, b| a.to_lowercase().cmp(&b.to_lowercase()));
+    assert_eq!(expected_titles, all_titles);
+
+    let (status, desc_page1) = call(
+        &app,
+        &format!("{RISKS}?sort=title_desc&page=1"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{desc_page1}");
+    assert_eq!(desc_page1["risks"][0]["title"], "Item 33 padded");
+    assert_eq!(desc_page1["hasMore"], true);
+
+    // Combining before + page -> 400 invalid_request.
+    assert_eq!(
+        call(
+            &app,
+            &format!("{RISKS}?before={id_na}&page=2"),
+            Some(&operator),
+            None
+        )
+        .await,
+        (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"}))
+    );
 }

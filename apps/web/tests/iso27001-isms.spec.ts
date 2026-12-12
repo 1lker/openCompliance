@@ -1779,7 +1779,36 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
     const isRev = activeAccess.role === "reviewer";
     const snapshot = id === "12"
       ? sampleRiskSnapshot("12", "Q3 2026 Baseline Freeze", digestSnap3, isRev)
-      : sampleRiskSnapshot("10", "Q4 2026 ISO Risk Freeze", digestSnap1, isRev);
+      : (() => {
+        const base = sampleRiskSnapshot("10", "Q4 2026 ISO Risk Freeze", digestSnap1, isRev);
+        const actorRef = isRev ? priyaReviewerRef : priya;
+        return {
+          ...base,
+          risks: base.risks.map((entry, idx) => (idx === 0 ? {
+            ...entry,
+            acceptance: {
+              id: "77",
+              riskRevision: 1,
+              reasonCode: "RESIDUAL_RISK_WITHIN_APPETITE" as const,
+              reason: "Temporarily accepted during cutover.",
+              reviewOn: "2027-06-30",
+              proposedAt: "2026-12-08T09:00:00Z",
+              proposedByMemberId: operator.memberId,
+              proposedBy: actorRef,
+              state: "approved" as const,
+              decision: {
+                decision: "approved" as const,
+                reason: "Solo operator sign-off during initial rollout.",
+                decidedAt: "2026-12-08T09:05:00Z",
+                decidedByMemberId: operator.memberId,
+                decidedBy: actorRef,
+                singleOperator: true,
+              },
+              withdrawal: null,
+            },
+          } : entry)),
+        };
+      })();
     return route.fulfill({ json: { access: activeAccess, snapshot } });
   });
 
@@ -1886,6 +1915,7 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
   await expect(snapInspector).toContainText("Content fingerprint");
   await expect(snapInspector).not.toContainText("Content digest");
   await expect(snapInspector).toContainText("Original frozen mitigation plan enforcing peer review.");
+  await expect(snapInspector).toContainText("No independent approver");
   await page.keyboard.press("Escape");
   await expect(snapInspector).toHaveCount(0);
 

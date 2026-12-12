@@ -358,10 +358,11 @@ async fn apply_transition(
         }
     }
 
-    sqlx::query(
+    let lifecycle_event_id: i64 = sqlx::query_scalar(
         "INSERT INTO program_risk_lifecycle_events
              (workspace_id, risk_id, risk_revision, kind, reason, recorded_by_member_id, request_id, request_digest)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING id",
     )
     .bind(&member.workspace_id)
     .bind(id)
@@ -371,7 +372,7 @@ async fn apply_transition(
     .bind(&member.member_id)
     .bind(&request_id)
     .bind(&digest)
-    .execute(&mut *tx)
+    .fetch_one(&mut *tx)
     .await
     .map_err(|error| {
         if error
@@ -384,13 +385,19 @@ async fn apply_transition(
         }
     })?;
 
+    let activity_kind = match kind {
+        RiskLifecycleEventKind::Closed => "risk_closed",
+        RiskLifecycleEventKind::Reopened => "risk_reopened",
+    };
     sqlx::query(
-        "INSERT INTO access_events (workspace_id, member_id, kind, risk_id)
-         VALUES ($1, $2, 'risk_revised', $3)",
+        "INSERT INTO access_events (workspace_id, member_id, kind, risk_id, risk_lifecycle_event_id)
+         VALUES ($1, $2, $3, $4, $5)",
     )
     .bind(&member.workspace_id)
     .bind(&member.member_id)
+    .bind(activity_kind)
     .bind(id)
+    .bind(lifecycle_event_id)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;

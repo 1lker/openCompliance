@@ -50222,7 +50222,7 @@
             }
           },
           "409": {
-            "description": "item_already_cancelled, risk_closed or request_id_reused",
+            "description": "item_already_cancelled, revision_changed, risk_closed or request_id_reused",
             "content": {
               "application/json": {
                 "schema": {
@@ -62440,6 +62440,13 @@
             ],
             "description": "The risk a risk acceptance event is about."
           },
+          "riskLifecycleReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Written reason recorded when closing or reopening a risk."
+          },
           "riskSnapshotTitle": {
             "type": [
               "string",
@@ -69242,9 +69249,15 @@
         "required": [
           "workspaceId",
           "memberId",
-          "requestId"
+          "requestId",
+          "expectedRevision"
         ],
         "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
           "memberId": {
             "type": "string"
           },

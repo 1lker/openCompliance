@@ -576,6 +576,7 @@ const SEARCH_TEXT_EXPRESSIONS: &[&str] = &[
     "COALESCE(change.reason, assurance_change.reason)",
     "due_change.reason",
     "scope_correction.reason",
+    "risk_lifecycle_event.reason",
     "COALESCE(exception_decision.reason, proposed_exception.reason)",
     "COALESCE(exception_proposal.reason_code, proposed_exception.reason_code, risk_acceptance.reason_code)",
     "COALESCE(google_account.primary_email, roster_decision.user_id)",

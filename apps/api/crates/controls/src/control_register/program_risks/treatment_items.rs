@@ -161,6 +161,8 @@ pub struct CancelRiskTreatmentItem {
     member_id: String,
     #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
     request_id: String,
+    #[schema(minimum = 1)]
+    expected_revision: i32,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -653,7 +655,7 @@ pub async fn update(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, role or session binding refused", body = ApiError),
         (status = 404, description = "Risk or treatment plan item unavailable in this scope", body = ApiError),
-        (status = 409, description = "item_already_cancelled, risk_closed or request_id_reused", body = ApiError),
+        (status = 409, description = "item_already_cancelled, revision_changed, risk_closed or request_id_reused", body = ApiError),
         (status = 500, description = "Treatment plan item could not be cancelled", body = ApiError)
     )
 )]
@@ -668,29 +670,33 @@ pub async fn cancel(
     let item_id = positive_id(&item_id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     validate_actor(&member, &input.workspace_id, &input.member_id)?;
-    if !valid_id(&input.request_id) {
+    if !valid_id(&input.request_id) || input.expected_revision < 1 {
         return Err(invalid());
     }
 
     require_risk(&mut tx, &member, risk_id, true).await?;
-    let (cancelled_by, cancel_request) = sqlx::query_as::<_, (Option<String>, Option<String>)>(
-        "SELECT cancelled_by_member_id, cancel_request_id
+    let (current_revision, cancelled_by, cancel_request) =
+        sqlx::query_as::<_, (i32, Option<String>, Option<String>)>(
+            "SELECT revision, cancelled_by_member_id, cancel_request_id
              FROM program_risk_treatment_items
              WHERE workspace_id = $1 AND risk_id = $2 AND id = $3
              FOR UPDATE",
-    )
-    .bind(&member.workspace_id)
-    .bind(risk_id)
-    .bind(item_id)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?
-    .ok_or_else(not_found)?;
+        )
+        .bind(&member.workspace_id)
+        .bind(risk_id)
+        .bind(item_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(not_found)?;
 
     match (cancelled_by, cancel_request) {
         (Some(by), Some(request)) => {
             if by != member.member_id || request != input.request_id {
                 return Err(conflict(ErrorCode::ItemAlreadyCancelled));
+            }
+            if current_revision.checked_sub(1) != Some(input.expected_revision) {
+                return Err(conflict(ErrorCode::RequestIdReused));
             }
         }
         _ => {
@@ -708,11 +714,18 @@ pub async fn cancel(
             if reused {
                 return Err(conflict(ErrorCode::RequestIdReused));
             }
+            if current_revision != input.expected_revision {
+                return Err(conflict(ErrorCode::RevisionChanged));
+            }
+            let next_revision = current_revision
+                .checked_add(1)
+                .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
             sqlx::query(
                 "UPDATE program_risk_treatment_items
                  SET cancelled_at = statement_timestamp(),
                      cancelled_by_member_id = $4,
                      cancel_request_id = $5,
+                     revision = $6,
                      updated_by_member_id = $4,
                      updated_at = statement_timestamp()
                  WHERE workspace_id = $1 AND risk_id = $2 AND id = $3",
@@ -722,6 +735,7 @@ pub async fn cancel(
             .bind(item_id)
             .bind(&member.member_id)
             .bind(&input.request_id)
+            .bind(next_revision)
             .execute(&mut *tx)
             .await
             .map_err(|error| {
@@ -734,7 +748,17 @@ pub async fn cancel(
                     errors::database_input(error)
                 }
             })?;
-            record_event(&mut tx, &member, "risk_treatment_item_updated", item_id).await?;
+            sqlx::query(
+                "INSERT INTO access_events (workspace_id, member_id, kind, risk_id, audit_item_id)
+                 VALUES ($1, $2, 'risk_treatment_item_cancelled', $3, $4)",
+            )
+            .bind(&member.workspace_id)
+            .bind(&member.member_id)
+            .bind(risk_id)
+            .bind(item_id.to_string())
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
         }
     }
 

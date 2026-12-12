@@ -539,6 +539,7 @@ async fn freeze_workspace_risks(
              ) snapshot ON TRUE
              {scope_join}
              WHERE risk.workspace_id = $1
+               AND risk.closed_at IS NULL
              ORDER BY risk.id ASC"
         ),
         scope_join = SCOPE_JOIN
@@ -559,10 +560,13 @@ async fn freeze_workspace_risks(
                     END AS control_title,
                     item.completed_at
              FROM program_risk_treatment_items item
+             JOIN program_risks risk
+               ON (risk.workspace_id, risk.id) = (item.workspace_id, item.risk_id)
              LEFT JOIN program_controls c
                ON (c.workspace_id, c.id) = (item.workspace_id, item.control_id)
              {latest_control}
              WHERE item.workspace_id = $1
+               AND risk.closed_at IS NULL
                AND item.cancelled_at IS NULL
              ORDER BY item.risk_id ASC, item.due_on ASC, item.id ASC"
         ),
@@ -604,12 +608,16 @@ async fn freeze_workspace_risks(
                      ELSE COALESCE(revision.definition->>'title', control.title)
                 END AS control_title
          FROM risk_treatment_controls link
+         JOIN program_risks risk
+           ON (risk.workspace_id, risk.id) = (link.workspace_id, link.risk_id)
          JOIN program_controls control
            ON (control.workspace_id, control.id) = (link.workspace_id, link.control_id)
          LEFT JOIN program_control_revisions revision
            ON (revision.workspace_id, revision.control_id, revision.revision)
             = (link.workspace_id, link.control_id, link.control_revision)
-         WHERE link.workspace_id = $1 AND link.unlinked_at IS NULL
+         WHERE link.workspace_id = $1
+           AND risk.closed_at IS NULL
+           AND link.unlinked_at IS NULL
          ORDER BY link.risk_id ASC, link.control_id ASC, link.id DESC",
     )
     .bind(workspace_id)

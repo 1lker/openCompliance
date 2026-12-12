@@ -9312,6 +9312,8 @@ export interface components {
             riskAcceptance?: null | components["schemas"]["ActivityRiskAcceptance"];
             /** @description The risk a risk acceptance event is about. */
             riskId?: string | null;
+            /** @description Written reason recorded when closing or reopening a risk. */
+            riskLifecycleReason?: string | null;
             /** @description Title of the frozen Risk Assessment Snapshot an event is about. */
             riskSnapshotTitle?: string | null;
             /** @description The title of the risk revision the acceptance is for. */
@@ -11296,6 +11298,8 @@ export interface components {
          */
         CadenceState: "not_set" | "overdue" | "due_soon" | "upcoming";
         CancelRiskTreatmentItem: {
+            /** Format: int32 */
+            expectedRevision: number;
             memberId: string;
             requestId: string;
             workspaceId: string;
@@ -71761,7 +71765,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description item_already_cancelled, risk_closed or request_id_reused */
+            /** @description item_already_cancelled, revision_changed, risk_closed or request_id_reused */
             409: {
                 headers: {
                     [name: string]: unknown;

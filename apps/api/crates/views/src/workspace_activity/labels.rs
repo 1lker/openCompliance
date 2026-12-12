@@ -214,6 +214,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("risk_acceptance_rejected", "Risk acceptance rejected"),
     ("risk_acceptance_withdrawn", "Risk acceptance withdrawn"),
     ("risk_revised", "Risk revised"),
+    ("risk_closed", "Risk closed"),
+    ("risk_reopened", "Risk reopened"),
     (
         "remediation_closed_without_proof",
         "Remediation closed without proof",
@@ -609,6 +611,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "risk_treatment_item_updated",
         "Risk treatment plan item updated",
     ),
+    (
+        "risk_treatment_item_cancelled",
+        "Risk treatment plan item cancelled",
+    ),
     ("risk_snapshot_created", "Risk assessment snapshot frozen"),
     (
         "risk_snapshot_exported",
@@ -759,7 +765,7 @@ mod tests {
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration = include_str!("../../../../migrations/0201_owner_change_activity.sql");
+        let migration = include_str!("../../../../migrations/0204_program_risk_closure.sql");
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");
