@@ -31,6 +31,25 @@ html, body {
 }
 
 /*
+ * PO-13 (IAN-772): Capped pages (record, connection, settings = 960 px; form = 640 px) keep
+ * their Astryx width cap while starting at the content's left edge instead of centring, so
+ * page titles hold one left edge from register to record. Subtracting LayoutHeader/LayoutContent's
+ * inline padding keeps the exact inner width Astryx's contentWidth produces while keeping the
+ * full-bleed header divider and outer-edge scrollport.
+ */
+.oc-page-capped-960 {
+  inline-size: 100%;
+  max-inline-size: calc(960px - 2 * var(--spacing-6));
+  min-inline-size: 0;
+}
+
+.oc-page-capped-640 {
+  inline-size: 100%;
+  max-inline-size: calc(640px - 2 * var(--spacing-6));
+  min-inline-size: 0;
+}
+
+/*
  * FormDialog height/scroll containment: Astryx Dialog caps at 75dvh while reserving top padding on
  * <dialog>, so its inner container is shorter than 75dvh and clips overflow. Constraining the
  * Layout wrapper to the inner container's box (plus its negative-margin bleed) lets LayoutContent

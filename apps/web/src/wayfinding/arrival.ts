@@ -39,7 +39,7 @@ export type ArrivalOrigin = {
   area: NavAreaKey;
   readonly sessionScope: string;
   scroll: SavedScrollPosition;
-  /** Incremented on in-destination pushed sub-navigations; when 1, Back unwinds directly. */
+  /** Always 1: an arrival origin lives only on the arrival page, so Back unwinds directly. */
   depth: number;
 };
 
@@ -174,6 +174,49 @@ export function isCrossAreaTransition(
   return fromArea !== undefined && toArea !== undefined && fromArea !== toArea;
 }
 
+/**
+ * Container and legacy-alias views that immediately replace-redirect into a canonical child
+ * route on mount; preserving the arrival origin across that single redirect keeps the back
+ * link on the real landing screen while clearing it on every user navigation afterwards.
+ */
+const ARRIVAL_REDIRECT_VIEWS: ReadonlySet<ArrivalView> = new Set<ArrivalView>([
+  "settings",
+  "privacy",
+  "audits",
+  "applicability-statements",
+]);
+
+/**
+ * Cross-area arrival origins live on the arrival page only (IAN-772, A3-10, A4-19):
+ * - Preserved across in-place `replace` updates on the exact same page surface (switching a
+ *   record tab, updating list filters/sort/page, or settling transient URL params), and
+ *   across a mount-time container/alias `replace` redirect inside the destination area.
+ * - Cleared on every subsequent navigation inside the destination area (breadcrumb click,
+ *   inner-sidebar section click, opening another record, or any pushed navigation).
+ */
+export function shouldPreserveArrivalOrigin({
+  replace,
+  currentView,
+  targetView,
+  currentSurface,
+  targetSurface,
+}: {
+  replace: boolean;
+  currentView: ArrivalView | undefined;
+  targetView: ArrivalView | undefined;
+  currentSurface: string;
+  targetSurface: string;
+}): boolean {
+  if (!replace) return false;
+  const currentArea = areaOfView(currentView);
+  const targetArea = areaOfView(targetView);
+  if (currentArea === undefined || targetArea === undefined || currentArea !== targetArea) {
+    return false;
+  }
+  if (currentSurface === targetSurface) return true;
+  return currentView !== undefined && ARRIVAL_REDIRECT_VIEWS.has(currentView);
+}
+
 /** A record page (`<Page type="record">`): its region is labelled by the record's title. */
 const RECORD_PAGE = ".oc-page-region[aria-labelledby]";
 
@@ -285,7 +328,7 @@ export function readArrivalOrigin(state: unknown, expectedSessionScope?: string)
     || !isValidScrollPosition(scroll)
     || typeof depth !== "number"
     || !Number.isSafeInteger(depth)
-    || depth < 1
+    || depth !== 1
   ) {
     return null;
   }
