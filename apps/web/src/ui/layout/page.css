@@ -134,7 +134,7 @@ li:has(.oc-list-row[data-interactive="true"]):is(:hover, :focus-within:has(:focu
 .oc-list-row-head {
   display: flex;
   flex-direction: row;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: var(--spacing-2);
   inline-size: 100%;
@@ -192,6 +192,7 @@ button.oc-list-row-trigger {
   flex: none;
   display: inline-flex;
   align-items: center;
+  margin-block: calc(var(--spacing-1) * -1);
 }
 
 .oc-list-row-meta {
@@ -238,6 +239,7 @@ button.oc-list-row-trigger {
   text-decoration: none;
   word-break: normal;
   overflow-wrap: break-word;
+  --_astryx-text-overflow-wrap: normal;
 }
 
 .oc-list-row a[href]:hover {

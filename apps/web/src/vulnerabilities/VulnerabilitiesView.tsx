@@ -396,7 +396,7 @@ export default function VulnerabilitiesView({
     {
       key: "vulnerability",
       header: "Vulnerability",
-      width: proportional(2.4, { minWidth: 0 }),
+      width: proportional(2.6, { minWidth: 0 }),
       renderCell: (item) => {
         const peekHref = vulnerabilityRegisterHref({ ...route, peekId: item.id });
         const isCurrent = route.peekId === item.id;
@@ -418,6 +418,7 @@ export default function VulnerabilitiesView({
             )}
             supporting={(
               <InlineFacts>
+                <InlineFact><VulnerabilitySeverityText vulnerability={item} /></InlineFact>
                 <InlineFact>{sourceLabels[item.source]}</InlineFact>
                 {item.affectedScope && <InlineFact>{item.affectedScope.name}</InlineFact>}
                 {showOwnerColumn && item.scannerName && <InlineFact>{item.scannerName}</InlineFact>}
@@ -429,34 +430,28 @@ export default function VulnerabilitiesView({
         );
       },
     },
-    {
-      key: "severity",
-      header: "Severity",
-      width: proportional(0.95, { minWidth: 0 }),
-      renderCell: (item) => <VulnerabilitySeverityText vulnerability={item} />,
-    },
     ...(showOwnerColumn ? [{
       key: "owner",
       header: "Owner",
-      width: proportional(1.15, { minWidth: 0 }),
+      width: proportional(1.3, { minWidth: 0 }),
       renderCell: (item: Vulnerability) => ownerField(item),
     }] : []),
     {
       key: "status",
       header: "Status",
-      width: proportional(1.05, { minWidth: 0 }),
+      width: proportional(1.1, { minWidth: 0 }),
       renderCell: (item) => <VulnerabilityStatusText status={item.status} />,
     },
     {
       key: "deadline",
       header: "Deadline",
-      width: proportional(1.35, { minWidth: 0 }),
+      width: proportional(1.4, { minWidth: 0 }),
       renderCell: (item) => <VulnerabilityDueCell vulnerability={item} />,
     },
     ...(operator ? [{
       key: "actions",
       header: "Actions",
-      width: pixel(84),
+      width: pixel(56),
       align: "end" as const,
       renderCell: (item: Vulnerability) => (
         <RowHoverActions>
@@ -480,7 +475,7 @@ export default function VulnerabilitiesView({
         return (
           <ItemLines
             lead={(
-              <Link href={recordHref} hasUnderline aria-current={route.peekId === item.id ? "true" : undefined}>
+              <Link href={recordHref} color="inherit" aria-current={route.peekId === item.id ? "true" : undefined}>
                 {item.title}
               </Link>
             )}

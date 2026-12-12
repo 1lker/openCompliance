@@ -364,12 +364,34 @@ export default function ChangeRegisterView({
     },
   ];
 
+  const renderScheduleCell = (record: ChangeRecord) => {
+    if (record.actualAt) {
+      return (
+        <ItemLines
+          lead={<Text><DateText value={record.actualAt} withTime /></Text>}
+          supporting={record.plannedAt ? (
+            <>Planned <DateText value={record.plannedAt} withTime /></>
+          ) : undefined}
+        />
+      );
+    }
+    if (record.plannedAt) {
+      return (
+        <ItemLines
+          lead={<Text color="secondary"><DateText value={record.plannedAt} withTime /></Text>}
+          supporting="Planned"
+        />
+      );
+    }
+    return <Text color="secondary">Not set</Text>;
+  };
+
   const desktopColumns: TableColumn<ChangeRecord>[] = tablet
     ? [
       {
         key: "change",
         header: "Change",
-        width: proportional(2.2),
+        width: proportional(2.4, { minWidth: 0 }),
         renderCell: (record) => {
           const requester = record.requester ? personName(record.requester) : UNKNOWN_MEMBER_LABEL;
           return renderChangeLinkCell(
@@ -381,26 +403,14 @@ export default function ChangeRegisterView({
       {
         key: "state",
         header: "State",
-        width: proportional(1.5),
+        width: proportional(1.6, { minWidth: 0 }),
         renderCell: (record) => renderStateCell(record),
       },
       {
-        key: "planned",
-        header: "Planned",
-        renderCell: (record) => (
-          record.plannedAt
-            ? <Text color="secondary"><DateText value={record.plannedAt} withTime /></Text>
-            : <Text color="secondary">Not set</Text>
-        ),
-      },
-      {
-        key: "actual",
-        header: "Actual",
-        renderCell: (record) => (
-          record.actualAt
-            ? <Text><DateText value={record.actualAt} withTime /></Text>
-            : <Text color="secondary">Not set</Text>
-        ),
+        key: "schedule",
+        header: "Schedule",
+        width: proportional(1.5, { minWidth: 0 }),
+        renderCell: (record) => renderScheduleCell(record),
       },
     ]
     : [
@@ -416,34 +426,20 @@ export default function ChangeRegisterView({
       {
         key: "requester",
         header: "Requester",
-        width: proportional(1.15, { minWidth: 0 }),
+        width: proportional(1.2, { minWidth: 0 }),
         renderCell: (record) => <Person person={record.requester} emptyLabel="Unknown member" />,
       },
       {
         key: "state",
         header: "State",
-        width: proportional(1.6, { minWidth: 0 }),
+        width: proportional(1.7, { minWidth: 0 }),
         renderCell: (record) => renderStateCell(record),
       },
       {
-        key: "planned",
-        header: "Planned",
-        width: proportional(1.25, { minWidth: 0 }),
-        renderCell: (record) => (
-          record.plannedAt
-            ? <Text color="secondary"><DateText value={record.plannedAt} withTime /></Text>
-            : <Text color="secondary">Not set</Text>
-        ),
-      },
-      {
-        key: "actual",
-        header: "Actual",
-        width: proportional(1.25, { minWidth: 0 }),
-        renderCell: (record) => (
-          record.actualAt
-            ? <Text><DateText value={record.actualAt} withTime /></Text>
-            : <Text color="secondary">Not set</Text>
-        ),
+        key: "schedule",
+        header: "Schedule",
+        width: proportional(1.6, { minWidth: 0 }),
+        renderCell: (record) => renderScheduleCell(record),
       },
     ];
 

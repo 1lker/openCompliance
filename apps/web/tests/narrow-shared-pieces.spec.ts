@@ -1077,7 +1077,7 @@ test("stretched action rows keep a More menu beside its adjacent button at 360 p
 
   // 1b. RemediationTaskDrawer footer with one button + MoreMenu (Close + More actions) stays on one row.
   fixerMayVerify = false;
-  await page.getByRole("row").filter({ hasText: "Enforce 2-Step Verification" }).getByRole("button", { name: "Verify fix", exact: true }).click();
+  await page.getByRole("row").filter({ hasText: "Enforce 2-Step Verification" }).getByRole("link", { name: "Enforce 2-Step Verification for every super admin", exact: true }).click();
   await expect(drawer).toBeVisible();
   await waitForFiniteAnimations(page);
   const closeFooterBtn = drawer.locator(".oc-actions").getByRole("button", { name: "Close", exact: true });
