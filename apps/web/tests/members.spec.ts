@@ -99,7 +99,9 @@ test("operators add a member without typing an ID and see the one-time code once
   await page.goto("/?view=members");
   await expect(page.getByRole("heading", { name: "Members", exact: true, level: 1 })).toBeVisible();
   const table = page.getByRole("table", { name: "Workspace members" });
-  await expect(table.getByText("Olivia Operator · You")).toBeVisible();
+  const selfRow = table.getByRole("row").filter({ hasText: "Olivia Operator" });
+  await expect(selfRow.getByRole("link", { name: "Olivia Operator", exact: true })).toBeVisible();
+  await expect(selfRow.getByText("You", { exact: true })).toBeVisible();
   await expect(table.locator('[data-status-form="plain"]').filter({ hasText: /^Ended/ }).first()).toBeVisible();
   const scan = await scanAccessibility(page, (axe) =>
     axe.include("#astryx-app-shell-main").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]));
@@ -523,7 +525,7 @@ test("members page forward and back with Pagination instead of Load more", async
   await page.goto("/members");
   const table = page.getByRole("table", { name: "Workspace members" });
   const pages = page.getByRole("navigation", { name: "Member pages" });
-  await expect(table.getByText("Olivia Operator · You")).toBeVisible();
+  await expect(table.getByRole("link", { name: "Olivia Operator", exact: true })).toBeVisible();
   await expect(table.getByText("Omar Haddad")).toBeVisible();
   await expect(table.getByText("Tess Tester")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Load more/i })).toHaveCount(0);
@@ -787,7 +789,7 @@ test("adding a member whose ID sorts after page 1's cursor does not duplicate th
   const table = page.getByRole("table", { name: "Workspace members" });
   const pages = page.getByRole("navigation", { name: "Member pages" });
   await expect(table.getByText("Omar Haddad")).toBeVisible();
-  await expect(table.getByText("Olivia Operator · You")).toBeVisible();
+  await expect(table.getByRole("link", { name: "Olivia Operator", exact: true })).toBeVisible();
 
   // Visit page 2 and return so page 2 is already in the cache before the add.
   await pages.getByRole("button", { name: "Go to next page" }).click();

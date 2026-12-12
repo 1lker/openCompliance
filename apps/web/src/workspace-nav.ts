@@ -130,7 +130,7 @@ export type View = ViewKey | "github";
  */
 const viewDescriptions: Partial<Record<View, string>> = {
   evidence: "Check results from connected sources, documents and requests.",
-  "evidence-retention": "Retention schedules by evidence class, deletion previews, legal holds and verifiable tombstones.",
+  "evidence-retention": "Manage retention schedules, legal holds, and deletion receipts.",
   controls: "The controls you operate, with their owners, evidence and review dates.",
   "risk-register": "Risks to the program, with their owners, ratings and treatment.",
   changes: "Changes made outside a code host, with their approvals, rollback plans and outcomes.",
@@ -139,13 +139,12 @@ const viewDescriptions: Partial<Record<View, string>> = {
   "iso27001-isms": "ISO/IEC 27001:2022 Statement of Applicability, risk treatment, clauses 4–10 and gaps.",
   engagements: "Engagements with independent auditors and the evidence shared with them.",
   "internal-audits": "Internal audits, management reviews and corrective actions for your compliance program.",
-  members: "People who can sign in to this workspace, and their roles.",
   "api-tokens": "Tokens that let scripts read status, push custom rule results or upload evidence.",
   connectors: "The sources evidence is collected from, and their health.",
   "program-scope": "The systems, entities and environments the program covers.",
   activity: "Who did what in this workspace, newest first.",
   "setup-check": "Sign-in, connectors, the HTTPS endpoint and evidence storage, tested live.",
-  migrations: "Rehearse and run imports from another compliance platform, and review past reports.",
+  migrations: "Preview and run imports from another compliance platform, and review past reports.",
   "trust-center": "Published security documents and the public subprocessor list for external readers.",
   "google-workspace": "What Open Compliance reads from Google Workspace, when it runs and how its tests ran.",
   "google-cloud": "What Open Compliance reads from Google Cloud, when it runs and how its tests ran.",

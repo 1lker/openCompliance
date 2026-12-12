@@ -1,10 +1,10 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { workspaceHref } from "../routes/paths";
 import { EMAIL_MAX, SEARCH_DEBOUNCE_MS } from "../shared/limits";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, FilterBar, Page, PageFailure } from "../ui/layout";
@@ -16,6 +16,7 @@ import AddMemberDialog from "./AddMemberDialog";
 import ChangePresetsDialog from "./ChangePresetsDialog";
 import ChangeRoleDialog from "./ChangeRoleDialog";
 import { memberInSentence, memberLabel } from "../people/personRecord";
+import { formatMemberPeekParam, MemberPeek, parseMemberPeekParam } from "./MemberPeek";
 import MemberTable, { type MemberAction } from "./MemberTable";
 import OneTimeCodeDialog from "./OneTimeCodeDialog";
 import { memberRoles, presetLabels, type MemberPreset, type MemberRole, type MemberRow, type OneTimeCode } from "./transport";
@@ -36,21 +37,22 @@ function parseMemberSearch(search: string): string {
   return normalizeMemberSearch(new URLSearchParams(search).get("q") ?? "");
 }
 
-function buildMembersViewSearch(q: string): string {
+function buildMembersViewSearch(q: string, peekId?: string | null): string {
   const params = new URLSearchParams({ view: "members" });
   const trimmed = normalizeMemberSearch(q);
   if (trimmed) params.set("q", trimmed);
+  if (peekId) params.set("peek", formatMemberPeekParam(peekId));
   return `?${params.toString()}`;
 }
 
 type Task =
-  | { kind: "role"; member: MemberRow & { role: MemberRole } }
-  | { kind: "presets"; member: MemberRow }
-  | { kind: "deactivate"; member: MemberRow; error?: string }
+  | { kind: "role"; member: MemberRow & { role: MemberRole }; fromPeek?: boolean }
+  | { kind: "presets"; member: MemberRow; fromPeek?: boolean }
+  | { kind: "deactivate"; member: MemberRow; error?: string; fromPeek?: boolean }
   | { kind: "code"; member: MemberRow; code: OneTimeCode; returnTo: FocusTarget };
 
-/** Where keyboard focus goes once a dialog closes: a row's action menu, the add button or the page heading. */
-type FocusTarget = { kind: "menu"; memberId: string } | { kind: "add" } | { kind: "heading" };
+/** Where keyboard focus goes once a dialog closes: a row's action menu, the add button, the reopened peek, or the page heading. */
+type FocusTarget = { kind: "menu"; memberId: string } | { kind: "add" } | { kind: "heading" } | { kind: "peek" };
 
 function focusElement(target: FocusTarget) {
   if (target.kind === "add") return document.getElementById(ADD_MEMBER_BUTTON_ID);
@@ -87,6 +89,10 @@ export default function MembersView({
   const [localSearch, setLocalSearch] = useState<string | null>(null);
   const activeSearch = onNavigateSearch ? search : (localSearch ?? search);
   const urlSearch = useMemo(() => parseMemberSearch(activeSearch), [activeSearch]);
+  const activePeekId = useMemo(
+    () => parseMemberPeekParam(new URLSearchParams(activeSearch).get("peek")),
+    [activeSearch],
+  );
   const vm = useMembers(access, urlSearch, onAccessChange);
   const toast = useActionToast();
   const [adding, setAdding] = useState(false);
@@ -130,18 +136,49 @@ export default function MembersView({
     }
   }, [cancelPendingSearch, urlSearch]);
 
-  const commitSearch = useCallback((draft: string) => {
-    const trimmed = normalizeMemberSearch(draft);
-    lastCommittedQRef.current = trimmed;
-    const hasQueryParam = new URLSearchParams(activeSearchRef.current).has("q");
-    if (trimmed === urlSearchRef.current && (trimmed !== "" || !hasQueryParam)) return;
-    const nextSearch = buildMembersViewSearch(trimmed);
+  const navigateSearch = useCallback((nextSearch: string, options?: NavigateSearchOptions) => {
     if (onNavigateSearchRef.current) {
-      onNavigateSearchRef.current(nextSearch, { replace: true, settled: true });
+      onNavigateSearchRef.current(nextSearch, options);
     } else {
       setLocalSearch(nextSearch);
     }
   }, []);
+
+  const openPeek = useCallback((memberId: string, replace: boolean) => {
+    navigateSearch(buildMembersViewSearch(urlSearchRef.current, memberId), { replace, settled: true });
+  }, [navigateSearch]);
+
+  const closePeek = useCallback(() => {
+    navigateSearch(buildMembersViewSearch(urlSearchRef.current, null), {
+      replace: true,
+      unwindPeek: true,
+      settled: true,
+    });
+  }, [navigateSearch]);
+
+  const memberPeekHref = useCallback((memberId: string) => {
+    const params: Record<string, string> = { peek: formatMemberPeekParam(memberId) };
+    if (urlSearch) params.q = urlSearch;
+    return workspaceHref("members", params);
+  }, [urlSearch]);
+
+  const handlePageChange = useCallback((target: number) => {
+    if (!vm.settled || target < 1 || target === vm.page) return;
+    if (activePeekId !== null) {
+      navigateSearch(buildMembersViewSearch(urlSearchRef.current, null), { replace: true, settled: true });
+    }
+    vm.goTo(target);
+  }, [activePeekId, navigateSearch, vm]);
+
+  const commitSearch = useCallback((draft: string) => {
+    const trimmed = normalizeMemberSearch(draft);
+    lastCommittedQRef.current = trimmed;
+    const params = new URLSearchParams(activeSearchRef.current);
+    const hasQueryParam = params.has("q");
+    const hasPeekParam = params.has("peek");
+    if (trimmed === urlSearchRef.current && (trimmed !== "" || !hasQueryParam) && !hasPeekParam) return;
+    navigateSearch(buildMembersViewSearch(trimmed), { replace: true, settled: true });
+  }, [navigateSearch]);
 
   function handleSearchChange(value: string) {
     const next = sanitizeMemberSearchInput(value);
@@ -184,9 +221,10 @@ export default function MembersView({
     }
     if (!focusTarget) return;
     const target = focusTarget;
+    setFocusTarget(undefined);
+    if (target.kind === "peek") return;
     closeFocusCleanupRef.current?.();
     closeFocusCleanupRef.current = focusAfterClosingModals(() => focusElement(target));
-    setFocusTarget(undefined);
   }, [focusTarget, task, adding, members]);
 
   function closeTask(target: FocusTarget) {
@@ -195,12 +233,12 @@ export default function MembersView({
     setFocusTarget(target);
   }
 
-  function act(member: MemberRow, action: MemberAction) {
+  function act(member: MemberRow, action: MemberAction, fromPeek = false) {
     if (action !== "code") toast.clearFailures();
-    if (action === "role" && member.role) setTask({ kind: "role", member: { ...member, role: member.role } });
-    else if (action === "presets") setTask({ kind: "presets", member });
-    else if (action === "deactivate") setTask({ kind: "deactivate", member });
-    else if (action === "code") void reissue(member);
+    if (action === "role" && member.role) setTask({ kind: "role", member: { ...member, role: member.role }, fromPeek });
+    else if (action === "presets") setTask({ kind: "presets", member, fromPeek });
+    else if (action === "deactivate") setTask({ kind: "deactivate", member, fromPeek });
+    else if (action === "code") void reissue(member, fromPeek);
   }
 
   /**
@@ -215,7 +253,7 @@ export default function MembersView({
     return true;
   }
 
-  async function reissue(member: MemberRow) {
+  async function reissue(member: MemberRow, fromPeek = false) {
     const result = await vm.reissue(member.memberId);
     if (isFailure(result)) {
       if (memberChanged(result, () => setFocusTarget({ kind: "heading" }))) return;
@@ -223,48 +261,53 @@ export default function MembersView({
         const isRefusal = result.code !== undefined && REISSUE_REFUSALS.has(result.code);
         toast.failed(
           isRefusal ? result.message : "Could not issue a sign-in code. Try again.",
-          isRefusal ? undefined : { retry: () => void reissue(member) },
+          isRefusal ? undefined : { retry: () => void reissue(member, fromPeek) },
         );
       }
       return;
     }
     if (result.accessCode) {
       toast.clearFailures();
-      setTask({ kind: "code", member: result.member, code: result.accessCode, returnTo: { kind: "menu", memberId: member.memberId } });
+      setTask({
+        kind: "code",
+        member: result.member,
+        code: result.accessCode,
+        returnTo: fromPeek ? { kind: "peek" } : { kind: "menu", memberId: member.memberId },
+      });
     }
   }
 
-  async function changeRole(member: MemberRow & { role: MemberRole }, role: MemberRole) {
+  async function changeRole(member: MemberRow & { role: MemberRole }, role: MemberRole, fromPeek = false) {
     const result = await vm.changeRole(member.memberId, role);
     if (isFailure(result)) {
       if (!memberChanged(result, () => closeTask({ kind: "heading" }))) setRoleError(result.message);
       return;
     }
     toast.done(`${memberInSentence(member)} is now ${role === "operator" ? "an" : "a"} ${memberRoles[role].toLowerCase()}.`);
-    closeTask({ kind: "menu", memberId: member.memberId });
+    closeTask(fromPeek ? { kind: "peek" } : { kind: "menu", memberId: member.memberId });
     if (member.memberId === access.memberId) onAccessChange();
   }
 
-  async function changePresets(member: MemberRow, presets: MemberPreset[]) {
+  async function changePresets(member: MemberRow, presets: MemberPreset[], fromPeek = false) {
     const result = await vm.changeRole(member.memberId, "operator", presets);
     if (isFailure(result)) {
       if (!memberChanged(result, () => closeTask({ kind: "heading" }))) setRoleError(result.message);
       return;
     }
     toast.done(`${memberInSentence(member)} now holds ${presetLabels(presets)}.`);
-    closeTask({ kind: "menu", memberId: member.memberId });
+    closeTask(fromPeek ? { kind: "peek" } : { kind: "menu", memberId: member.memberId });
     if (member.memberId === access.memberId) onAccessChange();
   }
 
-  async function deactivate(member: MemberRow) {
+  async function deactivate(member: MemberRow, fromPeek = false) {
     const result = await vm.deactivate(member.memberId);
     if (isFailure(result)) {
       if (memberChanged(result, () => closeTask({ kind: "heading" }))) return;
-      if (result.message) setTask({ kind: "deactivate", member, error: result.message });
+      if (result.message) setTask({ kind: "deactivate", member, error: result.message, fromPeek });
       return;
     }
     toast.done(`${memberInSentence(member)} was deactivated.`);
-    closeTask(nextMenuTarget(members ?? [], member.memberId));
+    closeTask(fromPeek ? { kind: "peek" } : nextMenuTarget(members ?? [], member.memberId));
   }
 
   async function add(input: Parameters<typeof vm.add>[0]) {
@@ -314,7 +357,12 @@ export default function MembersView({
   }
   const { directory } = vm;
   const count = directory.members.length;
-  const hasExampleRoster = directory.members.some((member) => member.exampleRoster);
+  const peekIndex = activePeekId ? directory.members.findIndex((row) => row.memberId === activePeekId) : -1;
+  const peekMember = peekIndex >= 0 ? (directory.members[peekIndex] ?? null) : null;
+  const previousMember = peekIndex > 0 ? directory.members[peekIndex - 1] : undefined;
+  const nextMember = peekIndex >= 0 && peekIndex < directory.members.length - 1
+    ? directory.members[peekIndex + 1]
+    : undefined;
   const isPaged = vm.page > 1 || vm.hasMore;
   const hasSearch = vm.shownSearch.length > 0;
   const noun = count === 1 ? "member" : "members";
@@ -351,7 +399,7 @@ export default function MembersView({
       variant="none"
       page={vm.page}
       hasMore={vm.hasMore}
-      onChange={vm.goTo}
+      onChange={handlePageChange}
       isDisabled={!vm.settled}
       label="Member pages"
     />
@@ -362,6 +410,17 @@ export default function MembersView({
   const codeTask = task?.kind === "code" ? task : null;
   const overlays = (
     <>
+      <MemberPeek
+        peekId={!adding && task === undefined ? activePeekId : null}
+        member={peekMember}
+        access={access}
+        method={directory.signInMethod}
+        onAction={act}
+        onClose={closePeek}
+        onPrevious={previousMember ? () => openPeek(previousMember.memberId, true) : undefined}
+        onNext={nextMember ? () => openPeek(nextMember.memberId, true) : undefined}
+        hasNavigation={directory.members.length > 1 && peekIndex >= 0}
+      />
       <OverlayPresence value={adding}>
         <AddMemberDialog
           method={directory.signInMethod}
@@ -377,8 +436,8 @@ export default function MembersView({
             member={active.member}
             busy={vm.busy}
             error={roleError}
-            onClose={() => closeTask({ kind: "menu", memberId: active.member.memberId })}
-            onSubmit={(role) => void changeRole(active.member, role)}
+            onClose={() => closeTask(active.fromPeek ? { kind: "peek" } : { kind: "menu", memberId: active.member.memberId })}
+            onSubmit={(role) => void changeRole(active.member, role, active.fromPeek)}
           />
         )}
       </OverlayPresence>
@@ -388,21 +447,21 @@ export default function MembersView({
             member={active.member}
             busy={vm.busy}
             error={roleError}
-            onClose={() => closeTask({ kind: "menu", memberId: active.member.memberId })}
-            onSubmit={(presets) => void changePresets(active.member, presets)}
+            onClose={() => closeTask(active.fromPeek ? { kind: "peek" } : { kind: "menu", memberId: active.member.memberId })}
+            onSubmit={(presets) => void changePresets(active.member, presets, active.fromPeek)}
           />
         )}
       </OverlayPresence>
       <OverlayPresence value={deactivateTask}>
         {(active) => (
           <ConfirmDialog
-            onClose={() => closeTask({ kind: "menu", memberId: active.member.memberId })}
+            onClose={() => closeTask(active.fromPeek ? { kind: "peek" } : { kind: "menu", memberId: active.member.memberId })}
             title={`Deactivate ${memberLabel(active.member)}?`}
             description={`${memberInSentence(active.member)} is signed out now. Their sign-in code, linked identity, review grants, audit engagement access and assignments end. Records they made stay attributed to them.`}
             error={active.error}
             actionLabel={active.error ? "Retry deactivation" : "Deactivate member"}
             isBusy={vm.busy}
-            onConfirm={() => void deactivate(active.member)}
+            onConfirm={() => void deactivate(active.member, active.fromPeek)}
           />
         )}
       </OverlayPresence>
@@ -449,9 +508,6 @@ export default function MembersView({
               }}
             />
           </FilterBar>
-          {hasExampleRoster && (
-            <Text color="secondary">Example roster members can't be changed.</Text>
-          )}
           {count > 0 ? (
             <MemberTable
               members={directory.members}
@@ -459,6 +515,9 @@ export default function MembersView({
               selfId={access.memberId}
               isFetching={vm.isFetching}
               pagination={pagination}
+              activePeekId={activePeekId}
+              peekHref={memberPeekHref}
+              onOpenPeek={(member) => openPeek(member.memberId, activePeekId !== null)}
               onAction={act}
             />
           ) : vm.page > 1 ? (

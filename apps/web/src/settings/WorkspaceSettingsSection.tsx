@@ -65,7 +65,13 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
   ) : authQuery.isError ? (
     <Text color="secondary">Not available</Text>
   ) : (
-    <Text>{authQuery.data ? "Single sign-on (OpenID Connect)" : "Access codes"}</Text>
+    <Text>
+      {authQuery.data
+        ? "Single sign-on (OpenID Connect)"
+        : isExampleWorkspace
+          ? "Example roster (preview)"
+          : "Access codes"}
+    </Text>
   );
 
   return (
