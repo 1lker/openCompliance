@@ -74,9 +74,9 @@ export function ControlEvidenceState({
   if (compact) {
     const { state } = control.freshness;
     const label = FRESHNESS_LABELS[state];
-    return state === "stale"
-      ? <StatusMark form="attention" label={label} size={size} />
-      : <StatusMark form="plain" label={label} size={size} />;
+    if (state === "current") return <StatusMark form="done" label={label} size={size} />;
+    if (state === "stale") return <StatusMark form="attention" label={label} size={size} />;
+    return <StatusMark form="plain" icon={state === "due_soon" ? "clock" : "oc:evidenceNeverProvided"} label={label} size={size} />;
   }
   return <FreshnessText state={control.freshness.state} date={control.freshness.date} size={size} />;
 }
