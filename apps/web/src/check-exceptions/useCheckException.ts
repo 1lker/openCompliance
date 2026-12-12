@@ -181,8 +181,18 @@ export function useCheckException(
       const result = await saveCheckException(scope, input, requestId, withRequestTimeout(signal));
       if (signal.aborted) return;
       requests.current.delete(key);
+      const preservedEarlier = result.earlier.length > 0
+        ? result.earlier
+        : (input.kind === "proposal" && input.proposal.renewsExceptionId && data?.exception
+          ? [data.exception, ...(data.earlier ?? []).filter((item) => item.id !== data.exception?.id)]
+          : (data?.earlier ?? []));
       setData({
-        ...result, latestExpiresAt: result.latestExpiresAt ?? data?.latestExpiresAt ?? null,
+        ...result,
+        earlier: preservedEarlier,
+        earlierNextBefore: result.earlier.length > 0
+          ? result.earlierNextBefore
+          : (data?.earlierNextBefore ?? null),
+        latestExpiresAt: result.latestExpiresAt ?? data?.latestExpiresAt ?? null,
         maximumMonths: result.maximumMonths ?? data?.maximumMonths ?? null,
       });
       setFormOpen(false);
@@ -251,14 +261,26 @@ export function useCheckException(
       );
       if (signal.aborted) return;
       requests.current.delete(key);
-      setData({
-        ...result,
-        latestExpiresAt: result.latestExpiresAt ?? data?.latestExpiresAt ?? null,
-        maximumMonths: result.maximumMonths ?? data?.maximumMonths ?? null,
-      });
       setWithdrawOpen(false);
       toast.done("Exception proposal withdrawn");
-      if (!result.eligible) setConflict("revision");
+      let nextData: ExceptionResponse = {
+        ...result,
+        earlier: result.earlier.length > 0 ? result.earlier : (data?.earlier ?? []),
+        earlierNextBefore: result.earlier.length > 0
+          ? result.earlierNextBefore
+          : (data?.earlierNextBefore ?? null),
+        latestExpiresAt: result.latestExpiresAt ?? data?.latestExpiresAt ?? null,
+        maximumMonths: result.maximumMonths ?? data?.maximumMonths ?? null,
+      };
+      try {
+        const refreshed = await loadCheckException(scope, withRequestTimeout(signal));
+        if (!signal.aborted) nextData = refreshed;
+      } catch (refreshFailure) {
+        if (!signal.aborted && await rejectScope(refreshFailure, signal)) return;
+      }
+      if (signal.aborted) return;
+      setData(nextData);
+      if (!nextData.eligible) setConflict("revision");
     } catch (failure) {
       if (signal.aborted) return;
       if (failure instanceof ApiError && failure.status === 403 && failure.code === "not_exception_proposer") {

@@ -673,6 +673,235 @@ async fn proposer_withdraws_pending_exception_records_activity_and_can_propose_a
     assert_eq!(read["earlier"][0]["state"], "withdrawn");
 }
 
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn withdrawing_renewal_keeps_earlier_approved_exception_on_same_revision_and_allows_re_renewal() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let mut state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    state.access.approval_example = true;
+    let app = crate::app(state, Path::new("unused"));
+    let proposer = login(&app, &pool, &workspace, "proposer", Role::Operator, None).await;
+    let approver = login(&app, &pool, &workspace, "approver", Role::Operator, None).await;
+    let failed = crate::remediation_tasks::tests::record_google_run(
+        &pool,
+        &workspace,
+        "C03northwind",
+        Utc::now() - Duration::hours(1),
+        &[false],
+        None,
+    )
+    .await;
+    let auditor = login(
+        &app,
+        &pool,
+        &workspace,
+        "auditor",
+        Role::Reviewer,
+        Some(&failed),
+    )
+    .await;
+    let digest = digest(&app, &proposer, &failed).await;
+    let route = format!("/api/checks/{failed}/exceptions");
+    let expires_first = (Utc::now() + Duration::days(15)).to_rfc3339();
+    let expires_renewal = (Utc::now() + Duration::days(30)).to_rfc3339();
+
+    // 1. Propose and approve exception #1 on (failed, digest).
+    let (status, first) = call(
+        &app,
+        &route,
+        &proposer,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "proposer",
+            "requestId": "ren-withdraw-prop-1",
+            "evidenceRevisionDigest": digest,
+            "ownerMemberId": "proposer",
+            "reasonCode": "RESIDUAL_RISK_WITHIN_APPETITE",
+            "reason": "Initial active exception.",
+            "expiresAt": expires_first,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    let first_id = first["exception"]["id"].as_str().unwrap().to_owned();
+    let (status, approved) = call(
+        &app,
+        &format!("{route}/{first_id}/decision"),
+        &approver,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "approver",
+            "requestId": "ren-withdraw-approve-1",
+            "evidenceRevisionDigest": digest,
+            "decision": "approved",
+            "reason": "Approved for remediation window.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{approved}");
+    assert_eq!(approved["exception"]["state"], "approved");
+
+    // 2. Propose renewal #2 on the same revision, then withdraw #2.
+    let (status, renewal) = call(
+        &app,
+        &route,
+        &proposer,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "proposer",
+            "requestId": "ren-withdraw-prop-2",
+            "evidenceRevisionDigest": digest,
+            "ownerMemberId": "proposer",
+            "reasonCode": "RESIDUAL_RISK_WITHIN_APPETITE",
+            "reason": "Draft renewal with wrong date.",
+            "expiresAt": expires_renewal,
+            "renewsExceptionId": first_id,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{renewal}");
+    let renewal_id = renewal["exception"]["id"].as_str().unwrap().to_owned();
+    let (status, withdrawn) = call(
+        &app,
+        &format!("{route}/{renewal_id}/withdraw"),
+        &proposer,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "proposer",
+            "requestId": "ren-withdraw-2",
+            "evidenceRevisionDigest": digest,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{withdrawn}");
+    assert_eq!(withdrawn["exception"]["id"], renewal_id);
+    assert_eq!(withdrawn["exception"]["state"], "withdrawn");
+
+    // 3. Evidence read keeps approved #1 as the revision's active exception (not withdrawn #2).
+    let (status, read) = call(
+        &app,
+        &format!("{route}?evidenceRevisionDigest={digest}"),
+        &proposer,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    assert_eq!(read["exception"]["id"], first_id);
+    assert_eq!(read["exception"]["state"], "approved");
+
+    // 4. Audit engagement check read and signed handoff export both return approved #1.
+    let binding = json!({"workspaceId": workspace, "memberId": "proposer"});
+    let (status, engagement) = call(
+        &app,
+        "/api/audit-engagements",
+        &proposer,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "proposer",
+            "requestId": "ren-withdraw-eng",
+            "title": "Renewal withdrawal audit",
+            "reviewerMemberId": "auditor",
+            "periodFrom": "2026-01-01",
+            "periodUntil": "2026-02-01",
+            "accessStartsOn": "2026-01-01",
+            "accessEndsOn": "2999-12-31",
+            "selections": [{"kind": "check", "checkId": failed, "evidenceRevisionDigest": digest}],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{engagement}");
+    let engagement_id = engagement["id"].as_str().unwrap();
+    let (status, released) = call(
+        &app,
+        &format!("/api/audit-engagements/{engagement_id}/release"),
+        &proposer,
+        Some(binding.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{released}");
+
+    let (status, audit_check) = call(
+        &app,
+        &format!(
+            "/api/audit-engagements/{engagement_id}/checks/{failed}?evidenceRevisionDigest={digest}"
+        ),
+        &auditor,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{audit_check}");
+    assert_eq!(audit_check["exception"]["id"], first_id);
+    assert_eq!(audit_check["exception"]["state"], "approved");
+
+    let exported = send(
+        &app,
+        &format!("/api/audit-engagements/{engagement_id}/export"),
+        Some(&proposer),
+        ORIGIN,
+        Some(binding),
+    )
+    .await;
+    assert_eq!(exported.status(), StatusCode::OK);
+    let bytes = to_bytes(exported.into_body(), 1024 * 1024).await.unwrap();
+    let handoff = crate::handoff_package::test_support::unpack(&bytes);
+    assert_eq!(handoff["checks"][0]["exception"]["id"], json!(first_id));
+    assert_eq!(handoff["checks"][0]["exception"]["state"], json!("approved"));
+
+    // 5. Proposing without renewsExceptionId returns 409 exception_already_exists (not DB 500).
+    let (status, dup) = call(
+        &app,
+        &route,
+        &proposer,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "proposer",
+            "requestId": "ren-withdraw-dup-first",
+            "evidenceRevisionDigest": digest,
+            "ownerMemberId": "proposer",
+            "reasonCode": "RESIDUAL_RISK_WITHIN_APPETITE",
+            "reason": "Missing renewal link.",
+            "expiresAt": expires_renewal,
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, dup["error"].as_str()),
+        (StatusCode::CONFLICT, Some("exception_already_exists"))
+    );
+
+    // 6. Re-proposing a renewal of #1 right after withdrawing #2 succeeds cleanly.
+    let (status, renewed_again) = call(
+        &app,
+        &route,
+        &proposer,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "proposer",
+            "requestId": "ren-withdraw-prop-3",
+            "evidenceRevisionDigest": digest,
+            "ownerMemberId": "proposer",
+            "reasonCode": "RESIDUAL_RISK_WITHIN_APPETITE",
+            "reason": "Corrected renewal proposal.",
+            "expiresAt": expires_renewal,
+            "renewsExceptionId": first_id,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{renewed_again}");
+    assert_eq!(renewed_again["exception"]["state"], "pending");
+    assert_eq!(renewed_again["exception"]["renewsExceptionId"], first_id);
+}
+
 mod compensating_control;
 mod internal_approval;
 mod readiness;

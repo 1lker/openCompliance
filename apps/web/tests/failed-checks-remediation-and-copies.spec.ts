@@ -395,6 +395,202 @@ test("proposer withdraws a pending check exception and can propose again", async
   await expect(governance.getByRole("button", { name: "Propose exception", exact: true })).toBeVisible();
 });
 
+test("withdrawing a renewal proposal restores the earlier approved exception and re-renewal works immediately", async ({ page }) => {
+  const failedCheck: Check = {
+    id: "chk-exc-ren-1",
+    title: "DMARC failure report address",
+    description: "Inherited DMARC record from example.com has no failure report (ruf) address.",
+    repository: "sub.example.com",
+    checkedAt: CHECKED_AT,
+    status: "failed",
+    rule: "DMARC records should specify a failure report address.",
+    observations: [],
+    source: {
+      provider: "email_domain",
+      ruleId: "email-domain-dmarc-failure-address",
+      targetName: "sub.example.com",
+      coverage: "complete",
+      coverageReasons: [],
+      health: "verified",
+    },
+  };
+
+  await routeBase(page, [failedCheck]);
+  await page.route("**/api/remediations*", (route) => route.fulfill({
+    json: { workspaceId: operator.workspaceId, memberId: operator.memberId, tasks: [], nextBefore: null },
+  }));
+  await page.route("**/api/checks/chk-exc-ren-1/exceptions/*/covered-runs*", (route) => route.fulfill({
+    json: { exceptionId: "501", runs: [], nextBefore: null },
+  }));
+  await page.route("**/api/controls*", (route) => route.fulfill({
+    json: { access: operator, controls: [], nextCursor: null },
+  }));
+  await page.route("**/api/program/risks*", (route) => route.fulfill({
+    json: { access: operator, risks: [], nextBefore: null },
+  }));
+
+  const approvedException: Record<string, unknown> = {
+    id: "501",
+    checkId: failedCheck.id,
+    ownerMemberId: priya.id,
+    owner: priya,
+    proposedByMemberId: priya.id,
+    proposedBy: priya,
+    proposedAt: "2026-12-01T10:00:00Z",
+    reasonCode: "RESIDUAL_RISK_WITHIN_APPETITE",
+    reason: "Approved during mail provider cutover.",
+    expiresAt: "2027-01-10T00:00:00Z",
+    state: "approved",
+    decision: {
+      decision: "approved",
+      reason: "Approved by independent reviewer.",
+      decidedByMemberId: secondOperator.id,
+      decidedBy: secondOperator,
+      decidedAt: "2026-12-02T10:00:00Z",
+      decidedAs: "operator",
+      singleOperator: false,
+    },
+    withdrawal: null,
+  };
+  let renewalPending: Record<string, unknown> = {
+    id: "502",
+    checkId: failedCheck.id,
+    ownerMemberId: priya.id,
+    owner: priya,
+    proposedByMemberId: priya.id,
+    proposedBy: priya,
+    proposedAt: "2026-12-11T10:00:00Z",
+    reasonCode: "RESIDUAL_RISK_WITHIN_APPETITE",
+    reason: "Draft renewal with wrong date.",
+    expiresAt: "2027-02-10T00:00:00Z",
+    state: "pending",
+    renewsExceptionId: "501",
+    decision: null,
+    withdrawal: null,
+  };
+  let currentException: Record<string, unknown> = renewalPending;
+  let currentEarlier: Array<Record<string, unknown>> = [approvedException];
+  const proposePayloads: Array<Record<string, unknown>> = [];
+
+  await page.route("**/api/checks/chk-exc-ren-1/exceptions/502/withdraw", (route) => {
+    renewalPending = {
+      ...renewalPending,
+      state: "withdrawn",
+      withdrawal: {
+        withdrawnByMemberId: priya.id,
+        withdrawnBy: priya,
+        withdrawnAt: "2026-12-12T09:05:00Z",
+      },
+    };
+    // Server read after withdrawing a same-revision renewal returns approved #501 as active.
+    currentException = approvedException;
+    currentEarlier = [];
+    return route.fulfill({
+      status: 200,
+      json: {
+        access: operator,
+        checkId: failedCheck.id,
+        evidenceRevisionDigest: DIGEST,
+        eligible: true,
+        exception: renewalPending,
+        earlier: [],
+        earlierNextBefore: null,
+        latestExpiresAt: null,
+        maximumMonths: null,
+        coveredBy: null,
+        proposalWaitsFor: null,
+      },
+    });
+  });
+
+  await page.route("**/api/checks/chk-exc-ren-1/exceptions*", (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      proposePayloads.push(body);
+      const created: Record<string, unknown> = {
+        id: "503",
+        checkId: failedCheck.id,
+        ownerMemberId: body.ownerMemberId,
+        owner: priya,
+        proposedByMemberId: priya.id,
+        proposedBy: priya,
+        proposedAt: "2026-12-12T09:06:00Z",
+        reasonCode: body.reasonCode,
+        reason: body.reason,
+        expiresAt: body.expiresAt,
+        state: "pending",
+        renewsExceptionId: body.renewsExceptionId ?? null,
+        decision: null,
+        withdrawal: null,
+      };
+      currentException = created;
+      currentEarlier = [renewalPending, approvedException];
+      return route.fulfill({
+        status: 201,
+        json: {
+          access: operator,
+          checkId: failedCheck.id,
+          evidenceRevisionDigest: DIGEST,
+          eligible: true,
+          exception: created,
+          earlier: [],
+          earlierNextBefore: null,
+          latestExpiresAt: null,
+          maximumMonths: null,
+          coveredBy: null,
+          proposalWaitsFor: null,
+        },
+      });
+    }
+    return route.fulfill({
+      json: {
+        access: operator,
+        checkId: failedCheck.id,
+        evidenceRevisionDigest: DIGEST,
+        eligible: true,
+        exception: currentException,
+        earlier: currentEarlier,
+        earlierNextBefore: null,
+        latestExpiresAt: "2027-06-10T00:00:00Z",
+        maximumMonths: 6,
+        coveredBy: null,
+        proposalWaitsFor: null,
+      },
+    });
+  });
+
+  await page.goto("/evidence?check=chk-exc-ren-1");
+  const governance = page.getByRole("region", { name: "Exception governance", exact: true });
+  await expect(governance.getByRole("button", { name: "Withdraw proposal", exact: true })).toBeVisible();
+
+  await governance.getByRole("button", { name: "Withdraw proposal", exact: true }).click();
+  const confirm = page.getByRole("alertdialog", { name: "Withdraw exception proposal?" });
+  await confirm.getByRole("button", { name: "Withdraw proposal", exact: true }).click();
+  await expect(confirm).toBeHidden();
+
+  // Earlier approved exception #501 stays visible and the renewal button targets #501 immediately.
+  await expect(governance.getByText("Approved", { exact: true })).toBeVisible();
+  await expect(governance.getByText("Approved during mail provider cutover.")).toBeVisible();
+  const renewBtn = governance.getByRole("button", { name: "Renew exception", exact: true });
+  await expect(renewBtn).toBeVisible();
+  await renewBtn.click();
+
+  const form = page.getByRole("dialog", { name: "Renew exception", exact: true });
+  await form.getByLabel("Exception owner").click();
+  await page.getByRole("option", { name: /Priya Shah/ }).click();
+  await form.getByRole("radio", { name: /Within risk appetite/ }).check();
+  await form.getByLabel("Proposal rationale").fill("Corrected renewal rationale.");
+  await form.getByLabel("Expires at (UTC)").fill("2027-02-15T00:00");
+  await form.getByRole("button", { name: "Renew exception", exact: true }).click();
+  await expect(form).toBeHidden();
+
+  expect(proposePayloads).toHaveLength(1);
+  expect(proposePayloads[0]).toMatchObject({
+    renewsExceptionId: "501",
+    reason: "Corrected renewal rationale.",
+  });
+});
+
 test("created redacted copy can be viewed in side panel, downloaded, and its fingerprint copied", async ({ page }) => {
   const failedCheck: Check = {
     id: "chk-red-1",

@@ -355,7 +355,9 @@ pub(super) async fn risk_available(
 
 /// The exception recorded on the exact check revision `digest`, with its proposer and, once
 /// decided, its decision, approver and single-operator mark: what an audit engagement shows and
-/// its signed handoff carries for a selected check revision.
+/// its signed handoff carries for a selected check revision. Non-withdrawn proposals take
+/// precedence over withdrawn ones so withdrawing a renewal never hides an earlier active or
+/// decided exception on the same revision.
 pub async fn on_revision(
     connection: &mut PgConnection,
     workspace: &str,
@@ -363,7 +365,7 @@ pub async fn on_revision(
     digest: &str,
 ) -> Result<Option<CheckException>, sqlx::Error> {
     sqlx::query_as(&format!(
-        "{EXCEPTION_SELECT} AND p.evidence_revision_digest=$3 ORDER BY p.id DESC LIMIT 1"
+        "{EXCEPTION_SELECT} AND p.evidence_revision_digest=$3 ORDER BY (p.withdrawn_at IS NOT NULL) ASC, p.id DESC LIMIT 1"
     ))
     .bind(workspace)
     .bind(check)
@@ -379,7 +381,7 @@ pub(super) async fn by_revision(
     digest: &str,
 ) -> Result<Option<CheckException>, AppError> {
     sqlx::query_as(&format!(
-        "{EXCEPTION_SELECT} AND p.evidence_revision_digest=$3 ORDER BY p.id DESC LIMIT 1"
+        "{EXCEPTION_SELECT} AND p.evidence_revision_digest=$3 ORDER BY (p.withdrawn_at IS NOT NULL) ASC, p.id DESC LIMIT 1"
     ))
     .bind(&member.workspace_id)
     .bind(id)
