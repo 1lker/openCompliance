@@ -18,6 +18,7 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import {
   convertManifest,
+  githubAppInstallUrl,
   manifestReturn,
   startAppCreation,
   validOwner,
@@ -48,6 +49,7 @@ function CreatedAppDrawer({ app, workspaceId, onClose }: { app: CreatedApp; work
   function copyKey() {
     void copy(app.privateKey).then((copied) => { if (copied) setSaved(true); });
   }
+  const installHref = githubAppInstallUrl(app.htmlUrl);
   return (
     <>
       <InfoDrawer
@@ -56,7 +58,7 @@ function CreatedAppDrawer({ app, workspaceId, onClose }: { app: CreatedApp; work
         subtitle={app.name}
         isOpen
         onClose={() => (saved ? onClose() : setConfirming(true))}
-        footer={<Button label="Install the App" variant="primary" href={`${app.htmlUrl}/installations/new`} />}
+        footer={installHref ? <Button label="Install the App" variant="primary" href={installHref} /> : undefined}
       >
         <ContentStack>
           <Banner

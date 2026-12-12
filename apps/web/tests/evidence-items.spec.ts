@@ -608,23 +608,7 @@ test("Link document shows Version loading and blocks Link version until the chos
   const versionsGate = new Promise<void>((resolve) => { releaseVersions = resolve; });
   await page.route("**/api/documents/9", async (route) => {
     await versionsGate;
-    await route.fulfill({
-      json: {
-        access: operator,
-        document: { id: "9", title: "Q3 removals log" },
-        nextBefore: null,
-        limits: { maxBytes: 8388608, contentTypes: ["application/pdf"] },
-        versions: [{
-          version: 1,
-          digest: `sha256:${"5c".repeat(32)}`,
-          sizeBytes: 20411,
-          contentType: "application/pdf",
-          fileName: "removals-q3.pdf",
-          uploadedByMemberId: operator.memberId,
-          uploadedAt: "2026-10-03T08:00:00Z",
-        }],
-      },
-    });
+    await route.fallback();
   });
 
   const section = await openControl(page);

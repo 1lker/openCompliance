@@ -189,7 +189,7 @@ async function routeBaseSession(page: Page, access: WorkspaceAccess) {
     }),
   );
   await page.route(/\/api\/documents(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access, documents: [], nextBefore: null } }),
+    route.fulfill({ json: { access, documents: [], total: 0, nextBefore: null, limits: { maxBytes: 8388608, contentTypes: ["application/pdf"] } } }),
   );
 }
 
