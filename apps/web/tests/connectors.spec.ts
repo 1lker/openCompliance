@@ -1765,6 +1765,7 @@ test("pins active and zero-setup connectors first, filters by status and categor
   await openInventory(page, [{ ...github, health: "healthy" }, google]);
 
   const table = page.getByRole("table", { name: "Connectors" });
+  await expect(table.locator("tbody tr .oc-mark-name").first()).toBeVisible();
   const firstFourNames = await table.locator("tbody tr .oc-mark-name").evaluateAll((els) =>
     els.slice(0, 4).map((el) => el.textContent?.trim()),
   );
