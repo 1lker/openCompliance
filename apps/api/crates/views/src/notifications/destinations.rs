@@ -850,10 +850,9 @@ mod tests {
         assert!(!teams_hint.contains("secret-id"));
         assert!(!teams_hint.contains("SUPERSECRET"));
 
-        let webhook = Url::parse(
-            "https://alerts.acme.example/hooks/catch/secret-path-token?token=topsecret",
-        )
-        .unwrap();
+        let webhook =
+            Url::parse("https://alerts.acme.example/hooks/catch/secret-path-token?token=topsecret")
+                .unwrap();
         let webhook_hint = redact_target_hint(DestinationKind::Webhook, &webhook);
         assert_eq!(webhook_hint, "alerts.acme.example/…");
         assert!(!webhook_hint.contains("hooks"));

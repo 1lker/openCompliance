@@ -1762,15 +1762,10 @@ async fn deleted_workspace_webhook_is_suppressed_and_leaves_server_webhook_healt
 
     // 3. Running the worker must suppress the deleted workspace webhook's pending delivery as
     //    not_configured and NEVER fall through to OPEN_COMPLIANCE_WEBHOOK_URL.
-    let attempted = worker::deliver_due_with_hooks(
-        &pool,
-        &cfg,
-        Some(&seal),
-        Some(&workspace),
-        Some(&hooks),
-    )
-    .await
-    .unwrap();
+    let attempted =
+        worker::deliver_due_with_hooks(&pool, &cfg, Some(&seal), Some(&workspace), Some(&hooks))
+            .await
+            .unwrap();
     assert_eq!(attempted, 1);
     assert_eq!(
         server_captured.lock().unwrap().len(),
@@ -1811,8 +1806,7 @@ async fn deleted_workspace_webhook_is_suppressed_and_leaves_server_webhook_healt
 async fn blocked_destination_surfaces_failing_health_on_destination_summary() {
     let pool = pool().await;
     let seal = Arc::new(NotificationSeal::derive(&SEAL_BYTES));
-    let (receiver_url, captured) =
-        destination_receiver(Arc::new(AtomicU16::new(204)), None).await;
+    let (receiver_url, captured) = destination_receiver(Arc::new(AtomicU16::new(204)), None).await;
     let public_hooks = public_dns_hooks(Some(receiver_url.clone()));
     let app = app_with_destinations(
         &pool,
@@ -1916,8 +1910,7 @@ async fn blocked_destination_surfaces_failing_health_on_destination_summary() {
 async fn manual_retry_of_non_test_delivery_on_paused_destination_returns_409() {
     let pool = pool().await;
     let seal = Arc::new(NotificationSeal::derive(&SEAL_BYTES));
-    let (receiver_url, captured) =
-        destination_receiver(Arc::new(AtomicU16::new(204)), None).await;
+    let (receiver_url, captured) = destination_receiver(Arc::new(AtomicU16::new(204)), None).await;
     let hooks = public_dns_hooks(Some(receiver_url));
     let app = app_with_destinations(
         &pool,
@@ -2149,8 +2142,7 @@ async fn patch_destination_rejects_private_metadata_retired_and_rebound_dns_urls
 async fn workspace_destination_retries_three_times_with_linear_backoff_then_fails() {
     let pool = pool().await;
     let seal = Arc::new(NotificationSeal::derive(&SEAL_BYTES));
-    let (receiver_url, captured) =
-        destination_receiver(Arc::new(AtomicU16::new(503)), None).await;
+    let (receiver_url, captured) = destination_receiver(Arc::new(AtomicU16::new(503)), None).await;
     let hooks = public_dns_hooks(Some(receiver_url));
     let cfg =
         crate::notifications::config::configure_runtime_with(&|_| None, ORIGIN, None).unwrap();
@@ -2430,8 +2422,7 @@ async fn manual_retry_refuses_pending_and_suppressed_deliveries_with_409() {
 async fn send_time_ipv6_non_public_dns_rebinding_is_blocked() {
     let pool = pool().await;
     let seal = Arc::new(NotificationSeal::derive(&SEAL_BYTES));
-    let (receiver_url, captured) =
-        destination_receiver(Arc::new(AtomicU16::new(204)), None).await;
+    let (receiver_url, captured) = destination_receiver(Arc::new(AtomicU16::new(204)), None).await;
     let save_app = app_with_destinations(
         &pool,
         None,
@@ -2462,7 +2453,10 @@ async fn send_time_ipv6_non_public_dns_rebinding_is_blocked() {
         .unwrap();
 
     let cfg = config(None, None);
-    for (tag, ipv6) in [("ula", "fc00::1"), ("mapped-meta", "::ffff:169.254.169.254")] {
+    for (tag, ipv6) in [
+        ("ula", "fc00::1"),
+        ("mapped-meta", "::ffff:169.254.169.254"),
+    ] {
         let delivery_id: i64 = sqlx::query_scalar(
             "INSERT INTO notification_deliveries
                  (workspace_id, event, channel, destination_id, destination_name_snapshot,
@@ -2601,15 +2595,9 @@ async fn two_workers_claiming_workspace_destination_deliveries_send_each_once() 
         let workspace = workspace.clone();
         let hooks = hooks.clone();
         async move {
-            worker::deliver_due_with_hooks(
-                &pool,
-                &cfg,
-                Some(&seal),
-                Some(&workspace),
-                Some(&hooks),
-            )
-            .await
-            .unwrap()
+            worker::deliver_due_with_hooks(&pool, &cfg, Some(&seal), Some(&workspace), Some(&hooks))
+                .await
+                .unwrap()
         }
     });
 
@@ -2617,15 +2605,10 @@ async fn two_workers_claiming_workspace_destination_deliveries_send_each_once() 
     let held_delivery_id = reached_rx.await.unwrap();
     assert!(expected_ids.contains(&held_delivery_id));
 
-    let attempted_b = worker::deliver_due_with_hooks(
-        &pool,
-        &cfg,
-        Some(&seal),
-        Some(&workspace),
-        Some(&hooks),
-    )
-    .await
-    .unwrap();
+    let attempted_b =
+        worker::deliver_due_with_hooks(&pool, &cfg, Some(&seal), Some(&workspace), Some(&hooks))
+            .await
+            .unwrap();
     release.notify_one();
     let attempted_a = worker_a.await.unwrap();
 
@@ -2648,5 +2631,8 @@ async fn two_workers_claiming_workspace_destination_deliveries_send_each_once() 
     .await
     .unwrap();
     assert_eq!(rows.len(), 4);
-    assert!(rows.iter().all(|(status, attempts)| status == "sent" && *attempts == 1));
+    assert!(
+        rows.iter()
+            .all(|(status, attempts)| status == "sent" && *attempts == 1)
+    );
 }

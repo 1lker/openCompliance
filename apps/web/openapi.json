@@ -39887,6 +39887,7 @@
         "tags": [
           "notifications::routes"
         ],
+        "description": "Creates a workspace Slack Incoming Webhook, Microsoft Teams Workflows (Adaptive Card v1.4), or signed custom HTTPS webhook destination. Custom webhooks return a one-time `whsec_` signing secret; receivers verify `X-Open-Compliance-Signature: v1=<hex>` (HMAC-SHA256 over `<X-Open-Compliance-Timestamp>.<body>`) in constant time, reject timestamps outside a receiver-chosen replay window, and deduplicate by `X-Open-Compliance-Delivery` (paired with `X-Open-Compliance-Event`).",
         "operationId": "createNotificationDestination",
         "requestBody": {
           "content": {
@@ -40160,6 +40161,7 @@
         "tags": [
           "notifications::routes"
         ],
+        "description": "Replaces a custom webhook destination's signing secret with immediate cutover (no dual-signature overlap window) and returns the new `whsec_` secret once. Subsequent deliveries sign exclusively with the new secret using `X-Open-Compliance-Timestamp`, `X-Open-Compliance-Signature: v1=<hex>` (HMAC-SHA256 over `<timestamp>.<body>`, compared in constant time), `X-Open-Compliance-Delivery`, and `X-Open-Compliance-Event`; receivers enforce a receiver-chosen replay window and deduplicate by delivery ID.",
         "operationId": "rotateNotificationDestinationSecret",
         "parameters": [
           {
@@ -77849,7 +77851,7 @@
               "string",
               "null"
             ],
-            "description": "One-time HMAC-SHA256 signing secret for custom `webhook` destinations (`null` for Slack\nand Microsoft Teams). Returned once on creation and never again."
+            "description": "One-time `whsec_`-prefixed HMAC-SHA256 signing secret for custom `webhook` destinations\n(`null` for Slack and Microsoft Teams). Returned once on creation and never again.\nReceivers verify `X-Open-Compliance-Signature: v1=<hex>` (HMAC-SHA256 over\n`<X-Open-Compliance-Timestamp>.<raw body>`) in constant time, reject timestamps outside a\nreceiver-chosen replay window, and deduplicate by `X-Open-Compliance-Delivery` (paired with\n`X-Open-Compliance-Event`)."
           }
         }
       },
@@ -112276,7 +112278,7 @@
           },
           "health": {
             "type": "string",
-            "description": "`paused` when disabled, `delivery_failed` when the newest attempted message failed,\n`needs_attention` when it is still retrying, otherwise `connected`."
+            "description": "`paused` when disabled, `delivery_failed` when the newest attempted message failed or was\nblocked by the outbound address guard (`blocked_destination`), `needs_attention` when it is\nstill retrying, otherwise `connected`."
           },
           "id": {
             "type": "string"
@@ -112308,7 +112310,7 @@
           },
           "targetHint": {
             "type": "string",
-            "description": "Redacted target string safe to display in Settings."
+            "description": "Redacted host hint safe to display in Settings; never contains full URLs, paths, query\ntokens, or credentials."
           },
           "updatedAt": {
             "type": "string",
@@ -132105,7 +132107,7 @@
           },
           "signingSecret": {
             "type": "string",
-            "description": "Replacement HMAC-SHA256 signing secret taking effect immediately. Returned once and never\nagain."
+            "description": "Replacement `whsec_`-prefixed HMAC-SHA256 signing secret taking effect immediately\n(immediate cutover with no dual-signature overlap). Returned once and never again.\nReceivers verify `X-Open-Compliance-Signature: v1=<hex>` (HMAC-SHA256 over\n`<X-Open-Compliance-Timestamp>.<raw body>`) in constant time, reject timestamps outside a\nreceiver-chosen replay window, and deduplicate by `X-Open-Compliance-Delivery` (paired with\n`X-Open-Compliance-Event`)."
           }
         }
       },
