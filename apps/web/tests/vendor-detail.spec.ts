@@ -788,9 +788,9 @@ test("reopen vendor dialog requires a reason, keeps consequence copy above error
     change: "ended",
     revision: 6,
   };
-  const reopenedVendor = {
+  const reopenedVendor: Vendor = {
     ...activeVendor,
-    status: "proposed" as const,
+    status: "proposed",
     endedOn: null,
     dataDisposition: null,
     dispositionConfirmation: null,
@@ -799,10 +799,10 @@ test("reopen vendor dialog requires a reason, keeps consequence copy above error
     approvedBy: null,
     approvalConditions: null,
     nextReviewOn: null,
-    change: "reopened" as const,
+    change: "reopened",
     revision: 7,
     reopenReason: "Contract renewed for 2027.",
-  } as Vendor;
+  };
 
   let current: Vendor = endedVendor;
   let revisions: Vendor[] = [endedVendor, activeVendor];

@@ -57355,7 +57355,7 @@
             }
           },
           "201": {
-            "description": "Ended vendor reopened as proposed; its history and tier stay",
+            "description": "Ended vendor reopened as proposed with its recorded reason; its history and tier stay",
             "content": {
               "application/json": {
                 "schema": {
@@ -57365,7 +57365,7 @@
             }
           },
           "400": {
-            "description": "Invalid request",
+            "description": "Invalid request or missing reason",
             "content": {
               "application/json": {
                 "schema": {
@@ -126476,6 +126476,18 @@
         "allOf": [
           {
             "$ref": "#/components/schemas/VendorRevisionBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "reason"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string",
+                "description": "Why the ended vendor is being reopened, up to 2,000 characters."
+              }
+            }
           }
         ]
       },
@@ -128565,7 +128577,7 @@
           },
           "findingTitle": {
             "type": "string",
-            "description": "Concise finding title (up to 80 characters) prefilled when this question triggers a finding."
+            "description": "Concise finding title prefilled when this question triggers a finding."
           },
           "findingTrigger": {
             "type": "string"
@@ -139446,6 +139458,13 @@
           },
           "processingRole": {
             "$ref": "#/components/schemas/ProcessingRole"
+          },
+          "reopenReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why an ended vendor was reopened, recorded on `reopened` revisions only."
           },
           "reviewState": {
             "$ref": "#/components/schemas/ReviewState"

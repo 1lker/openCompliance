@@ -26903,7 +26903,10 @@ export interface components {
             reason: string;
             workspaceId: string;
         };
-        ReopenVendor: components["schemas"]["VendorRevisionBinding"];
+        ReopenVendor: components["schemas"]["VendorRevisionBinding"] & {
+            /** @description Why the ended vendor is being reopened, up to 2,000 characters. */
+            reason: string;
+        };
         /** @description Request body for `POST /api/vulnerabilities/{id}/reopen`. */
         ReopenVulnerability: {
             memberId: string;
@@ -27516,7 +27519,7 @@ export interface components {
             conditionalOn: null | components["schemas"]["QuestionCondition"];
             domain: string;
             evidenceExpected: string;
-            /** @description Concise finding title (up to 80 characters) prefilled when this question triggers a finding. */
+            /** @description Concise finding title prefilled when this question triggers a finding. */
             findingTitle?: string;
             findingTrigger: string;
             frameworkRequirements: {
@@ -30619,6 +30622,8 @@ export interface components {
             owner: components["schemas"]["PersonRef"];
             ownerMemberId: string;
             processingRole: components["schemas"]["ProcessingRole"];
+            /** @description Why an ended vendor was reopened, recorded on `reopened` revisions only. */
+            reopenReason?: string | null;
             reviewState: components["schemas"]["ReviewState"];
             /** Format: date-time */
             revisedAt: string;
@@ -77340,7 +77345,7 @@ export interface operations {
                     "application/json": components["schemas"]["VendorResponse"];
                 };
             };
-            /** @description Ended vendor reopened as proposed; its history and tier stay */
+            /** @description Ended vendor reopened as proposed with its recorded reason; its history and tier stay */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -77349,7 +77354,7 @@ export interface operations {
                     "application/json": components["schemas"]["VendorResponse"];
                 };
             };
-            /** @description Invalid request */
+            /** @description Invalid request or missing reason */
             400: {
                 headers: {
                     [name: string]: unknown;
