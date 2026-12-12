@@ -50,7 +50,7 @@ export default function StatementPeek({
   onNext?: () => void;
   hasNavigation?: boolean;
   onOpenRecord: (id: string) => void;
-  onOpenControl?: (entry: StatementEntry, statementTitle: string) => void;
+  onOpenControl?: (entry: StatementEntry, statement: Statement) => void;
   onAccessChange: (error?: ApiError) => void;
   onScopeError: (failure: unknown) => void;
   recordHref?: (id: string) => string;
@@ -170,7 +170,7 @@ export default function StatementPeek({
                             onClick={!isNarrow && onOpenControl ? (event) => {
                               if (!isPlainLeftClick(event)) return;
                               event.preventDefault();
-                              onOpenControl(entry, statement.title);
+                              onOpenControl(entry, statement);
                             } : undefined}
                           >
                             {entry.controlTitle}

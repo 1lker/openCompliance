@@ -353,7 +353,6 @@ export default function StatementControlCatalog({
                 options={selectedOptions}
                 value={editingEntry.control.id}
                 hasSearch
-                isOptional
                 isDisabled={disabled}
                 onChange={(value) => onSelectEditing(value)}
               />

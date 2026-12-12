@@ -6,6 +6,7 @@ import { Pagination } from "@astryxdesign/core/Pagination";
 import { Text } from "@astryxdesign/core/Text";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import ControlPeekById from "../controls/ControlPeekById";
 import { controlRecordHref } from "../controls/links";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { DateText } from "../ui/DateText";
@@ -20,7 +21,6 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 import { useStatementDetail } from "./queries";
 import { statementListHref, withStatementPeek } from "./route";
 import StatementControlList from "./StatementControlList";
-import StatementControlPeek from "./StatementControlPeek";
 import StatementExportAction from "./StatementExportAction";
 import type { Statement, StatementEntry } from "./transport";
 
@@ -189,7 +189,7 @@ export default function StatementDetail({
       } : null}
     >
       {(active) => (
-        <StatementControlPeek
+        <ControlPeekById
           access={access}
           controlId={active.controlId}
           revision={active.revision}

@@ -7,6 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
+import ControlPeekById from "../controls/ControlPeekById";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { ApiError } from "../shared/apiError";
 import { TITLE_MAX } from "../shared/limits";
@@ -34,7 +35,6 @@ import {
   statementPeekSearch,
   withStatementPeek,
 } from "./route";
-import StatementControlPeek from "./StatementControlPeek";
 import StatementDetail from "./StatementDetail";
 import StatementForm from "./StatementForm";
 import StatementPeek from "./StatementPeek";
@@ -126,16 +126,30 @@ export default function ApplicabilityStatements({
   const [controlPeekContext, setControlPeekContext] = useState<{
     controlId: string;
     revision: number;
+    statementId: string;
     statementTitle: string;
   } | null>(null);
   const toast = useActionToast();
   const pending = useRef(false);
   const requests = useRef(new Map<string, string>());
   const lastCommittedQueryRef = useRef(urlQuery);
+  const activeControlPeekId =
+    route.kind === "list" && !formOpen && route.peek?.kind === "control" ? route.peek.id : null;
+  const prevControlPeekIdRef = useRef<string | null>(activeControlPeekId);
 
   const searchInputRef = useCallback((input: HTMLInputElement | null) => {
     if (input) input.maxLength = TITLE_MAX;
   }, []);
+
+  useEffect(() => {
+    const previous = prevControlPeekIdRef.current;
+    prevControlPeekIdRef.current = activeControlPeekId;
+    if (previous !== null && previous !== activeControlPeekId) {
+      setControlPeekContext((current) =>
+        current && current.controlId !== activeControlPeekId ? null : current,
+      );
+    }
+  }, [activeControlPeekId]);
 
   useEffect(() => {
     if (urlQuery !== lastCommittedQueryRef.current) {
@@ -254,11 +268,12 @@ export default function ApplicabilityStatements({
     onNavigateSearch(peekSearchWithQuery(id, committedQuery), { replace: Boolean(routePeek), settled: true });
   }
 
-  function openControlFromPeek(entry: StatementEntry, statementTitle: string) {
+  function openControlFromPeek(entry: StatementEntry, statement: Statement) {
     setControlPeekContext({
       controlId: entry.controlId,
       revision: entry.controlRevision,
-      statementTitle,
+      statementId: statement.id,
+      statementTitle: statement.title,
     });
     onNavigateSearch(controlPeekSearchWithQuery(entry.controlId, committedQuery), { replace: true, settled: true });
   }
@@ -323,7 +338,11 @@ export default function ApplicabilityStatements({
       ? `Showing ${items.length} ${items.length === 1 ? "statement" : "statements"}`
       : `${items.length} ${items.length === 1 ? "statement" : "statements"}`;
   const activePeek = !formOpen ? routePeek : null;
+  const activeControlContext = activePeek?.kind === "control" && controlPeekContext?.controlId === activePeek.id
+    ? controlPeekContext
+    : null;
   const peekId = activePeek?.kind === "statement" ? activePeek.id : null;
+  const currentStatementId = peekId ?? activeControlContext?.statementId ?? null;
   const peekInitial = peekId ? register.findCached(peekId) : undefined;
   const peekIndex = peekId ? visibleItems.findIndex((item) => item.id === peekId) : -1;
   const previousId = peekIndex > 0 ? visibleItems[peekIndex - 1]?.id : undefined;
@@ -339,7 +358,7 @@ export default function ApplicabilityStatements({
           <Link
             href={routes.pageHref(statement.id)}
             hasUnderline
-            aria-current={peekId === statement.id ? "true" : undefined}
+            aria-current={currentStatementId === statement.id ? "true" : undefined}
             onClick={(event) => {
               if (!isPlainLeftClick(event)) return;
               event.preventDefault();
@@ -369,7 +388,7 @@ export default function ApplicabilityStatements({
         <Link
           href={peekHrefWithQuery(statement.id, committedQuery)}
           hasUnderline
-          aria-current={peekId === statement.id ? "true" : undefined}
+          aria-current={currentStatementId === statement.id ? "true" : undefined}
           onClick={(event) => {
             if (!isPlainLeftClick(event)) return;
             event.preventDefault();
@@ -424,10 +443,8 @@ export default function ApplicabilityStatements({
             ? {
               kind: "control" as const,
               controlId: activePeek.id,
-              revision: controlPeekContext?.controlId === activePeek.id ? controlPeekContext.revision : undefined,
-              originLabel: controlPeekContext?.controlId === activePeek.id
-                ? controlPeekContext.statementTitle
-                : resolvedTitle,
+              revision: activeControlContext?.revision,
+              originLabel: activeControlContext?.statementTitle ?? resolvedTitle,
             }
             : null}
       >
@@ -448,7 +465,7 @@ export default function ApplicabilityStatements({
               onScopeError={register.rejectScope}
             />
           ) : (
-            <StatementControlPeek
+            <ControlPeekById
               access={access}
               controlId={active.controlId}
               revision={active.revision}

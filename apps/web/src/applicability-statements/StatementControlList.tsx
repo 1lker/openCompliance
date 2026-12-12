@@ -2,6 +2,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import type { MouseEvent, ReactNode } from "react";
+import { useIsNarrow } from "../ui/breakpoints";
 import { InlineFact, InlineFacts, ItemLines, RegisterTable, TightStack } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { WrittenText } from "../ui/WrittenText";
@@ -59,7 +60,9 @@ export default function StatementControlList({
   activeControlId?: string | null;
   originLabel?: string;
 }) {
-  function renderControlTitle(entry: StatementEntry, usePeek: boolean) {
+  const usePeek = !useIsNarrow();
+
+  function renderControlTitle(entry: StatementEntry) {
     if (!controlHref) {
       return <Text weight="semibold">{entry.controlTitle}</Text>;
     }
@@ -88,7 +91,7 @@ export default function StatementControlList({
       const rationaleText = [entry.rationale, entry.controlApplicabilityRationale].filter(Boolean).join(" — ");
       return (
         <ItemLines
-          lead={renderControlTitle(entry, false)}
+          lead={renderControlTitle(entry)}
           supporting={(
             <InlineFacts>
               <InlineFact>Revision {entry.controlRevision}</InlineFact>
@@ -113,7 +116,7 @@ export default function StatementControlList({
       width: proportional(2),
       renderCell: (entry) => (
         <TightStack>
-          {renderControlTitle(entry, true)}
+          {renderControlTitle(entry)}
           <Text type="supporting" color="secondary">Revision {entry.controlRevision}</Text>
           <WrittenText type="supporting" color="secondary">{entry.controlScope}</WrittenText>
         </TightStack>

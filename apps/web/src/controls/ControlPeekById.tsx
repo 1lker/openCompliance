@@ -1,19 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
 import { ApiError, type WorkspaceAccess } from "../api";
-import ControlPeek from "../controls/ControlPeek";
-import { ControlScopeError, listControlRevisions } from "../controls/transport";
-import { controlRegisterKeys, type PeekedControlState } from "../controls/useControlRegister";
 import { isProgramRecordId } from "../program-scope/transport";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
+import ControlPeek from "./ControlPeek";
+import type { ControlTab } from "./links";
+import { ControlScopeError, listControlRevisions } from "./transport";
+import { controlRegisterKeys, type PeekedControlState } from "./useControlRegister";
 
 /**
- * Loads one pinned control by ID and renders the shared `ControlPeek` over an applicability
- * statement list or detail page (DESIGN.md 1.2 & 1.3).
+ * Loads one control by ID through `controlRegisterKeys.peek` and renders the shared `ControlPeek`
+ * for cross-area callers such as My work and applicability statements (DESIGN.md 1.2 & 1.3).
  */
-export default function StatementControlPeek({
+export default function ControlPeekById({
   access,
   controlId,
+  tab,
   revision,
   originLabel,
   focusKey,
@@ -24,6 +26,7 @@ export default function StatementControlPeek({
 }: {
   access: WorkspaceAccess;
   controlId: string;
+  tab?: ControlTab;
   revision?: number;
   originLabel?: string;
   focusKey?: string | null;
@@ -78,6 +81,7 @@ export default function StatementControlPeek({
     <ControlPeek
       access={access}
       peek={peekState}
+      tab={tab}
       revision={revision}
       originLabel={originLabel}
       focusKey={focusKey}
