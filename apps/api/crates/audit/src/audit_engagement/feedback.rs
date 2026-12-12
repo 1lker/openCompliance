@@ -399,6 +399,13 @@ async fn emit_feedback_notification(
             FollowUpTurnState::WaitingOnOperator,
         ),
         AuditFeedbackKind::Response => {
+            if !matches!(
+                engagement.state,
+                team::EngagementState::Released | team::EngagementState::InReview
+            ) || engagement.active_reviewers <= 0
+            {
+                return Ok(());
+            }
             let parent = follow_up_id
                 .map(|value| value.to_string())
                 .unwrap_or_else(|| stored.id.clone());

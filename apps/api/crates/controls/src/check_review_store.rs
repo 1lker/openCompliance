@@ -9,7 +9,8 @@ pub use crate::connector_contract::exception_coverage::revision_digest;
 use crate::{
     ErrorCode,
     access::{self, Member, Role},
-    capabilities::Capability,
+    capabilities::{Capability, Preset},
+    checks::{self, reviewer_guard::ReviewerCheckAccess},
     notification_events::{
         self, NewNotificationEvent, NotificationEventKind, NotificationTarget, RecipientScope,
     },
@@ -758,34 +759,51 @@ async fn check_reply_recipient_scope(
     digest: &str,
     requested_by_member_id: &str,
 ) -> Result<Option<RecipientScope>, sqlx::Error> {
-    let engagements: Vec<String> = sqlx::query_scalar(
-        "SELECT DISTINCT e.id
-         FROM audit_engagement_checks c
-         JOIN audit_engagements e
-           ON (e.workspace_id, e.id) = (c.workspace_id, c.engagement_id)
-         JOIN audit_engagement_reviewers r
-           ON (r.workspace_id, r.engagement_id) = (e.workspace_id, e.id)
-         WHERE c.workspace_id = $1
-           AND c.check_id = $2
-           AND c.evidence_revision_digest = $3
-           AND c.withdrawn_at IS NULL
-           AND r.member_id = $4
-           AND r.removed_at IS NULL
-           AND e.released_at IS NOT NULL
-           AND e.revoked_at IS NULL
-           AND e.completed_at IS NULL
-           AND (
-               e.access_starts_on IS NULL
-               OR (now() AT TIME ZONE 'UTC')::date BETWEEN e.access_starts_on AND e.access_ends_on
-           )
-         ORDER BY e.id ASC",
+    let member_row: Option<(Role, Vec<Preset>)> = sqlx::query_as(
+        "SELECT role, presets FROM workspace_members
+         WHERE workspace_id = $1 AND member_id = $2",
     )
     .bind(workspace)
-    .bind(check_id)
-    .bind(digest)
     .bind(requested_by_member_id)
-    .fetch_all(&mut **tx)
+    .fetch_optional(&mut **tx)
     .await?;
+    let Some((role, presets)) = member_row else {
+        return Ok(None);
+    };
+    let reviewer = Member::new(workspace, requested_by_member_id, role, &presets);
+    if !reviewer.is_reviewer() {
+        return Ok(None);
+    }
+
+    let ReviewerCheckAccess::Allowed {
+        has_review_grant,
+        selections,
+    } = checks::reviewer_guard::evaluate_reviewer_check_access(
+        tx,
+        workspace,
+        requested_by_member_id,
+        check_id,
+    )
+    .await?
+    else {
+        return Ok(None);
+    };
+    if !checks::in_scope(tx, &reviewer, check_id).await? {
+        return Ok(None);
+    }
+
+    let mut engagements: Vec<String> = selections
+        .iter()
+        .filter(|row| {
+            row.evidence_revision_digest == digest
+                && row.is_open_and_active
+                && !row.withdrawn
+                && !row.restricted
+        })
+        .map(|row| row.engagement_id.clone())
+        .collect();
+    engagements.sort();
+    engagements.dedup();
 
     if engagements.len() == 1 {
         return Ok(engagements
@@ -797,9 +815,12 @@ async fn check_reply_recipient_scope(
         let reviewers: Vec<String> = sqlx::query_scalar(
             "SELECT DISTINCT r.member_id
              FROM audit_engagement_reviewers r
+             JOIN workspace_members m
+               ON (m.workspace_id, m.member_id) = (r.workspace_id, r.member_id)
              WHERE r.workspace_id = $1
                AND r.engagement_id = ANY($2)
                AND r.removed_at IS NULL
+               AND m.role = 'reviewer'
              ORDER BY r.member_id ASC",
         )
         .bind(workspace)
@@ -809,23 +830,16 @@ async fn check_reply_recipient_scope(
         return Ok((!reviewers.is_empty()).then_some(RecipientScope::members(reviewers)));
     }
 
-    let granted: bool = sqlx::query_scalar(
-        "SELECT EXISTS (
-             SELECT 1 FROM review_grants g
-             JOIN workspace_members m
-               ON (m.workspace_id, m.member_id) = (g.workspace_id, g.member_id)
-             WHERE g.workspace_id = $1
-               AND g.check_id = $2
-               AND g.member_id = $3
-               AND m.role = 'reviewer'
-         )",
-    )
-    .bind(workspace)
-    .bind(check_id)
-    .bind(requested_by_member_id)
-    .fetch_one(&mut **tx)
-    .await?;
-    Ok(granted.then(|| RecipientScope::members([requested_by_member_id])))
+    let revision_blocked = selections.iter().any(|row| {
+        row.evidence_revision_digest == digest
+            && (row.withdrawn
+                || row.restricted
+                || (!row.is_open_and_active && !row.is_future_scheduled))
+    });
+    if !has_review_grant || revision_blocked {
+        return Ok(None);
+    }
+    Ok(Some(RecipientScope::members([requested_by_member_id])))
 }
 
 async fn emit_follow_up_notification(
@@ -836,7 +850,6 @@ async fn emit_follow_up_notification(
     digest: &str,
     outbox: FollowUpOutbox,
 ) -> Result<(), sqlx::Error> {
-    let title = check_title(tx, workspace, check_id, digest).await?;
     let mut payload = Map::new();
     payload.insert("checkId".to_owned(), json!(check_id));
     payload.insert("evidenceRevisionDigest".to_owned(), json!(digest));
@@ -882,6 +895,8 @@ async fn emit_follow_up_notification(
             FollowUpTurnState::Resolved,
         ),
     };
+
+    let title = check_title(tx, workspace, check_id, digest).await?;
 
     let follow_up_id_text = follow_up_id.to_string();
     payload.insert("followUpId".to_owned(), json!(follow_up_id_text));

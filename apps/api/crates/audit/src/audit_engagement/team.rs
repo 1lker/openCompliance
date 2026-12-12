@@ -272,7 +272,13 @@ pub(crate) async fn add_reviewer(
             AuditTarget::TeamRecord(&engagement.id, member),
         )
         .await?;
-        if !was_active && actor.workspace_id != access::DEMO_WORKSPACE {
+        if !was_active
+            && engagement.released_at.is_some()
+            && engagement.revoked_at.is_none()
+            && engagement.completed_at.is_none()
+            && engagement.state != EngagementState::AccessEnded
+            && actor.workspace_id != access::DEMO_WORKSPACE
+        {
             emit_reviewer_invited_notification(tx, actor, engagement, member, lead, audit_event_id)
                 .await?;
         }
@@ -695,7 +701,7 @@ pub async fn release(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
-    event(
+    let release_event_id = event_returning_id(
         &mut tx,
         &member,
         "audit_engagement_released",
@@ -703,8 +709,50 @@ pub async fn release(
     )
     .await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    if member.workspace_id != access::DEMO_WORKSPACE
+        && engagement.state != EngagementState::AccessEnded
+    {
+        emit_release_invites(&mut tx, &member, &engagement, release_event_id).await?;
+    }
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(engagement))
+}
+
+async fn emit_release_invites(
+    tx: &mut Transaction<'_, Postgres>,
+    actor: &Member,
+    engagement: &AuditEngagement,
+    release_event_id: i64,
+) -> Result<(), AppError> {
+    let active: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT r.member_id, r.lead
+         FROM audit_engagement_reviewers r
+         JOIN workspace_members m
+           ON (m.workspace_id, m.member_id) = (r.workspace_id, r.member_id)
+         WHERE r.workspace_id = $1
+           AND r.engagement_id = $2
+           AND r.removed_at IS NULL
+           AND m.role = 'reviewer'
+         ORDER BY r.member_id ASC",
+    )
+    .bind(&actor.workspace_id)
+    .bind(&engagement.id)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    for (reviewer_member_id, lead) in active {
+        emit_reviewer_invited_notification(
+            tx,
+            actor,
+            engagement,
+            &reviewer_member_id,
+            lead,
+            release_event_id,
+        )
+        .await?;
+    }
+    Ok(())
 }
 
 #[utoipa::path(
