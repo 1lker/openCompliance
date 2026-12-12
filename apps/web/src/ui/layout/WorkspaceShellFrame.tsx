@@ -21,6 +21,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useIsCompact } from "../breakpoints";
 import type { NavIcon } from "../../workspace-nav";
+import { RailItemIcon } from "../nav-icons";
 import { RailInnerSidebarProvider, useRailInnerSidebarState } from "./RailInnerSidebarContext";
 import "../shell.css";
 
@@ -664,7 +665,7 @@ export function WorkspaceShellFrame({
                       key={pinnedFooterNav.key}
                       label={pinnedFooterNav.label}
                       href={pinnedFooterNav.href}
-                      icon={pinnedFooterNav.icon}
+                      icon={<RailItemIcon icon={pinnedFooterNav.icon} isSelected={pinnedFooterNav.isSelected} />}
                       isSelected={pinnedFooterNav.isSelected}
                       className="workspace-sidebar-link"
                       onClick={onNavigate}
@@ -688,7 +689,7 @@ export function WorkspaceShellFrame({
                 key={link.href}
                 label={link.label}
                 href={link.href}
-                icon={link.icon}
+                icon={<RailItemIcon icon={link.icon} isSelected={link.isSelected} />}
                 isSelected={link.isSelected}
                 className="workspace-sidebar-link"
                 onClick={onNavigate}
@@ -712,7 +713,7 @@ export function WorkspaceShellFrame({
                     key={item.key}
                     label={item.label}
                     href={item.href}
-                    icon={item.icon}
+                    icon={<RailItemIcon icon={item.icon} isSelected={item.isSelected} />}
                     isSelected={item.isSelected}
                     className="workspace-sidebar-link"
                     onClick={onNavigate}
