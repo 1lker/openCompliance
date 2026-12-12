@@ -38,9 +38,9 @@ function CountText({ count, total, noun }: { count: number; total: number; noun:
 
 type ResultCount = { result: CheckStatus; count: number };
 
-/** A result worth stopping for is a badge only while its count is above zero; every other result is its word. */
+/** Check results render through `CheckResultBadge` while their count is above zero; zero counts stay plain words. */
 function ResultLabel({ result, count }: ResultCount) {
-  if (count > 0 && (result === "failed" || result === "insufficient_evidence")) return <CheckResultBadge result={result} />;
+  if (count > 0) return <CheckResultBadge result={result} />;
   return <Text color="secondary">{resultWords[result]}</Text>;
 }
 

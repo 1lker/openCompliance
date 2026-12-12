@@ -341,11 +341,22 @@ export default function ChangeRegisterView({
       header: "Change",
       width: proportional(1),
       renderCell: (record) => {
-        const href = changeRecordHref(record.id, "overview", registerFilters);
+        const href = narrow
+          ? changeRecordHref(record.id, "overview", registerFilters)
+          : changePeekHref(route, record.id);
         const requester = record.requester ? personName(record.requester) : UNKNOWN_MEMBER_LABEL;
         return (
           <ItemLines>
-            <Link href={href} color="inherit" aria-current={route.peekId === record.id ? "true" : undefined}>
+            <Link
+              href={href}
+              color="inherit"
+              aria-current={route.peekId === record.id ? "true" : undefined}
+              onClick={narrow ? undefined : (event) => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                event.preventDefault();
+                openPeek(record.id, route.peekId !== null);
+              }}
+            >
               {record.title}
             </Link>
             <InlineFacts>
@@ -396,7 +407,7 @@ export default function ChangeRegisterView({
           const requester = record.requester ? personName(record.requester) : UNKNOWN_MEMBER_LABEL;
           return renderChangeLinkCell(
             record,
-            `Change #${record.id} · ${CHANGE_TYPE_LABELS[record.changeType]} · ${requester} · ${CHANGE_SOURCE_LABELS[record.source]}`,
+            `Change #${record.id}\u00a0· ${CHANGE_TYPE_LABELS[record.changeType]}\u00a0· ${requester}\u00a0· ${CHANGE_SOURCE_LABELS[record.source]}`,
           );
         },
       },
@@ -420,7 +431,7 @@ export default function ChangeRegisterView({
         width: proportional(2.3, { minWidth: 0 }),
         renderCell: (record) => renderChangeLinkCell(
           record,
-          `Change #${record.id} · ${CHANGE_TYPE_LABELS[record.changeType]} · ${record.systemName ?? CHANGE_CATEGORY_SHORT_LABELS[record.category]} · ${CHANGE_SOURCE_LABELS[record.source]}`,
+          `Change #${record.id}\u00a0· ${CHANGE_TYPE_LABELS[record.changeType]}\u00a0· ${record.systemName ?? CHANGE_CATEGORY_SHORT_LABELS[record.category]}\u00a0· ${CHANGE_SOURCE_LABELS[record.source]}`,
         ),
       },
       {

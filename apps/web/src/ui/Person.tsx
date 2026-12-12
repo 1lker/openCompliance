@@ -141,6 +141,13 @@ function InlinePersonText({
   );
 }
 
+const PLAIN_EMPTY_PERSON_LABELS = new Set<string>([
+  "Not set",
+  "Not available",
+  UNKNOWN_MEMBER_LABEL,
+  "Former member",
+]);
+
 /**
  * A person is always a name. The ID is secondary text, shown where people can
  * share a name (`showId`) or have none, and it never becomes the label. `null`
@@ -172,6 +179,13 @@ export function Person({
   size?: "body" | "supporting";
 }) {
   if (!person) {
+    if (PLAIN_EMPTY_PERSON_LABELS.has(emptyLabel)) {
+      return (
+        <HStack vAlign="center" className="oc-person">
+          <Text type={size} color="secondary">{emptyLabel}</Text>
+        </HStack>
+      );
+    }
     return (
       <HStack vAlign="center" className="oc-person">
         <StatusMark form="attention" label={emptyLabel} size={size} />

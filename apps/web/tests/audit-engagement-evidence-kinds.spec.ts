@@ -1484,11 +1484,21 @@ test("Overview keeps lifecycle states authoritative, counts missing document red
   // 5. Draft engagement with a document version missing redaction blocks readiness and links to Selected evidence.
   await page.goto("/?view=engagements&engagement=eng-draft-doc-redaction");
   await expect(overview).not.toContainText("Ready to release");
+  const missingRedactionItem = overview
+    .getByRole("list", { name: "Status and blockers" })
+    .getByRole("listitem")
+    .filter({ hasText: "1 document missing redacted derivative" });
+  await expect(missingRedactionItem.locator('[data-status-tone="warning"] .oc-status-badge')).toHaveCount(1);
   await overview.getByRole("link", { name: "1 document missing redacted derivative", exact: true }).click();
   await expect(page).toHaveURL(/section=evidence/);
 
   // 6. Governance-only waiting items link to Policies & scope rather than Selected evidence.
   await page.goto("/?view=engagements&engagement=eng-gov-waiting");
+  const waitingItem = overview
+    .getByRole("list", { name: "Status and blockers" })
+    .getByRole("listitem")
+    .filter({ hasText: "1 item waiting for review" });
+  await expect(waitingItem.locator('[data-status-tone="info"] .oc-status-badge')).toHaveCount(1);
   await overview.getByRole("link", { name: "1 item waiting for review", exact: true }).click();
   await expect(page).toHaveURL(/section=governance/);
 

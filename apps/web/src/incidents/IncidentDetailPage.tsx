@@ -415,7 +415,7 @@ function BreachAssessmentTab({
         ? <Text color="secondary">Redacted for audit review.</Text>
         : assessment.delayReason
           ? <WrittenText>{assessment.delayReason}</WrittenText>
-          : <StatusMark form="attention" label="Required when notified past 72 hours" />,
+          : <StatusMark form="attention" label="Required" detail="when notified past 72 hours" />,
     }] : []),
   ];
 
@@ -547,8 +547,8 @@ function BreachAssessmentTab({
               <ListItem
                 key={item.id}
                 label={art33Checked.has(item.id)
-                  ? <StatusMark form="done" label={label} detail={citation} />
-                  : <StatusMark form="plain" icon="oc:notRun" label={label} detail={citation} />}
+                  ? <StatusMark form="done" appearance="plain" label={label} detail={citation} />
+                  : <StatusMark form="plain" appearance="plain" icon="oc:notRun" label={label} detail={citation} />}
               />
             );
           })}
@@ -564,8 +564,8 @@ function BreachAssessmentTab({
               <ListItem
                 key={item.id}
                 label={art34Checked.has(item.id)
-                  ? <StatusMark form="done" label={label} detail={citation} />
-                  : <StatusMark form="plain" icon="oc:notRun" label={label} detail={citation} />}
+                  ? <StatusMark form="done" appearance="plain" label={label} detail={citation} />
+                  : <StatusMark form="plain" appearance="plain" icon="oc:notRun" label={label} detail={citation} />}
               />
             );
           })}

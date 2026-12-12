@@ -19,7 +19,7 @@ export function EvidenceRequestStateText({ state }: { state: EvidenceRequestStat
   const label = EVIDENCE_REQUEST_STATE_LABELS[state];
   switch (state) {
     case "collected":
-      return <StatusMark form="plain" icon="oc:evidenceCurrent" label={label} />;
+      return <StatusMark form="done" label={label} />;
     case "due_soon":
       return <StatusMark form="plain" icon="clock" label={label} />;
     case "overdue":

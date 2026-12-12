@@ -1230,6 +1230,7 @@ test("High-tier review requires a report or certificate, supports inline file up
 
   const rulesSection = main.getByRole("region", { name: "Triggered finding rules", exact: true });
   await expect(rulesSection.getByRole("listitem")).toHaveCount(2);
+  await expect(rulesSection.locator('[data-status-tone="warning"] .oc-status-badge')).toHaveCount(2);
   await expect(rulesSection).toContainText(findingTitleById("VRQ-GOV-02"));
   await expect(rulesSection).toContainText(findingTitleById("VRQ-GOV-04"));
   await expect(rulesSection).not.toContainText(/VRQ-/);

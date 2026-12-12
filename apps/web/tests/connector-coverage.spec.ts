@@ -236,7 +236,7 @@ test("a compliance manager reads each connector's tests and is offered no connec
   await expect(connectorRow(page, "GitHub")).toContainText("2 SOC 2");
   const notConnected = connectorRow(page, "Google Workspace").locator('[data-status-form="plain"]', { hasText: "Not connected" });
   await expect(notConnected).toBeVisible();
-  await expect(notConnected.locator("svg")).toHaveCount(0);
+  await expect(notConnected).toHaveAttribute("data-status-tone", "neutral");
   await expect(page.getByRole("link", { name: "Connectors", exact: true }).first()).toHaveAttribute("href", "/connectors/coverage");
 });
 
@@ -247,7 +247,7 @@ test("a connector that is not set up lists what it would test and says none of i
   const panel = page.getByRole("dialog", { name: "Google Workspace" });
   const health = panel.locator('[data-status-form="plain"]', { hasText: "Not connected" });
   await expect(health).toBeVisible();
-  await expect(health.locator("svg")).toHaveCount(0);
+  await expect(health).toHaveAttribute("data-status-tone", "neutral");
   await expect(panel.getByText("Not connected, so none of its tests has run yet.")).toBeVisible();
   await expect(panel).not.toContainText(COUNTED_TEST);
   await expect(panel.getByText("ART-32", { exact: true }).first()).toBeVisible();

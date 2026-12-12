@@ -476,7 +476,7 @@ export default function ConnectorTable({
   const health: TableColumn<ConnectorRow> = {
     key: "health",
     header: "Health",
-    width: pixel(layout === "wide" ? 165 : 150),
+    width: pixel(180),
     renderCell: (row) => <StateCell row={row} />,
   };
   const covers: TableColumn<ConnectorRow> = {
