@@ -180,7 +180,7 @@ test("filters the register by evidence type in the URL and keeps the filter on r
 
   await page.goBack();
   await expect(page.getByRole("link", { name: policy.title })).toBeVisible();
-  await revealRegisterFilter(page, "Evidence type");
+  await revealFilterCombobox(page, "Evidence type");
   await page.getByRole("button", { name: "Clear Evidence type" }).click();
   await expect(page).not.toHaveURL(/evidence=/);
   await expect(page.getByText(`${all.length} controls`, { exact: true })).toBeVisible();
@@ -298,7 +298,7 @@ test("filters the register by evidence state across every page and keeps the fil
   await expect(page.getByRole("link", { name: stale.title })).toBeVisible();
   expect(requests.at(-1)).toBeNull();
 
-  await (await revealRegisterFilter(page, "Evidence state")).click();
+  await (await revealFilterCombobox(page, "Evidence state")).click();
   await expect(page.getByRole("option")).toHaveText(["Current", "Due soon", "Stale", "Never provided"]);
   await page.getByRole("option", { name: "Stale", exact: true }).click();
   await expect(page).toHaveURL(/\/controls\?freshness=stale$/);
@@ -317,7 +317,7 @@ test("filters the register by evidence state across every page and keeps the fil
     .toHaveAttribute("href", "/controls?freshness=stale");
 
   await page.goto("/controls?freshness=stale");
-  await revealRegisterFilter(page, "Evidence state");
+  await revealFilterCombobox(page, "Evidence state");
   await page.getByRole("button", { name: "Clear Evidence state" }).click();
   await expect(page).toHaveURL(/\/controls$/);
   await expect(page.getByRole("link", { name: newer[0]!.title, exact: true })).toBeVisible();
@@ -501,7 +501,7 @@ test("keeps the review filter from My work through a revision, an evidence type 
   // Choosing an evidence type keeps the review filter.
   await page.goto("/controls?owner=priya-shah&review=overdue");
   await expect(page.getByText("1 control", { exact: true })).toBeVisible();
-  await (await revealRegisterFilter(page, "Evidence type")).click();
+  await (await revealFilterCombobox(page, "Evidence type")).click();
   await page.getByRole("option", { name: "Recurring evidence", exact: true }).click();
   await expect(page).toHaveURL(/[?&]evidence=periodic_manual(?:&|$)/);
   await expect(page).toHaveURL(/[?&]owner=priya-shah(?:&|$)/);

@@ -287,7 +287,11 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
   const endRef = useRef<HTMLDivElement>(null);
   const overflowBtnRef = useRef<HTMLDivElement>(null);
   const filterWidthsRef = useRef<number[]>([]);
-  const overflowBtnWidthRef = useRef<number>(INITIAL_OVERFLOW_BUTTON_WIDTH);
+  const overflowBtnWidthsRef = useRef<Record<number, number>>({
+    0: INITIAL_OVERFLOW_BUTTON_WIDTH,
+    1: INITIAL_OVERFLOW_BUTTON_WIDTH + 20,
+    2: INITIAL_OVERFLOW_BUTTON_WIDTH + 28,
+  });
 
   const manageOverflow = canManageOverflow && !isNarrowPane;
   const sig = filterSignature(filterItems);
@@ -297,7 +301,14 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
   const visibleFilters = filterItems.slice(0, effectiveVisibleCount);
   const overflowFilters = filterItems.slice(effectiveVisibleCount);
   const hasOverflowButton = overflowFilters.length > 0;
-  const activeOverflowCount = overflowFilters.reduce<number>((sum, item) => sum + countActiveValues(item), 0);
+  const filterActiveCounts = useMemo(
+    () => filterItems.map((item) => countActiveValues(item)),
+    [filterItems],
+  );
+  const activeOverflowCount = filterActiveCounts
+    .slice(effectiveVisibleCount)
+    .reduce<number>((sum, countForItem) => sum + countForItem, 0);
+  const overflowWidthTier = activeOverflowCount === 0 ? 0 : activeOverflowCount < 10 ? 1 : 2;
 
   useEffect(() => {
     if (overflowFilters.length === 0 && filtersOpen) {
@@ -350,7 +361,10 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
 
     if (overflowBtnRef.current) {
       const measuredBtn = Math.ceil(overflowBtnRef.current.getBoundingClientRect().width);
-      if (measuredBtn > 0) overflowBtnWidthRef.current = measuredBtn;
+      if (measuredBtn > 0) {
+        const prevTierWidth = overflowWidthTier > 0 ? (overflowBtnWidthsRef.current[overflowWidthTier - 1] ?? 0) : 0;
+        overflowBtnWidthsRef.current[overflowWidthTier] = Math.max(measuredBtn, prevTierWidth);
+      }
     }
 
     const endWidth = endRef.current ? Math.ceil(endRef.current.scrollWidth) : 0;
@@ -359,13 +373,22 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
     const trailingTotal = trailingWidths.reduce((sum, w) => sum + w, 0);
     const fixedControlCount = leadingWidths.length + trailingWidths.length;
 
+    const overflowTierFor = (shownFilters: number): number => {
+      let active = 0;
+      for (let i = shownFilters; i < filterActiveCounts.length; i += 1) {
+        active += filterActiveCounts[i] ?? 0;
+      }
+      return active === 0 ? 0 : active < 10 ? 1 : 2;
+    };
+
     const totalWidthFor = (shownFilters: number, hasOverflowBtn: boolean): number => {
       let width = leadingTotal + trailingTotal + endTotal;
       for (let i = 0; i < shownFilters; i += 1) {
         width += filterWidthsRef.current[i] ?? DEFAULT_FILTER_WIDTH;
       }
       if (hasOverflowBtn) {
-        width += overflowBtnWidthRef.current;
+        const tier = overflowTierFor(shownFilters);
+        width += overflowBtnWidthsRef.current[tier] ?? INITIAL_OVERFLOW_BUTTON_WIDTH;
       }
       const controlCount = fixedControlCount + shownFilters + (hasOverflowBtn ? 1 : 0);
       if (controlCount > 1) {
@@ -387,7 +410,7 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
     }
 
     setVisibleFilterCount((previous) => (previous === nextVisible ? previous : nextVisible));
-  }, [canManageOverflow, filterItems.length]);
+  }, [canManageOverflow, filterItems.length, filterActiveCounts, overflowWidthTier]);
 
   useLayoutEffect(() => {
     if (!canManageOverflow) {
@@ -407,7 +430,7 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
     count,
     endContent,
     hasOverflowButton,
-    activeOverflowCount,
+    overflowWidthTier,
     recomputeOverflow,
   ]);
 
@@ -475,7 +498,11 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
                   <div className="oc-filter-popover">
                     <VStack gap={3}>
                       {overflowFilters.map((filter, index) => (
-                        <Fragment key={isValidElement(filter) && filter.key != null ? filter.key : `overflow-${index}`}>
+                        <Fragment
+                          key={isValidElement(filter) && filter.key != null
+                            ? filter.key
+                            : `overflow-${effectiveVisibleCount + index}`}
+                        >
                           {enhancePopoverFilter(filter)}
                         </Fragment>
                       ))}

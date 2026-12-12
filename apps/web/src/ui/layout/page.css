@@ -37,6 +37,7 @@
 
 .oc-filter-overflow-trigger {
   font-weight: var(--font-weight-regular, 400);
+  font-variant-numeric: tabular-nums;
   color: var(--color-text-secondary);
 }
 

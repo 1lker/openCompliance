@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type {
@@ -220,7 +220,7 @@ test("FilterBar overflows excess desktop filters into a single-row Filters popov
   // 6. Clearing the overflowed filter restores all rows and resets the trigger to plain "Filters".
   await toolbar.getByRole("button", { name: "Filters (1)", exact: true }).click();
   const popover = page.getByRole("dialog", { name: "More filters", exact: true });
-  await popover.getByRole("button", { name: "Clear selection" }).click();
+  await popover.getByRole("button", { name: "Clear Evidence type" }).click();
   await expect(page.getByText("3 controls", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: automatedControl.title })).toBeVisible();
   await expect(toolbar.getByRole("button", { name: "Filters", exact: true })).toBeVisible();
