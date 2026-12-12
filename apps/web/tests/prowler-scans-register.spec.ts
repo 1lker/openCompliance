@@ -506,7 +506,7 @@ test("reads and updates Prowler import settings and respects account lock and 40
   await expect(drawer.getByRole("button", { name: "Save settings" })).toBeEnabled();
   await drawer.getByRole("button", { name: "Save settings" }).click();
   await expect(drawer.getByLabel("AWS account ID")).toHaveAttribute("aria-invalid", "true");
-  await expect(drawer.getByText("Enter a 12-digit AWS account ID.")).toBeVisible();
+  await expect(drawer.locator('[data-type="error"]').filter({ hasText: "Enter a 12-digit AWS account ID." })).toBeVisible();
   expect(sentPayloads).toHaveLength(0);
 
   await drawer.getByLabel("AWS account ID").fill("222233334444");
