@@ -301,28 +301,18 @@ export default function ControlFrameworkReferences({
       level={sectionLevel}
       headingId="framework-references-heading"
       actions={canManage ? (
-        canAdd ? (
-          <DropdownMenu
-            button={{
-              ref: mapButton,
-              label: "Add mapping",
-              variant: "secondary",
-              isDisabled: mappingBusy || mapOpen || vm.formOpen,
-            }}
-            alignment="end"
-          >
-            <DropdownMenuItem label="Map requirement" onClick={() => setMapOpen(true)} />
-            <DropdownMenuItem label="Add external reference" isDisabled={listBusy} onClick={vm.openForm} />
-          </DropdownMenu>
-        ) : (
-          <Button
-            ref={mapButton}
-            label="Map requirement"
-            variant="secondary"
-            isDisabled={mappingBusy || mapOpen || vm.formOpen}
-            onClick={() => setMapOpen(true)}
-          />
-        )
+        <DropdownMenu
+          button={{
+            ref: mapButton,
+            label: "Add mapping",
+            variant: "secondary",
+            isDisabled: mappingBusy || mapOpen || vm.formOpen,
+          }}
+          alignment="end"
+        >
+          <DropdownMenuItem label="Map requirement" onClick={() => setMapOpen(true)} />
+          <DropdownMenuItem label="Add external reference" isDisabled={!canAdd || listBusy} onClick={vm.openForm} />
+        </DropdownMenu>
       ) : undefined}
     >
       <OverlayPresence value={canManage && mapOpen}>
