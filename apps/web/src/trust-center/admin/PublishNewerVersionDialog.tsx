@@ -3,7 +3,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type RefObject } from "react";
-import type { WorkspaceAccess } from "../../api";
+import type { ApiError, WorkspaceAccess } from "../../api";
 import { classificationLabels, type Classification, type DocumentVersion } from "../../evidence-documents/transport";
 import { workspaceHref } from "../../routes/paths";
 import { useServerError } from "../../ui/feedback";
@@ -14,6 +14,7 @@ import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../../ui/states/PageSkeleton";
 import { reachesSection } from "../../workspace-session/capabilities";
 import { trustCenterKeys } from "../queries";
+import { TrustCenterScopeError } from "../transport";
 import type { TrustCenterDocument } from "../types";
 import {
   disclosureConfirmDescription,
@@ -38,6 +39,7 @@ export default function PublishNewerVersionDialog({
   busy,
   error,
   returnFocusFallbackRef,
+  onAccessChange,
   onClose,
   onSubmit,
 }: {
@@ -46,6 +48,7 @@ export default function PublishNewerVersionDialog({
   busy: boolean;
   error: string;
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
+  onAccessChange: (error?: ApiError) => void;
   onClose: () => void;
   onSubmit: (input: { version: number; confirmNonPublicDisclosure?: boolean }) => void;
 }) {
@@ -53,6 +56,8 @@ export default function PublishNewerVersionDialog({
   const [selectedVersion, setSelectedVersion] = useState<number>();
   const [pendingConfirm, setPendingConfirm] = useState<PendingVersionConfirm | null>(null);
   const wasBusyRef = useRef(busy);
+  const latestOnAccessChangeRef = useRef(onAccessChange);
+  latestOnAccessChangeRef.current = onAccessChange;
   const serverError = useServerError(error, null);
 
   useEffect(() => {
@@ -65,9 +70,15 @@ export default function PublishNewerVersionDialog({
 
   const versionsQuery = useQuery({
     queryKey: trustCenterKeys.evidenceDocumentVersions(access, publishedDoc.documentId),
-    queryFn: ({ signal }) => loadAllDocumentVersions(publishedDoc.documentId, signal),
+    queryFn: ({ signal }) => loadAllDocumentVersions(access, publishedDoc.documentId, signal),
     enabled: canReadDocuments,
   });
+
+  useEffect(() => {
+    if (versionsQuery.error instanceof TrustCenterScopeError) {
+      latestOnAccessChangeRef.current();
+    }
+  }, [versionsQuery.error]);
 
   const activeVersions = (versionsQuery.data?.versions ?? []).filter((item) => !item.tombstonedAt);
   const alternativeVersions = activeVersions.filter((item) => item.version !== publishedDoc.documentVersion);

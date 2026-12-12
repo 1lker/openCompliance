@@ -6,29 +6,34 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import {
   Typeahead,
   TypeaheadItem,
+  type BaseTypeaheadHandle,
   type SearchableItem,
   type SearchSource,
 } from "@astryxdesign/core/Typeahead";
-import { useQuery } from "@tanstack/react-query";
+import { isCancelledError, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { WorkspaceAccess } from "../../api";
+import { ApiError, type WorkspaceAccess } from "../../api";
 import {
   classificationLabels,
   listDocuments,
+  type DocumentPage,
   type DocumentVersion,
   type EvidenceDocument,
 } from "../../evidence-documents/transport";
 import { workspaceHref } from "../../routes/paths";
+import { sameMemberScope, sessionScopeKey } from "../../shared/access";
+import { isAuthError } from "../../shared/apiError";
 import { SEARCH_DEBOUNCE_MS } from "../../shared/limits";
 import { fieldStatus, useServerError, type FieldProblem } from "../../ui/feedback";
 import { formatDate } from "../../ui/format";
-import { PageFailure } from "../../ui/layout";
+import { PageFailure, TightStack } from "../../ui/layout";
 import { ConfirmDialog } from "../../ui/overlay/Dialogs";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../../ui/states/PageSkeleton";
 import { reachesSection } from "../../workspace-session/capabilities";
 import { trustCenterKeys } from "../queries";
+import { TrustCenterScopeError } from "../transport";
 import {
   TRUST_CENTER_SUMMARY_MAX_CHARS,
   TRUST_CENTER_TITLE_MAX_CHARS,
@@ -53,6 +58,24 @@ type PendingDisclosureConfirm = {
 const EVERY_RESULT = Number.POSITIVE_INFINITY;
 
 const toDocumentItem = (doc: EvidenceDocument): DocumentItem => ({ id: doc.id, label: doc.title });
+
+function isDocumentScopeFailure(failure: unknown): boolean {
+  return failure instanceof TrustCenterScopeError
+    || isAuthError(failure)
+    || (failure instanceof ApiError && failure.status === 404);
+}
+
+async function fetchEvidenceDocumentsPage(
+  access: WorkspaceAccess,
+  search: string,
+  signal: AbortSignal,
+): Promise<DocumentPage> {
+  const page = await listDocuments({ search, classification: null }, null, signal);
+  if (!sameMemberScope(page.access, access)) {
+    throw new TrustCenterScopeError();
+  }
+  return page;
+}
 
 function titleProblem(value: string): FieldProblem<Field> | null {
   const trimmed = value.trim();
@@ -87,6 +110,7 @@ export default function PublishDocumentDrawer({
   isOpen,
   busy,
   error,
+  onAccessChange,
   onClose,
   onSubmit,
 }: {
@@ -94,43 +118,78 @@ export default function PublishDocumentDrawer({
   isOpen: boolean;
   busy: boolean;
   error: string;
+  onAccessChange: (error?: ApiError) => void;
   onClose: () => void;
   onSubmit: (input: PublishDocumentInput) => void;
 }) {
+  const queryClient = useQueryClient();
   const canReadDocuments = reachesSection(access, "evidenceDocuments");
+  const scopeKey = JSON.stringify(sessionScopeKey(access));
   const [chosen, setChosen] = useState<EvidenceDocument>();
   const [version, setVersion] = useState<number>();
   const [publicTitle, setPublicTitle] = useState("");
   const [publicSummary, setPublicSummary] = useState("");
-  const [hasMoreDocuments, setHasMoreDocuments] = useState(false);
+  const [searchHasMore, setSearchHasMore] = useState<boolean | null>(null);
+  const [searchError, setSearchError] = useState(false);
   const [problem, setProblem] = useState<FieldProblem<Field> | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<PendingDisclosureConfirm | null>(null);
   const [focusInvalid, setFocusInvalid] = useState(0);
   const form = useRef<HTMLFormElement>(null);
+  const typeaheadInputRef = useRef<HTMLInputElement>(null);
+  const typeaheadHandleRef = useRef<BaseTypeaheadHandle>(null);
   const wasBusyRef = useRef(busy);
   const returnedDocsRef = useRef(new Map<string, EvidenceDocument>());
-  const searchAbortRef = useRef<AbortController | null>(null);
+  const activeSearchKeyRef = useRef<readonly unknown[] | null>(null);
+  const searchSeqRef = useRef(0);
+  const latestAccessRef = useRef(access);
+  latestAccessRef.current = access;
+  const latestOnAccessChangeRef = useRef(onAccessChange);
+  latestOnAccessChangeRef.current = onAccessChange;
 
   const serverError = useServerError(error, problem);
 
   useEffect(() => {
+    const cancelPendingSearch = () => {
+      searchSeqRef.current += 1;
+      const key = activeSearchKeyRef.current;
+      if (key) {
+        activeSearchKeyRef.current = null;
+        void queryClient.cancelQueries({ queryKey: key, exact: true });
+      }
+    };
     if (!isOpen) {
-      searchAbortRef.current?.abort();
+      cancelPendingSearch();
       setPendingConfirm(null);
-      return;
+      setSearchError(false);
+      setSearchHasMore(null);
+      return undefined;
     }
     setChosen(undefined);
     setVersion(undefined);
     setPublicTitle("");
     setPublicSummary("");
-    setHasMoreDocuments(false);
+    setSearchHasMore(null);
+    setSearchError(false);
     setProblem(null);
     setPendingConfirm(null);
-  }, [isOpen]);
+    return cancelPendingSearch;
+  }, [isOpen, queryClient]);
 
-  useEffect(() => () => {
-    searchAbortRef.current?.abort();
-  }, []);
+  useEffect(() => {
+    returnedDocsRef.current.clear();
+    setChosen(undefined);
+    setVersion(undefined);
+    setSearchHasMore(null);
+    setSearchError(false);
+    return () => {
+      searchSeqRef.current += 1;
+      const key = activeSearchKeyRef.current;
+      if (key) {
+        activeSearchKeyRef.current = null;
+        void queryClient.cancelQueries({ queryKey: key, exact: true });
+      }
+    };
+  }, [queryClient, scopeKey]);
 
   useEffect(() => {
     const wasBusy = wasBusyRef.current;
@@ -146,58 +205,96 @@ export default function PublishDocumentDrawer({
 
   const initialDocumentsQuery = useQuery({
     queryKey: trustCenterKeys.evidenceDocuments(access, ""),
-    queryFn: ({ signal }) => listDocuments({ search: "", classification: null }, null, signal),
+    queryFn: ({ signal }) => fetchEvidenceDocumentsPage(access, "", signal),
     enabled: isOpen && canReadDocuments,
   });
 
   const initialDocuments = initialDocumentsQuery.data?.documents ?? [];
   const initialHasMore = initialDocumentsQuery.data?.nextBefore !== null && initialDocumentsQuery.data !== undefined;
+  const hasMoreDocuments = searchHasMore ?? initialHasMore;
+
+  const initialDocumentsRef = useRef<EvidenceDocument[]>(initialDocuments);
+  initialDocumentsRef.current = initialDocuments;
 
   useEffect(() => {
     for (const doc of initialDocuments) {
       returnedDocsRef.current.set(doc.id, doc);
     }
-    if (initialDocumentsQuery.data !== undefined) {
-      setHasMoreDocuments(initialDocumentsQuery.data.nextBefore !== null);
-    }
-  }, [initialDocuments, initialDocumentsQuery.data]);
+  }, [initialDocuments]);
 
-  const searchSource = useMemo<SearchSource<DocumentItem>>(() => ({
-    bootstrap: () => {
-      setHasMoreDocuments(initialHasMore);
-      return initialDocuments.map(toDocumentItem);
-    },
-    search: async (text: string) => {
-      const trimmed = text.trim();
-      if (!trimmed) {
-        setHasMoreDocuments(initialHasMore);
-        return initialDocuments.map(toDocumentItem);
+  const searchSource = useMemo<SearchSource<DocumentItem>>(() => {
+    const cancelActive = () => {
+      searchSeqRef.current += 1;
+      const key = activeSearchKeyRef.current;
+      if (key) {
+        activeSearchKeyRef.current = null;
+        void queryClient.cancelQueries({ queryKey: key, exact: true });
       }
-      searchAbortRef.current?.abort();
-      const controller = new AbortController();
-      searchAbortRef.current = controller;
-      try {
-        const page = await listDocuments({ search: trimmed, classification: null }, null, controller.signal);
-        if (controller.signal.aborted) return [];
-        for (const doc of page.documents) {
-          returnedDocsRef.current.set(doc.id, doc);
+    };
+    return {
+      bootstrap: () => initialDocumentsRef.current.map(toDocumentItem),
+      search: async (text: string) => {
+        const trimmed = text.trim();
+        cancelActive();
+        if (!trimmed) {
+          setSearchError(false);
+          setSearchHasMore(null);
+          return initialDocumentsRef.current.map(toDocumentItem);
         }
-        setHasMoreDocuments(page.nextBefore !== null);
-        return page.documents.map(toDocumentItem);
-      } catch (failure: unknown) {
-        if (controller.signal.aborted) return [];
-        throw failure;
-      }
-    },
-  }), [initialDocuments, initialHasMore]);
+        const seq = searchSeqRef.current;
+        const currentAccess = latestAccessRef.current;
+        const queryKey = trustCenterKeys.evidenceDocuments(currentAccess, trimmed);
+        activeSearchKeyRef.current = queryKey;
+        try {
+          const page = await queryClient.fetchQuery({
+            queryKey,
+            queryFn: ({ signal }) => fetchEvidenceDocumentsPage(currentAccess, trimmed, signal),
+            staleTime: 0,
+          });
+          if (activeSearchKeyRef.current === queryKey) activeSearchKeyRef.current = null;
+          if (seq !== searchSeqRef.current) return [];
+          setSearchError(false);
+          for (const doc of page.documents) {
+            returnedDocsRef.current.set(doc.id, doc);
+          }
+          setSearchHasMore(page.nextBefore !== null);
+          return page.documents.map(toDocumentItem);
+        } catch (failure: unknown) {
+          if (activeSearchKeyRef.current === queryKey) activeSearchKeyRef.current = null;
+          if (isCancelledError(failure) || seq !== searchSeqRef.current) return [];
+          if (isDocumentScopeFailure(failure)) {
+            setSearchError(false);
+            typeaheadHandleRef.current?.close();
+            // 401 and 403 already trigger useQuerySessionScope -> onAccessChange(error) via QueryCache;
+            // route scope mismatches (TrustCenterScopeError) and 404 through onAccessChange here.
+            if (!isAuthError(failure)) {
+              latestOnAccessChangeRef.current();
+            }
+            return [];
+          }
+          setSearchError(true);
+          typeaheadHandleRef.current?.close();
+          throw failure;
+        }
+      },
+      cancel: cancelActive,
+    };
+  }, [queryClient, scopeKey]);
 
   const chosenId = chosen?.id ?? "";
 
   const versionsQuery = useQuery({
     queryKey: trustCenterKeys.evidenceDocumentVersions(access, chosenId),
-    queryFn: ({ signal }) => loadAllDocumentVersions(chosenId, signal),
+    queryFn: ({ signal }) => loadAllDocumentVersions(access, chosenId, signal),
     enabled: isOpen && canReadDocuments && chosenId !== "",
   });
+
+  useEffect(() => {
+    const scopeError = initialDocumentsQuery.error ?? versionsQuery.error;
+    if (scopeError instanceof TrustCenterScopeError) {
+      latestOnAccessChangeRef.current();
+    }
+  }, [initialDocumentsQuery.error, versionsQuery.error]);
 
   const versions = (versionsQuery.data?.versions ?? []).filter((item) => !item.tombstonedAt);
   const latestVersion = versions[0]?.version;
@@ -215,6 +312,10 @@ export default function PublishDocumentDrawer({
     if (problem?.field === "documentId" || problem?.field === "version") setProblem(null);
   }
 
+  const initialLoadFailed = initialDocumentsQuery.isError
+    && initialDocuments.length === 0
+    && !isDocumentScopeFailure(initialDocumentsQuery.error);
+
   const noDocumentsInWorkspace = canReadDocuments
     && initialDocumentsQuery.data !== undefined
     && initialDocuments.length === 0
@@ -222,7 +323,10 @@ export default function PublishDocumentDrawer({
 
   const versionsPending = Boolean(chosen)
     && (versionsQuery.isPending || (versionsQuery.isFetching && versions.length === 0));
-  const versionsFailed = Boolean(chosen) && versionsQuery.isError && versions.length === 0;
+  const versionsFailed = Boolean(chosen)
+    && versionsQuery.isError
+    && versions.length === 0
+    && !isDocumentScopeFailure(versionsQuery.error);
   const versionsMissing = Boolean(chosen) && !versionsPending && !versionsFailed && versions.length === 0;
   const selectedVersionRecord = version !== undefined
     ? versions.find((item) => item.version === version)
@@ -233,12 +337,14 @@ export default function PublishDocumentDrawer({
     ? "Your workspace capabilities do not include reading Evidence documents."
     : initialDocumentsQuery.isPending
       ? "Wait for Evidence documents to load."
-      : initialDocumentsQuery.isError && initialDocuments.length === 0
+      : initialLoadFailed
         ? "Retry loading Evidence documents to choose one."
         : noDocumentsInWorkspace
           ? "Upload an evidence document before publishing to the Trust Center."
           : !chosen
-            ? "Choose an evidence document before publishing."
+            ? searchError
+              ? "Retry searching Evidence documents to choose one."
+              : "Choose an evidence document before publishing."
             : versionsPending
               ? "Wait for document versions to load."
               : versionsFailed
@@ -313,7 +419,7 @@ export default function PublishDocumentDrawer({
           <>
             {initialDocumentsQuery.isPending ? (
               <RegionSkeleton label="Loading evidence documents" rows={2} />
-            ) : initialDocumentsQuery.isError && initialDocuments.length === 0 ? (
+            ) : initialLoadFailed ? (
               <PageFailure
                 kind="load"
                 headingLevel={3}
@@ -334,34 +440,50 @@ export default function PublishDocumentDrawer({
               />
             ) : (
               <>
-                <Typeahead<DocumentItem>
-                  label="Evidence document"
-                  placeholder="Search evidence documents"
-                  description={hasMoreDocuments ? "Type more of the title to narrow the list." : undefined}
-                  searchSource={searchSource}
-                  value={chosen ? toDocumentItem(chosen) : null}
-                  onChange={(item) => {
-                    const next = item ? returnedDocsRef.current.get(item.id) : undefined;
-                    selectDocument(next);
-                  }}
-                  hasEntriesOnFocus
-                  hasClear
-                  maxMenuItems={EVERY_RESULT}
-                  debounceMs={SEARCH_DEBOUNCE_MS}
-                  startIcon="search"
-                  status={fieldStatus(problem, "documentId")}
-                  emptySearchText="No evidence documents match."
-                  isDisabled={busy}
-                  renderItem={(item) => {
-                    const doc = returnedDocsRef.current.get(item.id);
-                    const detail = doc
-                      ? `${classificationLabels[doc.classification]} · ${doc.currentVersion.fileName}`
-                      : undefined;
-                    return <TypeaheadItem item={item} description={detail} />;
-                  }}
-                />
+                <TightStack>
+                  <Typeahead<DocumentItem>
+                    ref={typeaheadInputRef}
+                    handleRef={typeaheadHandleRef}
+                    label="Evidence document"
+                    placeholder="Search evidence documents"
+                    description={hasMoreDocuments && !searchError ? "Type more of the title to narrow the list." : undefined}
+                    searchSource={searchSource}
+                    value={chosen ? toDocumentItem(chosen) : null}
+                    onChange={(item) => {
+                      const next = item ? returnedDocsRef.current.get(item.id) : undefined;
+                      selectDocument(next);
+                    }}
+                    hasEntriesOnFocus
+                    hasClear
+                    maxMenuItems={EVERY_RESULT}
+                    debounceMs={SEARCH_DEBOUNCE_MS}
+                    startIcon="search"
+                    status={fieldStatus(problem, "documentId")}
+                    emptySearchText={searchError ? "Could not search Evidence documents." : "No evidence documents match."}
+                    isDisabled={busy}
+                    renderItem={(item) => {
+                      const doc = returnedDocsRef.current.get(item.id);
+                      const detail = doc
+                        ? `${classificationLabels[doc.classification]} · ${doc.currentVersion.fileName}`
+                        : undefined;
+                      return <TypeaheadItem item={item} description={detail} />;
+                    }}
+                  />
+                  {searchError && (
+                    <PageFailure
+                      kind="load"
+                      headingLevel={3}
+                      title="Could not search Evidence documents"
+                      onRetry={() => {
+                        setSearchError(false);
+                        typeaheadInputRef.current?.focus();
+                        typeaheadHandleRef.current?.open();
+                      }}
+                    />
+                  )}
+                </TightStack>
                 {chosen && (
-                  versionsQuery.isError && versions.length === 0 ? (
+                  versionsFailed ? (
                     <PageFailure
                       kind="load"
                       headingLevel={3}

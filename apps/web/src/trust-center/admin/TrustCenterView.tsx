@@ -415,6 +415,7 @@ export default function TrustCenterView({
             isOpen={publishing}
             busy={vm.isPublishing}
             error={publishError}
+            onAccessChange={onAccessChange}
             onClose={() => {
               setPublishing(false);
               setPublishError("");
@@ -478,6 +479,7 @@ export default function TrustCenterView({
                 document={activeTask.document}
                 busy={vm.isUpdatingDocument}
                 error={editDocError}
+                onAccessChange={onAccessChange}
                 onClose={() => {
                   if (!vm.isUpdatingDocument) {
                     setEditDocTask(undefined);

@@ -1206,3 +1206,150 @@ test("navigates to Trust Center from the workspace navigation and opens a docume
   await page.keyboard.press("Escape");
   await expect(peek).toBeHidden();
 });
+
+test("shows error with Retry instead of an empty match message when publish drawer search fails, and handles 401, 403, and scope mismatch", async ({ page }) => {
+  const overview = makeOverview();
+  const mockVersion: components["schemas"]["DocumentVersion"] = {
+    version: 2,
+    fileName: "soc2-type-ii-2026.pdf",
+    contentType: "application/pdf",
+    sizeBytes: 245760,
+    digest: publishedDoc.digest,
+    uploadedAt: "2026-12-05T09:00:00Z",
+    uploadedByMemberId: operator.memberId,
+    uploadedBy: priya,
+    retentionDueAt: null,
+    tombstonedAt: null,
+  };
+  const initialDoc: components["schemas"]["Document"] = {
+    id: "41",
+    title: "Access Control Policy",
+    classification: "internal",
+    ownerMemberId: operator.memberId,
+    owner: priya,
+    createdAt: "2026-12-01T09:00:00Z",
+    createdByMemberId: operator.memberId,
+    createdBy: priya,
+    versionCount: 1,
+    currentVersion: mockVersion,
+  };
+  const searchedDoc: components["schemas"]["Document"] = {
+    id: "42",
+    title: "SOC 2 Type II Report",
+    classification: "confidential",
+    ownerMemberId: operator.memberId,
+    owner: priya,
+    createdAt: "2026-12-01T09:00:00Z",
+    createdByMemberId: operator.memberId,
+    createdBy: priya,
+    versionCount: 2,
+    currentVersion: mockVersion,
+  };
+  const mockLimits: components["schemas"]["DocumentLimits"] = {
+    maxBytes: 8 * 1024 * 1024,
+    contentTypes: ["application/pdf"],
+  };
+
+  // 1. Server 500 on Typeahead search shows PageFailure with Retry, never "No evidence documents match.",
+  //    and recovers when Retry is clicked.
+  let searchMode: "ok" | "fail-500" | "fail-401" | "fail-403" | "wrong-scope" = "fail-500";
+  let sessionReads = 0;
+
+  await signedInAs(page, operator);
+  await page.route(/\/api\/trust-center(?:\?|$)/, (route) => route.fulfill({ json: overview }));
+  await page.route(/\/api\/documents(?:\?|$)/, (route) => {
+    const search = new URL(route.request().url()).searchParams.get("search") ?? "";
+    if (search === "") {
+      return route.fulfill({
+        json: {
+          access: operator,
+          limits: mockLimits,
+          documents: [initialDoc],
+          total: 1,
+          nextBefore: null,
+        } satisfies components["schemas"]["DocumentPage"],
+      });
+    }
+    if (searchMode === "fail-500") {
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    }
+    if (searchMode === "fail-401") {
+      return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    }
+    if (searchMode === "fail-403") {
+      return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+    }
+    if (searchMode === "wrong-scope") {
+      return route.fulfill({
+        json: {
+          access: { ...operator, workspaceId: "other-workspace" },
+          limits: mockLimits,
+          documents: [searchedDoc],
+          total: 1,
+          nextBefore: null,
+        } satisfies components["schemas"]["DocumentPage"],
+      });
+    }
+    return route.fulfill({
+      json: {
+        access: operator,
+        limits: mockLimits,
+        documents: [searchedDoc],
+        total: 1,
+        nextBefore: null,
+      } satisfies components["schemas"]["DocumentPage"],
+    });
+  });
+
+  await page.goto("/trust-center");
+  await page.getByRole("button", { name: "Publish document", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Publish document" });
+  await expect(drawer).toBeVisible();
+
+  const combobox = drawer.getByRole("combobox", { name: "Evidence document", exact: true });
+  await combobox.click();
+  await expect(page.getByRole("option", { name: "Access Control Policy" })).toBeVisible();
+
+  await combobox.fill("SOC");
+  const errorAlert = drawer.getByRole("alert").filter({ hasText: "Could not search Evidence documents" });
+  await expect(errorAlert).toBeVisible();
+  await expect(page.getByText("No evidence documents match.")).toHaveCount(0);
+  await expect(page.getByRole("option")).toHaveCount(0);
+
+  searchMode = "ok";
+  await errorAlert.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.getByRole("option", { name: "SOC 2 Type II Report" })).toBeVisible();
+  await expect(errorAlert).toHaveCount(0);
+
+  // 2. Scope mismatch (foreign workspace in response access) discards the foreign result and triggers
+  //    session re-verification without showing "No evidence documents match." or the foreign document.
+  await page.route("**/api/session", (route) => {
+    sessionReads += 1;
+    return route.fulfill({ json: operator });
+  });
+  searchMode = "wrong-scope";
+  const priorSessionReads = sessionReads;
+  await combobox.fill("Foreign");
+  await expect.poll(() => sessionReads).toBeGreaterThan(priorSessionReads);
+  await expect(page.getByRole("option", { name: "SOC 2 Type II Report" })).toHaveCount(0);
+  await expect(page.getByText("No evidence documents match.")).toHaveCount(0);
+
+  // 3. 403 during search routes through the app's refusal path.
+  await page.getByRole("button", { name: "Publish document", exact: true }).click();
+  await expect(drawer).toBeVisible();
+  searchMode = "fail-403";
+  await drawer.getByRole("combobox", { name: "Evidence document", exact: true }).click();
+  await drawer.getByRole("combobox", { name: "Evidence document", exact: true }).fill("Revoked");
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+  await expect(page.getByText("No evidence documents match.")).toHaveCount(0);
+
+  // 4. 401 during search routes through the app's session-expiry sign-in path.
+  await page.goto("/trust-center");
+  await page.getByRole("button", { name: "Publish document", exact: true }).click();
+  await expect(drawer).toBeVisible();
+  searchMode = "fail-401";
+  await drawer.getByRole("combobox", { name: "Evidence document", exact: true }).click();
+  await drawer.getByRole("combobox", { name: "Evidence document", exact: true }).fill("Expired");
+  await expect(page.getByRole("heading", { name: "Sign in to manage the Trust Center", exact: true })).toBeVisible();
+  await expect(page.getByText("No evidence documents match.")).toHaveCount(0);
+});

@@ -73,6 +73,8 @@ function isTrustCenterDocument(value: unknown): value is TrustCenterDocument {
     && isDocumentStatus(value.status)
     && isTimestamp(value.publishedAt)
     && isPerson(value.publishedBy)
+    && (value.updatedAt === undefined || value.updatedAt === null || isTimestamp(value.updatedAt))
+    && (value.updatedBy === undefined || value.updatedBy === null || isPerson(value.updatedBy))
     && (value.withdrawnAt === null || isTimestamp(value.withdrawnAt))
     && (value.withdrawnBy === null || isPerson(value.withdrawnBy));
 }
