@@ -1724,3 +1724,116 @@ async fn b75c_356_55_tombstone_race_returns_409_in_text_redaction_and_github_win
     }
     drop(aborted_tx);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn check_redaction_download_returns_masked_json_headers_and_enforces_access_and_tombstones() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let pool = test_pool().await;
+    let (_dir, _store, app) = build_signed_app(pool.clone());
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let operator = sign_in_as(&pool, &app, &workspace, "operator", Role::Operator, &[]).await;
+    let reviewer = sign_in_as(&pool, &app, &workspace, "reviewer", Role::Reviewer, &[]).await;
+    let foreign = sign_in_as(
+        &pool,
+        &app,
+        &other_workspace,
+        "foreign",
+        Role::Operator,
+        &[],
+    )
+    .await;
+
+    sqlx::query(
+        "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+         VALUES ($1, 'chk-dl-red', 'SPF record published', 'No SPF record is published at sub.example.com.',
+                 'sub.example.com', '2026-01-10T00:00:00Z'::timestamptz, 'failed', 'email-domain-spf-record-published')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO observations (workspace_id, id, check_id, label, detail, recorded_at, source)
+         VALUES ($1, 'obs-dl-1', 'chk-dl-red', 'SPF record', 'secret.internal@example.com', '2026-01-10T00:00:00Z', 'DNS TXT')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let digest = fetch_check_revision_digest(&app, &operator, "chk-dl-red").await;
+    let (status, created) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/checks/chk-dl-red/revisions/{digest}/redactions"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "chk-dl-red-1",
+            "redactedFields": ["observations.detail", "repository"],
+            "reason": "Mask internal detail before external review",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let red_id = created["redaction"]["id"].as_str().unwrap();
+    let red_digest = created["redaction"]["redactedDigest"].as_str().unwrap();
+    let dl_path = format!("/api/checks/chk-dl-red/revisions/{digest}/redactions/{red_id}/download");
+
+    // Operator downloads masked JSON with explicit redaction headers.
+    let (status, headers, bytes) =
+        raw_request(&app, Method::GET, &dl_path, &operator, None, Vec::new()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        headers
+            .get("x-content-redacted")
+            .and_then(|v| v.to_str().ok()),
+        Some("true")
+    );
+    assert_eq!(
+        headers
+            .get("x-original-digest")
+            .and_then(|v| v.to_str().ok()),
+        Some(digest.as_str())
+    );
+    assert_eq!(
+        headers
+            .get("x-redacted-digest")
+            .and_then(|v| v.to_str().ok()),
+        Some(red_digest)
+    );
+    let body: Value = serde_json::from_slice(&bytes).expect("valid JSON redacted receipt");
+    assert_eq!(body["repository"], "[REDACTED]");
+    assert_eq!(body["observations"][0]["detail"], "[REDACTED]");
+    assert_eq!(body["status"], "failed");
+    assert!(
+        !body.to_string().contains("secret.internal@example.com"),
+        "masked value must not leak in download: {body}"
+    );
+
+    // Reviewer gets 403 role_not_allowed; another workspace gets 404 not_found.
+    let (status, _, _) =
+        raw_request(&app, Method::GET, &dl_path, &reviewer, None, Vec::new()).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _, _) = raw_request(&app, Method::GET, &dl_path, &foreign, None, Vec::new()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Tombstoned redacted copy returns 409 evidence_tombstoned.
+    sqlx::query(
+        "UPDATE evidence_redactions SET tombstoned_at = statement_timestamp()
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(red_id.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, _, err_bytes) =
+        raw_request(&app, Method::GET, &dl_path, &operator, None, Vec::new()).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let err: Value = serde_json::from_slice(&err_bytes).unwrap();
+    assert_eq!(err["error"], "evidence_tombstoned");
+}

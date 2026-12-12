@@ -46,6 +46,11 @@ pub struct Proof {
     pub check_id: String,
 }
 
+pub struct VerifiedRetestProof {
+    pub run_id: Option<i64>,
+    pub check_id: String,
+}
+
 #[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct VerifiedProof {
@@ -438,10 +443,21 @@ pub async fn peek_verified_retest(
     workspace: &str,
     id: i64,
     failure_check_id: &str,
-) -> Result<Option<Proof>, Error> {
+) -> Result<Option<VerifiedRetestProof>, Error> {
     let (run_id, check_id): (Option<i64>, Option<String>) = sqlx::query_as(
-        "SELECT proof_run_id, proof_check_id FROM github_remediations
-         WHERE workspace_id = $1 AND id = $2 AND failure_check_id = $3",
+        "SELECT task.proof_run_id,
+                COALESCE(
+                    task.proof_check_id,
+                    CASE WHEN task.source_kind = 'connector_check'
+                              AND task.verified_at IS NULL
+                              AND task.closure_note IS NULL
+                         THEN connector_check_fixed_by(task.workspace_id, task.failure_check_id)
+                    END
+                )
+         FROM remediation_tasks task
+         WHERE task.workspace_id = $1 AND task.id = $2
+           AND task.source_kind IN ('connector_check', 'github_scheduled_check')
+           AND task.failure_check_id = $3",
     )
     .bind(workspace)
     .bind(id)
@@ -449,9 +465,7 @@ pub async fn peek_verified_retest(
     .fetch_optional(&mut **tx)
     .await?
     .ok_or(Error::NotFound)?;
-    Ok(run_id
-        .zip(check_id)
-        .map(|(run_id, check_id)| Proof { run_id, check_id }))
+    Ok(check_id.map(|check_id| VerifiedRetestProof { run_id, check_id }))
 }
 
 pub async fn lock_verified_retest(
@@ -459,10 +473,22 @@ pub async fn lock_verified_retest(
     workspace: &str,
     id: i64,
     failure_check_id: &str,
-) -> Result<Option<Proof>, Error> {
+) -> Result<Option<VerifiedRetestProof>, Error> {
     let (run_id, check_id): (Option<i64>, Option<String>) = sqlx::query_as(
-        "SELECT proof_run_id, proof_check_id FROM github_remediations
-         WHERE workspace_id=$1 AND id=$2 AND failure_check_id=$3 FOR SHARE",
+        "SELECT task.proof_run_id,
+                COALESCE(
+                    task.proof_check_id,
+                    CASE WHEN task.source_kind = 'connector_check'
+                              AND task.verified_at IS NULL
+                              AND task.closure_note IS NULL
+                         THEN connector_check_fixed_by(task.workspace_id, task.failure_check_id)
+                    END
+                )
+         FROM remediation_tasks task
+         WHERE task.workspace_id = $1 AND task.id = $2
+           AND task.source_kind IN ('connector_check', 'github_scheduled_check')
+           AND task.failure_check_id = $3
+         FOR SHARE OF task",
     )
     .bind(workspace)
     .bind(id)
@@ -470,9 +496,7 @@ pub async fn lock_verified_retest(
     .fetch_optional(&mut **tx)
     .await?
     .ok_or(Error::NotFound)?;
-    Ok(run_id
-        .zip(check_id)
-        .map(|(run_id, check_id)| Proof { run_id, check_id }))
+    Ok(check_id.map(|check_id| VerifiedRetestProof { run_id, check_id }))
 }
 
 pub(crate) async fn verify(
@@ -520,8 +544,9 @@ pub(crate) async fn verify(
     .execute(&mut **tx)
     .await?;
 
-    let verified_at = sqlx::query_scalar::<_, Option<DateTime<Utc>>>(
-        "SELECT verified_at FROM github_remediations WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+    let (verified_at, has_fix_document): (Option<DateTime<Utc>>, bool) = sqlx::query_as(
+        "SELECT verified_at, fix_document_id IS NOT NULL FROM remediation_tasks
+         WHERE workspace_id = $1 AND id = $2 AND failure_run_id IS NOT NULL FOR UPDATE",
     )
     .bind(workspace)
     .bind(id)
@@ -537,7 +562,7 @@ pub(crate) async fn verify(
             Err(Error::Conflict)
         };
     }
-    if verified_at.is_some() {
+    if verified_at.is_some() || has_fix_document {
         return Err(Error::Conflict);
     }
 

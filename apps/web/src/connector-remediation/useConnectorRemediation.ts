@@ -5,7 +5,7 @@ import { sessionScopeKey } from "../shared/access";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import {
-  assignTask, loadCheckTasks, loadDueDates, sendBackTaskFix, verifyTaskFix,
+  assignTask, closeTask, loadCheckTasks, loadDueDates, sendBackTaskFix, verifyTaskFix,
   type DueDateDefaults, type RemediationTask, type Severity,
 } from "./transport";
 import { useActionToast } from "../ui/feedback";
@@ -21,7 +21,7 @@ export type WriteFailure =
   | "failed";
 
 /** What the operator chose in the drawer; a due date other than the default carries a reason. */
-export type Assignment = { ownerMemberId: string; severity: Severity; dueOn?: string; dueReason?: string };
+export type Assignment = { ownerMemberId: string; severity?: Severity; dueOn?: string; dueReason?: string };
 
 export function failureOf(error: unknown): WriteFailure {
   if (!(error instanceof ApiError)) return "failed";
@@ -34,11 +34,12 @@ export function failureOf(error: unknown): WriteFailure {
 }
 
 /** Loads the remediation tasks of a failed connector check's subject and records owner and due date. */
-export function useConnectorRemediation({ access, checkId, onAccessChange, enabled = true }: {
+export function useConnectorRemediation({ access, checkId, onAccessChange, enabled = true, showToast = true }: {
   access: WorkspaceAccess;
   checkId: string;
   onAccessChange: (error?: ApiError) => void;
   enabled?: boolean;
+  showToast?: boolean;
 }) {
   const queryClient = useQueryClient();
   const taskKey = useMemo(
@@ -137,13 +138,35 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
         const others = current.phase === "loading" ? [] : (current.tasks ?? []).filter((item) => item.id !== task.id);
         return { phase: "ready", tasks: [task, ...others] };
       });
-      toast.done("Owner assigned.");
+      if (showToast) toast.done("Owner assigned");
       return null;
     } catch (error) {
       if (authFailure(error)) return "failed";
       return failureOf(error);
     }
-  }, [access, authFailure, checkId, queryClient, toast]);
+  }, [access, authFailure, checkId, queryClient, showToast, toast]);
+
+  const changeOwner = useCallback(async (
+    ownerMemberId: string,
+    severity: Severity | null | undefined,
+    requestId: string,
+  ) => {
+    const task = await assignTask(access, {
+      requestId,
+      sourceKind: "connector_check",
+      sourceId: checkId,
+      ownerMemberId,
+      ...(severity ? { severity } : {}),
+    });
+    queryClient.setQueryData<RemediationTask[]>(taskKeyRef.current, (current) => [
+      task,
+      ...(current ?? []).filter((item) => item.id !== task.id),
+    ]);
+    setState((current) => {
+      const others = current.phase === "loading" ? [] : (current.tasks ?? []).filter((item) => item.id !== task.id);
+      return { phase: "ready", tasks: [task, ...others] };
+    });
+  }, [access, checkId, queryClient]);
 
   const [verifying, setVerifying] = useState(false);
   const verifyRequest = useRef<AbortController | null>(null);
@@ -167,7 +190,7 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
           : (current.tasks ?? []).map((item) => (item.id === task.id ? task : item));
         return { phase: "ready", tasks: nextTasks };
       });
-      toast.done("Fix verified. The task is closed.");
+      toast.done("Fix verified");
     } catch (error) {
       if (controller.signal.aborted || authFailure(error)) return;
       if (error instanceof ApiError && (error.status === 404 || error.status === 409)) void load();
@@ -198,7 +221,7 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
           : (current.tasks ?? []).map((item) => (item.id === task.id ? task : item));
         return { phase: "ready", tasks: nextTasks };
       });
-      toast.done("Fix sent back. The task returned to its assignee.");
+      toast.done("Fix sent back");
       return "sent";
     } catch (error) {
       if (controller.signal.aborted || authFailure(error)) return "closed";
@@ -212,7 +235,54 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
     }
   }, [access, authFailure, load, queryClient, toast]);
 
-  return { state: effectiveState, reload: load, assign, dueDates, verify, verifying, sendBack, sendingBack };
+  const [closing, setClosing] = useState(false);
+  const closeRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => closeRequest.current?.abort(), [access.workspaceId, access.memberId, checkId]);
+  /** Closes a retrospective task by decision with a required note; refreshes on 404/409 so stale actions clear. */
+  const closeByDecision = useCallback(async (taskId: string, note: string): Promise<"closed" | "conflict" | "failed"> => {
+    closeRequest.current?.abort();
+    const controller = new AbortController();
+    closeRequest.current = controller;
+    setClosing(true);
+    try {
+      const task = await closeTask(access, taskId, note, controller.signal);
+      if (controller.signal.aborted) return "conflict";
+      queryClient.setQueryData<RemediationTask[]>(taskKeyRef.current, (current) => (
+        current ? current.map((item) => (item.id === task.id ? task : item)) : [task]
+      ));
+      setState((current) => {
+        const nextTasks = current.phase === "loading"
+          ? [task]
+          : (current.tasks ?? []).map((item) => (item.id === task.id ? task : item));
+        return { phase: "ready", tasks: nextTasks };
+      });
+      toast.done("Task closed by decision");
+      return "closed";
+    } catch (error) {
+      if (controller.signal.aborted || authFailure(error)) return "conflict";
+      if (error instanceof ApiError && (error.status === 404 || error.status === 409)) {
+        void load();
+        return "conflict";
+      }
+      return "failed";
+    } finally {
+      if (!controller.signal.aborted) setClosing(false);
+    }
+  }, [access, authFailure, load, queryClient, toast]);
+
+  return {
+    state: effectiveState,
+    reload: load,
+    assign,
+    changeOwner,
+    dueDates,
+    verify,
+    verifying,
+    sendBack,
+    sendingBack,
+    closeByDecision,
+    closing,
+  };
 }
 
 export type ConnectorRemediationController = ReturnType<typeof useConnectorRemediation>;

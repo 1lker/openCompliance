@@ -32,10 +32,20 @@ pub(crate) enum ExceptionState {
     Expired,
     /// Proposed, never decided, and past its date: it was never in force.
     Lapsed,
+    /// Proposed, never decided, and withdrawn by its proposer before a decision was recorded.
+    Withdrawn,
     /// A proposal nobody decided, on a run whose evidence has changed since: a decision is
     /// refused, and a new proposal is the way forward. Never stored: a listing sets it on a
     /// pending exception (`undecidable`).
     Undecidable,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct ExceptionWithdrawal {
+    pub(super) withdrawn_by_member_id: String,
+    pub(super) withdrawn_by: PersonRef,
+    pub(super) withdrawn_at: DateTime<Utc>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -73,13 +83,19 @@ pub(super) struct CompensatingControlInput {
 #[serde(rename_all = "camelCase")]
 pub(super) struct VerifiedRetest {
     pub(super) remediation_id: String,
-    pub(super) proof_run_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(super) proof_run_id: Option<String>,
     pub(super) proof_check_id: String,
     pub(super) proof_evidence_revision_digest: String,
     pub(super) observed_at: DateTime<Utc>,
     pub(super) verified_at: DateTime<Utc>,
-    pub(super) verified_by_member_id: String,
-    pub(super) verified_by: PersonRef,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(super) verified_by_member_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(super) verified_by: Option<PersonRef>,
     pub(super) linked_at: DateTime<Utc>,
     pub(super) linked_by_member_id: String,
     pub(super) linked_by: PersonRef,
@@ -111,6 +127,9 @@ pub struct CheckException {
     #[sqlx(json)]
     #[schema(required = true)]
     pub(super) decision: Option<ExceptionDecision>,
+    #[sqlx(json)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) withdrawal: Option<ExceptionWithdrawal>,
     #[sqlx(json)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) compensating_control: Option<CompensatingControl>,
@@ -147,8 +166,16 @@ impl NamesPeople for CheckException {
                 .as_mut()
                 .map(|decision| &mut decision.decided_by),
         );
+        people.extend(
+            self.withdrawal
+                .as_mut()
+                .map(|withdrawal| &mut withdrawal.withdrawn_by),
+        );
         if let Some(retest) = self.verified_retest.as_mut() {
-            people.extend([&mut retest.verified_by, &mut retest.linked_by]);
+            if let Some(verified_by) = retest.verified_by.as_mut() {
+                people.push(verified_by);
+            }
+            people.push(&mut retest.linked_by);
         }
         people
     }
@@ -156,7 +183,8 @@ impl NamesPeople for CheckException {
 
 macro_rules! exception_state_sql {
     () => {
-        "CASE WHEN d.decision='rejected' THEN 'rejected'
+        "CASE WHEN p.withdrawn_at IS NOT NULL THEN 'withdrawn'
+            WHEN d.decision='rejected' THEN 'rejected'
             WHEN p.expires_at <= statement_timestamp() AND d.decision IS NULL THEN 'lapsed'
             WHEN p.expires_at <= statement_timestamp() THEN 'expired'
             WHEN d.decision='approved' THEN 'approved' ELSE 'pending' END::check_exception_state"
@@ -189,29 +217,37 @@ macro_rules! exception_select_from {
     person_sql!("d.workspace_id", "d.decided_by_member_id"),
     ",'decidedAt',d.decided_at,'decidedAs',d.decided_as,'singleOperator',d.single_operator
        ) END AS decision,
+       CASE WHEN p.withdrawn_at IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
+            'withdrawnByMemberId',p.withdrawn_by_member_id,'withdrawnBy',",
+    person_sql!("p.workspace_id", "p.withdrawn_by_member_id"),
+    ",'withdrawnAt',p.withdrawn_at
+       ) END AS withdrawal,
        CASE WHEN p.compensating_control_id IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
             'controlId',p.compensating_control_id::text,'controlRevision',p.compensating_control_revision,
             'controlTitle',CASE WHEN p.compensating_control_revision=1 THEN control.title ELSE revision.definition->>'title' END
        ) END AS compensating_control,
-       CASE WHEN retest.exception_id IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
+       CASE WHEN retest.exception_id IS NULL THEN 'null'::jsonb ELSE jsonb_strip_nulls(jsonb_build_object(
             'remediationId',retest.remediation_id::text,'proofRunId',retest.proof_run_id::text,
             'proofCheckId',retest.proof_check_id,'proofEvidenceRevisionDigest',retest.proof_evidence_revision_digest,
-            'observedAt',run.recorded_at,'verifiedAt',task.verified_at,'verifiedByMemberId',task.verified_by,
-            'verifiedBy',",
+            'observedAt',COALESCE(run.recorded_at,proof_check.checked_at),
+            'verifiedAt',COALESCE(task.verified_at,proof_check.checked_at),
+            'verifiedByMemberId',task.verified_by,
+            'verifiedBy',CASE WHEN task.verified_by IS NOT NULL THEN ",
     person_sql!("task.workspace_id", "task.verified_by"),
-    ",'linkedAt',retest.linked_at,'linkedByMemberId',retest.linked_by_member_id,
+    " END,'linkedAt',retest.linked_at,'linkedByMemberId',retest.linked_by_member_id,
             'linkedBy',",
     person_sql!("retest.workspace_id", "retest.linked_by_member_id"),
     "
-       ) END AS verified_retest
+       )) END AS verified_retest
      FROM check_exception_proposals p
      LEFT JOIN check_exception_decisions d ON (d.workspace_id,d.check_id,d.exception_id)=(p.workspace_id,p.check_id,p.id)
      LEFT JOIN program_controls control ON (control.workspace_id,control.id)=(p.workspace_id,p.compensating_control_id)
      LEFT JOIN program_control_revisions revision
        ON (revision.workspace_id,revision.control_id,revision.revision)=(p.workspace_id,p.compensating_control_id,p.later_control_revision)
      LEFT JOIN check_exception_retests retest ON (retest.workspace_id,retest.check_id,retest.exception_id)=(p.workspace_id,p.check_id,p.id)
-     LEFT JOIN github_remediations task ON (task.workspace_id,task.id)=(retest.workspace_id,retest.remediation_id)
-     LEFT JOIN github_scheduled_check_runs run ON (run.workspace_id,run.id)=(retest.workspace_id,retest.proof_run_id)"
+     LEFT JOIN remediation_tasks task ON (task.workspace_id,task.id)=(retest.workspace_id,retest.remediation_id)
+     LEFT JOIN github_scheduled_check_runs run ON (run.workspace_id,run.id)=(retest.workspace_id,retest.proof_run_id)
+     LEFT JOIN checks proof_check ON (proof_check.workspace_id,proof_check.id)=(retest.workspace_id,retest.proof_check_id)"
         )
     };
 }
@@ -278,6 +314,15 @@ pub struct DecideException {
     /// evidence for, without an independent approver. The decision keeps this mark.
     #[serde(default)]
     pub(super) single_operator: bool,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WithdrawException {
+    pub(super) workspace_id: String,
+    pub(super) member_id: String,
+    pub(super) request_id: String,
+    pub(super) evidence_revision_digest: String,
 }
 
 #[derive(Serialize, ToSchema)]

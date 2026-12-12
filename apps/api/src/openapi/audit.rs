@@ -60,6 +60,7 @@ define_openapi! {
         evidence_retention::redactions::download_document_redaction,
         evidence_retention::redactions::list_check_redactions,
         evidence_retention::redactions::create_check_redaction,
+        evidence_retention::redactions::download_check_redaction,
         vendors::list,
         vendors::catalog::list,
         vendors::create,

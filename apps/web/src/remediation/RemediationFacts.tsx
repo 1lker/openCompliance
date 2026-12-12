@@ -21,12 +21,13 @@ export function TaskActor({ person, at, selfVerified = false }: {
   return (
     <TightStack>
       <Person person={person} emptyLabel="Former member" />
-      {(at || selfVerified) && (
-        <Text type="supporting" color="secondary">
-          {at && <DateText value={at} withTime />}
-          {at && selfVerified && " · "}
-          {selfVerified && "Self-verified"}
+      {at && (
+        <Text type="supporting" color="secondary" hasTabularNumbers>
+          <DateText value={at} withTime />
         </Text>
+      )}
+      {selfVerified && (
+        <Text type="supporting" color="secondary">Self-verified</Text>
       )}
     </TightStack>
   );
@@ -40,14 +41,16 @@ export function FixDocumentFact({ document, access }: { document: FixDocument; a
   return (
     <TightStack>
       {opens ? (
-        <Link href={hrefForViewSearch(documentSearch(document.id))} hasUnderline>{document.title}</Link>
+        <Link href={hrefForViewSearch(documentSearch(document.id))} color="inherit">{document.title}</Link>
       ) : (
         <Text>{document.title}</Text>
       )}
-      <Text type="supporting" color="secondary" dir="auto">
-        Version {document.version}
-        {document.uploadedThrough && <> · Uploaded<ThroughApiToken name={document.uploadedThrough} /></>}
-      </Text>
+      <Text type="supporting" color="secondary">Version {document.version}</Text>
+      {document.uploadedThrough && (
+        <Text type="supporting" color="secondary" dir="auto">
+          Uploaded<ThroughApiToken name={document.uploadedThrough} />
+        </Text>
+      )}
     </TightStack>
   );
 }

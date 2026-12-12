@@ -18,7 +18,7 @@ import { providerDisplay } from "../connectors/providerDisplay";
 import { hrefForViewSearch } from "../routes/paths";
 import { SEARCH_DEBOUNCE_MS } from "../shared/limits";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
-import { Actions, FilterBar, InlineRow, ItemLines, MachineText, Region, RegisterTable } from "../ui/layout";
+import { Actions, ContentStack, FilterBar, InlineRow, ItemLines, MachineText, RegisterTable } from "../ui/layout";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CHECK_RESULT_COLUMN_WIDTH, CHECK_RESULT_FORMS, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { checkSubjectText, SELF_REPORTED } from "./CheckSourceFacts";
@@ -80,6 +80,37 @@ export function CheckTable({
   filtersRef.current = filters;
   const onFiltersChangeRef = useRef(onFiltersChange);
   onFiltersChangeRef.current = onFiltersChange;
+  const selectedElRef = useRef<HTMLAnchorElement | null>(null);
+  const attachSelectedRef = useCallback((node: HTMLAnchorElement | null) => {
+    selectedElRef.current = node;
+    if (typeof selectedLinkRef === "function") {
+      selectedLinkRef(node);
+    } else if (selectedLinkRef && "current" in selectedLinkRef) {
+      (selectedLinkRef as { current: HTMLAnchorElement | null }).current = node;
+    }
+  }, [selectedLinkRef]);
+
+  useEffect(() => {
+    if (!selectedId) return;
+    const node = selectedElRef.current;
+    if (!node) return;
+    let container: HTMLElement | null = node.parentElement;
+    while (container && container !== document.documentElement) {
+      const style = window.getComputedStyle(container);
+      if ((style.overflowY === "auto" || style.overflowY === "scroll") && container.scrollHeight > container.clientHeight) {
+        break;
+      }
+      container = container.parentElement;
+    }
+    if (!container || container === document.documentElement) return;
+    const rowRect = node.getBoundingClientRect();
+    const paneRect = container.getBoundingClientRect();
+    if (rowRect.top < paneRect.top) {
+      container.scrollTop -= paneRect.top - rowRect.top;
+    } else if (rowRect.bottom > paneRect.bottom) {
+      container.scrollTop += rowRect.bottom - paneRect.bottom;
+    }
+  }, [selectedId]);
 
   const cancelPendingSearch = useCallback(() => {
     if (debounceTimerRef.current !== null) {
@@ -176,8 +207,9 @@ export function CheckTable({
       : `${check.title} ${check.repository}`;
     return (
       <Link
-        ref={selected ? selectedLinkRef : undefined}
+        ref={selected ? attachSelectedRef : undefined}
         href={href}
+        color="inherit"
         aria-label={label}
         weight="semibold"
         aria-current={selected ? "true" : undefined}
@@ -268,7 +300,7 @@ export function CheckTable({
   );
 
   return (
-    <Region title="Checks" headingId="checks-heading" isFocusTarget>
+    <ContentStack as="section" id="checks-heading" tabIndex={-1} aria-label="Checks">
       {onFiltersChange && (
         <FilterBar label="Filter checks">
           <TextInput
@@ -326,7 +358,7 @@ export function CheckTable({
             ? "The checks changed since this page was read; they start again on the newest page."
             : "Try another search or clear the active filters."}
           actions={newestHref ? (
-            <Link href={newestHref} hasUnderline>Newest checks</Link>
+            <Button label="Newest checks" href={newestHref} variant="secondary" />
           ) : onFiltersChange && hasFilters ? (
             <Button
               label="Clear filters"
@@ -338,7 +370,7 @@ export function CheckTable({
       ) : (
         <RegisterTable
           kind="log"
-          aria-labelledby="checks-heading"
+          aria-label="Checks"
           data={checks}
           idKey="id"
           columns={columns}
@@ -346,6 +378,6 @@ export function CheckTable({
           pagination={footer}
         />
       )}
-    </Region>
+    </ContentStack>
   );
 }

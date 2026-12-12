@@ -77,7 +77,7 @@ test("reads the bundled synthetic approval outcomes and exact evidence", async (
     );
   }
 
-  await page.getByRole("button", { name: "More evidence actions", exact: true }).click();
+  await page.getByRole("button", { name: "More check actions", exact: true }).click();
   const pendingDownload = page.waitForEvent("download");
   await page.getByRole("menuitem", { name: "Download verification bundle", exact: true }).click();
   const download = await pendingDownload;

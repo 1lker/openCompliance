@@ -112,7 +112,7 @@ function resolvePersonName(
 
 function renderTarget(target: NamedTarget, access: WorkspaceAccess): ReactNode {
   if (target.link && canOpenTarget(access, target.link.recordType)) {
-    return <Link href={target.link.href} hasUnderline><bdi>{target.value}</bdi></Link>;
+    return <Link href={target.link.href} color="inherit"><bdi>{target.value}</bdi></Link>;
   }
   return <bdi>{target.value}</bdi>;
 }
@@ -188,6 +188,7 @@ const KIND_PREDICATES: Record<string, { withTarget: string; withoutTarget: strin
   check_exception_proposed: { withTarget: "proposed a check exception for", withoutTarget: "proposed a check exception" },
   check_exception_approved: { withTarget: "approved a check exception for", withoutTarget: "approved a check exception" },
   check_exception_rejected: { withTarget: "rejected a check exception for", withoutTarget: "rejected a check exception" },
+  check_exception_withdrawn: { withTarget: "withdrew a check exception for", withoutTarget: "withdrew a check exception" },
   check_exception_retest_linked: {
     withTarget: "linked a verified retest for",
     withoutTarget: "linked a verified exception retest",
@@ -248,6 +249,10 @@ const KIND_PREDICATES: Record<string, { withTarget: string; withoutTarget: strin
     withTarget: "verified a GitHub remediation for",
     withoutTarget: "verified a GitHub remediation",
   },
+  github_remediation_migrated: {
+    withTarget: "moved a GitHub remediation to connector remediation for",
+    withoutTarget: "moved a GitHub remediation to connector remediation",
+  },
   sign_in_throttled: {
     withTarget: "triggered sign-in throttling",
     withoutTarget: "triggered sign-in throttling",
@@ -302,7 +307,7 @@ function ActivitySentence({
   if (event.kind === "test_setting_changed" && event.testTitle !== null) {
     const link = event.testRuleId ? recordLinkFor("test", event.testRuleId, event) : null;
     const testNode = link && canOpenTarget(access, "test")
-      ? <Link href={link.href} hasUnderline><bdi>{event.testTitle}</bdi></Link>
+      ? <Link href={link.href} color="inherit"><bdi>{event.testTitle}</bdi></Link>
       : <bdi>{event.testTitle}</bdi>;
     return <>{actorNode} updated test settings for {testNode}</>;
   }

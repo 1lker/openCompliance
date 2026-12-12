@@ -57,7 +57,7 @@ async function workspace(page: Page, getAccess: () => WorkspaceAccess | undefine
 }
 
 function focused(page: Page) {
-  return page.getByRole("region", { name: "Exception evidence", exact: true });
+  return page.getByRole("main");
 }
 
 function breadcrumbs(page: Page) {
@@ -101,18 +101,16 @@ test("opens a workspace-bound retained Failed receipt from its address without t
   });
   await page.goto(href);
   const entry = focused(page);
-  await expect(entry.getByRole("heading", { name: "Exception evidence", level: 1, exact: true })).toBeFocused();
-  await expect(entry.getByRole("heading", { name: evidence.title, level: 2, exact: true })).toBeVisible();
+  await expect(entry.getByRole("heading", { name: evidence.title, level: 1, exact: true })).toBeFocused();
   const nav = breadcrumbs(page);
   await expect(nav.getByRole("link", { name: "Evidence", exact: true })).toHaveAttribute("href", "/evidence");
   await expect(nav.getByText("Exception evidence", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to overview", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
-  const retained = entry.getByRole("region", { name: evidence.title, exact: true });
-  await expect(retained.getByText("Failed", { exact: true })).toBeVisible();
-  await expect(retained).toContainText(evidence.rule);
-  await expect(retained).toContainText(evidence.observations[0]!.detail);
-  const governance = retained.getByRole("region", { name: "Historical exception governance", exact: true });
+  await expect(entry.getByText("Failed", { exact: true })).toBeVisible();
+  await expect(entry).toContainText(evidence.rule);
+  await expect(entry).toContainText(evidence.observations[0]!.detail);
+  const governance = entry.getByRole("region", { name: "Historical exception governance", exact: true });
   await expect(governance).toContainText(exceptionReasons.SHARED_CLOUD_PLATFORM_LIMITATION.label);
   await expect(governance).toContainText(proposal.reason);
   await expect(governance).toContainText("Temporary deployment safeguard");
@@ -181,7 +179,7 @@ test("keeps malformed exact links and a direct reviewer request outside receipt 
   access = { ...actor, role: "reviewer" };
   await page.goto(path);
   await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
-  await expect(focused(page)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: evidence.title, exact: true })).toHaveCount(0);
   expect(calls).toEqual([]);
 });
 
@@ -200,7 +198,7 @@ test("retries the same immutable receipt and proposal after a temporary failure"
   await expect(entry.getByRole("alert").filter({ hasText: "Could not load exception evidence" })).toBeVisible();
   await expect(entry.getByText(proposal.reason, { exact: true })).toHaveCount(0);
   await entry.getByRole("button", { name: "Retry", exact: true }).press("Enter");
-  await expect(entry.getByRole("heading", { name: "Exception evidence", level: 1, exact: true })).toBeFocused();
+  await expect(entry.getByRole("heading", { name: evidence.title, level: 1, exact: true })).toBeFocused();
   await expect(entry.getByText(proposal.reason, { exact: true })).toBeVisible();
   await expect(page).toHaveTitle(/^Retained deployment failure · /);
   expect({ proposals, receipts }).toEqual({ proposals: 2, receipts: 2 });
@@ -235,6 +233,6 @@ test("ignores a late receipt denial after the operator leaves focused evidence",
   }
   await expect(page).toHaveURL("/evidence");
   await expect(page.getByRole("heading", { name: "Evidence", level: 1, exact: true })).toBeVisible();
-  await expect(focused(page)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: evidence.title, exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: /^Sign in/ })).toHaveCount(0);
 });

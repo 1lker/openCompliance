@@ -508,7 +508,8 @@ async fn scheduled_results(
          LEFT JOIN LATERAL (
              SELECT record.target_name FROM connector_check_records record
              JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
-             WHERE {VISIBLE} AND record.rule_id = $3 AND record.target_id = latest.target_id
+             WHERE {VISIBLE} AND record.rule_id = $3
+               AND (record.target_id = latest.target_id OR split_part(record.target_id, '#', 1) = latest.target_id)
              ORDER BY checks.checked_at DESC, checks.id DESC
              LIMIT 1
          ) named ON TRUE

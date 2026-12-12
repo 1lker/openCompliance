@@ -72,6 +72,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("check_exception_proposed", "Check exception proposed"),
     ("check_exception_approved", "Check exception approved"),
     ("check_exception_rejected", "Check exception rejected"),
+    ("check_exception_withdrawn", "Check exception withdrawn"),
     (
         "check_exception_retest_linked",
         "Verified exception retest linked",
@@ -397,6 +398,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("github_schedule_configured", "GitHub schedule updated"),
     ("github_remediation_assigned", "GitHub remediation assigned"),
     ("github_remediation_verified", "GitHub remediation verified"),
+    (
+        "github_remediation_migrated",
+        "GitHub remediation moved to connector remediation",
+    ),
     ("github_repository_selected", "GitHub repository selected"),
     (
         "github_repository_out_of_scope",
@@ -660,7 +665,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ),
     ("legal_hold_placed", "Legal hold placed"),
     ("legal_hold_released", "Legal hold released"),
-    ("evidence_redacted", "Redacted derivative created"),
+    ("evidence_redacted", "Redacted copy created"),
     (
         "audit_export_restriction_updated",
         "Audit export restrictions updated",
@@ -795,7 +800,8 @@ mod tests {
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration = include_str!("../../../../migrations/0210_program_risk_closure.sql");
+        let migration =
+            include_str!("../../../../migrations/0217_unify_github_remediation_tasks.sql");
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");

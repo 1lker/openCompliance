@@ -1283,7 +1283,7 @@ test("scrolling InfoDrawer content is reachable and scrollable by keyboard at 36
   await mockSession(page);
   await page.route(/\/api\/email-domains(?:\/[^?]*)?(?:\?|$)/, (route) => route.fulfill({ json: state }));
   await page.goto("/email-domains");
-  await page.getByRole("button", { name: "Records for SPF record published on northwind.example" }).click();
+  await page.getByRole("table", { name: "Email domain tests" }).getByRole("link", { name: "SPF record published" }).click();
 
   const drawer = page.getByRole("dialog", { name: "SPF record published" });
   await expectScrollableDrawerKeyboardAccessible(page, drawer, "Email domain ResultDrawer InfoDrawer");

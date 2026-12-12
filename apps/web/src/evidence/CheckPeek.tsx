@@ -3,18 +3,23 @@ import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
-import { loadCheckDetail, type WorkspaceAccess } from "../api";
+import { useEffect, useState } from "react";
+import { loadCheckDetail, type ApiError, type WorkspaceAccess } from "../api";
+import AssignTaskDrawer from "../connector-remediation/AssignTaskDrawer";
+import type { RemediationTask } from "../connector-remediation/transport";
+import { useConnectorRemediation, type Assignment } from "../connector-remediation/useConnectorRemediation";
 import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineFacts, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { WrittenText } from "../ui/WrittenText";
+import { reachesSection } from "../workspace-session/capabilities";
 import { CheckSourceFacts, checkSubjectText } from "./CheckSourceFacts";
 import { observationDetail } from "./observationDetail";
 
@@ -36,12 +41,17 @@ export type CheckPeekProps = {
   onPrevious?: () => void;
   onNext?: () => void;
   hasNavigation?: boolean;
+  onAccessError?: (error?: ApiError) => void;
+  onAssigned?: (message: string) => void;
   onClose: () => void;
 };
 
+const NOOP = () => undefined;
+
 /**
  * Non-modal side peek for inspecting an automated check from Home or My work without leaving the
- * work list. Leaves the list only when the reader clicks `Open full record`.
+ * work list. Leaves the list only when the reader clicks `Open full record`, or assigns a
+ * remediation owner in place via `AssignTaskDrawer` when eligible and unowned.
  */
 export default function CheckPeek({
   access,
@@ -54,8 +64,16 @@ export default function CheckPeek({
   onPrevious,
   onNext,
   hasNavigation,
+  onAccessError,
+  onAssigned,
   onClose,
 }: CheckPeekProps) {
+  const [assignOpen, setAssignOpen] = useState(false);
+
+  useEffect(() => {
+    setAssignOpen(false);
+  }, [checkId]);
+
   const query = useQuery({
     queryKey: ["check-detail", ...sessionScopeKey(access), checkId],
     queryFn: async ({ signal }) => {
@@ -83,25 +101,71 @@ export default function CheckPeek({
     ? checkSubjectText({ repository: check.repository, selfReported: check.selfReported })
     : fallbackSubtitle;
 
+  const mayAssignRemediation = Boolean(
+    check?.status === "failed"
+    && check.source
+    && access.role === "operator"
+    && access.workspaceId !== "demo"
+    && reachesSection(access, "assignRemediation"),
+  );
+  const remediation = useConnectorRemediation({
+    access,
+    checkId,
+    onAccessChange: onAccessError ?? NOOP,
+    enabled: mayAssignRemediation,
+    showToast: !onAssigned,
+  });
+
+  const isClosed = (status: RemediationTask["status"]) =>
+    status === "verified" || status === "closed_without_proof";
+  const tasks = remediation.state.phase === "ready" ? remediation.state.tasks : undefined;
+  const activeTask = tasks ? tasks.find((item) => !isClosed(item.status)) ?? tasks[0] ?? null : undefined;
+  const failedAgain = Boolean(
+    check
+    && ((activeTask?.status === "verified" && activeTask.proofCheckedAt !== null
+      && Date.parse(check.checkedAt) > Date.parse(activeTask.proofCheckedAt))
+      || ((activeTask?.status === "closed_without_proof"
+        || (activeTask?.status === "verified" && activeTask.proofCheckedAt === null))
+        && activeTask.verifiedAt !== null
+        && activeTask.checkId !== check.id
+        && Date.parse(check.checkedAt) > Date.parse(activeTask.verifiedAt))),
+  );
+  const canAssignNow = Boolean(mayAssignRemediation && tasks !== undefined && (activeTask === null || failedAgain));
+
+  async function handleAssign(choice: Assignment) {
+    const failure = await remediation.assign(choice);
+    if (!failure) {
+      setAssignOpen(false);
+      onAssigned?.("Owner assigned");
+    }
+    return failure;
+  }
+
   const footer = check ? (
     <OriginScope origin={originLabel}>
-      <Button label="Open full record" variant="secondary" href={openHref} />
+      <>
+        <Button label="Open full record" variant="secondary" href={openHref} />
+        {canAssignNow && (
+          <Button label="Assign owner" variant="primary" onClick={() => setAssignOpen(true)} />
+        )}
+      </>
     </OriginScope>
   ) : undefined;
 
   return (
-    <PeekPanel
-      title={title}
-      subtitle={subtitle}
-      isOpen
-      wholeTimes
-      onClose={onClose}
-      onPrevious={onPrevious}
-      onNext={onNext}
-      hasNavigation={hasNavigation}
-      focusKey={focusKey}
-      footer={footer}
-    >
+    <>
+      <PeekPanel
+        title={title}
+        subtitle={subtitle}
+        isOpen={!assignOpen}
+        wholeTimes
+        onClose={onClose}
+        onPrevious={onPrevious}
+        onNext={onNext}
+        hasNavigation={hasNavigation}
+        focusKey={focusKey}
+        footer={footer}
+      >
       {loading ? (
         <PeekSkeleton label="Loading check" />
       ) : loadFailed ? (
@@ -157,12 +221,10 @@ export default function CheckPeek({
                     label={<Text type="label" weight="semibold">{observation.label}</Text>}
                     description={(
                       <TightStack as="span">
-                        <InlineFacts
-                          items={[
-                            <bdi key="source">{observation.source}</bdi>,
-                            <DateText key="recorded" value={observation.recordedAt} withTime />,
-                          ]}
-                        />
+                        <Text type="supporting" color="secondary"><bdi>{observation.source}</bdi></Text>
+                        <Text type="supporting" color="secondary" hasTabularNumbers>
+                          <DateText value={observation.recordedAt} withTime />
+                        </Text>
                         <WrittenText>{observationDetail(observation.detail)}</WrittenText>
                       </TightStack>
                     )}
@@ -175,6 +237,18 @@ export default function CheckPeek({
           </PeekBlock>
         </>
       )}
-    </PeekPanel>
+      </PeekPanel>
+      {mayAssignRemediation && (
+        <AssignTaskDrawer
+          isOpen={assignOpen}
+          access={access}
+          task={null}
+          onClose={() => setAssignOpen(false)}
+          onAssign={handleAssign}
+          loadDueDates={remediation.dueDates}
+          onAccessChange={onAccessError ?? NOOP}
+        />
+      )}
+    </>
   );
 }
