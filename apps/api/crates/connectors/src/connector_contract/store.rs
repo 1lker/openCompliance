@@ -2,10 +2,22 @@
 
 use std::fmt;
 
+use open_compliance_core::notification_events::{
+    EVENT_DEDUPE_KEY_MAX, NewNotificationEvent, NotificationEventKind, NotificationTarget,
+    RecipientScope, emit_in_connection,
+};
+use serde_json::{Map, Value};
+use sha2::{Digest, Sha256};
 use sqlx::{Connection, PgConnection, types::Json};
 
-use super::{CheckResult, Collection};
-use crate::access::DEMO_WORKSPACE;
+use super::{
+    CheckResult, Collection, Outcome, Provider, github::pull_request_number_sql,
+    health::provider_display_name,
+};
+use crate::{
+    access::DEMO_WORKSPACE,
+    checks::{TASK_OPEN, follows_check},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StoreError {
@@ -47,6 +59,17 @@ pub async fn record(
     workspace: &str,
     result: &CheckResult,
 ) -> Result<String, StoreError> {
+    record_with_batch_key(connection, workspace, result, None).await
+}
+
+/// Like [`record`], attaching an explicit `batch_key` to any emitted `check_failed` notification
+/// event instead of deriving one from `collection.run.started_at`.
+pub async fn record_with_batch_key(
+    connection: &mut PgConnection,
+    workspace: &str,
+    result: &CheckResult,
+    batch_key: Option<&str>,
+) -> Result<String, StoreError> {
     if workspace == DEMO_WORKSPACE {
         return Err(StoreError::DemoWorkspace);
     }
@@ -86,6 +109,29 @@ pub async fn record(
         insert(&mut write, workspace, &check_id, collection, &document).await?;
         // A failed run of a rule and target an approved exception covers is recorded as covered now.
         super::exception_coverage::record_run(&mut write, workspace, &check_id).await?;
+        let batch_key = batch_key.map(str::to_owned).unwrap_or_else(|| {
+            format!(
+                "check_failed:{}:{}",
+                collection.rule.provider.as_str(),
+                collection.run.started_at.timestamp_micros()
+            )
+        });
+        emit_check_failed_if_eligible(
+            &mut write,
+            workspace,
+            &check_id,
+            collection.rule.title,
+            result.outcome(),
+            &batch_key,
+            CheckAlertSubject::Connector {
+                provider: collection.rule.provider,
+                rule_id: collection.rule.id,
+                target_id: &collection.target.id,
+                target_name: &collection.target.name,
+                pull_request: None,
+            },
+        )
+        .await?;
     } else {
         let stored = sqlx::query_scalar::<_, Json<serde_json::Value>>(
             "SELECT record FROM connector_check_records WHERE workspace_id = $1 AND check_id = $2",
@@ -153,4 +199,324 @@ async fn insert(
     .execute(connection)
     .await?;
     Ok(())
+}
+
+/// Subject scope used to check whether a newly recorded failed or insufficient-evidence check
+/// actually transitioned into that status from its previous run.
+pub enum CheckAlertSubject<'a> {
+    /// A connector check in `connector_check_records` keyed by `(provider, rule_id, target_id)`.
+    /// For `github.change-approval`, also scoped by `pull_request` so distinct pull requests in
+    /// the same repository do not suppress each other.
+    Connector {
+        provider: Provider,
+        rule_id: &'a str,
+        target_id: &'a str,
+        target_name: &'a str,
+        pull_request: Option<u64>,
+    },
+    /// A self-reported custom rule check in `custom_rule_results` keyed by `(rule_id, subject)`.
+    CustomRule { rule_id: &'a str, subject: &'a str },
+    /// A check without a `connector_check_records` or `custom_rule_results` subject.
+    Standalone {
+        provider: Option<Provider>,
+        target_name: &'a str,
+    },
+}
+
+/// Canonical outbox dedupe key for a `check_failed` event, bounded to [`EVENT_DEDUPE_KEY_MAX`].
+pub fn check_failed_dedupe_key(check_id: &str) -> String {
+    let direct = format!("check_failed:{check_id}");
+    if direct.len() <= EVENT_DEDUPE_KEY_MAX {
+        direct
+    } else {
+        let digest = Sha256::digest(check_id.as_bytes());
+        format!("check_failed:sha256:{digest:x}")
+    }
+}
+
+/// Emits one transactional `check_failed` outbox event inside the caller's write transaction when
+/// `outcome` is `Failed` or `InsufficientEvidence`, the check moved into that status from its
+/// subject's previous non-tombstoned run (and is not a historical backfill), and neither an active
+/// approved exception nor an open remediation task already covers it.
+#[allow(clippy::too_many_arguments)]
+pub async fn emit_check_failed_if_eligible(
+    connection: &mut PgConnection,
+    workspace: &str,
+    check_id: &str,
+    title: &str,
+    outcome: Outcome,
+    batch_key: &str,
+    subject: CheckAlertSubject<'_>,
+) -> Result<bool, sqlx::Error> {
+    if workspace == DEMO_WORKSPACE
+        || !matches!(outcome, Outcome::Failed | Outcome::InsufficientEvidence)
+    {
+        return Ok(false);
+    }
+    let status = outcome.as_str();
+
+    let suppressed: bool = sqlx::query_scalar(&format!(
+        "SELECT
+             EXISTS (
+                 SELECT 1
+                 FROM check_exception_coverage cov
+                 JOIN check_exception_proposals p
+                   ON (p.workspace_id, p.check_id, p.id) = (cov.workspace_id, cov.check_id, cov.exception_id)
+                 WHERE cov.workspace_id = $1
+                   AND cov.covered_check_id = $2
+                   AND p.expires_at > statement_timestamp()
+             )
+             OR EXISTS (
+                 SELECT 1
+                 FROM check_exception_proposals p
+                 JOIN check_exception_decisions d
+                   ON (d.workspace_id, d.check_id, d.exception_id) = (p.workspace_id, p.check_id, p.id)
+                 WHERE p.workspace_id = $1
+                   AND p.check_id = $2
+                   AND d.decision = 'approved'
+                   AND p.expires_at > statement_timestamp()
+             )
+             OR EXISTS (
+                 SELECT 1
+                 FROM remediation_tasks task
+                 WHERE task.workspace_id = $1
+                   AND {TASK_OPEN}
+                   AND {follows}
+             )",
+        follows = follows_check("$2"),
+    ))
+    .bind(workspace)
+    .bind(check_id)
+    .fetch_one(&mut *connection)
+    .await?;
+    if suppressed {
+        return Ok(false);
+    }
+
+    let (has_newer, previous_status): (bool, Option<String>) = match subject {
+        CheckAlertSubject::Connector {
+            provider,
+            rule_id,
+            target_id,
+            pull_request: None,
+            ..
+        } => {
+            sqlx::query_as(
+                "WITH current_check AS (
+                     SELECT checked_at
+                     FROM checks
+                     WHERE workspace_id = $1 AND id = $2 AND tombstoned_at IS NULL
+                 )
+                 SELECT
+                     EXISTS (
+                         SELECT 1
+                         FROM current_check cur
+                         JOIN connector_check_records other_rec
+                           ON other_rec.workspace_id = $1
+                          AND other_rec.provider = $3
+                          AND other_rec.rule_id = $4
+                          AND other_rec.target_id = $5
+                         JOIN checks other
+                           ON (other.workspace_id, other.id) = (other_rec.workspace_id, other_rec.check_id)
+                         WHERE other.tombstoned_at IS NULL
+                           AND (other.checked_at, other.id) > (cur.checked_at, $2)
+                     ),
+                     (
+                         SELECT other.status::text
+                         FROM current_check cur
+                         JOIN connector_check_records other_rec
+                           ON other_rec.workspace_id = $1
+                          AND other_rec.provider = $3
+                          AND other_rec.rule_id = $4
+                          AND other_rec.target_id = $5
+                         JOIN checks other
+                           ON (other.workspace_id, other.id) = (other_rec.workspace_id, other_rec.check_id)
+                         WHERE other.tombstoned_at IS NULL
+                           AND (other.checked_at, other.id) < (cur.checked_at, $2)
+                         ORDER BY other.checked_at DESC, other.id DESC
+                         LIMIT 1
+                     )",
+            )
+            .bind(workspace)
+            .bind(check_id)
+            .bind(provider.as_str())
+            .bind(rule_id)
+            .bind(target_id)
+            .fetch_one(&mut *connection)
+            .await?
+        }
+        CheckAlertSubject::Connector {
+            provider,
+            rule_id,
+            target_id,
+            pull_request: Some(pr_number),
+            ..
+        } => {
+            let pull_request_sql = pull_request_number_sql("other_rec");
+            let query = format!(
+                "WITH current_check AS (
+                     SELECT checked_at
+                     FROM checks
+                     WHERE workspace_id = $1 AND id = $2 AND tombstoned_at IS NULL
+                 )
+                 SELECT
+                     EXISTS (
+                         SELECT 1
+                         FROM current_check cur
+                         JOIN connector_check_records other_rec
+                           ON other_rec.workspace_id = $1
+                          AND other_rec.provider = $3
+                          AND other_rec.rule_id = $4
+                          AND other_rec.target_id = $5
+                         JOIN checks other
+                           ON (other.workspace_id, other.id) = (other_rec.workspace_id, other_rec.check_id)
+                         WHERE other.tombstoned_at IS NULL
+                           AND (other.checked_at, other.id) > (cur.checked_at, $2)
+                           AND {pull_request_sql} = $6
+                     ),
+                     (
+                         SELECT other.status::text
+                         FROM current_check cur
+                         JOIN connector_check_records other_rec
+                           ON other_rec.workspace_id = $1
+                          AND other_rec.provider = $3
+                          AND other_rec.rule_id = $4
+                          AND other_rec.target_id = $5
+                         JOIN checks other
+                           ON (other.workspace_id, other.id) = (other_rec.workspace_id, other_rec.check_id)
+                         WHERE other.tombstoned_at IS NULL
+                           AND (other.checked_at, other.id) < (cur.checked_at, $2)
+                           AND {pull_request_sql} = $6
+                         ORDER BY other.checked_at DESC, other.id DESC
+                         LIMIT 1
+                     )"
+            );
+            sqlx::query_as(&query)
+                .bind(workspace)
+                .bind(check_id)
+                .bind(provider.as_str())
+                .bind(rule_id)
+                .bind(target_id)
+                .bind(pr_number.to_string())
+                .fetch_one(&mut *connection)
+                .await?
+        }
+        CheckAlertSubject::CustomRule { rule_id, subject } => {
+            sqlx::query_as(
+                "WITH current_check AS (
+                     SELECT checked_at
+                     FROM checks
+                     WHERE workspace_id = $1 AND id = $2 AND tombstoned_at IS NULL
+                 )
+                 SELECT
+                     EXISTS (
+                         SELECT 1
+                         FROM current_check cur
+                         JOIN custom_rule_results other_res
+                           ON other_res.workspace_id = $1
+                          AND other_res.rule_id = $3
+                          AND other_res.subject = $4
+                         JOIN checks other
+                           ON (other.workspace_id, other.id) = (other_res.workspace_id, other_res.check_id)
+                         WHERE other.tombstoned_at IS NULL
+                           AND (other.checked_at, other.id) > (cur.checked_at, $2)
+                     ),
+                     (
+                         SELECT other.status::text
+                         FROM current_check cur
+                         JOIN custom_rule_results other_res
+                           ON other_res.workspace_id = $1
+                          AND other_res.rule_id = $3
+                          AND other_res.subject = $4
+                         JOIN checks other
+                           ON (other.workspace_id, other.id) = (other_res.workspace_id, other_res.check_id)
+                         WHERE other.tombstoned_at IS NULL
+                           AND (other.checked_at, other.id) < (cur.checked_at, $2)
+                         ORDER BY other.checked_at DESC, other.id DESC
+                         LIMIT 1
+                     )",
+            )
+            .bind(workspace)
+            .bind(check_id)
+            .bind(rule_id)
+            .bind(subject)
+            .fetch_one(&mut *connection)
+            .await?
+        }
+        CheckAlertSubject::Standalone { .. } => (false, None),
+    };
+
+    if has_newer || previous_status.as_deref() == Some(status) {
+        return Ok(false);
+    }
+
+    let mut payload = Map::new();
+    payload.insert("checkId".to_owned(), Value::String(check_id.to_owned()));
+    payload.insert("status".to_owned(), Value::String(status.to_owned()));
+    if let Some(previous) = previous_status {
+        payload.insert("previousStatus".to_owned(), Value::String(previous));
+    }
+    match subject {
+        CheckAlertSubject::Connector {
+            provider,
+            rule_id,
+            target_name,
+            ..
+        } => {
+            payload.insert(
+                "provider".to_owned(),
+                Value::String(provider.as_str().to_owned()),
+            );
+            payload.insert(
+                "providerName".to_owned(),
+                Value::String(provider_display_name(provider).to_owned()),
+            );
+            payload.insert("ruleId".to_owned(), Value::String(rule_id.to_owned()));
+            payload.insert(
+                "targetName".to_owned(),
+                Value::String(target_name.to_owned()),
+            );
+        }
+        CheckAlertSubject::CustomRule { rule_id, subject } => {
+            payload.insert("source".to_owned(), Value::String("custom_rule".to_owned()));
+            payload.insert("ruleId".to_owned(), Value::String(rule_id.to_owned()));
+            payload.insert("targetName".to_owned(), Value::String(subject.to_owned()));
+        }
+        CheckAlertSubject::Standalone {
+            provider,
+            target_name,
+        } => {
+            if let Some(provider) = provider {
+                payload.insert(
+                    "provider".to_owned(),
+                    Value::String(provider.as_str().to_owned()),
+                );
+                payload.insert(
+                    "providerName".to_owned(),
+                    Value::String(provider_display_name(provider).to_owned()),
+                );
+            }
+            payload.insert(
+                "targetName".to_owned(),
+                Value::String(target_name.to_owned()),
+            );
+        }
+    }
+
+    let event = NewNotificationEvent::new(
+        workspace,
+        NotificationEventKind::CheckFailed,
+        check_failed_dedupe_key(check_id),
+        NotificationTarget::new(
+            "check",
+            check_id,
+            title,
+            format!("/evidence?check={check_id}"),
+        ),
+        RecipientScope::Workspace,
+    )
+    .with_batch_key(batch_key)
+    .with_payload(payload);
+    let inserted = emit_in_connection(connection, event).await?;
+    Ok(inserted.is_some())
 }

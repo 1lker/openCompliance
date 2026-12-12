@@ -96,15 +96,15 @@ function TombstonePeekBody({
     return (
       <PeekPanel
         isOpen
-        title="Tombstone"
+        title="Deletion receipt"
         onClose={onClose}
         focusKey={`missing-${peekId}`}
       >
         <EmptyState
           isCompact
           headingLevel={3}
-          title="This tombstone is not on this page"
-          description="The tombstone may be on another page or outside the current evidence class filter."
+          title="This deletion receipt is not on this page"
+          description="The receipt may be on another page or outside the current evidence class filter."
         />
       </PeekPanel>
     );
