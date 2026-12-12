@@ -154,7 +154,7 @@ test("wide All policies rows keep the owner and in-force revision inside the pol
   expect(headers).not.toContain("In force");
 
   const inReviewRow = table.getByRole("row").filter({ hasText: inReviewPolicy.title });
-  const trigger = inReviewRow.getByRole("button", { name: inReviewPolicy.title, exact: true });
+  const trigger = inReviewRow.getByRole("link", { name: inReviewPolicy.title, exact: true });
   await expect(trigger).toHaveAccessibleDescription(/Priya Shah/);
   await expect(trigger).toHaveAccessibleDescription(/Revision 1 in force/);
 });
