@@ -518,9 +518,11 @@ export function ProwlerScansPage({
                         onClick={() => setSettingsOpen(true)}
                       />
                       {canOpenAws && (
-                        <Link href={workspaceHref("aws")} hasUnderline>
-                          Open AWS connector
-                        </Link>
+                        <Button
+                          label="Open AWS connector"
+                          variant="ghost"
+                          href={workspaceHref("aws")}
+                        />
                       )}
                     </Actions>
                   )}
