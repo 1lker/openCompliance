@@ -139,7 +139,6 @@ const viewDescriptions: Partial<Record<View, string>> = {
   "iso27001-isms": "ISO/IEC 27001:2022 Statement of Applicability, risk treatment, clauses 4–10 and gaps.",
   engagements: "Engagements with independent auditors and the evidence shared with them.",
   "internal-audits": "Internal audits, management reviews and corrective actions for your compliance program.",
-  members: "People who can sign in to this workspace, and their roles.",
   "api-tokens": "Tokens that let scripts read status, push custom rule results or upload evidence.",
   connectors: "The sources evidence is collected from, and their health.",
   "program-scope": "The systems, entities and environments the program covers.",

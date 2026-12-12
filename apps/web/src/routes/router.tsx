@@ -296,7 +296,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const membersRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.members,
-    validateSearch: searchParams("q"),
+    validateSearch: searchParams("q", "peek"),
     ...screenOptions("members", () => import("./screens/MembersScreen")),
   });
   const apiTokensRoute = createRoute({

@@ -3,6 +3,8 @@ import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useId, useState, type ReactNode } from "react";
+import type { WorkspaceAccess } from "../api";
+import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { useWorkspaceRead, WorkspaceReadsBanner } from "../settings/workspaceReads";
 import { DateText } from "../ui/DateText";
 import { ContentStack, SettingCode, Facts, InlineRow, Page, PageFailure, Region, Rows, TightStack } from "../ui/layout";
@@ -20,15 +22,15 @@ const probeLabels: Record<ProbeId, string> = {
   oidc_discovery: "Identity provider",
   oidc_acr: "Required sign-in assurance level",
   active_operator: "Operator access",
-  github_app: "GitHub App",
+  github_app: "GitHub connection",
   github_workspace: "GitHub connector workspace",
-  google_client: "Google OAuth client",
+  google_client: "Google Workspace connection",
   google_workspace: "Google Workspace connector workspace",
-  google_cloud: "Google Cloud service account",
+  google_cloud: "Google Cloud connection",
   prowler_workspace: "Prowler import workspace",
   azure_connection: "Azure connection",
   azure_workspace: "Azure connector workspace",
-  aws_account: "AWS account",
+  aws_account: "AWS connection",
   entra_connection: "Microsoft Entra ID connection",
   entra_workspace: "Microsoft Entra ID connector workspace",
   okta_connection: "Okta connection",
@@ -225,7 +227,10 @@ function formatFreeMebibytes(mebibytes: number): string {
   return `${mebibytes.toLocaleString("en-GB")} MB free`;
 }
 
-function formatProbeHint(probe: SetupProbe): string | undefined {
+function formatProbeHint(probe: SetupProbe, isExampleWorkspace: boolean): string | undefined {
+  if (probe.id === "oidc_acr" && probe.code === "preview_sign_in") {
+    return "Requires single sign-on to check.";
+  }
   if (!probe.hint) return undefined;
   let text = probe.hint;
   if (probe.status === "ok" && preflightSetting.test(text)) {
@@ -235,8 +240,12 @@ function formatProbeHint(probe: SetupProbe): string | undefined {
       .join(" ")
       .trim();
   }
+  if (isExampleWorkspace) {
+    text = text.replace(/Sign-in uses preview access/g, "Sign-in uses the example roster (preview)");
+  }
   text = text
     .replace(/Shared installs need OIDC sign-in\./g, "Shared workspaces require single sign-on.")
+    .replace(/Shared installs\b/g, "Shared workspaces")
     .replace(/shared OIDC sign-in/g, "shared single sign-on")
     .replace(/\bOIDC sign-in\b/g, "single sign-on")
     .replace(/\bOIDC\b/g, "single sign-on");
@@ -262,11 +271,11 @@ function ProbeStatusText({ probe, detail }: { probe: SetupProbe; detail?: ReactN
   return <StatusMark form={status.form} label={status.label} detail={detail} />;
 }
 
-function ProbeRow({ probe }: { probe: SetupProbe }) {
+function ProbeRow({ probe, isExampleWorkspace }: { probe: SetupProbe; isExampleWorkspace: boolean }) {
   const measured = probe.expiresAt != null || probe.clockSkewSeconds != null || probe.freeMebibytes != null;
   const markId = connectorMarkIds[probe.id];
   const label = <Text weight="semibold">{probeLabels[probe.id]}</Text>;
-  const hint = formatProbeHint(probe);
+  const hint = formatProbeHint(probe, isExampleWorkspace);
   return (
     <ListItem
       label={markId ? <Mark kind="connector" id={markId} inline>{label}</Mark> : label}
@@ -285,10 +294,15 @@ function needsAttention(probe: SetupProbe) {
 }
 
 function summary(probes: readonly SetupProbe[]) {
+  const working = probes.filter((probe) => probe.status === "ok").length;
   const attention = probes.filter(needsAttention).length;
-  const tested = `${probes.length} ${probes.length === 1 ? "item" : "items"} tested`;
-  if (attention === 0) return `${tested}, none need attention.`;
-  return `${tested}, ${attention} ${attention === 1 ? "needs" : "need"} attention.`;
+  const notSetUp = probes.filter((probe) => probe.status === "skipped").length;
+  const parts: string[] = [];
+  if (working > 0) parts.push(`${working} working`);
+  if (attention > 0) parts.push(`${attention} ${attention === 1 ? "needs" : "need"} attention`);
+  if (notSetUp > 0) parts.push(`${notSetUp} not set up`);
+  if (parts.length === 0) return "No items checked.";
+  return `${parts.join(", ")}.`;
 }
 
 function connectorSummary(probes: readonly SetupProbe[]): string {
@@ -321,6 +335,7 @@ function NextStep({ result }: { result: SetupCheckResult }) {
   const expiring = attention.find((probe) => probe.id === "tls_certificate" && probe.status === "warning" && probe.expiresAt);
   const others = attention.filter((probe) => probe !== expiring);
   const fixFirst = attention.length > 0 || result.nextStep === "fix_failed_probes";
+  if (!fixFirst && result.nextStep === "open_evidence") return null;
   return (
     <Region title="Next step" headingId="setup-check-next-step" level={3}>
       {fixFirst && (
@@ -343,24 +358,18 @@ function NextStep({ result }: { result: SetupCheckResult }) {
       {!fixFirst && result.nextStep === "enable_connector" && (
         <Text>Ask your server administrator to enable the GitHub connector, then run the setup check again. After that, capture a pull request to record your first check.</Text>
       )}
-      {!fixFirst && result.nextStep === "open_evidence" && (
-        <>
-          <Text>This workspace already has recorded checks.</Text>
-          <InlineRow><Link href={views.evidence.href} hasUnderline>Open evidence</Link></InlineRow>
-        </>
-      )}
     </Region>
   );
 }
 
-function Results({ result }: { result: SetupCheckResult }) {
+function Results({ result, isExampleWorkspace }: { result: SetupCheckResult; isExampleWorkspace: boolean }) {
   const attention = result.probes.filter(needsAttention);
   return (
     <>
       {attention.length > 0 && (
         <Region title="Needs attention" level={3}>
           <Rows aria-label="Items needing attention">
-            {attention.map((probe) => <ProbeRow key={probe.id} probe={probe} />)}
+            {attention.map((probe) => <ProbeRow key={probe.id} probe={probe} isExampleWorkspace={isExampleWorkspace} />)}
           </Rows>
         </Region>
       )}
@@ -369,46 +378,97 @@ function Results({ result }: { result: SetupCheckResult }) {
   );
 }
 
-// Every item of the check, grouped, shown on demand.
-function FullCheck({ result }: { result: SetupCheckResult }) {
-  const [isOpen, setOpen] = useState(false);
-  const contentId = useId();
+function partitionConnectorProbes(probes: readonly SetupProbe[]) {
+  const orderedKeys: string[] = [];
+  const byKey = new Map<string, SetupProbe[]>();
+  for (const probe of probes) {
+    const key = connectorMarkIds[probe.id] ?? probe.id;
+    const group = byKey.get(key);
+    if (group) group.push(probe);
+    else {
+      orderedKeys.push(key);
+      byKey.set(key, [probe]);
+    }
+  }
+  const active: SetupProbe[] = [];
+  const unconfigured: SetupProbe[] = [];
+  let unconfiguredConnectorCount = 0;
+  for (const key of orderedKeys) {
+    const group = byKey.get(key)!;
+    if (group.every((probe) => probe.status === "skipped")) {
+      unconfiguredConnectorCount += 1;
+      unconfigured.push(...group);
+    } else {
+      active.push(...group);
+    }
+  }
+  return { active, unconfigured, unconfiguredConnectorCount };
+}
+
+// Every item of the check, grouped, shown on demand inside the Setup check region.
+function FullCheckContent({
+  id,
+  result,
+  isExampleWorkspace,
+}: {
+  id: string;
+  result: SetupCheckResult;
+  isExampleWorkspace: boolean;
+}) {
+  const [showUnconfigured, setShowUnconfigured] = useState(false);
   return (
-    <Region
-      title="Full check"
-      actions={(
-        <Button
-          label={isOpen ? "Hide" : "Show all"}
-          variant="secondary"
-          aria-expanded={isOpen}
-          aria-controls={isOpen ? contentId : undefined}
-          onClick={() => setOpen((open) => !open)}
-        />
-      )}
-    >
-      {isOpen && (
-        <ContentStack id={contentId}>
-          {groups.map((group) => {
-            const probes = group.ids.flatMap((id) => result.probes.filter((probe) => probe.id === id));
-            if (probes.length === 0) return null;
-            return (
-              <Region
-                key={group.title}
-                title={group.title}
-                level={3}
-                actions={group.title === "Connectors"
-                  ? <Link href={views.connectors.href} hasUnderline>Manage connectors</Link>
-                  : undefined}
-              >
-                <Rows aria-label={`${group.title} items`}>
-                  {probes.map((probe) => <ProbeRow key={probe.id} probe={probe} />)}
-                </Rows>
-              </Region>
-            );
-          })}
-        </ContentStack>
-      )}
-    </Region>
+    <ContentStack id={id}>
+      {groups.map((group) => {
+        const probes = group.ids.flatMap((probeId) => result.probes.filter((probe) => probe.id === probeId));
+        if (probes.length === 0) return null;
+        if (group.title === "Connectors") {
+          const { active, unconfigured, unconfiguredConnectorCount } = partitionConnectorProbes(probes);
+          return (
+            <Region
+              key={group.title}
+              title={group.title}
+              level={3}
+              actions={<Link href={views.connectors.href} hasUnderline>Manage connectors</Link>}
+            >
+              <Rows aria-label="Connectors items">
+                {active.map((probe) => <ProbeRow key={probe.id} probe={probe} isExampleWorkspace={isExampleWorkspace} />)}
+                {unconfiguredConnectorCount > 0 && (
+                  <ListItem
+                    key="unconfigured-connectors"
+                    label={(
+                      <Text weight="semibold">
+                        {unconfiguredConnectorCount === 1
+                          ? "1 connector not enabled"
+                          : `${unconfiguredConnectorCount} connectors not enabled`}
+                      </Text>
+                    )}
+                    description={<ConnectorHealthText state="not_configured" />}
+                    endContent={(
+                      <Button
+                        label={showUnconfigured ? "Hide list" : "Show list"}
+                        variant="secondary"
+                        aria-expanded={showUnconfigured}
+                        onClick={() => setShowUnconfigured((open) => !open)}
+                      />
+                    )}
+                  />
+                )}
+                {showUnconfigured && unconfigured.map((probe) => (
+                  <ProbeRow key={probe.id} probe={probe} isExampleWorkspace={isExampleWorkspace} />
+                ))}
+              </Rows>
+            </Region>
+          );
+        }
+        return (
+          <Region key={group.title} title={group.title} level={3}>
+            <Rows aria-label={`${group.title} items`}>
+              {probes.map((probe) => <ProbeRow key={probe.id} probe={probe} isExampleWorkspace={isExampleWorkspace} />)}
+            </Rows>
+          </Region>
+        );
+      })}
+    </ContentStack>
   );
 }
 
@@ -418,16 +478,21 @@ export function SetupCheckAction({ state, onRerun }: { state: SetupCheckState; o
 }
 
 export default function SetupCheck({
+  access,
   state,
   onRerun,
   leading,
   children,
 }: {
+  access?: WorkspaceAccess;
   state: SetupCheckState;
   onRerun: () => void;
   leading?: ReactNode;
   children?: ReactNode;
 }) {
+  const { isExampleWorkspace } = useExampleIdentity(access);
+  const [showFullCheck, setShowFullCheck] = useState(false);
+  const fullCheckId = useId();
   const shown = state.kind === "ready" ? state.result : state.kind === "unavailable" ? undefined : state.last;
   const coordinated = useWorkspaceRead("setupCheck", {
     failed: state.kind === "error",
@@ -492,7 +557,22 @@ export default function SetupCheck({
       notice={coordinated ? <WorkspaceReadsBanner /> : fallbackNotice}
     >
       {leading}
-      <Region title="Setup check" actions={<SetupCheckAction state={state} onRerun={onRerun} />}>
+      <Region
+        title="Setup check"
+        actions={(
+          <>
+            <Button
+              label={showFullCheck ? "Hide full check" : "Show full check"}
+              variant="secondary"
+              isDisabled={!shown}
+              aria-expanded={showFullCheck}
+              aria-controls={showFullCheck ? fullCheckId : undefined}
+              onClick={() => setShowFullCheck((open) => !open)}
+            />
+            <SetupCheckAction state={state} onRerun={onRerun} />
+          </>
+        )}
+      >
         {shown ? (
           <>
             <Facts
@@ -504,17 +584,26 @@ export default function SetupCheck({
                   ? [{ label: "Storage", value: <Text>{formatFreeMebibytes(evidenceProbe.freeMebibytes)}</Text> }]
                   : []),
                 ...(hasConnectorProbes
-                  ? [{ label: "Connectors", value: <Text>{connectorSummary(shown.probes)}</Text> }]
+                  ? [{
+                    label: "Connectors",
+                    value: (
+                      <Link href={views.connectors.href} hasUnderline>
+                        {connectorSummary(shown.probes)}
+                      </Link>
+                    ),
+                  }]
                   : []),
               ]}
             />
-            <Results result={shown} />
+            <Results result={shown} isExampleWorkspace={isExampleWorkspace} />
+            {showFullCheck && (
+              <FullCheckContent id={fullCheckId} result={shown} isExampleWorkspace={isExampleWorkspace} />
+            )}
           </>
         ) : (
           <RegionSkeleton label="Running the setup check" rows={6} />
         )}
       </Region>
-      {shown && <FullCheck result={shown} />}
       {children}
     </Page>
   );
