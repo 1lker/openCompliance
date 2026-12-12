@@ -16,6 +16,7 @@ import { providerDisplay } from "../connectors/providerDisplay";
 import { hrefForViewSearch } from "../routes/paths";
 import { SEARCH_DEBOUNCE_MS } from "../shared/limits";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
+import { DateText } from "../ui/DateText";
 import { Actions, ContentStack, FilterBar, InlineFacts, InlineRow, ListRow, Rows } from "../ui/layout";
 import { CHECK_RESULT_FORMS, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { SELF_REPORTED } from "./CheckSourceFacts";
@@ -220,7 +221,8 @@ export function CheckTable({
             items={[
               <CheckResultBadge key="result" result={check.status} />,
               <bdi key="subject"><BreakAtSeparators value={check.repository} /></bdi>,
-              check.selfReported && SELF_REPORTED,
+              // At most three facts: a self-reported check says so in place of its date, which the open check shows.
+              check.selfReported ? SELF_REPORTED : <DateText key="checked" value={check.checkedAt} />,
             ]}
           />
         )}
