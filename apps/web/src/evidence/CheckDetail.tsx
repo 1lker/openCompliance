@@ -413,7 +413,7 @@ export function CheckDetail({
           </WrittenText>
         </TightStack>
 
-        <Facts placement="pane">
+        <Facts placement="strip">
           <CheckSourceFacts check={check} access={access} />
           <MetadataListItem label="Checked"><DateText value={check.checkedAt} withTime /></MetadataListItem>
           {notDemo && (

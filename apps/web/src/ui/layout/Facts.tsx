@@ -25,7 +25,9 @@ export type FactsProps = {
    * its fact needs. The strip measures its own box, not the window: when the row does not fit (a value would wrap
    * onto a second line), the facts are inline "label value" pairs in one column instead, as they are below 640 px,
    * so five facts take about 150 px and no value is crushed. A wider box tries the row again.
-   * `"pane"`: one wrapping strip for split-view detail panes: each fact a label over its value at its own width, side
+   * `"pane"`: auto-reflowing multi-column vertical MetadataList with top labels ([T:table-page:899-903],
+   * `columns="multi"`), for record regions where many facts line up in columns; inline pairs below 640 px.
+   * `"strip"`: one wrapping strip for a split-view detail pane: each fact a label over its value at its own width, side
    * by side, the next fact on a new line of the strip when the pane is too narrow; inline pairs below 640 px.
    * `"peek"`: single-column MetadataList of inline "label value" pairs at every width. The label column is as wide as
    * the longest label, so a two-word label never wraps and the values share one left edge.
@@ -33,7 +35,7 @@ export type FactsProps = {
    * and wide multi-line detail facts.
    * A fact whose value is empty (`null`, `undefined`, `false` or blank text) is not rendered and the facts close up.
    */
-  placement?: "page" | "pane" | "peek" | "stack";
+  placement?: "page" | "pane" | "strip" | "peek" | "stack";
   "aria-label"?: string;
   items?: readonly FactItem[];
   children?: ReactNode;
@@ -234,13 +236,27 @@ export function Facts({
     );
   }
 
-  if (placement === "pane") {
+  if (placement === "strip") {
     return (
       <MetadataList
         orientation="horizontal"
         aria-label={ariaLabel}
         className="oc-facts"
         data-oc-facts-strip="true"
+      >
+        {facts}
+      </MetadataList>
+    );
+  }
+
+  if (placement === "pane") {
+    return (
+      <MetadataList
+        columns={itemCount <= 1 ? "single" : "multi"}
+        orientation="vertical"
+        label={{ position: "top" }}
+        aria-label={ariaLabel}
+        className="oc-facts"
       >
         {facts}
       </MetadataList>

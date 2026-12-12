@@ -1170,9 +1170,9 @@ a:has(.oc-break-at-separators) {
 }
 
 /*
- * A split pane's facts are one strip: each fact a label over its value, as wide as it needs, side by side with the
- * strip spec's room between two facts, and the next fact starts a new line of the strip when the pane is too narrow.
- * A pane's grid columns had a 280 px floor, so a 520 px detail pane showed one fact per line.
+ * A split pane's facts strip: each fact a label over its value, as wide as it needs, side by side with the strip
+ * spec's room between two facts; the next fact starts a new line of the strip when the pane is too narrow. A pane's
+ * grid columns have a 280 px floor, so a 520 px detail pane showed one fact per line.
  */
 .oc-facts[data-oc-facts-strip="true"] > dl {
   column-gap: var(--spacing-8);
