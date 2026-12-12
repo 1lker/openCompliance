@@ -468,6 +468,7 @@ fn preview_response(
             state,
             readiness: None,
             controls: Vec::new(),
+            retired_control_count: 0,
             not_adopted: Vec::new(),
             policies: Vec::new(),
         });
