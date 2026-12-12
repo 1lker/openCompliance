@@ -1,8 +1,11 @@
-import { List } from "@astryxdesign/core/List";
+import { Link } from "@astryxdesign/core/Link";
+import { List, ListItem } from "@astryxdesign/core/List";
 import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Children, isValidElement, type ReactNode } from "react";
+import { Children, isValidElement, type MouseEvent, type ReactNode } from "react";
+import { isPlainLinkClick } from "../plainLinkClick";
 import "../ui.css";
+import "./page.css";
 
 export type RowsKind = "records" | "log" | "settings";
 
@@ -124,4 +127,133 @@ export function DividerRows({
  */
 export function RowHoverActions({ children }: { children?: ReactNode }) {
   return <div className="oc-row-hover-actions">{children}</div>;
+}
+
+const INTERACTIVE_ROW_CHILD =
+  "a[href], button, input, select, textarea, summary, [role='button'], [role='link'], [role='menu'], [role='menuitem'], [role='checkbox'], [contenteditable='true']";
+
+function hasActiveTextSelection(): boolean {
+  if (typeof window === "undefined") return false;
+  const selection = window.getSelection();
+  return Boolean(selection && selection.type === "Range" && selection.toString().length > 0);
+}
+
+export type ListRowProps = {
+  /** Primary row lead (title, kind, or status). When `onActivate` or `href` is set, rendered as the primary row trigger. */
+  title: ReactNode;
+  /** Optional status or turn-state placed inline beside the title (never taking a narrow side column). */
+  status?: ReactNode;
+  /** Single-line muted metadata line (`role · timestamp · selection`); truncates on one line with full text on hover. */
+  meta?: ReactNode;
+  /** Plain-text string shown on hover over the truncated metadata line. */
+  metaTitle?: string;
+  /** Full-width body content below the metadata line (written text, attachments, secondary links). */
+  body?: ReactNode;
+  /** Optional row overflow menu (`MoreMenu`) placed on the title line; never a repeated text button. */
+  menu?: ReactNode;
+  /** Click handler for the row's single main action. */
+  onActivate?: () => void;
+  /** Navigation target when the row's single main action is a link. */
+  href?: string;
+  /** Accessible name for the row's primary trigger when `onActivate` or `href` is set. */
+  activateLabel?: string;
+  /** Marks the currently selected or inspected row (`aria-current="true"`). */
+  isCurrent?: boolean;
+};
+
+/**
+ * Shared row inside `Rows` (`List hasDividers edge="flush"`, IAN-857 R5 + Addendum 1):
+ * - Whole-row click activates the row's single main target (`href` or `onActivate`) with no repeated
+ *   text button in `endContent`.
+ * - Overflow `menu` (`MoreMenu`) sits on the title line instead of a fixed side column so narrow
+ *   screens keep full content width.
+ * - `meta` stays on one line and truncates with ellipsis, revealing `metaTitle` on hover.
+ * - Links inside `body` use primary ink with hover-only underline and clean word wrapping.
+ */
+export function ListRow({
+  title,
+  status,
+  meta,
+  metaTitle,
+  body,
+  menu,
+  onActivate,
+  href,
+  activateLabel,
+  isCurrent,
+}: ListRowProps) {
+  const interactive = Boolean(href || onActivate);
+
+  const handleRowClick = (event: MouseEvent<HTMLDivElement>) => {
+    if (!interactive) return;
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    if (hasActiveTextSelection()) return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest(INTERACTIVE_ROW_CHILD)) return;
+    const trigger = event.currentTarget.querySelector<HTMLElement>(".oc-list-row-trigger");
+    if (trigger) trigger.click();
+  };
+
+  const lead = href ? (
+    <Link
+      href={href}
+      color="inherit"
+      className="oc-list-row-trigger"
+      label={activateLabel}
+      aria-current={isCurrent ? "true" : undefined}
+      onClick={onActivate ? (event) => {
+        if (!isPlainLinkClick(event)) return;
+        event.preventDefault();
+        onActivate();
+      } : undefined}
+    >
+      {title}
+    </Link>
+  ) : onActivate ? (
+    <button
+      type="button"
+      className="oc-list-row-trigger"
+      aria-label={activateLabel}
+      aria-current={isCurrent ? "true" : undefined}
+      onClick={onActivate}
+    >
+      {title}
+    </button>
+  ) : (
+    <span className="oc-list-row-lead">{title}</span>
+  );
+
+  return (
+    <ListItem
+      align="start"
+      label={(
+        <div
+          className="oc-list-row"
+          data-interactive={interactive ? "true" : undefined}
+          onClick={interactive ? handleRowClick : undefined}
+        >
+          <div className="oc-list-row-head">
+            <div className="oc-list-row-title-group">
+              {lead}
+              {status && <span className="oc-list-row-status">{status}</span>}
+            </div>
+            {menu && (
+              <div className="oc-list-row-menu">
+                <RowHoverActions>{menu}</RowHoverActions>
+              </div>
+            )}
+          </div>
+          {meta && (
+            <div className="oc-list-row-meta" title={metaTitle}>
+              {meta}
+            </div>
+          )}
+          {body && <div className="oc-list-row-body">{body}</div>}
+        </div>
+      )}
+    />
+  );
 }

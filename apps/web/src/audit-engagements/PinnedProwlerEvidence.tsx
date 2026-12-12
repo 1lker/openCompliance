@@ -1,4 +1,3 @@
-import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -8,7 +7,7 @@ import { sameMemberScope } from "../shared/access";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
-import { ContentStack, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
+import { ContentStack, InlineRow, ListRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -214,17 +213,23 @@ export default function PinnedProwlerEvidence({
                   : undefined;
 
               return (
-                <ListItem
+                <ListRow
                   key={key}
-                  align="start"
-                  label={(
+                  title={<WrittenText>{selection.title}</WrittenText>}
+                  status={(prowlerParsed || exceptionActive) ? (
                     <InlineRow>
-                      <WrittenText>{selection.title}</WrittenText>
                       {prowlerParsed && <CheckResultBadge result={prowlerParsed.status} />}
                       {exceptionActive && <StatusMark form="plain" label="Excepted" />}
                     </InlineRow>
-                  )}
-                  description={
+                  ) : undefined}
+                  onActivate={onInspectCheck ? () => onInspectCheck({
+                    kind: "check",
+                    checkId: selection.checkId,
+                    evidenceRevisionDigest: selection.evidenceRevisionDigest,
+                  }) : undefined}
+                  activateLabel={onInspectCheck ? "Inspect" : undefined}
+                  isCurrent={isSelected}
+                  body={
                     state.kind === "loading" ? (
                       <RegionSkeleton label={`Loading pinned Prowler finding ${selection.title}`} rows={1} />
                     ) : state.kind === "error" ? (
@@ -245,21 +250,6 @@ export default function PinnedProwlerEvidence({
                       />
                     )
                   }
-                  endContent={onInspectCheck ? (
-                    <Button
-                      type="button"
-                      label="Inspect"
-                      variant="ghost"
-                      aria-current={isSelected ? "true" : undefined}
-                      onClick={() =>
-                        onInspectCheck({
-                          kind: "check",
-                          checkId: selection.checkId,
-                          evidenceRevisionDigest: selection.evidenceRevisionDigest,
-                        })
-                      }
-                    />
-                  ) : undefined}
                 />
               );
             })}

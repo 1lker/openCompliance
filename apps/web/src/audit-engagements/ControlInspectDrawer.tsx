@@ -1,12 +1,12 @@
 import { Button } from "@astryxdesign/core/Button";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect } from "react";
 import { DateText } from "../ui/DateText";
+import { formatDateTime } from "../ui/format";
 import { clearToasts } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { Facts, InlineFacts, Rows, TightStack } from "../ui/layout";
+import { Facts, InlineFacts, ListRow, Rows, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
@@ -143,39 +143,36 @@ export default function ControlInspectDrawer({
 
             {followUps.length > 0 && (
               <Rows kind="log" aria-label="Control follow-ups">
-                {followUps.map((item) => (
-                  <ListItem
-                    key={item.id}
-                    align="start"
-                    label={
-                      <LifecycleText
-                        kind="follow_up"
-                        state={item.resolved ? "resolved" : "open"}
-                      />
-                    }
-                    description={
-                      <TightStack>
+                {followUps.map((item) => {
+                  const replies = item.replyCount > 0
+                    ? (item.replyCount === 1 ? "1 reply" : `${item.replyCount} replies`)
+                    : undefined;
+                  const metaTitle = [item.authorName, formatDateTime(item.recordedAt), replies].filter(Boolean).join(" · ");
+                  return (
+                    <ListRow
+                      key={item.id}
+                      title={(
+                        <LifecycleText
+                          kind="follow_up"
+                          state={item.resolved ? "resolved" : "open"}
+                        />
+                      )}
+                      meta={(
                         <InlineFacts
                           items={[
                             item.authorName ?? undefined,
                             <DateText value={item.recordedAt} withTime />,
-                            item.replyCount > 0
-                              ? (item.replyCount === 1 ? "1 reply" : `${item.replyCount} replies`)
-                              : undefined,
+                            replies,
                           ]}
                         />
-                        {item.prompt && <WrittenText>{item.prompt}</WrittenText>}
-                      </TightStack>
-                    }
-                    endContent={
-                      <Button
-                        label={canRespond && !item.resolved ? "Respond" : "Open thread"}
-                        variant="ghost"
-                        onClick={() => onViewFollowUpThread(item.id)}
-                      />
-                    }
-                  />
-                ))}
+                      )}
+                      metaTitle={metaTitle}
+                      body={item.prompt ? <WrittenText>{item.prompt}</WrittenText> : undefined}
+                      onActivate={() => onViewFollowUpThread(item.id)}
+                      activateLabel={canRespond && !item.resolved ? "Respond" : "Open thread"}
+                    />
+                  );
+                })}
               </Rows>
             )}
           </PeekBlock>

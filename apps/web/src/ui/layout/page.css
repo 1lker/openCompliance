@@ -93,16 +93,156 @@
 
 @media (hover: hover) and (width >= 40rem) {
   .oc-register-table tbody tr .oc-row-hover-actions,
-  .oc-divider-row .oc-row-hover-actions {
+  .oc-divider-row .oc-row-hover-actions,
+  li:has(.oc-list-row) .oc-row-hover-actions {
     opacity: 0;
   }
 
   .oc-register-table tbody tr:is(:hover, :focus-within) .oc-row-hover-actions,
   .oc-register-table tbody tr:has([aria-expanded="true"]) .oc-row-hover-actions,
   .oc-divider-row:is(:hover, :focus-within) .oc-row-hover-actions,
-  .oc-divider-row:has([aria-expanded="true"]) .oc-row-hover-actions {
+  .oc-divider-row:has([aria-expanded="true"]) .oc-row-hover-actions,
+  li:has(.oc-list-row):is(:hover, :focus-within) .oc-row-hover-actions,
+  li:has(.oc-list-row):has([aria-expanded="true"]) .oc-row-hover-actions {
     opacity: 1;
   }
+}
+
+/*
+ * Shared ListRow inside Rows (IAN-857 R5 + Addendum 1): full-width body on narrow viewports with
+ * the "⋯" menu on the title line, single-line truncating metadata line, ink-coloured non-underlined
+ * row links that never break mid-word, and whole-row hover/click affordance.
+ */
+li:has(.oc-list-row[data-interactive="true"]) {
+  cursor: pointer;
+  border-radius: var(--radius-md);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+li:has(.oc-list-row[data-interactive="true"]):is(:hover, :focus-within:has(:focus-visible)) {
+  background-color: var(--color-overlay-hover);
+}
+
+.oc-list-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.oc-list-row-head {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.oc-list-row-title-group {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--spacing-2);
+  row-gap: var(--spacing-1);
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.oc-list-row-lead,
+.oc-list-row-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  color: var(--color-text-primary);
+  text-decoration: none;
+  text-align: start;
+}
+
+button.oc-list-row-trigger {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  cursor: pointer;
+  min-block-size: var(--spacing-6);
+  border-radius: var(--radius-sm);
+}
+
+.oc-list-row-trigger:focus-visible {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: 2px;
+}
+
+.oc-list-row-status {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.oc-list-row-menu {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.oc-list-row-meta {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.oc-list-row-meta > * {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.oc-list-row-meta .oc-person-text,
+.oc-list-row-meta .oc-inline-facts {
+  display: block;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.oc-list-row-meta .oc-inline-facts > * {
+  display: inline;
+  white-space: nowrap;
+}
+
+.oc-list-row-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  inline-size: 100%;
+  min-inline-size: 0;
+  font-weight: var(--font-weight-regular, 400);
+}
+
+.oc-list-row a[href] {
+  color: var(--color-text-primary);
+  text-decoration: none;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+.oc-list-row a[href]:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
 }
 
 /*

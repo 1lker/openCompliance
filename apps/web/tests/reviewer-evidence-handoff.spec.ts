@@ -655,7 +655,9 @@ test(
       const ledger = opPage.getByRole("region", { name: "Reviewer feedback", exact: true });
       await expect(ledger).toContainText("Waiting on operator");
       await expect(ledger).toContainText("No corrective action yet");
-      await expect(ledger.getByRole("button", { name: "Raise nonconformity", exact: true })).toBeVisible();
+      await ledger.getByRole("button", { name: `Actions for Exception noted on ${sharedCheck.title}`, exact: true }).click();
+      await expect(opPage.getByRole("menuitem", { name: "Raise nonconformity", exact: true })).toBeVisible();
+      await opPage.keyboard.press("Escape");
 
       await opPage.getByRole("button", { name: "More engagement actions" }).click();
       await opPage.getByRole("menuitem", { name: "Complete engagement", exact: true }).click();

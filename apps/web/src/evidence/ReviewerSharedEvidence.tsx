@@ -1,7 +1,6 @@
 import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -50,6 +49,7 @@ import {
   InlineFacts,
   InlineRow,
   ItemLines,
+  ListRow,
   Page,
   PageFailure,
   RegisterTable,
@@ -586,23 +586,16 @@ export default function ReviewerSharedEvidence({
             <Region title="Follow-ups" level={3}>
               <Rows kind="log" aria-label="Open follow-ups on this check">
                 {openFollowUps.map((fu) => (
-                  <ListItem
+                  <ListRow
                     key={fu.id}
-                    align="start"
-                    label={<FollowUpTurnStateText state={fu.turnState} />}
-                    description={fu.prompt ? <WrittenText>{fu.prompt}</WrittenText> : undefined}
-                    endContent={
-                      <Link
-                        href={engagementHref({
-                          engagementId: activeItem.engagement.id,
-                          section: "feedback",
-                          followUpId: fu.id,
-                        })}
-                        hasUnderline
-                      >
-                        Open thread
-                      </Link>
-                    }
+                    title={<FollowUpTurnStateText state={fu.turnState} />}
+                    href={engagementHref({
+                      engagementId: activeItem.engagement.id,
+                      section: "feedback",
+                      followUpId: fu.id,
+                    })}
+                    activateLabel="Open thread"
+                    body={fu.prompt ? <WrittenText>{fu.prompt}</WrittenText> : undefined}
                   />
                 ))}
               </Rows>
