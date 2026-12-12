@@ -999,9 +999,8 @@ test("clicking a finding opens a peek beside the list with a link to the full re
   await expect(peek).toBeVisible();
   const fullRecordLink = peek.getByRole("link", { name: "Open full record", exact: true });
   await expect(fullRecordLink).toHaveAttribute("href", /finding=finding-101/);
-  await expect(peek.getByRole("link", { name: "Report history", exact: true })).toHaveAttribute("href", /finding=finding-101/);
-  await expect(peek.getByRole("link", { name: "Remediation", exact: true })).toHaveAttribute("href", /tab=remediation/);
-  await expect(peek.getByRole("link", { name: "Details", exact: true })).toHaveAttribute("href", /tab=details/);
+  await expect(peek.getByText("Reports", { exact: true })).toBeVisible();
+  await expect(peek.getByText("2 revisions", { exact: true })).toBeVisible();
 
   // Closing the peek drops peek= while keeping filters intact.
   await page.keyboard.press("Escape");

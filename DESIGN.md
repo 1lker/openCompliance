@@ -1174,8 +1174,8 @@ Use for email and webhook notifications about due, overdue and failed work, per 
 Use for the workspace activity, a record's Activity tab and sign-in and export trails.
 
 - Components: `Table`, `TextInput`, `MultiSelector` (actor, action, record type), `DateRangeInput`, `Pagination`, `Link`, `DateText`, `Text`, `Code`, `EmptyState`.
-- Each row: time, actor by name, action as a sentence (`Alex Kim approved Access policy revision 3`), the record as a link, and details behind a `Collapsible` when an event carries changed values. Newest first, server paged, filters in the URL.
-- 1440 px: columns time, actor, action, record. 360 px: time and actor on one line, sentence below; details collapse.
+- Each row: the action as a short label (`Signed in`) in the row's ink, over one muted line with the actor by name and the time, then the record as a link, and details behind a `Collapsible` when an event carries changed values. Newest first, server paged, filters in the URL.
+- 1440 px: two columns, Activity (the action over who did it and when) and Record. 360 px: the action, then who and when, then the record, stacked; details collapse.
 - Loading: skeleton rows in the same columns; paging keeps the filters.
 - States: empty names the filters in effect; denied for roles without activity access; failure keeps loaded pages.
 - Focus: filters precede the table; opening a record from the log and returning restores focus to the row.

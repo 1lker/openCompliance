@@ -276,7 +276,7 @@ export function FindingDetailSheet({
   const hasMultipleReportPages = reportPage > 1 || details.nextBeforeRevision != null;
   const reportHistoryMeta = hasMultipleReportPages
     ? `Showing ${details.reports.length} on page ${reportPage}`
-    : `${details.reports.length} ${details.reports.length === 1 ? "revision" : "revisions"}`;
+    : undefined;
 
   const tabs = (
     <TabList
@@ -299,9 +299,6 @@ export function FindingDetailSheet({
 
   const facts = (
     <Facts placement="page">
-      <MetadataListItem label="Status">
-        <LifecycleText kind="finding" state={status} />
-      </MetadataListItem>
       <MetadataListItem label="Assigned tester">
         {people(details.tester ?? details.testerMemberId)}
       </MetadataListItem>
@@ -323,6 +320,7 @@ export function FindingDetailSheet({
       type="record"
       breadcrumbs={crumbs}
       title={details.title}
+      status={<LifecycleText kind="finding" state={status} />}
       headingRef={detailHeadingRef}
       primaryAction={isTester ? (
         <Button
@@ -404,10 +402,6 @@ export function FindingDetailSheet({
 
       {effectiveTab === "details" && (
         <>
-          <Region title="Scope" level={2}>
-            <WrittenText as="p">{details.scope}</WrittenText>
-          </Region>
-
           <Region title="Report receipts" headingId="finding-report-receipts-heading" level={2}>
             {details.reports.length === 0 ? (
               <Text color="secondary">No report receipts recorded yet.</Text>
