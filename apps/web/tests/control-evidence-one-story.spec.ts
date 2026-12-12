@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { apiDocument, documentVersion } from "./support/documents";
 import { person } from "./support/people";
 
 type Control = components["schemas"]["Control"];
@@ -357,11 +358,20 @@ test("an evidence item covered by a pinned document is not missing, exposes a di
     getSessionStatus: () => sessionStatus,
     getPeriods: () => periods,
   });
+  const register = documentVersion({
+    version: 1,
+    fileName: "access-review.csv",
+    contentType: "text/csv",
+    sizeBytes: 512,
+    digest: digestA,
+    uploadedAt: "2026-12-10T09:00:00Z",
+    uploadedByMemberId: operator.memberId,
+  });
   await page.route(/\/api\/documents(?:\?|$)/, (route) =>
     route.fulfill({
       json: {
         access: operator,
-        documents: [{ id: "9", title: "Access review register" }],
+        documents: [apiDocument("9", "Access review register", register)],
         total: 1,
         nextBefore: null,
         limits: { maxBytes: 8388608, contentTypes: ["text/csv"] },
@@ -372,20 +382,10 @@ test("an evidence item covered by a pinned document is not missing, exposes a di
     route.fulfill({
       json: {
         access: operator,
-        document: { id: "9", title: "Access review register" },
+        document: apiDocument("9", "Access review register", register),
         nextBefore: null,
         limits: { maxBytes: 8388608, contentTypes: ["text/csv"] },
-        versions: [
-          {
-            version: 1,
-            fileName: "access-review.csv",
-            contentType: "text/csv",
-            sizeBytes: 512,
-            digest: digestA,
-            uploadedAt: "2026-12-10T09:00:00Z",
-            uploadedByMemberId: operator.memberId,
-          },
-        ],
+        versions: [register],
       },
     }),
   );
@@ -533,35 +533,27 @@ test("uploads a file in place from Evidence items, Pin document, and Evidence pe
       const classification = url.searchParams.get("classification");
       uploads.push({ title, classification, fileName });
       const id = String(nextDocId++);
+      const uploaded = documentVersion({
+        version: 1,
+        digest: digestA,
+        sizeBytes: 128,
+        contentType: "application/pdf",
+        fileName,
+        uploadedByMemberId: operator.memberId,
+        uploadedAt: "2026-12-10T09:00:00Z",
+      });
+      const document: components["schemas"]["Document"] = {
+        ...apiDocument(id, title, uploaded),
+        classification:
+          classification === "confidential" || classification === "restricted" ? classification : "internal",
+      };
       return route.fulfill({
         status: 201,
         json: {
           access: operator,
-          document: {
-            id,
-            title,
-            classification: classification ?? "internal",
-            ownerMemberId: operator.memberId,
-            currentVersion: {
-              version: 1,
-              digest: digestA,
-              sizeBytes: 128,
-              contentType: "application/pdf",
-              fileName,
-              uploadedByMemberId: operator.memberId,
-              uploadedAt: "2026-12-10T09:00:00Z",
-            },
-          },
-          version: {
-            version: 1,
-            digest: digestA,
-            sizeBytes: 128,
-            contentType: "application/pdf",
-            fileName,
-            uploadedByMemberId: operator.memberId,
-            uploadedAt: "2026-12-10T09:00:00Z",
-          },
-        },
+          document,
+          version: uploaded,
+        } satisfies components["schemas"]["DocumentUpload"],
       });
     }
     return route.fulfill({

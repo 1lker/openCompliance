@@ -1,7 +1,7 @@
 import type { WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
-import { isNonNegativeSafeInteger, isOneOf, isRecord, isTimestamp } from "../shared/decoders";
+import { isNonBlankString, isNonNegativeSafeInteger, isOneOf, isRecord, isTimestamp } from "../shared/decoders";
 
 export type Delivery = components["schemas"]["Delivery"];
 export type NotificationSettings = components["schemas"]["NotificationSettings"];
@@ -13,7 +13,12 @@ export type NotificationLog = {
   nextAfter: string | null;
 };
 
-export const deliveryEvents = ["work_digest", "collection_incomplete", "test"] as const;
+export const deliveryEvents = [
+  "work_digest",
+  "collection_incomplete",
+  "policy_acknowledgement_reminder",
+  "test",
+] as const;
 export const deliveryChannels = ["email", "webhook"] as const;
 export const deliveryStatuses = ["pending", "sent", "failed", "suppressed"] as const;
 export const deliveryFailures = [
@@ -30,7 +35,7 @@ export type ChannelHealthState = (typeof channelHealths)[number];
 const notificationsPath = "/api/notifications";
 
 function isDelivery(value: unknown): value is Delivery {
-  return isRecord(value) && isNonNegativeSafeInteger(value.id) && isOneOf(deliveryEvents, value.event)
+  return isRecord(value) && isNonNegativeSafeInteger(value.id) && isNonBlankString(value.event)
     && isOneOf(deliveryChannels, value.channel) && isOneOf(deliveryStatuses, value.status)
     && (value.recipientMemberId === null || typeof value.recipientMemberId === "string")
     && (value.recipientName === null || typeof value.recipientName === "string")
