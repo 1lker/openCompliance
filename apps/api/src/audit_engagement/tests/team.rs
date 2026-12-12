@@ -1863,6 +1863,16 @@ async fn compliance_manager_reviewer_directory_reports_oidc_and_invites_with_sub
         assert_eq!(listed["signInMethod"], "oidc");
         assert_eq!(listed["reviewers"][0]["memberId"], "existing-oidc-rev");
 
+        sqlx::query(
+            "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+             VALUES ($1, 'oidc-chk', 'OIDC check', 'Fixture', 'northwind/payments-api', '2026-01-09T12:00:00Z', 'passed', 'Fixture')",
+        )
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let selection = check_selection(&app, &cm, "oidc-chk").await;
+
         let create_body = json!({
             "workspaceId": workspace,
             "memberId": "cm-oidc",
@@ -1872,7 +1882,7 @@ async fn compliance_manager_reviewer_directory_reports_oidc_and_invites_with_sub
             "periodUntil": "2026-02-01",
             "accessStartsOn": "2026-01-01",
             "accessEndsOn": "2999-12-31",
-            "selections": [],
+            "selections": [selection],
         });
         let (status, created) = call(&app, ENGAGEMENTS, &cm, Some(create_body)).await;
         assert_eq!(status, StatusCode::CREATED, "{created}");
