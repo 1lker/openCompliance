@@ -269,8 +269,10 @@ export default function Gallery() {
           <Specimen id="empty-no-results-action" label="No results, with its one action">
             <EmptyState variant="no-results" action={<Button label="Clear filters" variant="ghost" />}>No vendors match.</EmptyState>
           </Specimen>
-          <Specimen id="empty-no-permission" label="No permission">
-            <EmptyState variant="no-permission" grantedBy="an operator of this workspace" />
+          <Specimen id="empty-not-found" label="Not found">
+            <EmptyState variant="not-found" action={<Button label="Back to vendors" variant="ghost" />}>
+              This vendor does not exist or is not shared with you.
+            </EmptyState>
           </Specimen>
           <Specimen id="empty-region" label="Inside a region">
             <EmptyState variant="first-use" placement="region">No evidence yet.</EmptyState>

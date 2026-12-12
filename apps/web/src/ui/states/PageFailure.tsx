@@ -11,8 +11,9 @@ export type PageFailureKind = "denied" | "refresh" | "load";
 
 export type PageFailureProps = {
   /**
-   * - `"denied"`: viewer lacks access (`status="warning"`, names who grants access, optional action). Being replaced by
-   *   `EmptyState variant="no-permission"`; the call sites that have not moved yet still use it.
+   * - `"denied"`: the viewer's role may not see this view or record (`status="warning"`, names who grants access,
+   *   optional action). The one denied form: never an "unavailable" `EmptyState`. A record that does not exist is
+   *   `EmptyState variant="not-found"`, not denied.
    * - `"refresh"`: previous data remains visible below while reload failed (`status="warning"`, shows `loadedAt` + `Retry`).
    * - `"load"`: initial load failed and nothing is on screen (`status="error"`, shows `Retry`).
    */

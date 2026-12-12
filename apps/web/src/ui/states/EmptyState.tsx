@@ -35,12 +35,21 @@ export type EmptyStateProps = EmptyStateBase & (
     children?: ReactNode;
   }
   | {
-    /** A whole view or a place the reader may not see or add to. `PageFailure kind="denied"` still draws the call sites that have not moved here. */
-    variant: "no-permission";
-    /** The line; defaults to the sentence that names who grants access. */
-    children?: ReactNode;
-    /** Who can grant access, for the default line. */
-    grantedBy?: string;
+    /**
+     * A record the URL or a link names that does not exist, or that the reader may not see (the server answers both
+     * the same way). A record page keeps its header, breadcrumbs and back link and passes `Back to <list>` as the
+     * action; a peek keeps its title and its own Close and passes no action. Never a permission or failure `Notice`.
+     */
+    variant: "not-found";
+    /** One line naming the record: `Vendor not found`. */
+    children: ReactNode;
+    /** An optional second, muted line: `It may not exist, or it may not be shared with you.` */
+    hint?: ReactNode;
+    /**
+     * The line's place in the outline, one level under the host's title: `2` on a record page (under its `h1`), `3` in
+     * a peek (under its `h2`). The line keeps body size either way.
+     */
+    headingLevel: 2 | 3;
   }
 );
 
@@ -49,24 +58,42 @@ export type EmptyStateProps = EmptyStateBase & (
  * content line, with at most one action. No illustration, no icon, no box, no paragraph about the product. The line
  * is a live `status` region so a search that finds nothing is announced.
  *
- * Show it only after loading finished and without an error: an empty answer is not a failed one (`PageFailure`), and a
- * region the reader cannot act on while empty is hidden by its caller instead of drawn empty.
+ * Show it only after loading finished and without an error: an empty answer is not a failed one (`PageFailure`), a view
+ * the reader may not see is `PageFailure kind="denied"`, and a region the reader cannot act on while empty is hidden
+ * by its caller instead of drawn empty.
  */
 export function EmptyState(props: EmptyStateProps) {
   const { variant, placement = "page", action } = props;
-  const line = props.variant === "no-results"
-    ? props.children ?? NO_RESULTS_LINE
-    : props.variant === "no-permission"
-      ? props.children ?? `Ask ${props.grantedBy ?? "an administrator of this workspace"} for access.`
-      : props.children;
-  const hint = props.variant === "first-use" ? props.hint : undefined;
+  const line = props.variant === "no-results" ? props.children ?? NO_RESULTS_LINE : props.children;
+  const hint = props.variant === "first-use" || props.variant === "not-found" ? props.hint : undefined;
+  const lineTag = props.variant === "not-found" ? (props.headingLevel === 3 ? "h3" : "h2") : undefined;
   return (
     <HStack gap={3} vAlign="center" wrap="wrap" data-oc-empty-state={variant}>
       <VStack gap={0} role="status">
-        <Text color={placement === "region" ? "secondary" : "primary"}>{line}</Text>
+        <Text as={lineTag} color={placement === "region" ? "secondary" : "primary"}>{line}</Text>
         {hint !== undefined && hint !== null && hint !== false && <Text color="secondary">{hint}</Text>}
       </VStack>
       {action}
     </HStack>
   );
+}
+
+export type NotFoundProps = {
+  /** `Vendor not found`. */
+  children: ReactNode;
+  /** An optional second, muted line. */
+  hint?: ReactNode;
+  /** `2` on a record page, `3` in a peek. */
+  headingLevel: 2 | 3;
+  /** `Back to vendors` on a record page; nothing in a peek, which has its own Close. */
+  action?: ReactNode;
+};
+
+/**
+ * A record the URL or a link names that does not exist or that the reader may not see: `EmptyState variant="not-found"`.
+ * A record page keeps its header (the record kind as title, breadcrumbs ending in `Not found`) and puts this line where
+ * the record would start; a peek keeps its title and Close. Never a denied or failure `Notice`, never a hidden header.
+ */
+export function NotFound({ children, hint, headingLevel, action }: NotFoundProps) {
+  return <EmptyState variant="not-found" hint={hint} headingLevel={headingLevel} action={action}>{children}</EmptyState>;
 }
