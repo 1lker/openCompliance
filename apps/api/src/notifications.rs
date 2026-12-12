@@ -3,4 +3,7 @@
 
 pub(crate) use open_compliance_views::notifications::*;
 #[cfg(test)]
+#[path = "notifications/tests/connector_and_checks.rs"]
+mod connector_and_checks;
+#[cfg(test)]
 mod tests;

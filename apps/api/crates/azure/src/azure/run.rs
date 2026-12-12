@@ -136,11 +136,11 @@ async fn collect_with(
     lease: Option<Lease<'_>>,
     groups: GroupContext<'_>,
 ) -> Result<Vec<CheckResult>, RunError> {
+    let started_at = Utc::now();
     let mut results = Vec::new();
     let mut graph_cache = GraphUserCache::default();
     let mut group_run = GroupRun::new(groups);
     for id in &config.subscriptions {
-        let started_at = Utc::now();
         let snapshot = collect::snapshot_for_run(
             fetch,
             id,
