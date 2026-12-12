@@ -139,7 +139,7 @@ export const dsrReasonMessages: Record<string, string> = {
   remediation_conflict: "This remediation task is already closed.",
   remediation_fix_recorded: "A fix document is already waiting for verification on this task. Verify or send it back first.",
   retention_legal_basis_required: "One or more targeted records are held. Record a legal basis for retaining each held record before submitting.",
-  evidence_tombstoned: "This record has already been deleted to a digest tombstone.",
+  evidence_tombstoned: "This record has already been removed and a deletion receipt is on file.",
   request_id_reused: "This request conflicts with an earlier submission. Try saving again.",
 };
 

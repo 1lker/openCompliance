@@ -721,7 +721,7 @@ test("omits stepping controls when a deep-linked test is not on the visible cata
   await expect(peek.getByRole("button", { name: "Next", exact: true })).toHaveCount(0);
 });
 
-test("keeps the active tab in the URL across reload, shows a one-sentence header description with full text in Details, and preserves catalog filters in the breadcrumb", async ({ page }) => {
+test("keeps the active tab in the URL across reload, shows a one-sentence description in the record body with full text in Details, and preserves catalog filters in the breadcrumb", async ({ page }) => {
   const twoSentenceGithub: Entry = {
     ...github,
     versions: [{
@@ -756,8 +756,10 @@ test("keeps the active tab in the URL across reload, shows a one-sentence header
   await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeVisible();
 
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
-  await expect(header).toContainText("Checks independent review on every merged pull request.");
-  await expect(header).not.toContainText("Dismissed reviews and missing permissions");
+  const recordRegion = page.getByRole("region", { name: "Change approval", exact: true });
+  await expect(header).not.toContainText("Checks independent review on every merged pull request.");
+  await expect(recordRegion).toContainText("Checks independent review on every merged pull request.");
+  await expect(recordRegion).not.toContainText("Dismissed reviews and missing permissions");
 
   await expect(page.getByRole("button", { name: /^Runs 3$/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Settings 1$/ })).toBeVisible();

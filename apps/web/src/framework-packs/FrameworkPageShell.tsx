@@ -519,7 +519,7 @@ export default function FrameworkPageShell({
       hasDivider={false}
       items={[
         { id: "requirements", label: "Requirements", href: packHref(pack) },
-        { id: "applicability", label: "Applicability", href: frameworkApplicabilityHref(pack) },
+        { id: "applicability", label: "Applicability statements", href: frameworkApplicabilityHref(pack) },
       ]}
     />
   );
@@ -534,7 +534,7 @@ export default function FrameworkPageShell({
           { label: "Frameworks", href: workspaceHref("frameworks") },
           { label: packSummary.name, href: packHref(pack) },
         ]}
-        breadcrumbSuffix={activeTab === "applicability" && !viewingStatement ? "Applicability" : undefined}
+        breadcrumbSuffix={activeTab === "applicability" && !viewingStatement ? "Applicability statements" : undefined}
         areaTabs={viewingStatement ? undefined : frameworkTabs}
       >
         {activeTab === "applicability" ? (
