@@ -11,6 +11,7 @@ import {
   type PageHeaderProps,
 } from "../PageHeader";
 import "../ui.css";
+import "./page.css";
 import { ArrivalBackLink } from "./ArrivalBackLink";
 import { InsidePageContext, useIsInsidePage, useShellPageContext } from "./PageContext";
 import { usePageHostContext } from "./PageHostContext";
@@ -375,6 +376,12 @@ export function Page({
           overflow: tabs.props.overflow ?? "scroll",
         })
       : tabs;
+  const isFullBleedTabs = Boolean(
+    resolvedTabs
+    && isValidElement<{ isFullBleed?: boolean }>(resolvedTabs)
+    && resolvedTabs.props.isFullBleed,
+  );
+  const tabsWrapperClass = isFullBleedTabs ? "oc-page-tabs oc-page-tabs-bleed" : "oc-page-tabs";
 
   const activeAreaTabValue = getActiveTabValue(resolvedAreaTabs);
   const activeTabValue = getActiveTabValue(resolvedTabs);
@@ -460,12 +467,12 @@ export function Page({
         {resolvedAreaTabs && resolvedTabs ? (
           <VStack gap={2}>
             <div ref={setAreaTabsContainer} className="oc-page-tabs">{resolvedAreaTabs}</div>
-            <div ref={setTabsContainer} className="oc-page-tabs">{resolvedTabs}</div>
+            <div ref={setTabsContainer} className={tabsWrapperClass}>{resolvedTabs}</div>
           </VStack>
         ) : resolvedAreaTabs ? (
           <div ref={setAreaTabsContainer} className="oc-page-tabs">{resolvedAreaTabs}</div>
         ) : resolvedTabs ? (
-          <div ref={setTabsContainer} className="oc-page-tabs">{resolvedTabs}</div>
+          <div ref={setTabsContainer} className={tabsWrapperClass}>{resolvedTabs}</div>
         ) : null}
         {toolbar}
       </VStack>
