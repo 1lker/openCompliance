@@ -17,7 +17,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
-  Actions, ContentStack, InlineFact, InlineFacts, InlineRow, MachineText, Region, RegisterTable, TightStack,
+  ContentStack, InlineFact, InlineFacts, InlineRow, MachineText, Region, RegisterTable, RowHoverActions, TightStack,
 } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -575,7 +575,7 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
     header: <VisuallyHidden>Actions</VisuallyHidden>,
     width: pixel(96),
     align: "end",
-    renderCell: (setting) => <Actions align="end">{menu(setting)}</Actions>,
+    renderCell: (setting) => <RowHoverActions>{menu(setting)}</RowHoverActions>,
   };
   // On a narrow screen the Actions column keeps the menu pinned at the top-right while Setting stacks label and value.
   const narrowColumns: TableColumn<TestSetting>[] = [
