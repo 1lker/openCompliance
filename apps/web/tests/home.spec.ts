@@ -242,7 +242,6 @@ test("shows no setup card and no all-clear next to a failure", async ({ page }) 
   await expect(main.getByText(/Nothing needs attention/i)).toHaveCount(0);
   await expect(main.getByRole("heading", { name: "Recorded GitHub coverage" })).toHaveCount(0);
   await expect(main.getByRole("heading", { name: "GitHub schedule" })).toHaveCount(0);
-  await expect(main.getByRole("heading", { name: "Control evidence by program scope" })).toHaveCount(0);
   await expect(main.getByRole("heading", { name: "Exception readiness" })).toHaveCount(0);
 });
 

@@ -6,7 +6,6 @@ import GitHubSchedule from "../GitHubSchedule";
 import OverdueEvidenceRequests from "../overdue-evidence/OverdueEvidenceRequests";
 import { CollectionPausePlainText } from "../recovery/InstallationIdentityNotice";
 import { OverviewRemediationSection } from "../remediation";
-import ScopedControlEvidence from "../scoped-control-evidence/ScopedControlEvidence";
 import { Page } from "../ui/layout";
 import { RecentChecks } from "../WorkspaceOverview";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
@@ -95,9 +94,6 @@ export default function OperatorHome({
                 access={access}
                 onAccessChange={onAccessChange}
               />
-            )}
-            {reachesSection(access, "scopedControlEvidence") && (
-              <ScopedControlEvidence key={`scoped-evidence:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
             )}
             {reachesSection(access, "githubCoverage") && (
               <RecordedGitHubCoverage key={`coverage:${sessionKey}`} access={access} onAccessChange={onAccessChange} />

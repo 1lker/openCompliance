@@ -847,16 +847,10 @@ test("Fixes in progress recovers from a load error on Home's Retry banner and wi
   await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
 });
 
-test("the control evidence, GitHub coverage and GitHub schedule share Home's one banner and one Retry", async ({ page }) => {
+test("the GitHub coverage and GitHub schedule share Home's one banner and one Retry", async ({ page }) => {
   await routeHomeBase(page, operator);
   let down = true;
-  const reads = { scope: 0, coverage: 0, schedule: 0 };
-  await page.route(/\/api\/program\/scope(?:\?|$)/, (route) => {
-    reads.scope += 1;
-    return down
-      ? route.fulfill({ status: 503, json: { error: "unavailable" } })
-      : route.fulfill({ json: { access: operator, entries: [], nextBefore: null } });
-  });
+  const reads = { coverage: 0, schedule: 0 };
   await page.route("**/api/connectors/github/coverage", (route) => {
     reads.coverage += 1;
     return down
@@ -887,11 +881,10 @@ test("the control evidence, GitHub coverage and GitHub schedule share Home's one
   await page.goto("/");
   const banner = page.getByRole("alert").filter({ hasText: /\S/ });
   await expect(banner).toHaveCount(1);
-  await expect(banner).toContainText("the control evidence by program scope");
   await expect(banner).toContainText("the recorded GitHub coverage");
   await expect(banner).toContainText("the GitHub schedule");
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(1);
-  for (const name of ["Control evidence by program scope", "Recorded GitHub coverage", "GitHub schedule"]) {
+  for (const name of ["Recorded GitHub coverage", "GitHub schedule"]) {
     const section = page.getByRole("region", { name, exact: true });
     await expect(section.getByRole("alert")).toHaveCount(0);
     await expect(section.getByText("Not available", { exact: true })).toBeVisible();
@@ -901,7 +894,6 @@ test("the control evidence, GitHub coverage and GitHub schedule share Home's one
   const before = { ...reads };
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
-  expect(reads.scope - before.scope).toBe(1);
   expect(reads.coverage - before.coverage).toBe(1);
   expect(reads.schedule - before.schedule).toBe(1);
 });
