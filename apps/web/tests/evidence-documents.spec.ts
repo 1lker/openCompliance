@@ -766,6 +766,22 @@ test("retries a document that failed to load", async ({ page }) => {
   await expect(page.getByRole("list", { name: "Versions" }).getByRole("listitem")).toHaveCount(3);
 });
 
+test("an answer without a document's record or a version's uploader fails to load instead of showing made-up details", async ({ page }) => {
+  await sessions(page, operator);
+  await page.route(documentsPath, (route) => route.fulfill({
+    json: { access: operator, limits, documents: [{ id: "1", title: "Access review" }], total: 1, nextBefore: null },
+  }));
+  await page.goto("/?view=evidence&section=documents");
+  await expect(page.getByRole("alert").filter({ hasText: "Could not load documents" })).toBeVisible();
+
+  await pagedVersions(page);
+  await page.route(/\/api\/documents\/1(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, limits, document: reviewedDocument, versions: [{ ...version(5), uploadedBy: undefined }], nextBefore: null },
+  }));
+  await page.goto("/?view=evidence&section=documents&document=1");
+  await expect(page.getByRole("alert").filter({ hasText: "Could not load this document" })).toBeVisible();
+});
+
 test("uploads from the header while the document list is loading or after it failed", async ({ page }) => {
   await sessions(page, operator);
   const api = documentApi(page);

@@ -24,6 +24,7 @@ tokio.workspace = true
 tracing.workspace = true
 url.workspace = true
 utoipa.workspace = true
+zeroize.workspace = true
 open-compliance-core.workspace = true
 open-compliance-github-client.workspace = true
 open-compliance-google-workspace.workspace = true
