@@ -30,7 +30,6 @@
 use std::{
     collections::{BTreeMap, HashSet},
     fmt, fs,
-    future::Future,
     io::Write,
     net::SocketAddr,
     path::{Path, PathBuf},
@@ -509,6 +508,7 @@ fn map_download_guard_error(
     DrataFetchError::InvalidResponse { endpoint, reason }
 }
 
+#[cfg(test)]
 async fn resolve_and_validate_download_url<F, Fut>(
     source_url: &str,
     endpoint_label: &str,
@@ -688,17 +688,16 @@ impl<'a> DrataClient<'a> {
         source_url: &str,
         endpoint_label: &str,
     ) -> Result<DownloadOutcome, DrataFetchError> {
-        self.download_signed_artifact_with_lookup(
-            source_url,
-            endpoint_label,
-            |host, port| async move {
-                let addrs = tokio::net::lookup_host((host.as_str(), port)).await?;
-                Ok(addrs.collect())
-            },
-        )
-        .await
+        let policy = net_guard::HttpGuardPolicy {
+            allow_loopback: self.allow_loopback_downloads,
+        };
+        let target = net_guard::resolve_and_validate_http_url(source_url, policy)
+            .await
+            .map_err(|err| map_download_guard_error(err, endpoint_label))?;
+        self.download_validated_target(target, endpoint_label).await
     }
 
+    #[cfg(test)]
     async fn download_signed_artifact_with_lookup<F, Fut>(
         &self,
         source_url: &str,
@@ -716,6 +715,14 @@ impl<'a> DrataClient<'a> {
             lookup,
         )
         .await?;
+        self.download_validated_target(target, endpoint_label).await
+    }
+
+    async fn download_validated_target(
+        &self,
+        target: net_guard::ValidatedHttpTarget,
+        endpoint_label: &str,
+    ) -> Result<DownloadOutcome, DrataFetchError> {
 
         let response = if target.pinned_addrs().is_some() {
             let pinned_client = target

@@ -1,16 +1,22 @@
 //! Shared outbound SSRF guard for HTTP downloads, notification destinations, and UI-configured
 //! SMTP relays.
 //!
-//! Enforces scheme, hostname, public-IP, DNS resolution, DNS pinning (`resolve_to_addrs`), and
-//! redirect disabling (`reqwest::redirect::Policy::none()`) using the workspace's existing
-//! outbound timeouts ([`CONNECT_TIMEOUT`] and [`REQUEST_TIMEOUT`]).
+//! Enforces scheme, hostname, public-IP (fail-closed IPv6 `2000::/3` allowlist plus explicit
+//! public-IPv4-only exceptions for `::ffff:0:0/96` and RFC 6052 NAT64 `64:ff9b::/96`), bounded
+//! DNS resolution ([`CONNECT_TIMEOUT`]), fail-closed DNS pinning (`reqwest::dns::Resolve`), proxy
+//! disabling (`.no_proxy()`), and redirect disabling (`reqwest::redirect::Policy::none()`) using
+//! the workspace's existing outbound timeouts ([`CONNECT_TIMEOUT`] and [`REQUEST_TIMEOUT`]).
 
 use std::fmt;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::sync::Arc;
+use std::time::Duration;
 
 use reqwest::Client;
+use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use reqwest::redirect::Policy;
+use tokio::net::TcpStream;
 use url::{Host, Url};
 
 use crate::oidc_provider::{CONNECT_TIMEOUT, REQUEST_TIMEOUT};
@@ -157,10 +163,24 @@ impl fmt::Display for NetGuardError {
 impl std::error::Error for NetGuardError {}
 
 /// Validated outbound HTTP URL and optional DNS-pinned socket addresses.
-#[derive(Clone, Debug, PartialEq, Eq)]
+///
+/// Custom [`fmt::Debug`] omits path, query string, and credentials so bearer webhook URLs
+/// (Slack paths, Teams SAS queries, signed S3 URLs) never leak into logs or panic output.
+#[derive(Clone, PartialEq, Eq)]
 pub struct ValidatedHttpTarget {
     url: Url,
     pinned_addrs: Option<(String, Vec<SocketAddr>)>,
+}
+
+impl fmt::Debug for ValidatedHttpTarget {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ValidatedHttpTarget")
+            .field("scheme", &self.url.scheme())
+            .field("host", &self.url.host_str())
+            .field("port", &self.url.port_or_known_default())
+            .field("pinned", &self.pinned_addrs.is_some())
+            .finish()
+    }
 }
 
 impl ValidatedHttpTarget {
@@ -178,26 +198,34 @@ impl ValidatedHttpTarget {
             .map(|(host, addrs)| (host.as_str(), addrs.as_slice()))
     }
 
-    /// Builds an outbound `reqwest::Client` pinned to the validated addresses, with redirects
-    /// disabled (`Policy::none()`), `https_only` matching the validated URL scheme, and shared
-    /// connect/request timeouts.
+    /// Builds an outbound `reqwest::Client` with env/system proxies disabled (`.no_proxy()`),
+    /// fail-closed DNS pinning to the validated addresses, redirects disabled (`Policy::none()`),
+    /// `https_only` matching the validated URL scheme, and shared connect/request timeouts.
     pub fn build_client(&self) -> Result<Client, NetGuardError> {
         build_pinned_http_client(self.url.scheme() == "https", self.pinned_addrs())
     }
 }
 
-/// Validated workspace UI-configured SMTP target with resolved public socket addresses.
+/// Validated workspace UI-configured SMTP target separating the TLS server name (for SNI and
+/// certificate verification) from the pinned dial addresses (to connect without a second DNS
+/// lookup).
+///
+/// Callers must dial only [`Self::pinned_addrs`] (via [`Self::connect_tcp`] or by passing an
+/// IP literal from [`Self::pinned_addrs`] to the SMTP transport) and pass [`Self::tls_server_name`]
+/// exclusively to TLS SNI / certificate validation (`TlsParameters::new`). Never pass
+/// [`Self::tls_server_name`] to an unpinned dialer that re-resolves DNS.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ValidatedSmtpTarget {
-    host: String,
+    tls_server_name: String,
     port: u16,
     security: SmtpSecurity,
-    resolved_addrs: Vec<SocketAddr>,
+    pinned_addrs: Vec<SocketAddr>,
 }
 
 impl ValidatedSmtpTarget {
-    pub fn host(&self) -> &str {
-        &self.host
+    /// Normalized hostname or IP literal to use for TLS SNI and certificate verification only.
+    pub fn tls_server_name(&self) -> &str {
+        &self.tls_server_name
     }
 
     pub fn port(&self) -> u16 {
@@ -208,8 +236,30 @@ impl ValidatedSmtpTarget {
         self.security
     }
 
-    pub fn resolved_addrs(&self) -> &[SocketAddr] {
-        &self.resolved_addrs
+    /// Validated public socket addresses to dial directly without performing a second DNS lookup.
+    pub fn pinned_addrs(&self) -> &[SocketAddr] {
+        &self.pinned_addrs
+    }
+
+    /// Opens a TCP connection directly to the first reachable address in [`Self::pinned_addrs`],
+    /// bounded by [`CONNECT_TIMEOUT`] per address and without performing any DNS lookup.
+    pub async fn connect_tcp(&self) -> io::Result<(SocketAddr, TcpStream)> {
+        let mut last_err = None;
+        for &addr in &self.pinned_addrs {
+            match tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect(addr)).await {
+                Ok(Ok(stream)) => return Ok((addr, stream)),
+                Ok(Err(err)) => last_err = Some(err),
+                Err(_) => {
+                    last_err = Some(io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        "SMTP connect timed out",
+                    ));
+                }
+            }
+        }
+        Err(last_err.unwrap_or_else(|| {
+            io::Error::new(io::ErrorKind::AddrNotAvailable, "no pinned SMTP addresses")
+        }))
     }
 }
 
@@ -243,6 +293,8 @@ fn is_non_public_ipv4(v4: Ipv4Addr) -> bool {
     let is_this_network = octets[0] == 0;
     let is_cgnat = octets[0] == 100 && (octets[1] & 0b1100_0000) == 64;
     let is_ietf_protocol = octets[0] == 192 && octets[1] == 0 && octets[2] == 0;
+    // RFC 7526: deprecated 6to4 relay anycast (`192.88.99.0/24`).
+    let is_deprecated_6to4_relay = octets[0] == 192 && octets[1] == 88 && octets[2] == 99;
     let is_benchmarking = octets[0] == 198 && (octets[1] & 0b1111_1110) == 18;
     let is_reserved = octets[0] >= 240;
 
@@ -252,6 +304,7 @@ fn is_non_public_ipv4(v4: Ipv4Addr) -> bool {
         || v4.is_loopback()
         || v4.is_link_local()
         || is_ietf_protocol
+        || is_deprecated_6to4_relay
         || v4.is_documentation()
         || is_benchmarking
         || v4.is_multicast()
@@ -261,67 +314,91 @@ fn is_non_public_ipv4(v4: Ipv4Addr) -> bool {
 }
 
 fn is_non_public_ipv6(v6: Ipv6Addr) -> bool {
+    // 1. IPv4-mapped IPv6 (`::ffff:0:0/96`): unwrap and apply the IPv4 rules.
     if let Some(v4) = v6.to_ipv4_mapped() {
         return is_non_public_ipv4(v4);
     }
 
     let segments = v6.segments();
-    let is_ipv4_compatible = matches!(segments, [0, 0, 0, 0, 0, 0, _, _]);
-    let is_ipv4_translated = matches!(segments, [0, 0, 0, 0, 0xffff, 0, _, _]);
-    let is_discard = matches!(segments, [0x0100, 0, 0, 0, _, _, _, _]);
-    let is_local_nat64 = matches!(segments, [0x0064, 0xff9b, 0x0001, ..]);
-    let nat64_ip = ipv4_from_segments(segments[6], segments[7]);
-    let is_non_public_nat64 = segments[0] == 0x0064
-        && segments[1] == 0xff9b
-        && segments[2..6] == [0, 0, 0, 0]
-        && is_non_public_ipv4(nat64_ip);
-    let is_teredo = segments[0] == 0x2001 && segments[1] == 0x0000;
-    let is_benchmarking = segments[0] == 0x2001 && segments[1] == 0x0002 && segments[2] == 0x0000;
-    let is_orchid = segments[0] == 0x2001 && matches!(segments[1] & 0xfff0, 0x0010 | 0x0020);
-    let is_doc_2001 = segments[0] == 0x2001 && segments[1] == 0x0db8;
-    let is_doc_3fff = segments[0] == 0x3fff && (segments[1] & 0xf000) == 0x0000;
-    let ip_6to4 = ipv4_from_segments(segments[1], segments[2]);
-    let is_non_public_6to4 = segments[0] == 0x2002 && is_non_public_ipv4(ip_6to4);
-    let is_unique_local = (segments[0] & 0xfe00) == 0xfc00;
-    let is_link_local = (segments[0] & 0xffc0) == 0xfe80;
-    let is_site_local = (segments[0] & 0xffc0) == 0xfec0;
 
-    v6.is_unspecified()
-        || v6.is_loopback()
-        || v6.is_multicast()
-        || is_ipv4_compatible
-        || is_ipv4_translated
-        || is_discard
-        || is_local_nat64
-        || is_non_public_nat64
-        || is_teredo
-        || is_benchmarking
-        || is_orchid
-        || is_doc_2001
-        || is_doc_3fff
-        || is_non_public_6to4
-        || is_unique_local
-        || is_link_local
-        || is_site_local
+    // 2. Explicit exception outside `2000::/3`: RFC 6052 well-known NAT64 prefix (`64:ff9b::/96`)
+    //    is admitted only when its embedded IPv4 address is public, so IPv6-only clusters using
+    //    DNS64 can still reach public IPv4 destinations while private, loopback, link-local, and
+    //    metadata targets remain refused. Local-use NAT64 (`64:ff9b:1::/48`, RFC 8215) stays
+    //    outside this prefix and is rejected by the `2000::/3` allowlist below.
+    if segments[0] == 0x0064 && segments[1] == 0xff9b && segments[2..6] == [0, 0, 0, 0] {
+        return is_non_public_ipv4(ipv4_from_segments(segments[6], segments[7]));
+    }
+
+    // 3. Fail-closed allowlist: admit only IANA Global Unicast (`2000::/3`).
+    //    Everything outside `2000::/3` is rejected, including unspecified (`::`), loopback (`::1`),
+    //    IPv4-compatible (`::/96`), IPv4-translated (`::ffff:0:0:0/96`), discard (`100::/64`),
+    //    local-use NAT64 (`64:ff9b:1::/48`), SRv6 (`5f00::/16`), ULA (`fc00::/7`), link-local
+    //    (`fe80::/10`), site-local (`fec0::/10`), IETF-reserved (`fe00::/9`, `4000::/2`,
+    //    `8000::/2`, `c000::/2`, `0000::/8`), and multicast (`ff00::/8`).
+    if (segments[0] & 0xe000) != 0x2000 {
+        return true;
+    }
+
+    // 4. Exclude every non-global / special-purpose sub-range inside `2000::/3`:
+    //    - `2001::/23`: IETF Protocol Assignments (Teredo `2001::/32`, Benchmarking `2001:2::/48`,
+    //      ORCHID `2001:10::/28`, ORCHIDv2 `2001:20::/28`, DRIP `2001:30::/28`, etc.)
+    //    - `2001:db8::/32`: RFC 3849 Documentation
+    //    - `2002::/16`: Deprecated 6to4 (RFC 3056 / RFC 7526)
+    //    - `3fff::/20`: RFC 9637 Documentation
+    let is_ietf_protocol_2001 = segments[0] == 0x2001 && (segments[1] & 0xfe00) == 0x0000;
+    let is_doc_2001 = segments[0] == 0x2001 && segments[1] == 0x0db8;
+    let is_6to4 = segments[0] == 0x2002;
+    let is_doc_3fff = segments[0] == 0x3fff && (segments[1] & 0xf000) == 0x0000;
+
+    is_ietf_protocol_2001 || is_doc_2001 || is_6to4 || is_doc_3fff
 }
 
-/// Builds a `reqwest::Client` with redirects disabled (`Policy::none()`), shared connect and
-/// request timeouts ([`CONNECT_TIMEOUT`], [`REQUEST_TIMEOUT`]), and optional DNS pinning via
-/// [`reqwest::ClientBuilder::resolve_to_addrs`].
+/// Fail-closed `reqwest` DNS resolver that serves only pre-validated pinned addresses and refuses
+/// every other hostname instead of falling back to the system resolver (`GaiResolver`).
+struct PinnedDnsResolver {
+    pinned: Option<(String, Vec<SocketAddr>)>,
+}
+
+impl PinnedDnsResolver {
+    fn new(pinned_addrs: Option<(&str, &[SocketAddr])>) -> Self {
+        Self {
+            pinned: pinned_addrs.map(|(host, addrs)| (host.to_owned(), addrs.to_vec())),
+        }
+    }
+}
+
+impl Resolve for PinnedDnsResolver {
+    fn resolve(&self, name: Name) -> Resolving {
+        if let Some((pinned_host, addrs)) = &self.pinned
+            && name.as_str().eq_ignore_ascii_case(pinned_host)
+        {
+            let iter: Addrs = Box::new(addrs.clone().into_iter());
+            return Box::pin(std::future::ready(Ok(iter)));
+        }
+        Box::pin(std::future::ready(Err(Box::new(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "unpinned DNS lookup refused by net_guard",
+        )))))
+    }
+}
+
+/// Builds a `reqwest::Client` with env/system proxies disabled (`.no_proxy()`), redirects
+/// disabled (`Policy::none()`), shared connect and request timeouts ([`CONNECT_TIMEOUT`],
+/// [`REQUEST_TIMEOUT`]), and a fail-closed [`reqwest::dns::Resolve`] implementation that only
+/// resolves `pinned_addrs` (refusing any unpinned hostname).
 pub fn build_pinned_http_client(
     https_only: bool,
     pinned_addrs: Option<(&str, &[SocketAddr])>,
 ) -> Result<Client, NetGuardError> {
-    let mut builder = Client::builder()
+    Client::builder()
         .https_only(https_only)
+        .no_proxy()
         .redirect(Policy::none())
         .connect_timeout(CONNECT_TIMEOUT)
         .timeout(REQUEST_TIMEOUT)
-        .user_agent("Open Compliance");
-    if let Some((host, addrs)) = pinned_addrs {
-        builder = builder.resolve_to_addrs(host, addrs);
-    }
-    builder
+        .user_agent("Open Compliance")
+        .dns_resolver(Arc::new(PinnedDnsResolver::new(pinned_addrs)))
         .build()
         .map_err(|_| NetGuardError::ClientBuildFailed)
 }
@@ -424,16 +501,16 @@ where
     let parsed = validate_ui_smtp_host_and_transport(host, port, security)?;
     match parsed {
         Host::Ipv4(v4) => Ok(ValidatedSmtpTarget {
-            host: v4.to_string(),
+            tls_server_name: v4.to_string(),
             port,
             security,
-            resolved_addrs: vec![SocketAddr::new(IpAddr::V4(v4), port)],
+            pinned_addrs: vec![SocketAddr::new(IpAddr::V4(v4), port)],
         }),
         Host::Ipv6(v6) => Ok(ValidatedSmtpTarget {
-            host: v6.to_string(),
+            tls_server_name: v6.to_string(),
             port,
             security,
-            resolved_addrs: vec![SocketAddr::new(IpAddr::V6(v6), port)],
+            pinned_addrs: vec![SocketAddr::new(IpAddr::V6(v6), port)],
         }),
         Host::Domain(domain) => {
             let resolved = lookup(domain.clone(), port)
@@ -448,18 +525,35 @@ where
                 }
             }
             Ok(ValidatedSmtpTarget {
-                host: domain,
+                tls_server_name: domain,
                 port,
                 security,
-                resolved_addrs: resolved,
+                pinned_addrs: resolved,
             })
         }
     }
 }
 
 async fn lookup_host_addrs(host: String, port: u16) -> io::Result<Vec<SocketAddr>> {
-    let addrs = tokio::net::lookup_host((host.as_str(), port)).await?;
-    Ok(addrs.collect())
+    lookup_host_addrs_with_timeout(
+        CONNECT_TIMEOUT,
+        tokio::net::lookup_host((host.as_str(), port)),
+    )
+    .await
+}
+
+async fn lookup_host_addrs_with_timeout<Fut, I>(
+    timeout: Duration,
+    lookup: Fut,
+) -> io::Result<Vec<SocketAddr>>
+where
+    Fut: Future<Output = io::Result<I>>,
+    I: IntoIterator<Item = SocketAddr>,
+{
+    let addrs = tokio::time::timeout(timeout, lookup)
+        .await
+        .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "DNS lookup timed out"))??;
+    Ok(addrs.into_iter().collect())
 }
 
 fn parse_and_validate_http_url(
@@ -481,8 +575,9 @@ fn parse_and_validate_http_url(
         "http" if policy.allow_loopback && is_loopback_host(&parsed) => {}
         _ => return Err(NetGuardError::DisallowedScheme),
     }
-    if parsed.port_or_known_default().is_none() {
-        return Err(NetGuardError::MissingPort);
+    match parsed.port_or_known_default() {
+        Some(port) if port > 0 => {}
+        _ => return Err(NetGuardError::MissingPort),
     }
     let host = parsed.host().ok_or(NetGuardError::MissingHost)?;
     match host {
@@ -514,9 +609,10 @@ where
     F: FnOnce(String, u16) -> Fut,
     Fut: Future<Output = io::Result<Vec<SocketAddr>>>,
 {
-    let port = parsed
-        .port_or_known_default()
-        .ok_or(NetGuardError::MissingPort)?;
+    let port = match parsed.port_or_known_default() {
+        Some(port) if port > 0 => port,
+        _ => return Err(NetGuardError::MissingPort),
+    };
     match parsed.host() {
         Some(Host::Ipv4(_)) | Some(Host::Ipv6(_)) => Ok(ValidatedHttpTarget {
             url: parsed,
@@ -563,22 +659,25 @@ fn validate_ui_smtp_host_and_transport(
         return Err(NetGuardError::DisallowedSmtpPort(port));
     }
     let parsed = parse_smtp_host(host)?;
-    match &parsed {
+    match parsed {
         Host::Ipv4(ip) => {
-            if is_non_public_ipv4(*ip) {
+            if is_non_public_ipv4(ip) {
                 return Err(NetGuardError::NonPublicIp);
             }
+            Ok(Host::Ipv4(ip))
         }
         Host::Ipv6(ip) => {
-            if is_non_public_ipv6(*ip) {
+            if is_non_public_ipv6(ip) {
                 return Err(NetGuardError::NonPublicIp);
             }
+            Ok(Host::Ipv6(ip))
         }
         Host::Domain(domain) => {
-            validate_domain_name(domain, false)?;
+            validate_domain_name(&domain, false)?;
+            let normalized = domain.strip_suffix('.').unwrap_or(&domain).to_owned();
+            Ok(Host::Domain(normalized))
         }
     }
-    Ok(parsed)
 }
 
 fn parse_smtp_host(raw: &str) -> Result<Host<String>, NetGuardError> {
@@ -747,6 +846,10 @@ mod tests {
             "192.0.2.255",
             "198.51.100.1",
             "203.0.113.1",
+            // 192.88.99.0/24 (RFC 7526 deprecated 6to4 relay anycast)
+            "192.88.99.0",
+            "192.88.99.1",
+            "192.88.99.255",
             // 192.168.0.0/16 (RFC 1918)
             "192.168.0.0",
             "192.168.1.1",
@@ -789,6 +892,8 @@ mod tests {
             "172.32.0.0",
             "192.0.1.255",
             "192.0.3.0",
+            "192.88.98.255",
+            "192.88.100.0",
             "192.167.255.255",
             "192.169.0.0",
             "198.17.255.255",
@@ -806,10 +911,25 @@ mod tests {
     #[test]
     fn is_non_public_ip_blocks_ipv6_non_global_and_ipv4_mapped_private_addresses() {
         for blocked in [
-            // Unspecified, loopback, deprecated IPv4-compatible (::/96)
+            // Unspecified, loopback, deprecated IPv4-compatible (::/96), IPv4-translated
+            // (::ffff:0:0:0/96), and unallocated 0000::/8 sub-ranges
             "::",
             "::1",
+            "::127.0.0.1",
             "::169.254.169.254",
+            "::93.184.216.34",
+            "::ffff:0:127.0.0.1",
+            "::ffff:0:169.254.169.254",
+            "::ffff:0:93.184.216.34",
+            "0:0:0:0:0:1:a9fe:a9fe",
+            "1fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+            // Outside IANA Global Unicast (2000::/3): SRv6 (5f00::/16), reserved (4000::/2,
+            // 8000::/2, c000::/2, fe00::/9)
+            "4000::1",
+            "5f00::1",
+            "8000::1",
+            "c000::1",
+            "fe00::1",
             // ULA (fc00::/7)
             "fc00::",
             "fc00::1",
@@ -824,20 +944,35 @@ mod tests {
             "ff00::",
             "ff02::1",
             "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
-            // Documentation and special-purpose non-global ranges
+            // Discard (100::/64) and local-use NAT64 (64:ff9b:1::/48)
             "100::",
             "100::1",
             "64:ff9b:1::1",
+            "64:ff9b:1::93.184.216.34",
+            // Well-known NAT64 (64:ff9b::/96) wrapping non-public IPv4
+            "64:ff9b::0.0.0.0",
+            "64:ff9b::10.0.0.1",
+            "64:ff9b::100.64.0.1",
+            "64:ff9b::127.0.0.1",
             "64:ff9b::169.254.169.254",
+            "64:ff9b::172.16.0.1",
+            "64:ff9b::192.88.99.1",
+            "64:ff9b::192.168.1.1",
+            // Non-global sub-ranges inside 2000::/3: 2001::/23 (Teredo, Benchmarking, ORCHID,
+            // ORCHIDv2, DRIP 2001:30::/28), 2001:db8::/32, 2002::/16 (6to4), 3fff::/20
             "2001::1",
             "2001:2::1",
             "2001:10::1",
             "2001:20::1",
+            "2001:30::1",
+            "2001:1ff::1",
             "2001:db8::",
             "2001:db8::1",
             "2002:a9fe:a9fe::1",
+            "2002:5db8:d822::1",
             "3fff::1",
             "3fff:0fff::1",
+            "3fff:0fff:ffff:ffff:ffff:ffff:ffff:ffff",
             // IPv4-mapped IPv6 (::ffff:0:0/96) wrapping non-public IPv4
             "::ffff:0.0.0.1",
             "::ffff:10.0.0.1",
@@ -846,6 +981,7 @@ mod tests {
             "::ffff:169.254.169.254",
             "::ffff:172.16.0.1",
             "::ffff:192.0.2.1",
+            "::ffff:192.88.99.1",
             "::ffff:192.168.1.1",
             "::ffff:198.18.0.1",
             "::ffff:224.0.0.1",
@@ -859,11 +995,16 @@ mod tests {
         }
 
         for allowed in [
+            "2001:200::1",
             "2001:4860:4860::8888",
             "2606:2800:220:1:248:1893:25c8:1946",
             "2620:fe::fe",
+            "3fff:1000::1",
             "::ffff:1.1.1.1",
             "::ffff:93.184.216.34",
+            // Explicit NAT64 well-known prefix exception for public embedded IPv4
+            "64:ff9b::1.1.1.1",
+            "64:ff9b::93.184.216.34",
         ] {
             let ip: IpAddr = allowed.parse().unwrap();
             assert!(
@@ -917,6 +1058,35 @@ mod tests {
             validate_destination_url(DestinationKind::Webhook, crlf_url),
             Err(NetGuardError::InvalidUrl)
         );
+        assert_eq!(
+            validate_destination_url(DestinationKind::Webhook, "https://0177.0.0.08/notify"),
+            Err(NetGuardError::InvalidUrl)
+        );
+
+        // Port 0 is rejected for both production destinations and loopback-test HTTP URLs.
+        for (kind, zero_port_url) in [
+            (DestinationKind::Webhook, "https://hooks.acme.example:0/hook"),
+            (DestinationKind::Webhook, "https://93.184.216.34:0/hook"),
+            (
+                DestinationKind::Slack,
+                "https://hooks.slack.com:0/services/T000/B000/XXX",
+            ),
+        ] {
+            assert_eq!(
+                validate_destination_url(kind, zero_port_url),
+                Err(NetGuardError::MissingPort),
+                "expected MissingPort for {zero_port_url}"
+            );
+        }
+        assert_eq!(
+            parse_and_validate_http_url(
+                "http://127.0.0.1:0/ok",
+                HttpGuardPolicy {
+                    allow_loopback: true
+                }
+            ),
+            Err(NetGuardError::MissingPort)
+        );
 
         // Forbidden suffixes, single-label hosts, malformed dot labels, and non-public literal IPs.
         for host in [
@@ -955,16 +1125,36 @@ mod tests {
             "127.0.0.1",
             "127.1",
             "2130706433",
+            "0177.0.0.1",
+            "0251.0376.0251.0376",
+            "012.0.0.1",
+            "0x7f000001",
+            "0x7f.0.0.1",
+            "0xa9fea9fe",
             "10.0.0.1",
             "100.64.0.1",
             "169.254.169.254",
             "172.16.0.1",
+            "192.88.99.1",
             "192.168.1.1",
             "192.0.2.1",
             "[::1]",
+            "[::127.0.0.1]",
+            "[::ffff:0:127.0.0.1]",
+            "[0:0:0:0:0:1:a9fe:a9fe]",
+            "[5f00::1]",
+            "[fe00::1]",
+            "[4000::1]",
+            "[8000::1]",
+            "[c000::1]",
+            "[2001:30::1]",
             "[fc00::1]",
             "[fe80::1]",
             "[::ffff:169.254.169.254]",
+            "[64:ff9b::127.0.0.1]",
+            "[64:ff9b::10.0.0.1]",
+            "[64:ff9b::169.254.169.254]",
+            "[64:ff9b:1::93.184.216.34]",
         ] {
             let url = format!("https://{ip_host}/notify");
             assert_eq!(
@@ -1039,10 +1229,11 @@ mod tests {
             );
         }
 
-        // Generic Webhook accepts any valid public HTTPS host.
+        // Generic Webhook accepts any valid public HTTPS host (including NAT64 wrapping a public IPv4).
         for valid_webhook in [
             "https://alerts.acme.example:8443/hooks/compliance",
             "https://93.184.216.34/hook",
+            "https://[64:ff9b::93.184.216.34]/hook",
         ] {
             assert!(
                 validate_destination_url(DestinationKind::Webhook, valid_webhook).is_ok(),
@@ -1099,7 +1290,16 @@ mod tests {
         for addrs in [
             vec![sock("127.0.0.1", 443)],
             vec![sock("169.254.169.254", 443)],
+            vec![sock("192.88.99.1", 443)],
             vec![sock("::ffff:169.254.169.254", 443)],
+            vec![sock("::ffff:0:127.0.0.1", 443)],
+            vec![sock("5f00::1", 443)],
+            vec![sock("fe00::1", 443)],
+            vec![sock("2001:30::1", 443)],
+            vec![sock("64:ff9b::127.0.0.1", 443)],
+            vec![sock("64:ff9b::10.0.0.1", 443)],
+            vec![sock("64:ff9b::169.254.169.254", 443)],
+            vec![sock("64:ff9b:1::93.184.216.34", 443)],
             vec![sock("93.184.216.34", 443), sock("10.0.0.5", 443)],
         ] {
             let err = resolve_and_validate_destination_url_with_lookup(
@@ -1111,10 +1311,11 @@ mod tests {
             assert_eq!(err, Err(NetGuardError::ResolvedToNonPublicIp));
         }
 
-        // All-public DNS resolution pins the validated addresses.
+        // All-public DNS resolution (including NAT64 with public IPv4) pins the validated addresses.
         let public_addrs = vec![
             sock("93.184.216.34", 443),
             sock("2606:2800:220:1:248:1893:25c8:1946", 443),
+            sock("64:ff9b::93.184.216.34", 443),
         ];
         let expected_addrs = public_addrs.clone();
         let validated = resolve_and_validate_destination_url_with_lookup(
@@ -1132,12 +1333,81 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn pinned_http_client_connects_via_resolve_to_addrs_and_does_not_follow_redirects() {
+    async fn validated_http_target_debug_redacts_secret_paths_and_queries() {
+        let cases = [
+            (
+                DestinationKind::Slack,
+                "https://hooks.slack.com/services/T000/B000/super-secret-slack-bearer",
+                "super-secret-slack-bearer",
+                "hooks.slack.com",
+            ),
+            (
+                DestinationKind::Teams,
+                "https://prod-27.westus.logic.azure.com:443/workflows/abc/triggers/manual/paths/invoke?api-version=2016-06-01&sig=super-secret-teams-sas",
+                "super-secret-teams-sas",
+                "prod-27.westus.logic.azure.com",
+            ),
+            (
+                DestinationKind::Webhook,
+                "https://artifacts.s3.amazonaws.com/export.pdf?X-Amz-Signature=deadbeef9876543210",
+                "deadbeef9876543210",
+                "artifacts.s3.amazonaws.com",
+            ),
+        ];
+        for (kind, url, secret_marker, expected_host) in cases {
+            let target = resolve_and_validate_destination_url_with_lookup(
+                kind,
+                url,
+                |_host, port| async move { Ok(vec![sock("93.184.216.34", port)]) },
+            )
+            .await
+            .unwrap();
+            let debug_text = format!("{target:?}");
+            assert!(
+                debug_text.contains(expected_host),
+                "expected Debug output to include host {expected_host}: {debug_text}"
+            );
+            assert!(
+                !debug_text.contains(secret_marker),
+                "ValidatedHttpTarget Debug leaked secret {secret_marker:?}: {debug_text}"
+            );
+            assert!(
+                !debug_text.contains("/services/")
+                    && !debug_text.contains("X-Amz-Signature")
+                    && !debug_text.contains("sig="),
+                "ValidatedHttpTarget Debug must omit path and query: {debug_text}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn pinned_http_client_connects_via_pinned_resolver_refuses_unpinned_and_blocks_redirects()
+    {
         let secret_hits = Arc::new(AtomicUsize::new(0));
         let ok_hits = Arc::new(AtomicUsize::new(0));
+        let trap_hits = Arc::new(AtomicUsize::new(0));
         let ok_hits_handler = Arc::clone(&ok_hits);
         let secret_hits_handler = Arc::clone(&secret_hits);
+        let trap_hits_handler = Arc::clone(&trap_hits);
 
+        // Separate loopback listener acting as a cross-host redirect target (`127.0.0.1:<trap>`).
+        let trap_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let trap_addr = trap_listener.local_addr().unwrap();
+        let trap_app = Router::new().route(
+            "/metadata",
+            get(move || {
+                let hits = Arc::clone(&trap_hits_handler);
+                async move {
+                    hits.fetch_add(1, Ordering::SeqCst);
+                    "trap-must-never-be-hit"
+                }
+            }),
+        );
+        let trap_server = tokio::spawn(async move {
+            axum::serve(trap_listener, trap_app).await.unwrap();
+        });
+
+        let trap_location = format!("http://{trap_addr}/metadata");
         let app = Router::new()
             .route(
                 "/ok",
@@ -1153,6 +1423,23 @@ mod tests {
                 "/redirect",
                 get(|| async {
                     (StatusCode::FOUND, [(header::LOCATION, "/secret-metadata")]).into_response()
+                }),
+            )
+            .route(
+                "/redirect-loopback",
+                get(move || {
+                    let loc = trap_location.clone();
+                    async move { (StatusCode::FOUND, [(header::LOCATION, loc)]).into_response() }
+                }),
+            )
+            .route(
+                "/redirect-metadata",
+                get(|| async {
+                    (
+                        StatusCode::FOUND,
+                        [(header::LOCATION, "http://169.254.169.254/latest/meta-data/")],
+                    )
+                        .into_response()
                 }),
             )
             .route(
@@ -1172,7 +1459,7 @@ mod tests {
             axum::serve(listener, app).await.unwrap();
         });
 
-        // `.invalid` never exists in DNS, so reaching `/ok` proves `resolve_to_addrs` pinning.
+        // `.invalid` never exists in DNS, so reaching `/ok` proves fail-closed pinning.
         let client =
             build_pinned_http_client(false, Some(("pinned-webhook.invalid", &[addr]))).unwrap();
         let ok_url = format!("http://pinned-webhook.invalid:{}/ok", addr.port());
@@ -1181,13 +1468,238 @@ mod tests {
         assert_eq!(ok_response.text().await.unwrap(), "pinned-ok");
         assert_eq!(ok_hits.load(Ordering::SeqCst), 1);
 
-        // `Policy::none()` refuses to follow 302 redirects to internal/loopback targets.
+        // Any unpinned hostname (even `localhost` which system DNS resolves) MUST fail closed.
+        let unpinned_err = client
+            .get(format!("http://localhost:{}/ok", addr.port()))
+            .send()
+            .await;
+        assert!(
+            unpinned_err.is_err(),
+            "pinned client must refuse unpinned hostnames instead of falling back to GaiResolver"
+        );
+        assert_eq!(ok_hits.load(Ordering::SeqCst), 1);
+
+        // Literal-IP client (`pinned_addrs: None`) dials literal IPs directly and refuses domains.
+        let literal_client = build_pinned_http_client(false, None).unwrap();
+        let literal_ok = literal_client
+            .get(format!("http://{addr}/ok"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(literal_ok.status(), StatusCode::OK);
+        assert_eq!(ok_hits.load(Ordering::SeqCst), 2);
+        assert!(
+            literal_client
+                .get(format!("http://localhost:{}/ok", addr.port()))
+                .send()
+                .await
+                .is_err(),
+            "literal-IP client must refuse domain lookups"
+        );
+        assert_eq!(ok_hits.load(Ordering::SeqCst), 2);
+
+        // `Policy::none()` refuses to follow relative 302 redirects.
         let redirect_url = format!("http://pinned-webhook.invalid:{}/redirect", addr.port());
         let redirect_response = client.get(redirect_url).send().await.unwrap();
         assert_eq!(redirect_response.status(), StatusCode::FOUND);
         assert_eq!(secret_hits.load(Ordering::SeqCst), 0);
 
+        // End-to-end `resolve_and_validate_http_url_with_lookup` -> `target.build_client()` must
+        // refuse cross-host 302 redirects to both `127.0.0.1` and `169.254.169.254`.
+        for path in ["/redirect-loopback", "/redirect-metadata"] {
+            let target = resolve_and_validate_http_url_with_lookup(
+                &format!("http://localhost:{}{path}", addr.port()),
+                HttpGuardPolicy {
+                    allow_loopback: true,
+                },
+                |_host, _port| async move { Ok(vec![addr]) },
+            )
+            .await
+            .unwrap();
+            let resp = target
+                .build_client()
+                .unwrap()
+                .get(target.url().clone())
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(
+                resp.status(),
+                StatusCode::FOUND,
+                "expected 302 not to be followed for {path}"
+            );
+        }
+        assert_eq!(
+            trap_hits.load(Ordering::SeqCst),
+            0,
+            "cross-host 302 redirect to loopback listener must never be followed"
+        );
+
         server.abort();
+        trap_server.abort();
+    }
+
+    #[tokio::test]
+    async fn pinned_http_client_ignores_env_proxies() {
+        const CHILD_ENV: &str = "OPEN_COMPLIANCE_NET_GUARD_PROXY_CHILD_TARGETS";
+        if let Ok(raw_targets) = std::env::var(CHILD_ENV) {
+            let (http_target_str, https_target_str) = raw_targets
+                .split_once(',')
+                .expect("child target env format");
+            let http_target: SocketAddr = http_target_str.parse().unwrap();
+            let https_target: SocketAddr = https_target_str.parse().unwrap();
+
+            // 1. Plain HTTP pinned request must reach the pinned target directly, ignoring
+            //    `HTTP_PROXY` / `ALL_PROXY`.
+            let http_client =
+                build_pinned_http_client(false, Some(("pinned-http.invalid", &[http_target])))
+                    .unwrap();
+            let resp = http_client
+                .get(format!("http://pinned-http.invalid:{}/ok", http_target.port()))
+                .send()
+                .await
+                .expect("pinned HTTP client must bypass HTTP_PROXY and reach pinned target");
+            assert_eq!(resp.status(), StatusCode::OK);
+            assert_eq!(resp.text().await.unwrap(), "direct-pinned-ok");
+
+            // 2. HTTPS pinned request must connect directly to `https_target` (triggering TLS
+            //    handshake failure against the plain TCP listener) rather than sending CONNECT to
+            //    `HTTPS_PROXY` / `ALL_PROXY`.
+            let https_client =
+                build_pinned_http_client(true, Some(("pinned-https.invalid", &[https_target])))
+                    .unwrap();
+            let https_res = https_client
+                .get(format!(
+                    "https://pinned-https.invalid:{}/hook",
+                    https_target.port()
+                ))
+                .send()
+                .await;
+            assert!(
+                https_res.is_err(),
+                "plain TCP listener cannot complete TLS handshake"
+            );
+            return;
+        }
+
+        let http_target_hits = Arc::new(AtomicUsize::new(0));
+        let http_target_hits_handler = Arc::clone(&http_target_hits);
+        let http_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let http_addr = http_listener.local_addr().unwrap();
+        let http_app = Router::new().route(
+            "/ok",
+            get(move || {
+                let hits = Arc::clone(&http_target_hits_handler);
+                async move {
+                    hits.fetch_add(1, Ordering::SeqCst);
+                    "direct-pinned-ok"
+                }
+            }),
+        );
+        let http_server = tokio::spawn(async move {
+            axum::serve(http_listener, http_app).await.unwrap();
+        });
+
+        let https_target_hits = Arc::new(AtomicUsize::new(0));
+        let https_target_hits_task = Arc::clone(&https_target_hits);
+        let https_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let https_addr = https_listener.local_addr().unwrap();
+        let https_server = tokio::spawn(async move {
+            while let Ok((stream, _)) = https_listener.accept().await {
+                https_target_hits_task.fetch_add(1, Ordering::SeqCst);
+                drop(stream);
+            }
+        });
+
+        let proxy_hits = Arc::new(AtomicUsize::new(0));
+        let proxy_hits_task = Arc::clone(&proxy_hits);
+        let proxy_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let proxy_addr = proxy_listener.local_addr().unwrap();
+        let proxy_server = tokio::spawn(async move {
+            use tokio::io::AsyncWriteExt;
+            while let Ok((mut stream, _)) = proxy_listener.accept().await {
+                proxy_hits_task.fetch_add(1, Ordering::SeqCst);
+                let _ = stream
+                    .write_all(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n")
+                    .await;
+            }
+        });
+
+        let current_exe = std::env::current_exe().unwrap();
+        let test_module = module_path!()
+            .split_once("::")
+            .map_or(module_path!(), |(_, rest)| rest);
+        let test_name = format!("{test_module}::pinned_http_client_ignores_env_proxies");
+        let proxy_url = format!("http://{proxy_addr}");
+        let targets_env = format!("{http_addr},{https_addr}");
+
+        let output = tokio::task::spawn_blocking(move || {
+            std::process::Command::new(current_exe)
+                .args(["--exact", &test_name, "--nocapture"])
+                .env(CHILD_ENV, targets_env)
+                .env("HTTP_PROXY", &proxy_url)
+                .env("HTTPS_PROXY", &proxy_url)
+                .env("ALL_PROXY", &proxy_url)
+                .env("http_proxy", &proxy_url)
+                .env("https_proxy", &proxy_url)
+                .env("all_proxy", &proxy_url)
+                .env_remove("NO_PROXY")
+                .env_remove("no_proxy")
+                .output()
+        })
+        .await
+        .unwrap()
+        .unwrap();
+
+        http_server.abort();
+        https_server.abort();
+        proxy_server.abort();
+
+        assert!(
+            output.status.success(),
+            "proxy-isolation child test failed (proxy_hits={}, http_hits={}, https_hits={}):\nstdout: {}\nstderr: {}",
+            proxy_hits.load(Ordering::SeqCst),
+            http_target_hits.load(Ordering::SeqCst),
+            https_target_hits.load(Ordering::SeqCst),
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr),
+        );
+        assert_eq!(
+            proxy_hits.load(Ordering::SeqCst),
+            0,
+            "pinned client must never contact HTTP_PROXY / HTTPS_PROXY / ALL_PROXY"
+        );
+        assert_eq!(http_target_hits.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            https_target_hits.load(Ordering::SeqCst),
+            1,
+            "pinned HTTPS client must dial the pinned SocketAddr directly instead of HTTPS_PROXY"
+        );
+    }
+
+    #[tokio::test]
+    async fn lookup_host_addrs_timeout_maps_to_dns_lookup_failed() {
+        let timed_out = lookup_host_addrs_with_timeout(
+            Duration::from_millis(10),
+            std::future::pending::<io::Result<Vec<SocketAddr>>>(),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(timed_out.kind(), io::ErrorKind::TimedOut);
+
+        let guard_err = resolve_and_validate_destination_url_with_lookup(
+            DestinationKind::Webhook,
+            "https://hooks.acme.invalid/notify",
+            |_host, _port| async move {
+                lookup_host_addrs_with_timeout(
+                    Duration::from_millis(10),
+                    std::future::pending::<io::Result<Vec<SocketAddr>>>(),
+                )
+                .await
+            },
+        )
+        .await;
+        assert_eq!(guard_err, Err(NetGuardError::DnsLookupFailed));
     }
 
     #[tokio::test]
@@ -1254,17 +1766,31 @@ mod tests {
             "127.0.0.1",
             "127.1",
             "2130706433",
+            "0177.0.0.1",
+            "0251.0376.0251.0376",
+            "0x7f000001",
+            "0x7f.0.0.1",
             "10.0.0.1",
             "100.64.0.1",
             "169.254.169.254",
             "172.16.0.1",
+            "192.88.99.1",
             "192.168.1.1",
             "::1",
             "[::1]",
+            "::127.0.0.1",
+            "::ffff:0:127.0.0.1",
+            "5f00::1",
+            "fe00::1",
+            "2001:30::1",
             "fc00::1",
             "fe80::1",
             "::ffff:169.254.169.254",
             "[::ffff:169.254.169.254]",
+            "64:ff9b::127.0.0.1",
+            "64:ff9b::10.0.0.1",
+            "64:ff9b::169.254.169.254",
+            "64:ff9b:1::93.184.216.34",
         ] {
             let err = resolve_and_validate_ui_smtp_with_lookup(
                 private_ip,
@@ -1293,6 +1819,8 @@ mod tests {
             "fe80::1%eth0",
             ".postmarkapp.com",
             "smtp..postmarkapp.com",
+            "smtp.postmarkapp.com..",
+            "0177.0.0.08",
         ] {
             assert_eq!(
                 validate_ui_smtp_config(malformed, 587, SmtpSecurity::Starttls),
@@ -1328,7 +1856,16 @@ mod tests {
             Err(NetGuardError::ResolvedToNonPublicIp)
         );
 
-        // Allowed ports + TLS / STARTTLS + public DNS resolution succeed.
+        // Allowed ports + TLS / STARTTLS + public DNS resolution succeed, normalizing case and
+        // stripping a single trailing dot.
+        assert_eq!(
+            validate_ui_smtp_config("SMTP.PostmarkApp.COM.", 587, SmtpSecurity::Starttls),
+            Ok("smtp.postmarkapp.com".to_owned())
+        );
+        assert_eq!(
+            validate_ui_smtp_config("64:ff9b::93.184.216.34", 587, SmtpSecurity::Starttls),
+            Ok("64:ff9b::5db8:d822".to_owned())
+        );
         for (port, security) in [
             (465, SmtpSecurity::Tls),
             (587, SmtpSecurity::Starttls),
@@ -1336,20 +1873,53 @@ mod tests {
         ] {
             let expected_addr = sock("93.184.216.34", port);
             let validated = resolve_and_validate_ui_smtp_with_lookup(
-                "SMTP.PostmarkApp.COM",
+                "SMTP.PostmarkApp.COM.",
                 port,
                 security,
-                |_host, resolved_port| async move {
+                |resolved_host, resolved_port| async move {
+                    assert_eq!(resolved_host, "smtp.postmarkapp.com");
                     assert_eq!(resolved_port, port);
                     Ok(vec![expected_addr])
                 },
             )
             .await
             .unwrap();
-            assert_eq!(validated.host(), "smtp.postmarkapp.com");
+            assert_eq!(validated.tls_server_name(), "smtp.postmarkapp.com");
             assert_eq!(validated.port(), port);
             assert_eq!(validated.security(), security);
-            assert_eq!(validated.resolved_addrs(), &[expected_addr]);
+            assert_eq!(validated.pinned_addrs(), &[expected_addr]);
         }
+    }
+
+    #[tokio::test]
+    async fn validated_smtp_target_connects_directly_to_pinned_addr_without_dns() {
+        let accepted = Arc::new(AtomicUsize::new(0));
+        let accepted_task = Arc::clone(&accepted);
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let listener_addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                accepted_task.fetch_add(1, Ordering::SeqCst);
+                drop(stream);
+            }
+        });
+
+        // `.invalid` cannot be resolved by DNS; succeeding proves `connect_tcp` dials the
+        // pre-validated `pinned_addrs` directly rather than re-resolving `tls_server_name`.
+        let target = ValidatedSmtpTarget {
+            tls_server_name: "smtp.rebind.invalid".to_owned(),
+            port: listener_addr.port(),
+            security: SmtpSecurity::Starttls,
+            pinned_addrs: vec![listener_addr],
+        };
+        let (dialled_addr, stream) = target.connect_tcp().await.unwrap();
+        assert_eq!(dialled_addr, listener_addr);
+        assert_eq!(stream.peer_addr().unwrap(), listener_addr);
+        assert_eq!(target.tls_server_name(), "smtp.rebind.invalid");
+        drop(stream);
+
+        tokio::time::sleep(Duration::from_millis(25)).await;
+        assert_eq!(accepted.load(Ordering::SeqCst), 1);
+        server.abort();
     }
 }
