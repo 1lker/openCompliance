@@ -371,6 +371,7 @@ test("requires a returned operator and accepts a risk without assessment, scope 
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({ scopeEntryIds: [], likelihood: null, impact: null, treatment: null });
   await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText("Replication can fall behind");
+  await expect(page.getByRole("dialog", { name: "Replication can fall behind", exact: true })).toBeVisible();
 });
 
 test("loses old risks when the next page lacks authority and makes no public or restricted reads", async ({ page }) => {
@@ -561,7 +562,8 @@ test("prefills existing choices in Reassess FormDrawer, reloads a stale risk and
   await expect(revisions.getByRole("listitem")).toHaveCount(4);
   await expect(revisions.getByRole("listitem").filter({ hasText: /Revision 1/ })).toContainText(original.riskStatement);
   const revisionTwoRow = revisions.getByRole("listitem").filter({ hasText: /Revision 2/ });
-  await expect(revisionTwoRow).toContainText("Owner Unknown member");
+  await expect(revisionTwoRow).toContainText("Owner");
+  await expect(revisionTwoRow).toContainText("Unknown member");
   await expect(revisionTwoRow).not.toContainText(revisionTwo.ownerMemberId);
   expect(cursors.filter((cursor) => cursor !== null)).toEqual(["3"]);
 });

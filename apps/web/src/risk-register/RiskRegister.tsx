@@ -1,8 +1,11 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
+import { Selector } from "@astryxdesign/core/Selector";
 import { TableSelectionToolbar, useTableSelection, useTableSelectionState } from "@astryxdesign/core/Table";
+import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -15,27 +18,41 @@ import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { TITLE_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
-import { useIsAutoHeightViewport } from "../ui/breakpoints";
+import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import { ContentStack, FilterBar, Page, SelectionToolbarFrame, SelectionToolbarSlot } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { personName } from "../ui/personName";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { riskRegisterKeys } from "./queries";
+import RiskClosureDialog, { type RiskClosureMode } from "./RiskClosureDialog";
+import RiskControlPeek from "./RiskControlPeek";
 import RiskForm from "./RiskForm";
 import RiskPeek from "./RiskPeek";
 import RiskRecordPage from "./RiskRecordPage";
 import RiskRegisterTable from "./RiskRegisterTable";
 import { buildRiskSearch, parseRiskRoute, type RiskTab } from "./route";
-import { readRisk, reassignRiskOwners, type BulkRiskOwnerOutcome, type Risk } from "./transport";
+import {
+  readRisk,
+  reassignRiskOwners,
+  type BulkRiskOwnerOutcome,
+  type Risk,
+  type RiskListFilters,
+  type RiskRatingFilter,
+  type RiskSort,
+  type RiskStatusFilter,
+  type RiskTreatmentFilter,
+} from "./transport";
 import type { AcceptanceHost } from "./useRiskAcceptance";
 import { useRiskRegister } from "./useRiskRegister";
 
 type BulkTarget = { id: string; title: string };
+type NonDefaultRiskSort = Exclude<RiskSort, "newest">;
 
 const EMPTY_RISKS: Risk[] = [];
 const RISK_NOUN = { one: "risk", many: "risks" };
@@ -48,6 +65,74 @@ const riskOwnerBatch: OwnerBatchRegister<BulkRiskOwnerOutcome> = {
   reassign: reassignRiskOwners,
 };
 
+const TREATMENT_FILTER_OPTIONS: { value: RiskTreatmentFilter; label: string }[] = [
+  { value: "mitigate", label: "Mitigate" },
+  { value: "transfer", label: "Transfer" },
+  { value: "avoid", label: "Avoid" },
+  { value: "accept", label: "Accept" },
+  { value: "not_set", label: "Not set" },
+];
+
+const STATUS_FILTER_OPTIONS: { value: RiskStatusFilter; label: string }[] = [
+  { value: "open", label: "Open" },
+  { value: "closed", label: "Closed" },
+  { value: "accepted", label: "Accepted" },
+  { value: "pending_acceptance", label: "Awaiting approval" },
+  { value: "review_due", label: "Review due" },
+  { value: "needs_acceptance", label: "Needs acceptance" },
+];
+
+const RATING_FILTER_OPTIONS: { value: RiskRatingFilter; label: string }[] = [
+  { value: "high", label: "High" },
+  { value: "medium", label: "Medium" },
+  { value: "low", label: "Low" },
+  { value: "not_assessed", label: "Not assessed" },
+];
+
+const SORT_OPTIONS: { value: NonDefaultRiskSort; label: string }[] = [
+  { value: "title_asc", label: "Title (A–Z)" },
+  { value: "title_desc", label: "Title (Z–A)" },
+  { value: "rating_desc", label: "Highest rating" },
+  { value: "rating_asc", label: "Lowest rating" },
+];
+
+const SORT_COUNT_LABELS: Record<RiskSort, string> = {
+  newest: "newest first",
+  title_asc: "title A–Z",
+  title_desc: "title Z–A",
+  rating_desc: "highest rating",
+  rating_asc: "lowest rating",
+};
+
+function parseTreatmentFilter(value: string | null): RiskTreatmentFilter | undefined {
+  return value === "mitigate" || value === "transfer" || value === "avoid" || value === "accept" || value === "not_set"
+    ? value
+    : undefined;
+}
+
+function parseStatusFilter(value: string | null): RiskStatusFilter | undefined {
+  return value === "open"
+    || value === "closed"
+    || value === "accepted"
+    || value === "pending_acceptance"
+    || value === "review_due"
+    || value === "needs_acceptance"
+    ? value
+    : undefined;
+}
+
+function parseRatingFilter(value: string | null): RiskRatingFilter | undefined {
+  return value === "high" || value === "medium" || value === "low" || value === "not_assessed"
+    ? value
+    : undefined;
+}
+
+function parseSortOrder(value: string | null): NonDefaultRiskSort | undefined {
+  return value === "title_asc" || value === "title_desc" || value === "rating_desc" || value === "rating_asc"
+    ? value
+    : undefined;
+}
+
 export default function RiskRegister({ access, search, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
   search: string;
@@ -55,7 +140,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   onAccessChange: (error?: ApiError) => void;
 }) {
   const route = useMemo(() => parseRiskRoute(search), [search]);
-  const routeQuery = route.riskId === null ? route.q : "";
+  const routeQuery = route.q;
   const [activeQuery, setActiveQuery] = useState(() => routeQuery.trim());
   const prevRouteQuery = useRef(routeQuery);
 
@@ -64,6 +149,22 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     prevRouteQuery.current = routeQuery;
     setActiveQuery(routeQuery.trim());
   }, [routeQuery]);
+
+  const scopeKey = sessionScopeKey(access).join("\0");
+  const [ownerFilter, setOwnerFilter] = useState<string | undefined>(undefined);
+  const [treatmentFilter, setTreatmentFilter] = useState<RiskTreatmentFilter | undefined>(undefined);
+  const [statusFilter, setStatusFilter] = useState<RiskStatusFilter | undefined>(undefined);
+  const [ratingFilter, setRatingFilter] = useState<RiskRatingFilter | undefined>(undefined);
+  const [sortOrder, setSortOrder] = useState<NonDefaultRiskSort | undefined>(undefined);
+  const [shownFilterScope, setShownFilterScope] = useState(scopeKey);
+  if (shownFilterScope !== scopeKey) {
+    setShownFilterScope(scopeKey);
+    setOwnerFilter(undefined);
+    setTreatmentFilter(undefined);
+    setStatusFilter(undefined);
+    setRatingFilter(undefined);
+    setSortOrder(undefined);
+  }
 
   const searchBox = useDebouncedSearch(
     activeQuery,
@@ -74,26 +175,44 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     { maxLength: TITLE_MAX },
   );
 
+  const listFilters = useMemo<RiskListFilters>(() => ({
+    q: activeQuery,
+    ...(ownerFilter ? { owner: ownerFilter } : {}),
+    ...(treatmentFilter ? { treatment: treatmentFilter } : {}),
+    ...(statusFilter ? { status: statusFilter } : {}),
+    ...(ratingFilter ? { rating: ratingFilter } : {}),
+    ...(sortOrder ? { sort: sortOrder } : {}),
+  }), [activeQuery, ownerFilter, ratingFilter, sortOrder, statusFilter, treatmentFilter]);
+
   const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(
-    route.riskId ? `record:${route.riskId}` : `list:${activeQuery}`,
+    route.riskId
+      ? `record:${route.riskId}`
+      : JSON.stringify([activeQuery, ownerFilter ?? null, treatmentFilter ?? null, statusFilter ?? null, ratingFilter ?? null, sortOrder ?? null]),
   );
-  const vm = useRiskRegister(access, onAccessChange, (riskId) => {
-    if (route.riskId === null) markSaved(riskId);
-  }, activeQuery);
+
+  const openerId = useRef<string | undefined>(undefined);
+  const vm = useRiskRegister(access, onAccessChange, (riskId, created) => {
+    if (route.riskId === null) {
+      markSaved(riskId);
+      if (created) {
+        openerId.current = undefined;
+        onNavigateSearch(buildRiskSearch({ peekId: riskId, q: activeQuery }), { replace: false, settled: true });
+      }
+    }
+  }, listFilters);
   const { records } = vm;
   const canManage = reachesSection(access, "manageRisks");
   const canBulkReassign = reachesSection(access, "reassignRiskOwners");
   const canDecideAcceptance = reachesSection(access, "decideRiskAcceptance");
   const canReadHistory = reachesSection(access, "riskHistory");
+  const narrow = useIsNarrow();
   const isAutoHeight = useIsAutoHeightViewport();
   const toast = useActionToast();
-  const openerId = useRef<string | undefined>(undefined);
   const previouslyOpen = useRef(false);
   const savedHeading = useRef<HTMLHeadingElement>(null);
   const risksTableRef = useRef<HTMLTableElement>(null);
   const pendingTableFocus = useRef(false);
   const wasReceipt = useRef(false);
-  const scopeKey = sessionScopeKey(access).join("\0");
   const loadedScopeRef = useRef<string | null>(null);
   if (records.page !== undefined) loadedScopeRef.current = scopeKey;
   const hasLoadedOnce = loadedScopeRef.current === scopeKey;
@@ -104,9 +223,30 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   const [bulkTargets, setBulkTargets] = useState<BulkTarget[] | null>(null);
   const bulkTargetIds = useMemo(() => bulkTargets?.map((target) => target.id) ?? null, [bulkTargets]);
   const [skippedNotice, setSkippedNotice] = useState<SkippedOwnerNotice | null>(null);
+  const [closureAction, setClosureAction] = useState<{ risk: Risk; mode: RiskClosureMode } | null>(null);
+  const [peekControlRevision, setPeekControlRevision] = useState<{ controlId: string; revision?: number } | null>(null);
   const loading = records.status === "loading";
   const cursor = records.page?.nextBefore ?? null;
+  const hasMore = records.page?.hasMore ?? cursor !== null;
   const items = records.page?.items ?? EMPTY_RISKS;
+
+  const knownOwnersRef = useRef(new Map<string, string>());
+  for (const owner of records.page?.owners ?? []) {
+    knownOwnersRef.current.set(owner.id, personName(owner));
+  }
+  const ownerOptions = useMemo(() => {
+    const options = (records.page?.owners ?? []).map((owner) => ({
+      value: owner.id,
+      label: personName(owner),
+    }));
+    if (ownerFilter && !options.some((option) => option.value === ownerFilter)) {
+      options.push({
+        value: ownerFilter,
+        label: knownOwnersRef.current.get(ownerFilter) ?? "Selected owner",
+      });
+    }
+    return options;
+  }, [ownerFilter, records.page?.owners]);
 
   const selectionScopeKey = JSON.stringify([
     access.workspaceId,
@@ -114,6 +254,11 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     access.role,
     canBulkReassign,
     activeQuery,
+    ownerFilter ?? null,
+    treatmentFilter ?? null,
+    statusFilter ?? null,
+    ratingFilter ?? null,
+    sortOrder ?? null,
   ]);
   const [shownSelectionScope, setShownSelectionScope] = useState(selectionScopeKey);
   if (shownSelectionScope !== selectionScopeKey) {
@@ -247,14 +392,38 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     onNavigateSearch(buildRiskSearch({ q: activeQuery }), { unwindPeek: true, settled: true });
   }
 
+  function openControlPeek(controlId: string, revision?: number) {
+    if (!route.riskId) return;
+    setPeekControlRevision({ controlId, revision });
+    onNavigateSearch(
+      buildRiskSearch({ riskId: route.riskId, tab: route.tab, q: activeQuery, peekControlId: controlId }),
+      { replace: route.peekControlId !== null, settled: true },
+    );
+  }
+
+  function closeControlPeek() {
+    if (!route.riskId) return;
+    setPeekControlRevision(null);
+    onNavigateSearch(
+      buildRiskSearch({ riskId: route.riskId, tab: route.tab, q: activeQuery }),
+      { unwindPeek: true, settled: true },
+    );
+  }
+
   function handleQueryChange(next: string) {
     if (next.trim() !== activeQuery) clearSaved();
     searchBox.onChange(next);
   }
 
-  function handleClearQuery() {
+  function handleClearFilters() {
     searchBox.reset("");
     setActiveQuery("");
+    setOwnerFilter(undefined);
+    setTreatmentFilter(undefined);
+    setStatusFilter(undefined);
+    setRatingFilter(undefined);
+    setSortOrder(undefined);
+    clearSaved();
     onNavigateSearch(buildRiskSearch({}), { replace: true, settled: true });
   }
 
@@ -298,7 +467,8 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
 
   function selectTab(tab: RiskTab) {
     if (!route.riskId) return;
-    onNavigateSearch(buildRiskSearch({ riskId: route.riskId, tab }), { replace: true });
+    setPeekControlRevision(null);
+    onNavigateSearch(buildRiskSearch({ riskId: route.riskId, tab, q: activeQuery }), { replace: true });
   }
 
   if (records.status === "unavailable") {
@@ -346,7 +516,42 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     </OverlayPresence>
   );
 
+  const closureDialog = (
+    <OverlayPresence value={canManage ? closureAction : null}>
+      {(active) => (
+        <RiskClosureDialog
+          key={`${active.mode}:${active.risk.id}:${active.risk.revision}`}
+          access={access}
+          risk={active.risk}
+          mode={active.mode}
+          isOpen
+          onUpdated={vm.remember}
+          onScopeFailure={records.rejectScope}
+          onClose={() => setClosureAction(null)}
+        />
+      )}
+    </OverlayPresence>
+  );
+
   if (route.riskId !== null) {
+    const controlPeekOverlay = (
+      <OverlayPresence value={route.peekControlId !== null && !formOpen && !closureAction ? {
+        controlId: route.peekControlId,
+        revision: peekControlRevision?.controlId === route.peekControlId ? peekControlRevision.revision : undefined,
+        originLabel: activeRisk?.title,
+      } : null}>
+        {(active) => (
+          <RiskControlPeek
+            access={access}
+            controlId={active.controlId}
+            revision={active.revision}
+            originLabel={active.originLabel}
+            onClose={closeControlPeek}
+          />
+        )}
+      </OverlayPresence>
+    );
+
     return (
       <RiskRecordPage
         access={access}
@@ -354,17 +559,27 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
         status={detailStatus}
         refreshFailure={recordRefreshFailure}
         tab={route.tab}
-        formOpen={formOpen}
+        searchQuery={activeQuery}
+        formOpen={formOpen || closureAction !== null}
         loading={loading}
         staleTreatmentPins={staleTreatmentPins}
         acceptanceHost={acceptanceHost}
-        overlays={formDrawer}
+        overlays={(
+          <>
+            {controlPeekOverlay}
+            {closureDialog}
+            {formDrawer}
+          </>
+        )}
         onTab={selectTab}
         onRetry={() => {
           if (!records.page) records.load(null);
           else void detailQuery.refetch();
         }}
         onReassess={(risk, id) => edit(risk, id)}
+        onCloseRisk={(risk) => setClosureAction({ risk, mode: "close" })}
+        onReopenRisk={(risk) => setClosureAction({ risk, mode: "reopen" })}
+        onPeekControl={openControlPeek}
         onAccessError={records.rejectScope}
         onStaleTreatmentPin={(pin) => setStaleTreatmentPins((previous) => new Set([...previous, pin]))}
         onReloadRisk={vm.reloadRisk}
@@ -372,27 +587,93 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     );
   }
 
-  const searching = loading && !records.page && (hasLoadedOnce || activeQuery !== "");
+  const hasFacetFilters = Boolean(ownerFilter || treatmentFilter || statusFilter || ratingFilter);
+  const isFiltered = activeQuery.length > 0 || hasFacetFilters;
+  const hasNonDefaultSort = Boolean(sortOrder);
+  const secondaryFilterCount = (ownerFilter ? 1 : 0)
+    + (treatmentFilter ? 1 : 0)
+    + (statusFilter ? 1 : 0)
+    + (ratingFilter ? 1 : 0)
+    + (sortOrder ? 1 : 0);
+
+  const searching = loading && !records.page && (hasLoadedOnce || isFiltered || hasNonDefaultSort);
   if (!records.page && loading && !searching) return <WorkspacePending view="risk-register" />;
 
   const pageActions = (
     <ScopePageActions
       label="risks"
       status={records.status}
-      hasOlder={cursor !== null}
+      hasOlder={hasMore}
       disabled={formOpen}
       headingLevel={!records.page ? 2 : undefined}
-      load={() => void records.load(cursor)}
+      load={() => void records.load(cursor ?? (hasMore ? 2 : null))}
     />
   );
 
-  const isFiltered = activeQuery.length > 0;
-  const showFilterBar = hasLoadedOnce && (items.length > 0 || isFiltered || searchBox.draft.trim().length > 0 || searching);
+  const showFilterBar = hasLoadedOnce
+    && (items.length > 0 || isFiltered || hasNonDefaultSort || searchBox.draft.trim().length > 0 || searching);
+  const sortLabel = SORT_COUNT_LABELS[sortOrder ?? "newest"];
   const countText = !records.page
     ? undefined
-    : cursor !== null
-      ? `Showing ${items.length} risks`
-      : `${items.length} ${items.length === 1 ? "risk" : "risks"}`;
+    : hasMore
+      ? `Showing ${items.length} risks · ${sortLabel}`
+      : `${items.length} ${items.length === 1 ? "risk" : "risks"} · ${sortLabel}`;
+
+  const secondaryFilterControls = (
+    <>
+      <Selector
+        label="Owner"
+        isLabelHidden
+        options={ownerOptions}
+        value={ownerFilter ?? null}
+        placeholder="All owners"
+        hasClear
+        isOptional
+        onChange={(value) => { clearSaved(); setOwnerFilter(value ?? undefined); }}
+      />
+      <Selector
+        label="Treatment"
+        isLabelHidden
+        options={TREATMENT_FILTER_OPTIONS}
+        value={treatmentFilter ?? null}
+        placeholder="All treatments"
+        hasClear
+        isOptional
+        onChange={(value) => { clearSaved(); setTreatmentFilter(parseTreatmentFilter(value)); }}
+      />
+      <Selector
+        label="Status"
+        isLabelHidden
+        options={STATUS_FILTER_OPTIONS}
+        value={statusFilter ?? null}
+        placeholder="All statuses"
+        hasClear
+        isOptional
+        onChange={(value) => { clearSaved(); setStatusFilter(parseStatusFilter(value)); }}
+      />
+      <Selector
+        label="Rating"
+        isLabelHidden
+        options={RATING_FILTER_OPTIONS}
+        value={ratingFilter ?? null}
+        placeholder="All ratings"
+        hasClear
+        isOptional
+        onChange={(value) => { clearSaved(); setRatingFilter(parseRatingFilter(value)); }}
+      />
+      <Selector
+        label="Sort"
+        isLabelHidden
+        options={SORT_OPTIONS}
+        value={sortOrder ?? null}
+        placeholder="Newest first"
+        hasClear
+        isOptional
+        onChange={(value) => { clearSaved(); setSortOrder(parseSortOrder(value)); }}
+      />
+    </>
+  );
+
   const filterBar = showFilterBar ? (
     <FilterBar label="Filter risks" count={countText}>
       <TextInput
@@ -407,6 +688,23 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
         onChange={handleQueryChange}
         onKeyDown={searchBox.onKeyDown}
       />
+      {narrow ? (
+        <Collapsible
+          defaultIsOpen={false}
+          trigger={(
+            <Text as="span" type="label">
+              {secondaryFilterCount > 0 ? `Filters (${secondaryFilterCount})` : "Filters"}
+            </Text>
+          )}
+        >
+          <FilterBar>
+            {secondaryFilterControls}
+          </FilterBar>
+        </Collapsible>
+      ) : secondaryFilterControls}
+      {(isFiltered || hasNonDefaultSort) && items.length > 0 && (
+        <Button label="Clear filters" variant="ghost" onClick={handleClearFilters} />
+      )}
     </FilterBar>
   ) : undefined;
 
@@ -466,7 +764,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
           />
         )}
       </OverlayPresence>
-      <OverlayPresence value={route.peekId !== null && !formOpen ? {
+      <OverlayPresence value={route.peekId !== null && !formOpen && !closureAction ? {
         risk: activeRisk,
         status: detailStatus,
         peekId: route.peekId,
@@ -482,6 +780,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
             disabled={loading}
             canManage={canManage}
             canReadHistory={canReadHistory}
+            searchQuery={activeQuery}
             focusKey={active.peekId}
             onClose={closePeek}
             onPrevious={active.previousId ? () => stepPeek(active.previousId!) : undefined}
@@ -492,9 +791,12 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
               else void detailQuery.refetch();
             }}
             onReassess={(risk) => edit(risk, `peek-reassess-${risk.id}`)}
+            onCloseRisk={(risk) => setClosureAction({ risk, mode: "close" })}
+            onReopenRisk={(risk) => setClosureAction({ risk, mode: "reopen" })}
           />
         )}
       </OverlayPresence>
+      {closureDialog}
       {formDrawer}
     </>
   );
@@ -535,8 +837,8 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
               <EmptyState
                 title="No risks match"
                 headingLevel={2}
-                description="Change the search to see more risks."
-                actions={<Button label="Clear search" variant="secondary" onClick={handleClearQuery} />}
+                description="Change the search or filters to see more risks."
+                actions={<Button label="Clear filters" variant="secondary" onClick={handleClearFilters} />}
               />
             ) : (
               <EmptyState

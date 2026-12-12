@@ -1387,8 +1387,7 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
   await page.getByRole("button", { name: "Add treatment item", exact: true }).click();
   const addItemDrawer = page.getByRole("dialog", { name: "Add treatment item" });
   await addItemDrawer.getByLabel("Title").fill("Enable branch protection checks");
-  await addItemDrawer.getByRole("combobox", { name: /^Owner/ }).click();
-  await page.getByRole("option", { name: /^Priya Shah/ }).click();
+  await expect(addItemDrawer.getByRole("button", { name: /^Owner\b/ })).toContainText("Priya Shah");
   await addItemDrawer.getByLabel("Due date (UTC)").fill("2027-01-15");
   await addItemDrawer.getByRole("button", { name: "Add treatment item", exact: true }).click();
   await expect(addItemDrawer).toHaveCount(0);
@@ -1400,9 +1399,10 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
     dueOn: "2027-01-15",
     status: "open",
   });
-  await expect(page.getByText("Enable branch protection checks")).toBeVisible();
+  await expect(page.getByText("Enable branch protection checks", { exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "Edit Enable branch protection checks", exact: true }).click();
+  await page.getByRole("button", { name: "More actions for Enable branch protection checks", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   const editItemDrawer = page.getByRole("dialog", { name: "Edit treatment item" });
   await editItemDrawer.getByRole("combobox", { name: /^Status/ }).click();
   await page.getByRole("option", { name: "Completed", exact: true }).click();

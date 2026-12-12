@@ -25078,7 +25078,7 @@ export interface components {
         ProgramRisk: {
             acceptance: null | components["schemas"]["RiskAcceptance"];
             annexACodes?: string[];
-            closure: null | components["schemas"]["RiskClosure"];
+            closure?: null | components["schemas"]["RiskClosure"];
             /** Format: date-time */
             createdAt: string;
             createdBy: components["schemas"]["PersonRef"];

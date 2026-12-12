@@ -6,7 +6,7 @@ import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { clearFieldProblem, fieldStatus, useServerError, type FieldProblems } from "../ui/feedback";
@@ -63,8 +63,23 @@ export default function RiskForm({
   const [strategy, setStrategy] = useState<string | null>(initial?.treatment?.strategy ?? null);
   const [rationale, setRationale] = useState(initial?.treatment?.rationale ?? "");
   const [problems, setProblems] = useState<FieldProblems<RiskField>>({});
+  const formRef = useRef<HTMLFormElement>(null);
+  const previousStrategy = useRef(strategy);
   const serverError = useServerError(error, problems);
   const locked = busy || conflict;
+
+  useEffect(() => {
+    const wasUnset = previousStrategy.current === null;
+    previousStrategy.current = strategy;
+    if (!wasUnset || strategy === null) return;
+    const frame = window.requestAnimationFrame(() => {
+      const rationaleField = formRef.current?.querySelector<HTMLElement>(
+        '[aria-labelledby="risk-treatment-heading"] textarea',
+      );
+      rationaleField?.scrollIntoView({ block: "center", behavior: "smooth" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [strategy]);
 
   function clearProblem(field: RiskField) {
     setProblems((current) => clearFieldProblem(current, field));
@@ -120,6 +135,7 @@ export default function RiskForm({
       isDirty={isDirty}
       error={conflict ? "" : serverError.shown}
       onFormChange={serverError.edited}
+      formRef={formRef}
       onSubmit={submit}
       onClose={cancel}
     >

@@ -1,18 +1,31 @@
-import { useMutation, useQueryClient, type InfiniteData } from "@tanstack/react-query";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
+import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
 import { myWorkKeys } from "../my-work/queries";
-import type { ScopePage } from "../program-scope/transport";
+import { isScopeFailure, merge } from "../program-scope/useScopeRecords";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
+import type { PersonRecord } from "../ui/Person";
 import { invalidateIso27001Readiness, riskRegisterKeys } from "./queries";
 import { riskRecordHref } from "./route";
-import { createRisk, listRisks, readRisk, reviseRisk, sameRiskOrigin, type Risk, type RiskDefinition } from "./transport";
+import {
+  createRisk,
+  listRisks,
+  readRisk,
+  reviseRisk,
+  sameRiskOrigin,
+  type Risk,
+  type RiskDefinition,
+  type RiskListFilters,
+  type RiskListPage,
+} from "./transport";
 
 type Receipt = { risk: Risk; confirmation: string; href?: string; state: "loading" | "error" };
+type RiskPageParam = string | number | null;
+type RiskInfiniteData = InfiniteData<RiskListPage, RiskPageParam>;
 
 function riskPin(risk: Risk) {
   return `${risk.id}:${risk.revision}`;
@@ -23,28 +36,158 @@ function keepListedExceptions(latest: Risk, listed?: Risk): Risk {
   return latest.exceptions.length > 0 || !listed ? latest : { ...latest, exceptions: listed.exceptions };
 }
 
+function appendUnique(existing: Risk[], incoming: Risk[]): Risk[] {
+  const seen = new Set(existing.map((item) => item.id));
+  const combined = [...existing];
+  for (const item of incoming) {
+    if (!seen.has(item.id)) {
+      seen.add(item.id);
+      combined.push(item);
+    }
+  }
+  return combined;
+}
+
+function withOwnerIncluded(owners: readonly PersonRecord[], risk: Risk): PersonRecord[] {
+  if (!risk.owner || owners.some((owner) => owner.id === risk.owner!.id)) return [...owners];
+  return [...owners, risk.owner].sort((left, right) => {
+    const byName = left.displayName.localeCompare(right.displayName, undefined, { sensitivity: "base" });
+    return byName !== 0 ? byName : left.id.localeCompare(right.id);
+  });
+}
+
 export function useRiskRegister(
   access: WorkspaceAccess,
   onAccessChange: (error?: ApiError) => void,
-  onSaved?: (riskId: string) => void,
-  query = "",
+  onSaved?: (riskId: string, created: boolean) => void,
+  filters: RiskListFilters = {},
 ) {
   const onSavedRef = useRef(onSaved);
   onSavedRef.current = onSaved;
-  const trimmedQuery = query.trim();
-  const read = useCallback(
-    (before: string | null, signal: AbortSignal) => listRisks(access, before, signal, trimmedQuery),
-    [access, trimmedQuery],
-  );
-  const paged = usePagedRecordsQuery(riskRegisterKeys.risks(access, trimmedQuery), read);
-  const { rejectScope: withdrawScope } = paged;
+  const normalizedFilters = useMemo<RiskListFilters>(() => ({
+    q: filters.q?.trim() ?? "",
+    ...(filters.owner ? { owner: filters.owner } : {}),
+    ...(filters.treatment ? { treatment: filters.treatment } : {}),
+    ...(filters.status ? { status: filters.status } : {}),
+    ...(filters.rating ? { rating: filters.rating } : {}),
+    ...(filters.sort && filters.sort !== "newest" ? { sort: filters.sort } : {}),
+  }), [filters.owner, filters.q, filters.rating, filters.sort, filters.status, filters.treatment]);
+  const isSorted = Boolean(normalizedFilters.sort && normalizedFilters.sort !== "newest");
+  const queryKey = useMemo(() => riskRegisterKeys.risks(access, normalizedFilters), [access, normalizedFilters]);
+  const queryClient = useQueryClient();
+  const lifetime = useRef<AbortController | null>(null);
+  const keyHash = JSON.stringify(queryKey);
+  const [reinstated, setReinstated] = useState(0);
+
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    lifetime.current = controller;
+    return () => controller.abort();
+  }, [keyHash, reinstated]);
+
+  const { withdrawn: outOfScope, withdraw, readByHand } = useScopeWithdrawal({
+    queryKey,
+    scope: String(reinstated),
+    onWithdraw: (failure) => {
+      lifetime.current?.abort();
+      if (isAuthError(failure)) onAccessChange(failure);
+    },
+  });
+
+  const query = useInfiniteQuery<RiskListPage, Error, RiskInfiniteData, typeof queryKey, RiskPageParam>({
+    queryKey,
+    queryFn: ({ pageParam, signal }) => listRisks(access, pageParam, withRequestTimeout(signal), normalizedFilters),
+    initialPageParam: null as RiskPageParam,
+    getNextPageParam: (last, allPages): RiskPageParam | undefined => (
+      isSorted
+        ? (last.hasMore ? allPages.length + 1 : undefined)
+        : (last.nextBefore ?? undefined)
+    ),
+    enabled: !outOfScope,
+  });
+
+  const withdrawScope = useCallback((failure: unknown) => {
+    if (!isScopeFailure(failure)) return false;
+    withdraw(failure);
+    return true;
+  }, [withdraw]);
+
   const rejectScope = useCallback((failure: unknown) => {
     if (!withdrawScope(failure)) return false;
     if (isAuthError(failure)) onAccessChange(failure);
     return true;
   }, [onAccessChange, withdrawScope]);
-  const records = useMemo(() => ({ ...paged, withdrawScope, rejectScope }), [paged, withdrawScope, rejectScope]);
-  const queryClient = useQueryClient();
+
+  const data = outOfScope ? undefined : query.data;
+  const page = useMemo<RiskListPage | undefined>(() => {
+    if (!data) return undefined;
+    const items = data.pages.reduce<Risk[]>(
+      (accumulated, next) => (isSorted ? appendUnique(accumulated, next.items) : merge(accumulated, next.items)),
+      [],
+    );
+    const last = data.pages[data.pages.length - 1];
+    return {
+      items,
+      nextBefore: last?.nextBefore ?? null,
+      hasMore: last?.hasMore ?? false,
+      owners: data.pages[0]?.owners ?? [],
+    };
+  }, [data, isSorted]);
+
+  const status: "loading" | "ready" | "error" | "unavailable" = outOfScope
+    ? "unavailable"
+    : query.isFetchingNextPage || (query.isFetching && !data)
+      ? "loading"
+      : query.isError ? "error" : data ? "ready" : "loading";
+  const listBusy = query.isFetching;
+  const loadedAt = data && query.dataUpdatedAt > 0 ? query.dataUpdatedAt : undefined;
+
+  const records = useMemo(() => ({
+    page,
+    loadedAt,
+    status,
+    busy: listBusy,
+    load: (next: RiskPageParam = null) => {
+      if (listBusy) return;
+      readByHand(() => (next === null ? query.refetch() : query.fetchNextPage()));
+    },
+    withdrawScope,
+    rejectScope,
+    reinstate: () => { if (outOfScope) setReinstated((count) => count + 1); },
+    mutationSignal: () => (listBusy ? undefined : lifetime.current?.signal),
+    remember: (item: Risk) => {
+      queryClient.setQueryData<RiskInfiniteData>(queryKey, (current) => {
+        if (!current) return current;
+        const exists = current.pages.some((entry) => entry.items.some(({ id }) => id === item.id));
+        return {
+          ...current,
+          pages: current.pages.map((entry, index) => {
+            const owners = index === 0 ? withOwnerIncluded(entry.owners, item) : entry.owners;
+            if (isSorted) {
+              if (exists) {
+                return {
+                  ...entry,
+                  owners,
+                  items: entry.items.map((existing) => (existing.id === item.id ? item : existing)),
+                };
+              }
+              return {
+                ...entry,
+                owners,
+                items: index === 0 ? [item, ...entry.items] : entry.items,
+              };
+            }
+            return {
+              ...entry,
+              owners,
+              items: [...entry.items.filter(({ id }) => id !== item.id), ...(index === 0 ? [item] : [])],
+            };
+          }),
+        };
+      });
+    },
+  }), [isSorted, listBusy, loadedAt, outOfScope, page, query, queryClient, queryKey, readByHand, rejectScope, status, withdrawScope]);
+
   const saveRisk = useMutation({
     mutationFn: ({ reference, input, requestId, signal }: {
       reference: Risk | undefined; input: RiskDefinition; requestId: string; signal: AbortSignal;
@@ -77,7 +220,7 @@ export function useRiskRegister(
   }
 
   function forget(id: string) {
-    queryClient.setQueriesData<InfiniteData<ScopePage<Risk>, string | null>>(
+    queryClient.setQueriesData<RiskInfiniteData>(
       { queryKey: riskRegisterKeys.riskLists(access) },
       (current) => current && {
         ...current,
@@ -146,7 +289,7 @@ export function useRiskRegister(
       const latest = await readLatest(saved.risk, minimum, signal);
       if (signal.aborted) return;
       remember(latest);
-      onSavedRef.current?.(latest.id);
+      onSavedRef.current?.(latest.id, false);
       toast.done(saved.confirmation, saved.href ? { href: saved.href } : undefined);
       setReceipt(undefined);
     } catch (failure) {
@@ -166,14 +309,15 @@ export function useRiskRegister(
       const result = await saveRisk.mutateAsync({ reference: initial, input, requestId, signal: withRequestTimeout(signal) });
       if (signal.aborted) return;
       requests.current.delete(key);
-      const message = initial ? "Risk reassessment saved." : "Risk saved.";
-      const href = initial ? undefined : riskRecordHref(result.risk.id);
+      const isCreate = !initial;
+      const message = isCreate ? "Risk saved." : "Risk reassessment saved.";
+      const href = isCreate ? riskRecordHref(result.risk.id) : undefined;
       setForm(undefined);
       if (result.status === 200) {
         await confirmReceipt({ risk: result.risk, confirmation: message, href, state: "loading" }, signal);
       } else {
         remember(result.risk);
-        onSavedRef.current?.(result.risk.id);
+        onSavedRef.current?.(result.risk.id, isCreate);
         toast.done(message, href ? { href } : undefined);
       }
     }, (failure) => {
@@ -183,6 +327,8 @@ export function useRiskRegister(
       } else if (initial && failure instanceof ApiError && failure.status === 409 && failure.code === "revision_changed") {
         stale.current.add(riskPin(initial));
         setError("Load the latest revision to replace this draft before reassessing the risk.");
+      } else if (initial && failure instanceof ApiError && failure.status === 409 && failure.code === "risk_closed") {
+        setError("This risk is closed. Reopen it before saving a reassessment.");
       } else {
         setError("Could not save the risk. Try again.");
       }

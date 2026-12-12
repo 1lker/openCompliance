@@ -279,7 +279,7 @@ struct ProgramRisk {
     #[schema(required = false)]
     treatment_control_count: i64,
     /// Set while the risk is closed; null when the risk is active.
-    #[schema(required = true)]
+    #[schema(required = false)]
     #[sqlx(json(nullable))]
     closure: Option<closure::RiskClosure>,
     created_at: DateTime<Utc>,
