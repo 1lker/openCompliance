@@ -219,6 +219,7 @@ export function RetentionPreviewTab({
                 isCompact
                 headingLevel={3}
                 title="No records eligible for deletion"
+                description="Records appear here once past their retention period with no active hold."
               />
             ) : (
               <RegisterTable
@@ -243,6 +244,7 @@ export function RetentionPreviewTab({
                 isCompact
                 headingLevel={3}
                 title="No held records"
+                description="Expired records protected by an active hold appear here."
               />
             ) : (
               <RegisterTable
