@@ -376,11 +376,11 @@ export function CheckDetail({
             </BreadcrumbItem>
           </Breadcrumbs>
           {canExport || checkMenuItems.length > 0 ? (
-            <InlineRow justify="between" vAlign="start" wrap="nowrap" fill="start">
+            <InlineRow justify="between" vAlign="start">
               <Heading level={2} id="selected-check" tabIndex={-1} ref={headingRef}>
                 {check.title}
               </Heading>
-              <Actions align="end">
+              <Actions align="end" stretchBelow="narrow">
                 {canExport && (
                   <Button
                     label="Download evidence"
