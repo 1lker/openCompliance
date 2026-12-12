@@ -7,9 +7,10 @@ import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table"
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import type { WorkspaceAccess } from "../api";
+import type { ApiError as SessionApiError, WorkspaceAccess } from "../api";
 import ControlPeekById from "../controls/ControlPeekById";
 import { controlHref } from "../controls/links";
+import { ControlScopeError } from "../controls/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
@@ -31,12 +32,13 @@ import { RequirementCodes } from "./RequiredPolicies";
 import type { Policy } from "./transport";
 
 /** The controls a policy supports, with the requirements each is mapped to, and the links that were ended. */
-export default function PolicyControls({ access, policy, canWrite, canManage = true, onAccessError }: {
+export default function PolicyControls({ access, policy, canWrite, canManage = true, onAccessError, onAccessChange }: {
   access: WorkspaceAccess;
   policy: Policy;
   canWrite: boolean;
   canManage?: boolean;
   onAccessError?: (failure: unknown) => void;
+  onAccessChange?: (error?: SessionApiError) => void;
 }) {
   const narrow = useIsNarrow();
   const queryClient = useQueryClient();
@@ -270,7 +272,10 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
             onPrevious={previousControlId ? () => setPeekControlId(previousControlId) : undefined}
             onNext={nextControlId ? () => setPeekControlId(nextControlId) : undefined}
             onClose={() => setPeekControlId(null)}
-            onAccessError={onAccessError}
+            onAccessChange={(failure) => {
+              onAccessError?.(failure ?? new ControlScopeError());
+              onAccessChange?.(failure);
+            }}
           />
         )}
       </OverlayPresence>

@@ -4,7 +4,7 @@ import { isRevisionNumber } from "../controls/controlChoices";
 import { ControlScopeError, isControlDate, requestControlResponse } from "../controls/transport";
 import type { components, paths } from "../generated/schema";
 import { peopleOf, personOf, type OptionalPeople } from "../people/personRecord";
-import { decodeDescendingCursorPage, isProgramRecordId, type ScopePage } from "../program-scope/transport";
+import { decodeDescendingCursorPage, isProgramRecordId, listProgramRecords, type ScopePage } from "../program-scope/transport";
 import { readApiError } from "../shared/apiError";
 import {
   codePointLength,

@@ -23,8 +23,8 @@ export default function ControlPeekById({
   onPrevious,
   onNext,
   hasNavigation,
+  onAccessChange,
   onClose,
-  onAccessError,
 }: {
   access: WorkspaceAccess;
   controlId: string;
@@ -35,8 +35,8 @@ export default function ControlPeekById({
   onPrevious?: () => void;
   onNext?: () => void;
   hasNavigation?: boolean;
+  onAccessChange?: (error?: ApiError) => void;
   onClose: () => void;
-  onAccessError?: (failure: unknown) => void;
 }) {
   const validId = isProgramRecordId(controlId);
   const query = useQuery({
@@ -46,14 +46,16 @@ export default function ControlPeekById({
     retry: false,
   });
 
-  const onAccessErrorRef = useRef(onAccessError);
-  onAccessErrorRef.current = onAccessError;
-  const scopeFailure = query.isError && (query.error instanceof ControlScopeError || isAuthError(query.error))
-    ? query.error
-    : null;
+  const reportedScopeError = useRef<unknown>(null);
   useLayoutEffect(() => {
-    if (scopeFailure) onAccessErrorRef.current?.(scopeFailure);
-  }, [scopeFailure]);
+    if (!(query.error instanceof ControlScopeError)) {
+      reportedScopeError.current = null;
+      return;
+    }
+    if (!onAccessChange || reportedScopeError.current === query.error) return;
+    reportedScopeError.current = query.error;
+    onAccessChange();
+  }, [onAccessChange, query.error]);
 
   const unavailable = query.isError && (
     query.error instanceof ControlScopeError

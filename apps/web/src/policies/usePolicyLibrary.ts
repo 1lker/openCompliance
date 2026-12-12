@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
@@ -6,10 +6,20 @@ import { myWorkKeys } from "../my-work/queries";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
+import type { PersonRecord } from "../ui/Person";
 import { invalidatePolicyData, policyKeys } from "./queries";
-import { listPolicies, writePolicy, type PolicyDraft, type PolicyListFilters, type PolicyRevision } from "./transport";
+import {
+  listPolicies,
+  writePolicy,
+  type PolicyDraft,
+  type PolicyListFilters,
+  type PolicyListPage,
+  type PolicyRevision,
+} from "./transport";
 
 export type { PolicyAction } from "./usePolicyRecord";
+
+const EMPTY_OWNERS: PersonRecord[] = [];
 
 function pinCreate(draft: PolicyDraft) {
   return JSON.stringify(["create", draft]);
@@ -68,10 +78,13 @@ export function usePolicyLibrary(
   const hasPolicies = every.page
     ? every.page.items.length > 0
     : (records.page?.items.length ?? 0) > 0 ? true : undefined;
-  const owners = useMemo(
-    () => records.pages?.[0]?.owners ?? every.pages?.[0]?.owners ?? [],
-    [every.pages, records.pages],
-  );
+  const owners = useMemo(() => {
+    void records.loadedAt;
+    void every.loadedAt;
+    const filteredData = queryClient.getQueryData<InfiniteData<PolicyListPage, string | null>>(queryKey);
+    const unfilteredData = queryClient.getQueryData<InfiniteData<PolicyListPage, string | null>>(policyKeys.list(access));
+    return filteredData?.pages[0]?.owners ?? unfilteredData?.pages[0]?.owners ?? EMPTY_OWNERS;
+  }, [access, every.loadedAt, queryClient, queryKey, records.loadedAt]);
   const canChoose = Boolean(records.page) && records.status !== "loading" && !writing;
 
   useLayoutEffect(() => () => active.current?.abort(), []);

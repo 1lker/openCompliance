@@ -154,6 +154,7 @@ export default function PolicyRecordPage({
       breadcrumbs={crumbs(state.detail.policy.title)}
       initialTab={target.tab}
       initialStatus={target.status}
+      onAccessChange={onAccessChange}
       onRouteChange={({ tab, status }) => {
         onNavigateSearch(
           policyRecordSearch(state.detail.policy.id, {

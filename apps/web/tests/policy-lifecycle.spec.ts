@@ -580,6 +580,7 @@ test("west-of-UTC PolicyHistory lookup and PolicyReviewForm date validation hand
             from: url.searchParams.get("from"),
             to: url.searchParams.get("to"),
           },
+          inForceRevisions: [1],
           versions: [
             {
               revision: 1,
@@ -644,4 +645,114 @@ test("west-of-UTC PolicyHistory lookup and PolicyReviewForm date validation hand
   } finally {
     await context.close();
   }
+});
+
+test("PolicyControls linked control peek forwards ControlScopeError through onAccessChange", async ({ page }) => {
+  let sessionReads = 0;
+  const linkedControl = {
+    id: "88",
+    policy: {
+      policyId: POLICY_ID,
+      title: POLICY_TITLE,
+      state: "in_force",
+      currentRevision: 1,
+      inForceRevision: 1,
+      nextReviewOn: "2027-07-10",
+      reviewDue: false,
+    },
+    controlId: "901",
+    controlTitle: "Access review control",
+    policyRevision: 1,
+    controlRevision: 1,
+    linkedAt: "2026-01-10T09:00:00Z",
+    linkedByMemberId: "admin",
+    linkedBy: adminPerson,
+    unlinkedAt: null,
+    unlinkedByMemberId: null,
+    unlinkedBy: null,
+    requirements: [],
+    current: true,
+  };
+  const policyRecord = {
+    id: POLICY_ID,
+    title: POLICY_TITLE,
+    ownerMemberId: "admin",
+    owner: adminPerson,
+    currentRevision: 1,
+    currentState: "in_force",
+    latestPublishedRevision: 1,
+    inForceRevision: 1,
+    effectiveFrom: "2026-01-10",
+    nextReviewOn: "2027-07-10",
+    reviewIntervalMonths: null,
+    reviewDue: false,
+    lastReviewedAt: null,
+    createdAt: "2026-01-10T09:00:00Z",
+    updatedAt: "2026-01-10T09:00:00Z",
+    retiredAt: null,
+    retiredByMemberId: null,
+    retiredBy: null,
+    acknowledgements: null,
+  };
+  const rev1 = {
+    policyId: POLICY_ID,
+    revision: 1,
+    title: POLICY_TITLE,
+    content: "Policy text.",
+    state: "in_force",
+    change: null,
+    createdAt: "2026-01-10T09:00:00Z",
+    createdByMemberId: "admin",
+    createdBy: adminPerson,
+    submittedAt: "2026-01-10T09:00:00Z",
+    submittedByMemberId: "admin",
+    submittedBy: adminPerson,
+    review: null,
+    publication: {
+      effectiveFrom: "2026-01-10",
+      nextReviewOn: "2027-07-10",
+      publishedAt: "2026-01-10T09:00:00Z",
+      publishedByMemberId: "admin",
+      publishedBy: adminPerson,
+    },
+    revisionDigest: REVISION_DIGEST,
+  };
+
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", (route) => {
+    sessionReads += 1;
+    return route.fulfill({ json: admin });
+  });
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(`**/api/program/policies/${POLICY_ID}`, (route) =>
+    route.fulfill({
+      json: {
+        access: admin,
+        policy: policyRecord,
+        currentRevision: rev1,
+        lastPublishedRevision: rev1,
+        inForceRevision: rev1,
+      },
+    }),
+  );
+  await page.route(new RegExp(`/api/program/policies/${POLICY_ID}/controls(?:\\?|$)`), (route) =>
+    route.fulfill({ json: { access: admin, links: [linkedControl], nextBefore: null } }),
+  );
+  // Return a different workspaceId to trigger ControlScopeError inside ControlPeekById.
+  await page.route("**/api/controls/901/revisions*", (route) =>
+    route.fulfill({
+      json: {
+        access: { ...admin, workspaceId: "ws-other-workspace" },
+        revisions: [],
+        nextBefore: null,
+      },
+    }),
+  );
+
+  await page.goto(`/policies/${POLICY_ID}?tab=controls`);
+  const sessionReadsBeforeClick = sessionReads;
+  await page.getByRole("link", { name: "Access review control", exact: true }).click();
+  // Scope error is forwarded: the policy record withdraws instead of silently staying open.
+  await expect(page.getByRole("heading", { name: "Policy not found" })).toBeVisible();
+  await expect.poll(() => sessionReads).toBeGreaterThan(sessionReadsBeforeClick);
 });

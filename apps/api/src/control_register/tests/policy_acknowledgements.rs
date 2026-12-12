@@ -962,7 +962,7 @@ async fn non_participant_acknowledgement_cross_workspace_deactivated_and_revoked
             call(&app, &format!("{MINE}/{op_aid}"), Some(cookie), None).await,
             hidden
         );
-        for target_ws in [&ws_b, &ws_a] {
+        for (idx, target_ws) in [&ws_b, &ws_a].into_iter().enumerate() {
             assert_eq!(
                 call(
                     &app,
@@ -971,7 +971,7 @@ async fn non_participant_acknowledgement_cross_workspace_deactivated_and_revoked
                     Some(json!({
                         "workspaceId": target_ws,
                         "memberId": member_id,
-                        "requestId": format!("xws-{member_id}-{target_ws}"),
+                        "requestId": format!("xws-{member_id}-{idx}"),
                         "revisionDigest": rev1_digest
                     }))
                 )
