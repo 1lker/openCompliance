@@ -376,7 +376,7 @@ test("tells a failing connection from a degraded one by the tone of its mark", a
   const mark = (provider: string) =>
     table.getByRole("row").filter({ hasText: provider }).locator("[data-status-form]").first();
   await expect(mark("GitHub")).toHaveAttribute("data-status-tone", "error");
-  await expect(mark("GitHub").locator(".oc-status-badge svg circle")).toHaveCount(1);
+  await expect(mark("GitHub").locator(".oc-status-badge")).toHaveText("Needs attention");
   await expect(mark("Google Workspace")).toHaveAttribute("data-status-tone", "warning");
   await expectAccessible(page);
 });

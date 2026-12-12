@@ -202,7 +202,7 @@ test("each Home result count opens Evidence filtered to that result with matchin
   await expect(insufficientLink).toHaveAttribute("href", "/evidence?result=insufficient_evidence");
   await expect(passedLink).toHaveAttribute("href", "/evidence?result=passed");
   await expect(notApplicableLink).toHaveAttribute("href", "/evidence?result=not_applicable");
-  await expect(results.locator('[data-status-tone="error"] .oc-status-badge svg circle')).toHaveCount(1);
+  await expect(results.locator('[data-status-tone="error"] .oc-status-badge')).toHaveText("Failed");
   await expect(results.locator('[data-status-tone="success"] .oc-status-badge')).toHaveCount(1);
 
   // Open Failed count -> /evidence?result=failed with the exact 2 failed checks.
