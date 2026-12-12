@@ -451,6 +451,52 @@ test("evidence retention page starts unset, saves rules, previews held vs eligib
   await expect(page.getByRole("tab", { name: "Legal holds", exact: true })).toHaveAttribute("aria-selected", "true");
 });
 
+test("a retention rule row opens its drawer from a click anywhere on the row or from the keyboard, and gives a viewer who cannot configure nothing to open", async ({ page }) => {
+  await routeBaseSession(page, complianceManager);
+  let canConfigureRetention = true;
+  await page.route("**/api/retention/overview", (route) =>
+    route.fulfill({
+      json: {
+        access: complianceManager,
+        canConfigureRetention,
+        canManageLegalHolds: false,
+        rules: unsetRules(),
+        activeHoldCount: 0,
+        tombstoneCount: 0,
+        lastRun: null,
+      } satisfies RetentionOverviewResponse,
+    }),
+  );
+
+  await page.goto("/evidence-retention");
+  const rules = page.getByRole("list", { name: "Retention rules by evidence class" });
+  await expect(rules.getByRole("listitem")).toHaveCount(4);
+  await expect(rules.getByText("Configure", { exact: true })).toHaveCount(0);
+
+  // A click on the row's facts, away from the title, opens that class's drawer.
+  await rules.getByRole("listitem").filter({ hasText: "People records" }).getByText("Kept indefinitely").click();
+  const peopleDrawer = page.getByRole("dialog", { name: "Configure people records" });
+  await expect(peopleDrawer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(peopleDrawer).toHaveCount(0);
+
+  // The row is reachable and opens the drawer from the keyboard.
+  const activityRow = rules.getByRole("button", { name: "Configure Activity log" });
+  await activityRow.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog", { name: "Configure activity log" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Configure activity log" })).toHaveCount(0);
+
+  // A viewer who cannot configure still sees every rule, with nothing to activate.
+  canConfigureRetention = false;
+  await page.reload();
+  await expect(rules.getByRole("listitem")).toHaveCount(4);
+  await expect(rules.getByRole("button")).toHaveCount(0);
+  await rules.getByRole("listitem").filter({ hasText: "People records" }).getByText("Kept indefinitely").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
 test("legal hold capability separates ComplianceManager retention operators from Administrator legal hold managers", async ({ page }) => {
   const existingHold: LegalHold = {
     id: "hold-1",
