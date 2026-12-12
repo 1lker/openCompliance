@@ -907,7 +907,8 @@ async fn attachment_download_enforces_withdrawal_per_pin_redaction_isolation_and
         "pin-1",
     )
     .await;
-    let doc_per_pin_red = upload_doc(&app, &workspace, &operator, "per-pin-red", EVIDENCE_PDF).await;
+    let doc_per_pin_red =
+        upload_doc(&app, &workspace, &operator, "per-pin-red", EVIDENCE_PDF).await;
     let pin_per_pin_red = pin_doc_to_control(
         &app,
         &workspace,
@@ -1248,7 +1249,10 @@ async fn attachment_download_enforces_withdrawal_per_pin_redaction_isolation_and
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert!(denied_events >= 2, "expected >= 2 audit_record_access_denied events, got {denied_events}");
+    assert!(
+        denied_events >= 2,
+        "expected >= 2 audit_record_access_denied events, got {denied_events}"
+    );
 
     // 6. Class-wide restriction serves redacted derivative bytes for follow-up attachment on chk-iso-2.
     let (status, fu_2) = call(

@@ -557,13 +557,20 @@ async fn withdrawn_access_denies_download_and_lists_who_and_when() {
         call(&f.app, &f.withdraw(1), &f.tester, Some(f.actor("tester"))).await,
         wrong_role
     );
-    let foreign_actor = json!({"workspaceId":f.workspace,"memberId":"operator","reason":"Out of scope"});
+    let foreign_actor = json!({
+        "workspaceId": f.workspace,
+        "memberId": "operator",
+        "reason": "Out of scope"
+    });
     assert_eq!(
         call(&f.app, &f.withdraw(1), &f.foreign, Some(foreign_actor)).await,
         hidden
     );
-    let operator_withdraw =
-        json!({"workspaceId":f.workspace,"memberId":"operator","reason":"Superseded before handoff"});
+    let operator_withdraw = json!({
+        "workspaceId": f.workspace,
+        "memberId": "operator",
+        "reason": "Superseded before handoff"
+    });
     assert_eq!(
         call(
             &f.app,
@@ -711,7 +718,11 @@ async fn handoff_ships_documents_at_the_upload_limit_and_verifies_offline() {
         &f.app,
         &withdraw,
         &f.operator,
-        Some(json!({"workspaceId":f.workspace,"memberId":"operator","reason":"Withdrawn from sample"})),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "reason": "Withdrawn from sample"
+        })),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
