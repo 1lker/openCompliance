@@ -351,7 +351,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
             },
             { type: "divider" as const },
           ] : []),
-          { label: "Update connection", isDisabled: anyBusy, onClick: () => openConnect("update") },
+          { label: "Edit connection", isDisabled: anyBusy, onClick: () => openConnect("update") },
           ...connectionHeaderLinks,
           { type: "divider" as const },
           {
@@ -463,7 +463,6 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
             defaultOrgId={connection.defaultOrgId}
             currentOrgId={details?.orgId ?? null}
             currentClientId={details?.clientId ?? null}
-            secretReference={details?.secretReference || connection.secretReference}
             busy={connecting}
             error={connectError}
             onSave={(input) => submitConnect(input, activeMode === "update" ? details : null)}
