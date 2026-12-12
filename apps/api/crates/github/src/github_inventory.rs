@@ -623,12 +623,14 @@ pub async fn finish_job(
             failing
         }
     };
-    health::record(transaction, workspace, Provider::Github, change).await?;
+    // Update `connector_inventory` before `health::record` so lock order stays
+    // `connector_inventory` -> `connector-health`, matching secret rotation.
     if complete > 0
         && let Some(used) = used
     {
         store::retire_previous_reference(transaction, workspace, Provider::Github, used).await?;
     }
+    health::record(transaction, workspace, Provider::Github, change).await?;
     Ok(())
 }
 

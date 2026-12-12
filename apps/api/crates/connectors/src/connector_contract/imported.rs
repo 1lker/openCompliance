@@ -174,6 +174,34 @@ pub async fn record_in_tx(
         .await?;
         // A failed run of a rule and target an approved exception covers is recorded as covered now.
         super::exception_coverage::record_run(connection, workspace, &check_id).await?;
+        if matches!(
+            result.outcome(),
+            Outcome::Failed | Outcome::InsufficientEvidence
+        ) {
+            let txid: i64 = sqlx::query_scalar("SELECT txid_current()")
+                .fetch_one(&mut *connection)
+                .await?;
+            let batch_key = format!(
+                "check_failed:{}:import:tx:{txid}",
+                collection.rule.provider.as_str()
+            );
+            super::store::emit_check_failed_if_eligible(
+                connection,
+                workspace,
+                &check_id,
+                &collection.rule.title,
+                result.outcome(),
+                &batch_key,
+                super::store::CheckAlertSubject::Connector {
+                    provider: collection.rule.provider,
+                    rule_id: &collection.rule.id,
+                    target_id: &collection.target.id,
+                    target_name: &collection.target.name,
+                    pull_request: None,
+                },
+            )
+            .await?;
+        }
     } else {
         let stored = sqlx::query_scalar::<_, Json<serde_json::Value>>(
             "SELECT record FROM connector_check_records WHERE workspace_id = $1 AND check_id = $2",
