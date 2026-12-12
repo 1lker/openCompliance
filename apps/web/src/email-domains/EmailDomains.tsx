@@ -7,7 +7,7 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { useCallback, useRef, useState } from "react";
+import { Fragment, useCallback, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
@@ -91,7 +91,7 @@ function DomainDetails({ domain, latestRunAt }: { domain: EmailDomain; latestRun
   const checkedSummary = !domain.lastCheckedAt
     ? "Not checked yet"
     : differsFromLatestRun(domain.lastCheckedAt, latestRunAt)
-      ? <span key="checked">Checked <DateText value={domain.lastCheckedAt} withTime /></span>
+      ? <Fragment key="checked">Checked <DateText value={domain.lastCheckedAt} withTime /></Fragment>
       : null;
   return (
     <InlineFacts items={[mailSummary, dnssecSummary, dkimSummary, checkedSummary]} />
@@ -191,7 +191,7 @@ function TestsTable({
     const showChecked = differsFromLatestRun(row.result.checkedAt, latestRunAt);
     const items = [
       multipleDomains ? row.domain : null,
-      showChecked ? <span key="checked">Checked <DateText value={row.result.checkedAt} withTime /></span> : null,
+      showChecked ? <Fragment key="checked">Checked <DateText value={row.result.checkedAt} withTime /></Fragment> : null,
     ].filter(Boolean);
     return items.length > 0 ? <InlineFacts items={items} /> : undefined;
   };

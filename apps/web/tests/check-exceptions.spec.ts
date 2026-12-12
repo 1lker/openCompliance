@@ -125,11 +125,13 @@ function drawerBanner(form: Locator) {
 async function openExceptionAction(page: Page, label: string) {
   const section = governance(page);
   const direct = section.getByRole("button", { name: label, exact: true });
-  if (await direct.count() > 0) {
+  const moreMenu = section.getByRole("button", { name: "More exception actions", exact: true });
+  await expect(direct.or(moreMenu).first()).toBeVisible();
+  if (await direct.isVisible()) {
     await direct.click();
     return;
   }
-  await section.getByRole("button", { name: "More exception actions", exact: true }).click();
+  await moreMenu.click();
   await page.getByRole("menuitem", { name: label, exact: true }).click();
 }
 

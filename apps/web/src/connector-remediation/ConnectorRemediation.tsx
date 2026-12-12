@@ -181,6 +181,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
       onClick: () => { setCloseDecisionError(""); setCloseDecisionOpen(true); },
     }] : []),
   ];
+  const soleOpenAction = openRetrospectiveActions.length === 1 ? openRetrospectiveActions[0] : undefined;
   const hasActions = showAssign || openRetrospectiveActions.length > 0 || Boolean((mayVerify || maySendBack) && task);
   const actionControls = (
     <>
@@ -188,12 +189,12 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
         <Button ref={opener} label={open ? "Change owner" : "Assign owner"} variant="secondary"
           onClick={() => setDrawerOpen(true)} />
       )}
-      {openRetrospectiveActions.length === 1 && (
+      {soleOpenAction && (
         <Button
-          label={openRetrospectiveActions[0].label}
+          label={soleOpenAction.label}
           variant="secondary"
           isDisabled={closing}
-          onClick={openRetrospectiveActions[0].onClick}
+          onClick={soleOpenAction.onClick}
         />
       )}
       {openRetrospectiveActions.length >= 2 && (

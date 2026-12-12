@@ -2252,8 +2252,7 @@ async fn github_change_approval_tasks_close_by_fix_document_decision_or_same_pr_
 
     use crate::{
         connector_contract::{
-            CheckResult, Collection, CollectionRun, Coverage, Observation, Outcome, RuleIdentity,
-            Target,
+            CheckResult, Collection, CollectionRun, Coverage, Observation, Outcome, Target,
         },
         github_tests::rules::BRANCH_PROTECTED,
     };
@@ -2365,17 +2364,25 @@ async fn github_change_approval_tasks_close_by_fix_document_decision_or_same_pr_
     // Also seed a non-PR GitHub check (BRANCH_PROTECTED) as negative control.
     let bp_time = Utc::now() - Duration::hours(2);
     let bp_result = CheckResult::new(
-        RuleIdentity::new("github", BRANCH_PROTECTED.id, BRANCH_PROTECTED.version).unwrap(),
-        Target::new("repository", "7101", "acme/service").unwrap(),
-        CollectionRun::new(
-            bp_time,
-            bp_time,
-            Collection::complete(vec!["acme/service".into()]).unwrap(),
-        )
-        .unwrap(),
+        Collection {
+            rule: BRANCH_PROTECTED,
+            target: Target {
+                id: "7101".to_owned(),
+                name: "acme/service".to_owned(),
+            },
+            run: CollectionRun {
+                requested_scope: vec!["acme/service".to_owned()],
+                window_from: None,
+                as_of: bp_time,
+                collector_version: "test-collector@1",
+                started_at: bp_time,
+                finished_at: bp_time,
+            },
+            coverage: Coverage::complete(),
+        },
         Outcome::Failed,
-        Coverage::complete(vec!["acme/service".into()]).unwrap(),
         vec![Observation {
+            key: "7101-failed".to_owned(),
             label: "Branch protection".into(),
             detail: "Branch protection is disabled on main.".into(),
             source: "acme/service".into(),

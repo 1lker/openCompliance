@@ -1503,7 +1503,7 @@ test("PR-scoped github.change-approval tasks (newly opened and migrated) reach f
   await expect(fixDrawer).toBeHidden();
   expect(uploadedDocs).toBe(1);
   expect(recordedFixes).toBe(1);
-  await expect(remediation.getByText("Fixed", { exact: true })).toBeVisible();
+  await expect(remediation.getByText("Awaiting verification", { exact: true })).toBeVisible();
   // Separation of duties: the assignee cannot self-verify when another operator exists.
   await expect(remediation.getByRole("button", { name: "Verify fix", exact: true })).toHaveCount(0);
 
