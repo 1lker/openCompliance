@@ -33,10 +33,9 @@ use super::{
         check_transition_replay, fetch_change, fetch_change_for_member, fetch_evidence_documents,
         fetch_history_page, has_other_active_approver, lock_change_for_edit,
         lock_change_for_member, lock_change_workspace, parse_cursor_id, parse_path_change_id,
-        read_emergency_window_hours,
-        read_workspace_settings, record_activity, require_system_in_workspace,
-        resolve_evidence_documents, reviewer_sampled_sql, self_approval_refused,
-        self_rejection_refused, viewer_scope,
+        read_emergency_window_hours, read_workspace_settings, record_activity,
+        require_system_in_workspace, resolve_evidence_documents, reviewer_sampled_sql,
+        self_approval_refused, self_rejection_refused, viewer_scope,
     },
 };
 

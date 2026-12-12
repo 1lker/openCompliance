@@ -4498,7 +4498,12 @@ async fn sole_operator_can_close_implemented_emergency_change_without_approval_w
         })),
     )
     .await;
-    assert_eq!(second_emg.status, StatusCode::CREATED, "{}", second_emg.text);
+    assert_eq!(
+        second_emg.status,
+        StatusCode::CREATED,
+        "{}",
+        second_emg.text
+    );
     let second_emg_id = second_emg.body["change"]["id"].as_str().unwrap().to_owned();
 
     let second_impl = send(
@@ -4594,7 +4599,13 @@ async fn checklist_steps_derive_from_saved_fields_and_implementation_counts_evid
     assert_eq!(impl_no_docs.body["change"]["state"], "implemented");
     assert_eq!(impl_no_docs.body["change"]["outcome"], "successful");
     assert_eq!(impl_no_docs.body["change"]["evidenceDocumentCount"], 0);
-    assert_eq!(impl_no_docs.body["evidenceDocuments"].as_array().unwrap().len(), 0);
+    assert_eq!(
+        impl_no_docs.body["evidenceDocuments"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
     assert_eq!(
         impl_no_docs.body["change"]["checklist"],
         json!([true, true, true, true, true, false])
@@ -4685,7 +4696,10 @@ async fn checklist_steps_derive_from_saved_fields_and_implementation_counts_evid
     );
     assert_eq!(impl_with_docs.body["change"]["evidenceDocumentCount"], 2);
     assert_eq!(
-        impl_with_docs.body["evidenceDocuments"].as_array().unwrap().len(),
+        impl_with_docs.body["evidenceDocuments"]
+            .as_array()
+            .unwrap()
+            .len(),
         2
     );
     assert_eq!(
