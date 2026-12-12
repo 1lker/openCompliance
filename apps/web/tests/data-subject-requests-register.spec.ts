@@ -642,8 +642,10 @@ test("at 1024 px with scrollbars that take up width, the register settles on one
       if (message.type() === "error" && /Maximum update depth|errors\/185\b/.test(message.text())) errors.push(message.text());
     });
     await mockSession(page, privacyOperator);
+    // One long unbroken word in a request reference does not fit the wide Request column, so the register stacks.
+    const longRefRow = { ...closedLateRow, requesterRef: "DSR-2026-customer_workspace_billing_history_export_archive" };
     await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) =>
-      route.fulfill({ json: makePage(privacyOperator, [overdueRow, dueSoonRow, closedLateRow], { total: 3 }) }));
+      route.fulfill({ json: makePage(privacyOperator, [overdueRow, dueSoonRow, longRefRow], { total: 3 }) }));
 
     await page.goto("/data-subject-requests");
     const table = page.getByRole("table", { name: "Data subject requests" });
@@ -672,7 +674,7 @@ test("at 1024 px with scrollbars that take up width, the register settles on one
     });
     await page.setViewportSize({ width: 1024, height: fitHeight });
     await page.reload();
-    await expect(table).toContainText("DSR-2026-003");
+    await expect(table).toContainText("DSR-2026-customer_workspace_billing_history_export_archive");
     await expect.poll(settled).toEqual({ errors: [], columns: 1 });
   } finally {
     await browser.close();
