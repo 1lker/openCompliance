@@ -174,7 +174,7 @@ export function FindingsList({
     {
       key: "status",
       header: "Status",
-      width: proportional(2),
+      width: proportional(2.25),
       renderCell: (finding) => <LifecycleText kind="finding" state={findingStatus(finding)} />,
     },
     {

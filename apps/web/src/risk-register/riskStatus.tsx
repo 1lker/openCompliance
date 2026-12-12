@@ -2,6 +2,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { TightStack } from "../ui/layout";
 import { lifecycleEntry, LifecycleText } from "../ui/status/LifecycleText";
+import { StatusMark } from "../ui/status/StatusMark";
 import { riskLevels, treatmentStrategies, type Risk } from "./transport";
 
 /** Concise likelihood and impact pair for a table cell whose header names both. */
@@ -127,7 +128,7 @@ export function RiskStatusCell({ risk }: { risk: Risk }) {
     if (ownerAccepted) {
       return <LifecycleText kind="risk_acceptance" state="approved" detail="owner sign-off" />;
     }
-    return <Text color="secondary">Needs acceptance</Text>;
+    return <StatusMark form="attention" label="Needs acceptance" />;
   }
   return <LifecycleText kind="record" state="active" />;
 }

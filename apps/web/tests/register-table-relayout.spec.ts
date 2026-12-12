@@ -1,6 +1,9 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { components } from "../src/generated/schema";
 import { activityEvent, activityPath, omar, operator, priya } from "./support/activityMocks";
 import { mockOperatorWorkspace } from "./support/headerViews";
+
+type TestCatalogEntry = components["schemas"]["TestCatalogEntry"];
 
 // Two days of events, so the Activity log shows two registers. The older day names an API token
 // with one long unbroken word, which does not fit the Record column at laptop width.
@@ -126,4 +129,100 @@ test("at 1024 px an Activity log register keeps following the rail after its pag
   await expect.poll(() => readLayout(table)).toEqual(stacked);
   await toggleRail(page, "Collapse sidebar");
   await expect.poll(() => readLayout(table)).toEqual(wide);
+});
+
+test("at 1440 px /tests returns to wide columns when active frameworks load and shrink Supports at the same width", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockOperatorWorkspace(page);
+
+  const soc2 = { framework: "aicpa-soc2-security", frameworkName: "SOC 2 Security (Common Criteria)", edition: "2017" };
+  const inactive = { framework: "iso-iec-27001", frameworkName: "ISO/IEC 27001", edition: "2022" };
+  const entry: TestCatalogEntry = {
+    ruleId: "github.change-approval",
+    title: "Change approval",
+    provider: "github",
+    version: "github.change-approval@1",
+    permissions: ["pull_requests:read"],
+    resourceScope: "Merged pull requests.",
+    cadence: { kind: "scheduled", intervalHours: 24 },
+    requirements: [
+      { ...soc2, identifier: "CC8.1", title: "Authorising and testing changes" },
+      // Before active frameworks load, inactive requirements render in Supports and overflow the wide column.
+      {
+        ...inactive,
+        identifier: "UNBROKEN_INACTIVE_REQUIREMENT_IDENTIFIER_THAT_OVERFLOWS_SUPPORTS_COLUMN",
+        title: "Change management",
+      },
+    ],
+    howToFix: "Require an approving review before merge.",
+    versions: [{
+      version: "github.change-approval@1",
+      checks: "Every merged pull request was independently approved.",
+      passesWhen: "Approved before merge.",
+      failsWhen: "Merged without approval.",
+      insufficientWhen: "Reviews could not be read.",
+    }],
+    connectorHealth: "configured",
+    state: "run",
+    scopes: [{
+      targetId: "77",
+      targetName: "northwind/payments-api",
+      result: "passed",
+      ruleVersion: "github.change-approval@1",
+      versionKnown: true,
+      checkId: "chk-1",
+      checkedAt: "2026-12-06T09:00:00Z",
+      coverage: "complete",
+      coverageReasons: [],
+      runReason: null,
+      lastCompleteRunAt: "2026-12-06T09:00:00Z",
+    }],
+  };
+
+  let releasePacks!: () => void;
+  const packsGate = new Promise<void>((resolve) => {
+    releasePacks = resolve;
+  });
+
+  await page.route(/\/api\/test-catalog(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, entries: [entry], unknown: [] } }),
+  );
+  await page.route(/\/api\/test-catalog\/custom-rules(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, rules: [], total: 0 } }),
+  );
+  const activeSoc2: components["schemas"]["PackSummary"] = {
+    origin: "shipped",
+    framework: soc2.framework,
+    edition: soc2.edition,
+    name: soc2.frameworkName,
+    active: true,
+    requirementCount: 1,
+    mappedRequirementCount: 1,
+    sourceNote: "Bundled starter pack",
+    licenceNote: "Reference only",
+    activation: { active: true, recordedByMemberId: operator.memberId, recordedAt: "2026-12-01T00:00:00Z" },
+    recorded: { recordedByMemberId: operator.memberId, recordedAt: "2026-12-01T00:00:00Z" },
+    readiness: null,
+  };
+  await page.route(/\/api\/framework-packs(?:\?|$)/, async (route) => {
+    await packsGate;
+    await route.fulfill({
+      json: {
+        access: operator,
+        packs: [activeSoc2],
+        nextBefore: null,
+      },
+    });
+  });
+
+  await page.goto("/tests");
+  const table = page.getByRole("table", { name: "Tests", exact: true });
+  await expect(table.locator("tbody tr")).toHaveCount(1);
+  // While framework-packs is still pending, the overflowing inactive code forces stacking at 1440 px.
+  await expect.poll(() => readLayout(table)).toEqual(stacked);
+
+  // Resolving framework-packs shrinks Supports to SOC 2 CC8.1 at the exact same container width.
+  releasePacks();
+  await expect(table).toContainText("+1 other framework");
+  await expect.poll(() => readLayout(table)).toEqual({ columns: 4, sideways: false, clippedCells: 0, splitWords: [] });
 });

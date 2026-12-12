@@ -211,7 +211,7 @@ test("a reviewer sees a three-week March outage of a Type 2 period listed as a g
   const notConnected = intervals.getByRole("listitem").nth(1);
   const notConnectedStatus = notConnected.locator('[data-status-form="plain"]', { hasText: "Not connected" });
   await expect(notConnectedStatus).toBeVisible();
-  await expect(notConnectedStatus.locator("svg")).toHaveCount(0);
+  await expect(notConnectedStatus).toHaveAttribute("data-status-tone", "neutral");
   await expect(notConnected.locator('[data-status-form="attention"]')).toHaveCount(0);
   await expect(notConnected).toContainText("1 Mar 2026, 00:00 UTC to 22 Mar 2026, 00:00 UTC");
   await expect(page.getByText("SOC 2 Type 2", { exact: true }).first()).toBeVisible();

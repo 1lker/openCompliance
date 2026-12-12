@@ -44,6 +44,7 @@ import ProcessingActivityExportDialog from "./ProcessingActivityExportDialog";
 import ProcessingActivityFormDrawer from "./ProcessingActivityFormDrawer";
 import ProcessingActivityPeek, { type PeekAction } from "./ProcessingActivityPeek";
 import {
+  ActivityLifecycleText,
   ActivityReviewText,
   DpiaStatusText,
   MissingLegalBasisText,
@@ -132,7 +133,7 @@ function activitySupportingFacts(activity: ProcessingActivity, includeOwner: boo
   }
   if (activity.specialCategories) parts.push("Sensitive data");
   if (activity.largeScale) parts.push("Large scale");
-  if (activity.status === "retired") parts.push("Retired");
+  if (activity.status === "retired") parts.push(<ActivityLifecycleText key="retired" status="retired" />);
   return parts;
 }
 
@@ -333,7 +334,7 @@ export default function ProcessingActivitiesPage({
                 : activity.role === "controller"
                   ? <MissingLegalBasisText key="missing-legal-basis" size="supporting" />
                   : null,
-              activity.status === "retired" ? "Retired" : null,
+              activity.status === "retired" ? <ActivityLifecycleText key="retired" status="retired" /> : null,
             ]}
           />
           <InlineRow>
@@ -349,7 +350,7 @@ export default function ProcessingActivitiesPage({
     {
       key: "activity",
       header: "Activity",
-      width: proportional(compact ? 2.6 : 2.65, { minWidth: 0 }),
+      width: proportional(compact ? 2.6 : 2.65, { minWidth: 220 }),
       renderCell: (activity) => {
         const href = processingActivitiesHref({ ...route, peekId: activity.id });
         const supporting = activitySupportingFacts(activity, compact);

@@ -1,6 +1,6 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { testHref } from "../test-catalog/display";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
@@ -68,6 +68,9 @@ function ServicesTable({ services }: { services: readonly PagerdutyServiceCovera
     renderCell: (row) => (
       <TightStack>
         <Text weight="semibold"><BreakAtSeparators value={row.serviceName} /></Text>
+        {row.serviceStatus && row.serviceStatus.toLowerCase() !== "active" && (
+          <Text type="supporting" color="secondary">{serviceStatusLabel(row.serviceStatus)}</Text>
+        )}
         <InlineFacts
           items={[
             row.escalationPolicyName ?? "No escalation policy",
@@ -84,7 +87,7 @@ function ServicesTable({ services }: { services: readonly PagerdutyServiceCovera
     {
       key: "service",
       header: "Service",
-      width: proportional(1.4, { minWidth: 0 }),
+      width: proportional(1.4, { minWidth: 150 }),
       renderCell: (row) => (
         <TightStack>
           <Text weight="semibold"><BreakAtSeparators value={row.serviceName} /></Text>
@@ -97,7 +100,7 @@ function ServicesTable({ services }: { services: readonly PagerdutyServiceCovera
     {
       key: "escalationPolicy",
       header: "Escalation policy",
-      width: proportional(1.1, { minWidth: 0 }),
+      width: proportional(1.1, { minWidth: 120 }),
       renderCell: (row) => (
         row.escalationPolicyName
           ? <Text><BreakAtSeparators value={row.escalationPolicyName} /></Text>
@@ -107,7 +110,7 @@ function ServicesTable({ services }: { services: readonly PagerdutyServiceCovera
     {
       key: "schedule",
       header: "Schedule",
-      width: proportional(1.1, { minWidth: 0 }),
+      width: proportional(1.1, { minWidth: 120 }),
       renderCell: (row) => (
         row.scheduleName
           ? <Text><BreakAtSeparators value={row.scheduleName} /></Text>
@@ -117,7 +120,7 @@ function ServicesTable({ services }: { services: readonly PagerdutyServiceCovera
     {
       key: "responder",
       header: "Current responder",
-      width: proportional(1.0, { minWidth: 0 }),
+      width: proportional(1.0, { minWidth: 110 }),
       renderCell: (row) => (
         row.currentResponderName
           ? <Text>{row.currentResponderName}</Text>
@@ -127,7 +130,7 @@ function ServicesTable({ services }: { services: readonly PagerdutyServiceCovera
     {
       key: "coverage",
       header: "Coverage",
-      width: proportional(1.0, { minWidth: 0 }),
+      width: pixel(204),
       renderCell: (row) => <LifecycleText kind="pagerduty_service" state={row.status} />,
     },
   ];

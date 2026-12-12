@@ -42,6 +42,7 @@ import {
   BreachClockText,
   INCIDENT_KIND_LABELS,
   INCIDENT_STATE_LABELS,
+  IncidentSeverityText,
   IncidentStateText,
   severityLabel,
 } from "./display";
@@ -105,7 +106,7 @@ function SummaryFacts({ summary }: { summary: IncidentRegisterSummary }) {
         {
           label: "Past 72-hour deadline",
           value: summary.breachesPastDeadline > 0
-            ? <StatusMark form="attention" label={String(summary.breachesPastDeadline)} />
+            ? <StatusMark form="attention" appearance="plain" label={String(summary.breachesPastDeadline)} />
             : <Text hasTabularNumbers>{summary.breachesPastDeadline}</Text>,
         },
       ]}
@@ -332,7 +333,7 @@ export default function IncidentsRegister({
         <InlineFacts>
           <InlineFact><MachineText as="span" type="supporting">{incident.reference}</MachineText></InlineFact>
           <InlineFact>{INCIDENT_KIND_LABELS[incident.kind]}</InlineFact>
-          <InlineFact>{severityLabel(incident.severity, page?.settings)}</InlineFact>
+          <InlineFact><IncidentSeverityText severity={incident.severity} settings={page?.settings} /></InlineFact>
           {incident.isExercise && <InlineFact>Exercise</InlineFact>}
         </InlineFacts>
       </ItemLines>
@@ -362,7 +363,7 @@ export default function IncidentsRegister({
           <InlineRow>
             <InlineFacts>
               <InlineFact><MachineText as="span" type="supporting">{incident.reference}</MachineText></InlineFact>
-              <InlineFact>{severityLabel(incident.severity, page?.settings)}</InlineFact>
+              <InlineFact><IncidentSeverityText severity={incident.severity} settings={page?.settings} /></InlineFact>
               {incident.isExercise && <InlineFact>Exercise</InlineFact>}
             </InlineFacts>
             <Person person={incident.owner} operator={incident.ownerActive ? undefined : false} inline />
@@ -386,7 +387,7 @@ export default function IncidentsRegister({
     {
       key: "owner",
       header: "Owner",
-      width: proportional(1.2, { minWidth: 0 }),
+      width: proportional(1.2, { minWidth: 130 }),
       renderCell: (incident) => <Person person={incident.owner} operator={incident.ownerActive ? undefined : false} />,
     },
     {
@@ -398,7 +399,7 @@ export default function IncidentsRegister({
     {
       key: "clock",
       header: "Notification clock",
-      width: proportional(1.9, { minWidth: 0 }),
+      width: proportional(1.9, { minWidth: 185 }),
       renderCell: (incident) => (
         isBreachKind(incident.kind)
           ? <BreachClockText breach={incident.breach} />

@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery } from "@tanstack/react-query";
@@ -18,6 +17,7 @@ import { useActionToast } from "../ui/feedback";
 import { ContentStack, DividerRows, FilterBar, FilterSelector, InlineRow, Page, PageFailure, Region } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { StatusMark } from "../ui/status/StatusMark";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -135,12 +135,13 @@ function ValidationResult({ result }: { result: Result }) {
         <DividerRows kind="log">
           {result.resources.map((check) => (
             <InlineRow key={check.resource}>
-              <Icon icon={check.reachable ? "check" : "warning"} size="sm" color={check.reachable ? "secondary" : "warning"} />
               <Text><Code size="inherit">{check.resource}</Code></Text>
-              <Text type="supporting">{check.reachable ? "Reachable" : problemLabels[check.problem ?? "unreachable"]}</Text>
-              {check.missingPermissions.length > 0 && (
-                <Text type="supporting">Needs {check.missingPermissions.join(", ")}</Text>
-              )}
+              <StatusMark
+                form={check.reachable ? "done" : "attention"}
+                label={check.reachable ? "Reachable" : problemLabels[check.problem ?? "unreachable"]}
+                detail={check.missingPermissions.length > 0 ? `Needs ${check.missingPermissions.join(", ")}` : undefined}
+                size="supporting"
+              />
             </InlineRow>
           ))}
         </DividerRows>

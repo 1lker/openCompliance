@@ -24,9 +24,9 @@ export function EvidenceItemStateText({ state, required, evidenceOn, dueOn, size
     case "current":
       return (
         <StatusMark
-          form="plain"
-          icon="oc:evidenceCurrent"
-          label={<>Current{evidenceOn ? <> · evidence <DateText value={evidenceOn} /></> : null}</>}
+          form="done"
+          label="Current"
+          detail={evidenceOn ? <>evidence <DateText value={evidenceOn} /></> : undefined}
           size={size}
         />
       );

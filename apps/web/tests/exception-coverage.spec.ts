@@ -146,7 +146,7 @@ test("a run whose rule and target has an exception waiting for a decision shows 
     const chain = governance(page).getByRole("region", { name: "Earlier exceptions" });
     await expect(chain.getByRole("listitem")).toHaveCount(1);
     await expect(chain.locator('[data-status-form="plain"]', { hasText: "Rejected" })).toBeVisible();
-    await expect(governance(page).locator(".astryx-badge")).toHaveCount(0);
+    await expect(governance(page).locator('[data-status-tone="error"], [data-status-tone="warning"]')).toHaveCount(0);
   });
 
 test("a reviewer sees the exception waiting for a decision without being told to propose", async ({ page }) => {
@@ -208,7 +208,7 @@ test("a proposal whose evidence changed reads as no longer decidable and a new p
   await expect(chain.getByRole("listitem")).toHaveCount(1);
   await expect(chain.locator('[data-status-form="plain"]', { hasText: "Can no longer be decided" })).toBeVisible();
   await expect(chain.getByText(/^Waiting since/)).toHaveCount(0);
-  await expect(governance(page).locator(".astryx-badge")).toHaveCount(0);
+  await expect(governance(page).locator('[data-status-tone="error"], [data-status-tone="warning"]')).toHaveCount(0);
   await expect(governance(page).getByRole("button", { name: /Renew exception|Record exception decision/ })).toHaveCount(0);
   // It has no expiry, and the check offers one way to propose.
   await expect(chain.locator(`time[datetime="${undecidable.expiresAt}"]`)).toHaveCount(0);

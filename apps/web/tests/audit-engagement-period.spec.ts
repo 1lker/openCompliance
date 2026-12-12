@@ -252,6 +252,8 @@ test("a refused submit marks the row, summarises once and keeps the operator's i
   await showTrayItems(drawer);
   const selectedItems = drawer.getByLabel("Selected items", { exact: true });
   await expect(selectedItems.getByText("Not available", { exact: true })).toHaveCount(2);
+  await expect(selectedItems.locator(".oc-status-badge", { hasText: "Not available" })).toHaveCount(0);
+  await expect(selectedItems.locator('[data-status-form="attention"]', { hasText: "Not available" })).toHaveCount(0);
 
   const submitButton = drawer.getByRole("button", { name: "Create engagement" });
   await expect(submitButton).toBeEnabled();
