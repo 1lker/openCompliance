@@ -269,7 +269,7 @@ pub(crate) async fn read(
         .map_or(ReviewDisposition::PendingReview, |revision| {
             revision.disposition.into()
         });
-    let follow_ups: Vec<ReviewFollowUp> = sqlx::query_as(concat!(
+    let follow_ups = sqlx::query_as(concat!(
         "SELECT fu.id::text AS id, fu.observation_id, fu.prompt, fu.requested_by_member_id, ",
         person_sql!("fu.workspace_id", "fu.requested_by_member_id"),
         " AS requested_by,
@@ -893,15 +893,10 @@ async fn emit_follow_up_notification(
         title,
         check_follow_up_link(check_id, follow_up_id),
     );
-    let event = NewNotificationEvent::new(
-        workspace,
-        event_kind,
-        dedupe_key,
-        target,
-        recipient_scope,
-    )
-    .with_actor(actor)
-    .with_payload(payload);
+    let event =
+        NewNotificationEvent::new(workspace, event_kind, dedupe_key, target, recipient_scope)
+            .with_actor(actor)
+            .with_payload(payload);
     notification_events::emit(tx, event).await?;
     Ok(())
 }

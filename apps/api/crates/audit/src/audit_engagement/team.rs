@@ -15,9 +15,6 @@ use utoipa::ToSchema;
 use super::{
     AuditEngagement, AuditTarget, EngagementActor, engagement_in_scope, event, event_returning_id,
 };
-use crate::notification_events::{
-    self, NewNotificationEvent, NotificationEventKind, NotificationTarget, RecipientScope,
-};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role, ended as access_ended},
@@ -27,6 +24,9 @@ use crate::{
         replay::{self, Request},
         store,
         types::{AddMember, NewMember, OneTimeCode, SignInSetup},
+    },
+    notification_events::{
+        self, NewNotificationEvent, NotificationEventKind, NotificationTarget, RecipientScope,
     },
     people::profile_display_name_sql,
     valid_id,
@@ -305,7 +305,12 @@ async fn emit_reviewer_invited_notification(
             "audit_reviewer_invited:{}:{reviewer_member_id}:{audit_event_id}",
             engagement.id
         ),
-        NotificationTarget::new("audit_engagement", &engagement.id, &engagement.title, link_path),
+        NotificationTarget::new(
+            "audit_engagement",
+            &engagement.id,
+            &engagement.title,
+            link_path,
+        ),
         RecipientScope::members([reviewer_member_id]),
     )
     .with_actor(&actor.member_id)

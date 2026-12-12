@@ -134,8 +134,15 @@ async fn engagement_follow_up_and_invite_events_and_turn_state() {
     .await;
     let auditor_a = sign_in(&app, &pool, &workspace, "auditor-a", Role::Reviewer, None).await;
     let outsider = sign_in(&app, &pool, &workspace, "outsider", Role::Reviewer, None).await;
-    let other_auditor =
-        sign_in(&app, &pool, &workspace, "other-auditor", Role::Reviewer, None).await;
+    let other_auditor = sign_in(
+        &app,
+        &pool,
+        &workspace,
+        "other-auditor",
+        Role::Reviewer,
+        None,
+    )
+    .await;
 
     seed_check(&pool, &workspace, "chk-eng-1", "Change approval policy").await;
     let check_sel = check_selection(&app, &operator, "chk-eng-1").await;
@@ -178,8 +185,14 @@ async fn engagement_follow_up_and_invite_events_and_turn_state() {
     assert_eq!(rows.len(), 1, "inviting auditor-a must record 1 event");
     assert!(rows[0].id > 0);
     assert!(!rows[0].dedupe_key.is_empty());
-    assert_eq!(rows[0].event_kind, NotificationEventKind::EngagementAccess.as_str());
-    assert_eq!(rows[0].category, NotificationCategory::EngagementAccess.as_str());
+    assert_eq!(
+        rows[0].event_kind,
+        NotificationEventKind::EngagementAccess.as_str()
+    );
+    assert_eq!(
+        rows[0].category,
+        NotificationCategory::EngagementAccess.as_str()
+    );
     assert_eq!(rows[0].actor_member_id.as_deref(), Some("manager"));
     assert_eq!(rows[0].target_kind, "audit_engagement");
     assert_eq!(rows[0].target_id, eng1_id);
@@ -188,7 +201,10 @@ async fn engagement_follow_up_and_invite_events_and_turn_state() {
         rows[0].link_path,
         format!("/audits/engagements?engagement={eng1_id}")
     );
-    assert_eq!(rows[0].recipient_scope.0, RecipientScope::members(["auditor-a"]));
+    assert_eq!(
+        rows[0].recipient_scope.0,
+        RecipientScope::members(["auditor-a"])
+    );
     assert_eq!(rows[0].batch_key, None);
 
     // Repeating the same invite request records no second event.
@@ -214,8 +230,14 @@ async fn engagement_follow_up_and_invite_events_and_turn_state() {
     assert_eq!(status, StatusCode::OK, "{invited_b}");
     let rows = outbox_rows(&pool, &workspace).await;
     assert_eq!(rows.len(), 2);
-    assert_eq!(rows[1].event_kind, NotificationEventKind::EngagementAccess.as_str());
-    assert_eq!(rows[1].recipient_scope.0, RecipientScope::members(["auditor-b"]));
+    assert_eq!(
+        rows[1].event_kind,
+        NotificationEventKind::EngagementAccess.as_str()
+    );
+    assert_eq!(
+        rows[1].recipient_scope.0,
+        RecipientScope::members(["auditor-b"])
+    );
 
     // Promoting an already-active reviewer to lead does not emit a duplicate invite event.
     let promote_b_body = json!({
@@ -254,8 +276,14 @@ async fn engagement_follow_up_and_invite_events_and_turn_state() {
     assert_eq!(status, StatusCode::OK);
     let rows = outbox_rows(&pool, &workspace).await;
     assert_eq!(rows.len(), 3);
-    assert_eq!(rows[2].event_kind, NotificationEventKind::EngagementAccess.as_str());
-    assert_eq!(rows[2].recipient_scope.0, RecipientScope::members(["auditor-b"]));
+    assert_eq!(
+        rows[2].event_kind,
+        NotificationEventKind::EngagementAccess.as_str()
+    );
+    assert_eq!(
+        rows[2].recipient_scope.0,
+        RecipientScope::members(["auditor-b"])
+    );
 
     // Creating a second engagement with initial reviewerMemberId also records 1 invite event.
     let eng2_body = json!({
@@ -275,7 +303,10 @@ async fn engagement_follow_up_and_invite_events_and_turn_state() {
     let eng2_id = eng2["id"].as_str().unwrap().to_owned();
     let rows = outbox_rows(&pool, &workspace).await;
     assert_eq!(rows.len(), 4);
-    assert_eq!(rows[3].event_kind, NotificationEventKind::EngagementAccess.as_str());
+    assert_eq!(
+        rows[3].event_kind,
+        NotificationEventKind::EngagementAccess.as_str()
+    );
     assert_eq!(rows[3].target_id, eng2_id);
     assert_eq!(
         rows[3].recipient_scope.0,
@@ -326,8 +357,14 @@ async fn engagement_follow_up_and_invite_events_and_turn_state() {
 
     let rows = outbox_rows(&pool, &workspace).await;
     assert_eq!(rows.len(), 5);
-    assert_eq!(rows[4].event_kind, NotificationEventKind::AuditorFollowUp.as_str());
-    assert_eq!(rows[4].category, NotificationCategory::AuditorFollowUps.as_str());
+    assert_eq!(
+        rows[4].event_kind,
+        NotificationEventKind::AuditorFollowUp.as_str()
+    );
+    assert_eq!(
+        rows[4].category,
+        NotificationCategory::AuditorFollowUps.as_str()
+    );
     assert_eq!(rows[4].actor_member_id.as_deref(), Some("auditor-a"));
     assert_eq!(rows[4].target_id, fu_id);
     assert_eq!(rows[4].target_title, "SOC 2 Type II Q1");
@@ -375,8 +412,14 @@ async fn engagement_follow_up_and_invite_events_and_turn_state() {
 
     let rows = outbox_rows(&pool, &workspace).await;
     assert_eq!(rows.len(), 6);
-    assert_eq!(rows[5].event_kind, NotificationEventKind::AuditorReply.as_str());
-    assert_eq!(rows[5].category, NotificationCategory::AuditorFollowUps.as_str());
+    assert_eq!(
+        rows[5].event_kind,
+        NotificationEventKind::AuditorReply.as_str()
+    );
+    assert_eq!(
+        rows[5].category,
+        NotificationCategory::AuditorFollowUps.as_str()
+    );
     assert_eq!(rows[5].actor_member_id.as_deref(), Some("manager"));
     assert_eq!(rows[5].target_id, fu_id);
     assert_eq!(
@@ -452,8 +495,14 @@ async fn engagement_follow_up_and_invite_events_and_turn_state() {
 
     let rows = outbox_rows(&pool, &workspace).await;
     assert_eq!(rows.len(), 8);
-    assert_eq!(rows[7].event_kind, NotificationEventKind::AuditorResolved.as_str());
-    assert_eq!(rows[7].category, NotificationCategory::AuditorFollowUps.as_str());
+    assert_eq!(
+        rows[7].event_kind,
+        NotificationEventKind::AuditorResolved.as_str()
+    );
+    assert_eq!(
+        rows[7].category,
+        NotificationCategory::AuditorFollowUps.as_str()
+    );
     assert_eq!(rows[7].actor_member_id.as_deref(), Some("auditor-a"));
     assert_eq!(rows[7].target_id, fu_id);
     assert_eq!(
@@ -710,8 +759,14 @@ async fn check_level_follow_up_events_recipients_turn_state_and_refusals() {
     let rows = outbox_rows(&pool, &workspace).await;
     assert_eq!(rows.len(), base_count + 1);
     let ev_open = &rows[base_count];
-    assert_eq!(ev_open.event_kind, NotificationEventKind::AuditorFollowUp.as_str());
-    assert_eq!(ev_open.category, NotificationCategory::AuditorFollowUps.as_str());
+    assert_eq!(
+        ev_open.event_kind,
+        NotificationEventKind::AuditorFollowUp.as_str()
+    );
+    assert_eq!(
+        ev_open.category,
+        NotificationCategory::AuditorFollowUps.as_str()
+    );
     assert_eq!(ev_open.actor_member_id.as_deref(), Some("auditor-eng"));
     assert_eq!(ev_open.target_kind, "check_review_follow_up");
     assert_eq!(ev_open.target_id, fu_id);
@@ -748,7 +803,10 @@ async fn check_level_follow_up_events_recipients_turn_state_and_refusals() {
     let rows = outbox_rows(&pool, &workspace).await;
     assert_eq!(rows.len(), base_count + 2);
     let ev_reply = &rows[base_count + 1];
-    assert_eq!(ev_reply.event_kind, NotificationEventKind::AuditorReply.as_str());
+    assert_eq!(
+        ev_reply.event_kind,
+        NotificationEventKind::AuditorReply.as_str()
+    );
     assert_eq!(ev_reply.actor_member_id.as_deref(), Some("manager"));
     assert_eq!(ev_reply.target_id, fu_id);
     assert_eq!(
@@ -756,9 +814,11 @@ async fn check_level_follow_up_events_recipients_turn_state_and_refusals() {
         RecipientScope::engagement_reviewers(&eng_id)
     );
     assert_eq!(ev_reply.payload.0["turnState"], "waiting_on_reviewer");
-    assert!(!active_engagement_reviewers(&pool, &workspace, &eng_id)
-        .await
-        .contains(&"outsider".to_owned()));
+    assert!(
+        !active_engagement_reviewers(&pool, &workspace, &eng_id)
+            .await
+            .contains(&"outsider".to_owned())
+    );
 
     // Replay of respond emits nothing extra.
     let (status, _) = call(&app, &respond_path, &operator, Some(respond_body)).await;
@@ -774,15 +834,23 @@ async fn check_level_follow_up_events_recipients_turn_state_and_refusals() {
         "requestId": "chk-fu-res-1",
         "resolutionNote": "Verified branch protection settings.",
     });
-    let (status, resolved) =
-        call(&app, &resolve_path, &auditor_eng, Some(resolve_body.clone())).await;
+    let (status, resolved) = call(
+        &app,
+        &resolve_path,
+        &auditor_eng,
+        Some(resolve_body.clone()),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{resolved}");
     assert_eq!(resolved["followUps"][0]["status"], "resolved");
 
     let rows = outbox_rows(&pool, &workspace).await;
     assert_eq!(rows.len(), base_count + 3);
     let ev_res = &rows[base_count + 2];
-    assert_eq!(ev_res.event_kind, NotificationEventKind::AuditorResolved.as_str());
+    assert_eq!(
+        ev_res.event_kind,
+        NotificationEventKind::AuditorResolved.as_str()
+    );
     assert_eq!(ev_res.actor_member_id.as_deref(), Some("auditor-eng"));
     assert_eq!(ev_res.target_id, fu_id);
     assert_eq!(
