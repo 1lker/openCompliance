@@ -75,9 +75,12 @@ fn control_fields(due_soon: &str) -> String {
                 THEN jsonb_build_object('state', current_freshness.freshness, 'date', current_freshness.freshness_on)
                 ELSE NULL
            END AS freshness,
+           control_health.health AS health,
            current_latest_check.latest_check AS latest_check,
            current_frameworks.frameworks AS frameworks,
            current_section_counts.section_counts AS section_counts, ",
+        retirement::retirement_sql!(),
+        " AS retirement, ",
         concat!(
             person_sql!("c.workspace_id", "snapshot.definition->>'ownerMemberId'"),
             " AS owner, ",
@@ -103,6 +106,15 @@ fn control_derived_joins() -> String {
         "snapshot.revision",
         "snapshot.definition",
     );
+    let health = health::health_join(
+        "c.workspace_id",
+        "c.id",
+        "snapshot.revision",
+        "snapshot.definition",
+        "c.retired_at",
+        "current_freshness.freshness",
+        "current_freshness.freshness_on",
+    );
     let awaiting = evidence_requests::REQUEST_AWAITING_SUBMISSION;
     format!(
         "CROSS JOIN LATERAL (
@@ -124,6 +136,12 @@ fn control_derived_joins() -> String {
              {freshness}
              WHERE rev_head.is_current
          ) current_freshness ON TRUE
+         LEFT JOIN LATERAL (
+             SELECT current_health.health
+             FROM (SELECT TRUE) _only_current_health
+             {health}
+             WHERE rev_head.is_current
+         ) control_health ON TRUE
          LEFT JOIN LATERAL (
              SELECT jsonb_build_object(
                  'checkId', link.check_id,
@@ -320,9 +338,22 @@ impl ReviewState {
     }
 }
 
-/// SQL: one row per control in the workspace (`$1`) with its current revision number and
-/// definition, falling back to the original definition before the first revision.
+/// SQL: one row per active (non-retired) control in the workspace (`$1`) with its current revision
+/// number and definition, falling back to the original definition before the first revision.
 pub fn current_control_definitions() -> String {
+    format!(
+        "SELECT c.id,COALESCE(latest.revision,1) AS revision,
+                COALESCE(latest.definition,{ORIGINAL_DEFINITION}) AS definition
+         FROM program_controls c
+         {LATEST_CONTROL_REVISION}
+         WHERE c.workspace_id=$1 AND c.retired_at IS NULL"
+    )
+}
+
+/// SQL: one row per control in the workspace (`$1`), including retired controls, with its current
+/// revision number and definition. Used for per-control ownership/reviewer lookups where retired
+/// records stay readable.
+pub(crate) fn current_control_definitions_including_retired() -> String {
     format!(
         "SELECT c.id,COALESCE(latest.revision,1) AS revision,
                 COALESCE(latest.definition,{ORIGINAL_DEFINITION}) AS definition
@@ -395,6 +426,7 @@ pub mod evidence_links;
 pub mod evidence_requests;
 pub mod evidence_schedule;
 pub mod framework_references;
+pub mod health;
 pub mod isms_objectives;
 pub mod iso27001_soa;
 pub mod manual_evidence;
@@ -404,6 +436,7 @@ pub mod program_risks;
 pub mod program_scope;
 pub mod prowler;
 pub mod readiness;
+pub mod retirement;
 pub mod reviews;
 pub mod revisions;
 pub mod scope_links;
@@ -645,6 +678,14 @@ struct Control {
     /// older revision.
     #[sqlx(json(nullable))]
     freshness: Option<evidence_schedule::Freshness>,
+    /// Server-computed control health on the current revision combining freshness, linked check
+    /// outcomes, required evidence items, source connector status, and open review remediation;
+    /// null on an older revision.
+    #[sqlx(json(nullable))]
+    health: Option<health::ControlHealth>,
+    /// Retirement details once the control has been retired; null while active.
+    #[sqlx(json(nullable))]
+    retirement: Option<retirement::ControlRetirement>,
     /// Newest non-tombstoned check receipt pinned to the current revision; null when none or on an
     /// older revision.
     #[sqlx(json(nullable))]
@@ -682,6 +723,7 @@ pub struct ControlListQuery {
     review: Option<ReviewState>,
     sort: Option<ControlSort>,
     page: Option<String>,
+    include_retired: Option<bool>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -714,7 +756,8 @@ pub struct ControlPage {
         ("owner" = Option<String>, Query, description = "Only controls whose current definition names this owner"),
         ("review" = inline(Option<ReviewState>), Query, description = "Only controls whose next review is in this time state, by the rule My work uses"),
         ("sort" = inline(Option<ControlSort>), Query, description = "Order of the page: newest (default), title_asc, title_desc, next_review_asc or next_review_desc"),
-        ("page" = Option<String>, Query, description = "1-based page number; cannot be combined with before")
+        ("page" = Option<String>, Query, description = "1-based page number; cannot be combined with before"),
+        ("includeRetired" = Option<bool>, Query, description = "Include retired controls; omitted or false returns active controls only")
     ),
     responses(
         (status = 200, description = "Current definitions for up to 30 controls in the active operator workspace, ordered by sort (newest first by default)", body = ControlPage),
@@ -820,11 +863,13 @@ pub async fn list(
     let derived_joins = control_derived_joins();
     let inner_order = sort.inner_order_sql();
     let outer_order = sort.outer_order_sql();
+    let include_retired = query.include_retired.unwrap_or(false);
     let mut controls = sqlx::query_as::<_, Control>(&format!(
         "{control_fields}
          FROM (
              SELECT c.* {filter_from}
              WHERE c.workspace_id = $1 AND ($2::bigint IS NULL OR c.id < $2)
+               AND ($13::boolean OR c.retired_at IS NULL)
                AND ($4::text IS NULL OR {cadence} = $4)
                AND ($5::text IS NULL OR current_def.definition->>'ownerMemberId' = $5)
                AND ($6::text IS NULL OR (current_review.due_on IS NOT NULL AND {review_state} = $6))
@@ -860,6 +905,7 @@ pub async fn list(
     .bind(offset)
     .bind(freshness_filter)
     .bind(framework)
+    .bind(include_retired)
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
@@ -876,6 +922,7 @@ pub async fn list(
     let total_count: i64 = sqlx::query_scalar(&format!(
         "SELECT count(*) {filter_from}
          WHERE c.workspace_id = $1
+           AND ($10::boolean OR c.retired_at IS NULL)
            AND ($2::text IS NULL OR {cadence} = $2)
            AND ($3::text IS NULL OR current_def.definition->>'ownerMemberId' = $3)
            AND ($4::text IS NULL OR (current_review.due_on IS NOT NULL AND {count_review_state} = $4))
@@ -896,6 +943,7 @@ pub async fn list(
     .bind(search)
     .bind(freshness_filter)
     .bind(framework)
+    .bind(include_retired)
     .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
@@ -906,13 +954,14 @@ pub async fn list(
                  SELECT DISTINCT COALESCE(latest.definition->>'ownerMemberId', c.owner_member_id) AS owner_member_id
                  FROM program_controls c
                  {LATEST_CONTROL_REVISION}
-                 WHERE c.workspace_id = $1
+                 WHERE c.workspace_id = $1 AND ($2::boolean OR c.retired_at IS NULL)
              ) held
          ) named
          ORDER BY lower(named.person->>'displayName') ASC, named.person->>'id' ASC",
         owner = person_json("$1", "held.owner_member_id"),
     ))
     .bind(&member.workspace_id)
+    .bind(include_retired)
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?
@@ -1063,6 +1112,9 @@ async fn insert_control(
 pub(crate) enum ControlActivity {
     Created,
     Revised,
+    Retired,
+    ScopeUnlinked,
+    FrameworkRequirementUnmapped,
     EvidenceAttached,
     ManualEvidenceRecorded,
     EvidenceRequested,
@@ -1094,6 +1146,9 @@ async fn record_activity_through(
     let kind = match activity {
         ControlActivity::Created => "control_created",
         ControlActivity::Revised => "control_revised",
+        ControlActivity::Retired => "control_retired",
+        ControlActivity::ScopeUnlinked => "control_scope_unlinked",
+        ControlActivity::FrameworkRequirementUnmapped => "framework_requirement_unmapped",
         ControlActivity::EvidenceAttached => "control_evidence_attached",
         ControlActivity::ManualEvidenceRecorded => "control_manual_evidence_recorded",
         ControlActivity::EvidenceRequested => "control_evidence_requested",

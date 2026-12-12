@@ -305,7 +305,9 @@ test(
 
     // Keyboard-only More engagement actions -> Revoke engagement (Cancel focused, active signed-in reviewers named).
     const moreButton = page.getByRole("button", { name: "More engagement actions", exact: true });
-    await tabToLocator(page, moreButton, 5);
+    // The menu now sits before the primary in the header, so it is one step back from Export handoff.
+    await page.keyboard.press("Shift+Tab");
+    await expect(moreButton).toBeFocused();
     await openRevokeFromFocusedMoreMenu(page);
     const revokeDialog = page.getByRole("alertdialog", { name: `Revoke ${engagement.title}?` });
     const cancelButton = revokeDialog.getByRole("button", { name: "Cancel", exact: true });
@@ -714,6 +716,30 @@ test("revoke confirmation distinguishes signed-in vs invited-only reviewers, lea
   await expect(page.getByRole("heading", { name: "Revoked Audit", level: 1, exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "More engagement actions" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Revoke engagement" })).toHaveCount(0);
+});
+
+test("Export handoff chosen from the More menu of a draft engagement returns focus to that menu when the panel closes", { tag: "@narrow" }, async ({ page }) => {
+  await setupEngagementRoutes(page, [{
+    engagement: makeEngagement({ id: "eng-draft", title: "Draft Audit", state: "draft", releasedAt: null, activeReviewers: 1, removedReviewers: 0 }),
+    reviewers: [makeReviewer("daniel-okafor", "Daniel Okafor", { signedIn: false })],
+  }]);
+  await page.goto("/audit-engagements?engagement=eng-draft");
+  await expect(page.getByRole("heading", { name: "Draft Audit", level: 1, exact: true })).toBeVisible();
+  const more = page.getByRole("button", { name: "More engagement actions", exact: true });
+  const exportButton = page.getByRole("button", { name: "Export handoff", exact: true });
+  const folded = (page.viewportSize()?.width ?? 1440) < 640;
+  if (folded) {
+    await expect(exportButton, "Export handoff is a menu item below 640 px").toHaveCount(0);
+    await more.click();
+    await page.getByRole("menuitem", { name: "Export handoff", exact: true }).click();
+  } else {
+    await exportButton.click();
+  }
+  const exportPanel = page.getByRole("dialog", { name: "Export handoff package" });
+  await expect(exportPanel).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(exportPanel).toHaveCount(0);
+  await expect(folded ? more : exportButton).toBeFocused();
 });
 
 test("EngagementPeek loads fresh server preview without detail pass-through, enforces session scope isolation, and renders reviewer-scoped server preview", async ({ page }) => {

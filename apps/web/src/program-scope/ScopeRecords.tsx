@@ -21,7 +21,7 @@ export function ScopeRecordTime({ member, timestamp, label }: {
   member: PersonRecord | string; timestamp: string; label: string;
 }) {
   return (
-    <Text type="supporting">
+    <Text type="supporting" color="secondary">
       {label} <bdi>{personInSentence(member)}</bdi> on <CheckTimestamp value={timestamp} />
     </Text>
   );

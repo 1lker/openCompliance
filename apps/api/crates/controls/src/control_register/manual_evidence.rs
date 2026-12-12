@@ -13,6 +13,7 @@ use utoipa::ToSchema;
 
 use super::{
     ControlActivity, ControlQuery, LATEST_UTC_OFFSET_SECONDS, PAGE_SIZE, record_activity,
+    retirement::require_not_retired,
     revisions::{current_revision, require_control},
 };
 use crate::{
@@ -455,6 +456,7 @@ pub async fn record(
             }),
         ));
     }
+    require_not_retired(&mut tx, &member, id).await?;
     if current_revision(&mut tx, &member, id).await? != input.expected_revision {
         return Err(conflict(ErrorCode::RevisionChanged));
     }

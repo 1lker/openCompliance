@@ -122,11 +122,12 @@ pub(super) async fn read_clause_register_counts(
             (SELECT count(*)::bigint FROM workspace_members
              WHERE workspace_id = $1 AND role = 'participant')
                 AS role_participants,
-            (SELECT count(*)::bigint FROM program_controls WHERE workspace_id = $1)
+            (SELECT count(*)::bigint FROM program_controls WHERE workspace_id = $1 AND retired_at IS NULL)
                 AS controls_total,
             (SELECT count(*)::bigint FROM program_controls c
              {LATEST_CONTROL_REVISION}
              WHERE c.workspace_id = $1
+               AND c.retired_at IS NULL
                AND EXISTS (
                    SELECT 1 FROM workspace_members m
                    WHERE m.workspace_id = c.workspace_id
@@ -195,7 +196,8 @@ pub(super) async fn read_unlinked_annex_a(
                             THEN (lc->>'controlId')::bigint
                         END
                    {LATEST_CONTROL_REVISION}
-                   WHERE COALESCE(latest.definition->>'applicability', c.applicability::text)
+                   WHERE c.retired_at IS NULL
+                     AND COALESCE(latest.definition->>'applicability', c.applicability::text)
                        <> 'excluded'
                )
                AND NOT EXISTS (
@@ -215,6 +217,7 @@ pub(super) async fn read_unlinked_annex_a(
                      AND p.edition = $4
                      AND {PACK_ACTIVE}
                      AND r.identifier = se.annex_a_code
+                     AND c.retired_at IS NULL
                      AND COALESCE(latest.definition->>'applicability', c.applicability::text)
                          <> 'excluded'
                )
@@ -246,8 +249,11 @@ pub(super) async fn read_unlinked_annex_a(
            AND r.identifier ~ '^A\\.[5-8]\\.[1-9][0-9]?$'
            AND NOT EXISTS (
                SELECT 1 FROM framework_requirement_mappings m
+               JOIN program_controls c
+                 ON (c.workspace_id, c.id) = (m.workspace_id, m.control_id)
                WHERE (m.workspace_id, m.requirement_id) = (r.workspace_id, r.id)
                  AND m.unmapped_at IS NULL
+                 AND c.retired_at IS NULL
            )
          ORDER BY r.position ASC"
     ))

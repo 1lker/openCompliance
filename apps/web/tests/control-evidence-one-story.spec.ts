@@ -279,15 +279,16 @@ test("automated evidence items covered by linked checks are not missing and expo
   const coveredRow = region.getByRole("listitem").filter({ hasText: "Automated approval check" });
   const uncoveredRow = region.getByRole("listitem").filter({ hasText: "Branch protection settings" });
 
-  // Covered automated item renders its covering check and date, and is not missing.
+  // Covered automated item renders its evidence date and its check count, and is not missing;
+  // the check itself is listed under Linked checks.
   await expect(coveredRow.locator('time[datetime="2026-12-10"]')).toBeVisible();
-  await expect(coveredRow.locator('time[datetime="2026-12-10T10:00:00Z"]')).toBeVisible();
+  await expect(coveredRow).toContainText("1 check");
   await expect(coveredRow.getByText("Missing", { exact: true })).toHaveCount(0);
 
-  // Uncovered automated item exposes a direct visible Link check button without opening an overflow menu.
-  const linkCheckBtn = uncoveredRow.getByRole("button", { name: "Link check", exact: true });
-  await expect(linkCheckBtn).toBeVisible();
-  await linkCheckBtn.click();
+  // Clicking the uncovered automated row opens Link check directly (and MoreMenu carries it too).
+  const linkCheckTrigger = uncoveredRow.getByRole("button", { name: /^Branch protection settings/ });
+  await expect(linkCheckTrigger).toBeVisible();
+  await linkCheckTrigger.click();
 
   const drawer = page.getByRole("dialog", { name: "Link check", exact: true });
   await expect(drawer).toBeVisible();
@@ -298,7 +299,7 @@ test("automated evidence items covered by linked checks are not missing and expo
   // A 409 error clears when going back to choose another check.
   await drawer.getByRole("button", { name: "Link check", exact: true }).click();
   await expect(drawer.getByRole("alert")).toBeVisible();
-  await drawer.getByRole("button", { name: "Choose another check", exact: true }).click();
+  await drawer.getByRole("button", { name: "Back", exact: true }).click();
   await expect(drawer.getByRole("alert")).toHaveCount(0);
 
   await drawer.getByText("Branch protection #202").click();
@@ -429,16 +430,16 @@ test("an evidence item covered by a pinned document is not missing, exposes a di
   await expect(facts.locator('time[datetime="2026-12-10"]')).toHaveCount(0);
   await expect(periodsRegion.getByText("Not covered yet")).toBeVisible();
 
-  // Visible Link document button directly on the row without opening MoreMenu.
-  const linkDocBtn = row.getByRole("button", { name: "Link document", exact: true });
-  await expect(linkDocBtn).toBeVisible();
-  await linkDocBtn.click();
+  // Clicking the row opens Link document directly without stacked per-row buttons.
+  const linkDocTrigger = row.getByRole("button", { name: /^Completed user access review/ });
+  await expect(linkDocTrigger).toBeVisible();
+  await linkDocTrigger.click();
 
   const drawer = page.getByRole("dialog", { name: "Link document", exact: true });
   await drawer.getByRole("combobox", { name: "Document" }).click();
   await page.getByRole("option", { name: "Access review register" }).click();
   await drawer.getByLabel("Evidence date").fill("2026-12-10");
-  await drawer.getByRole("button", { name: "Link version" }).click();
+  await drawer.getByRole("button", { name: "Link document" }).click();
   await expect(drawer).toHaveCount(0);
 
   expect(docLinksPosted).toHaveLength(1);
@@ -451,12 +452,12 @@ test("an evidence item covered by a pinned document is not missing, exposes a di
   // A 401 on the quiet control refresh after an evidence write routes through session expiry.
   revisionsStatus = 401;
   sessionStatus = 401;
-  await linkDocBtn.click();
+  await linkDocTrigger.click();
   const secondDrawer = page.getByRole("dialog", { name: "Link document", exact: true });
   await secondDrawer.getByRole("combobox", { name: "Document" }).click();
   await page.getByRole("option", { name: "Access review register" }).click();
   await secondDrawer.getByLabel("Evidence date").fill("2026-12-10");
-  await secondDrawer.getByRole("button", { name: "Link version" }).click();
+  await secondDrawer.getByRole("button", { name: "Link document" }).click();
   await expect(page.getByRole("heading", { name: "Sign in to view controls" })).toBeVisible();
 });
 
@@ -714,7 +715,7 @@ test("uploads a file in place from Evidence items, Pin document, and Evidence pe
   // 1. Evidence items -> Link document -> Upload a file in place.
   const itemsRegion = page.getByRole("region", { name: "Evidence items", exact: true });
   const itemRow = itemsRegion.getByRole("listitem").filter({ hasText: "Completed user access review" });
-  await itemRow.getByRole("button", { name: "Link document", exact: true }).click();
+  await itemRow.getByRole("button", { name: /^Completed user access review/ }).click();
   const linkDrawer = page.getByRole("dialog", { name: "Link document", exact: true });
   await expect(linkDrawer).toBeVisible();
   const uploadRadio = linkDrawer.getByRole("radio", { name: "Upload a file" });
@@ -729,8 +730,8 @@ test("uploads a file in place from Evidence items, Pin document, and Evidence pe
   await expect(itemRow.getByText(/^Current/)).toBeVisible();
 
   // 2. Pin document -> Upload a file in place.
-  const pinnedRegion = page.getByRole("region", { name: "Pinned documents", exact: true });
-  await pinnedRegion.getByRole("button", { name: "Pin document", exact: true }).click();
+  await itemsRegion.getByRole("button", { name: "Add evidence", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Pin document", exact: true }).click();
   const pinDrawer = page.getByRole("dialog", { name: "Pin document", exact: true });
   await expect(pinDrawer).toBeVisible();
   await pinDrawer.getByRole("radio", { name: "Upload a file" }).check();
@@ -743,7 +744,8 @@ test("uploads a file in place from Evidence items, Pin document, and Evidence pe
   await expect(pinDrawer).toHaveCount(0);
   expect(uploads).toHaveLength(2);
   expect(pinWrites[1]).toEqual(expect.objectContaining({ documentId: "52", version: 1, evidenceOn: "2026-11-28", expectedRevision: 2 }));
-  await expect(page.getByText(/^Revision 2 ·/)).toBeVisible();
+  await expect(page.getByLabel("Control facts")).toContainText("Revision 2");
+  const pinnedRegion = page.getByRole("region", { name: "Pinned documents", exact: true });
   await expect(pinnedRegion).toContainText("firewall-ruleset");
 
   // 3a. Evidence periods -> uncovered period with no open request uploads and pins directly.

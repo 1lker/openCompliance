@@ -64,14 +64,19 @@ export function matchesEvidenceTypeFilter(control: EvidenceFields, filter: Evide
   return filter === undefined || (control.evidenceCadence ?? NOT_SET) === filter;
 }
 
-/** "Recurring evidence · Every quarter · 10 days of grace", "Automated test" or "Not set". */
-export function evidenceLabel(evidence: EvidenceFields) {
+/** Parts of an evidence summary: `["Recurring evidence", "Every quarter", "10 days of grace"]`. */
+export function evidenceLabelParts(evidence: EvidenceFields): string[] {
   const parts = [evidenceTypeLabel(evidence.evidenceCadence)];
   if (evidence.evidenceInterval) parts.push(INTERVAL_LABELS[evidence.evidenceInterval]);
   if (evidence.evidenceGraceDays) {
     parts.push(`${evidence.evidenceGraceDays} ${evidence.evidenceGraceDays === 1 ? "day" : "days"} of grace`);
   }
-  return parts.join(" · ");
+  return parts;
+}
+
+/** "Recurring evidence · Every quarter · 10 days of grace", "Automated test" or "Not set". */
+export function evidenceLabel(evidence: EvidenceFields) {
+  return evidenceLabelParts(evidence).join(" · ");
 }
 
 /** The register filter in the URL; an unknown value is treated as no filter. */

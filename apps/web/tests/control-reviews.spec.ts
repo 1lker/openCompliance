@@ -45,9 +45,10 @@ const overdue: ControlReviewSchedule = {
   intervalMonths: 12, dueOn: "2026-11-20", state: "overdue", revision: 2, intervalMonthsMax: INTERVAL_MAX,
 };
 
-/** "Set review interval" is a direct secondary action beside "Record review". */
-async function openIntervalDialog(page: Page, reviews: Locator) {
-  await reviews.getByRole("button", { name: "Set review interval", exact: true }).click();
+/** "Change review interval" lives in the control header More control actions menu. */
+async function openIntervalDialog(page: Page, _reviews: Locator) {
+  await page.getByRole("button", { name: "More control actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Change review interval", exact: true }).click();
   return page.getByRole("dialog", { name: "Set review interval" });
 }
 
@@ -95,7 +96,6 @@ test("records a review that confirms the control and clears the overdue state", 
   const reviews = page.getByRole("region", { name: "Reviews", exact: true });
   const detail = page.getByRole("region", { name: control.title, exact: true });
   await expect(detail.locator('time[datetime="2026-11-20"]')).toBeVisible();
-  await expect(reviews.getByText("Every year")).toBeVisible();
   await expect(reviews.getByText("Tomás Reyes")).toBeVisible();
 
   await reviews.getByRole("button", { name: "Record review" }).click();
@@ -346,7 +346,7 @@ test("a review that cannot load says so and retries, and focus returns to the bu
 
   await expect(await openIntervalDialog(page, reviews)).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(reviews.getByRole("button", { name: "Set review interval", exact: true })).toBeFocused();
+  await expect(reviews.getByRole("button", { name: "Record review", exact: true })).toBeFocused();
 });
 
 test("the interval dialog keeps the next review within the date range", async ({ page }) => {
@@ -449,7 +449,7 @@ test("not applicable any more excludes the control with the note as its reason, 
   const reviews = page.getByRole("region", { name: "Reviews", exact: true });
   await reviews.getByRole("button", { name: "Record review" }).click();
   const drawer = page.getByRole("dialog", { name: "Record review" });
-  await drawer.getByRole("radio", { name: /Not applicable any more/ }).check();
+  await drawer.getByRole("radio", { name: /Exclude control/ }).check();
   await drawer.getByLabel("Reason").fill("Releases moved to the vendor's platform, which approves them.");
   await drawer.getByRole("button", { name: "Record review" }).click();
   await expect(notifications(page).getByText("Review recorded.")).toBeVisible();
@@ -462,8 +462,8 @@ test("not applicable any more excludes the control with the note as its reason, 
   await interval.getByRole("button", { name: "Save interval" }).click();
   await expect(notifications(page).getByText("Review interval saved.")).toBeVisible();
   expect(intervals).toEqual([{ workspaceId: "northwind", memberId: "priya-shah", intervalMonths: 6 }]);
-  await expect(reviews.getByText("Every 6 months")).toBeVisible();
-  await expect(reviews.getByRole("button", { name: "Set review interval", exact: true })).toBeFocused();
+  await expect(page.getByLabel("Control facts")).toContainText("Every 6 months");
+  await expect(page.getByRole("button", { name: "Record review", exact: true })).toBeFocused();
 });
 
 test("the Reviews section holds its layout while it loads", async ({ page }) => {
