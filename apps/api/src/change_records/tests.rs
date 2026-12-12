@@ -4416,8 +4416,7 @@ async fn sole_operator_can_close_implemented_emergency_change_without_approval_w
         json!([true, false, false, false, true, true])
     );
 
-    let expected_waiver =
-        "Follow-up approval waived: no other active approver existed in the workspace at close time.";
+    let expected_waiver = "Follow-up approval waived: no other active approver existed in the workspace at close time.";
     let emg_detail = send(
         &app,
         Method::GET,
@@ -4431,7 +4430,10 @@ async fn sole_operator_can_close_implemented_emergency_change_without_approval_w
     let history_len_after_close = emg_history.len();
     assert_eq!(emg_history[0]["action"], "closed_without_approval");
     assert_eq!(emg_history[0]["actor"]["id"], "alice");
-    assert_eq!(emg_history[0]["actor"]["displayName"], "Alice Sole Operator");
+    assert_eq!(
+        emg_history[0]["actor"]["displayName"],
+        "Alice Sole Operator"
+    );
     assert_eq!(emg_history[0]["fromState"], "implemented");
     assert_eq!(emg_history[0]["toState"], "closed");
     assert_eq!(
@@ -5095,7 +5097,10 @@ async fn checklist_step_one_requires_affected_system_only_when_workspace_has_in_
         "{}",
         pending_sys.text
     );
-    let pending_sys_id = pending_sys.body["change"]["id"].as_str().unwrap().to_owned();
+    let pending_sys_id = pending_sys.body["change"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     assert_eq!(
         pending_sys.body["change"]["checklist"],
         json!([false, false, false, false, false, false])
