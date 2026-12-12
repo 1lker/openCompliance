@@ -2,11 +2,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError, requestControlResponse } from "../controls/transport";
+import type { components } from "../generated/schema";
 import { personOf } from "../people/personRecord";
 import { isRecord } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
 import type { PersonRecord } from "../ui/Person";
 import { invalidatePolicyData } from "./queries";
+
+type ChangePolicyOwnerBody = components["schemas"]["ChangePolicyOwner"];
 
 /**
  * A policy owner save: `POST /api/program/policies/{id}/owner`. It saves only the owner, records a
@@ -21,18 +24,19 @@ export function usePolicyOwnerSave(access: WorkspaceAccess) {
     ownerMemberId: string,
     requestId: string,
   ): Promise<PersonRecord | null> => {
+    const body: ChangePolicyOwnerBody = {
+      workspaceId: access.workspaceId,
+      memberId: access.memberId,
+      requestId,
+      ownerMemberId,
+    };
     const { payload, status } = await requestControlResponse(
       `/api/program/policies/${encodeURIComponent(policyId)}/owner`,
       access,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          workspaceId: access.workspaceId,
-          memberId: access.memberId,
-          requestId,
-          ownerMemberId,
-        }),
+        body: JSON.stringify(body),
         signal: withRequestTimeout(),
       },
     );

@@ -2852,7 +2852,15 @@ async fn vulnerability_owner_changes_on_its_own_without_overwriting_newer_edits(
     let reviewer = sign_in(&app, &pool, &ws, "reviewer", "Rev One", Role::Reviewer).await;
     let tester = sign_in(&app, &pool, &ws, "tester", "Test One", Role::Tester).await;
     let participant = sign_in(&app, &pool, &ws, "staff", "Staff One", Role::Participant).await;
-    let foreign = sign_in(&app, &pool, &other_ws, "foreign", "Foreign Op", Role::Operator).await;
+    let foreign = sign_in(
+        &app,
+        &pool,
+        &other_ws,
+        "foreign",
+        "Foreign Op",
+        Role::Operator,
+    )
+    .await;
 
     let found_at = today_utc().format("%Y-%m-%d").to_string();
     let (status, created) = call(
@@ -3029,7 +3037,10 @@ async fn vulnerability_owner_changes_on_its_own_without_overwriting_newer_edits(
     .await;
     assert_eq!(status, StatusCode::OK, "{reassigned}");
     assert_eq!(reassigned["vulnerability"]["ownerMemberId"], "bob");
-    assert_eq!(reassigned["vulnerability"]["title"], "Newer colleague title");
+    assert_eq!(
+        reassigned["vulnerability"]["title"],
+        "Newer colleague title"
+    );
     assert_eq!(
         reassigned["vulnerability"]["description"],
         "Updated root cause and mitigation details."
@@ -3068,14 +3079,7 @@ async fn vulnerability_owner_changes_on_its_own_without_overwriting_newer_edits(
     assert_eq!(updated_events.len(), 1, "{activity}");
 
     // Exact retry replays 200 without adding another history entry or Activity event.
-    let (status, replayed) = call(
-        &app,
-        Method::POST,
-        &owner_path,
-        &alice,
-        Some(change_body),
-    )
-    .await;
+    let (status, replayed) = call(&app, Method::POST, &owner_path, &alice, Some(change_body)).await;
     assert_eq!(status, StatusCode::OK, "{replayed}");
     assert_eq!(replayed["vulnerability"]["ownerMemberId"], "bob");
     let (status, detail_after) = call(

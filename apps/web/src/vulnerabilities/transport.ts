@@ -1,5 +1,6 @@
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError, isControlDate } from "../controls/transport";
+import type { components } from "../generated/schema";
 import { isProgramRecordId } from "../program-scope/transport";
 import { sameMemberScope } from "../shared/access";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
@@ -594,9 +595,15 @@ export async function changeVulnerabilityOwner(
   requestId: string,
   signal?: AbortSignal,
 ): Promise<VulnerabilityWriteResult> {
+  const body: components["schemas"]["ChangeVulnerabilityOwner"] = {
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+    requestId,
+    ownerMemberId,
+  };
   const { payload, status } = await postJson(
     `${BASE_PATH}/${encodeURIComponent(id)}/owner`,
-    { workspaceId: access.workspaceId, memberId: access.memberId, requestId, ownerMemberId },
+    body,
     signal,
   );
   requireMatchingScope(payload, access, ["operator"]);
