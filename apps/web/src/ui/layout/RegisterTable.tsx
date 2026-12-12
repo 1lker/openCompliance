@@ -22,6 +22,7 @@ import {
   WideRegisterProvider,
 } from "../wholeUnits";
 import { usePageHostContext } from "./PageHostContext";
+import { activateRowTarget, isSyntheticRowDelegation } from "./rowClick";
 import "../ui.css";
 
 const SELECTION_COLUMN_KEY = "__xds_selection";
@@ -99,9 +100,6 @@ export type RegisterTableProps<T extends Record<string, unknown>> = {
 type SavedRowHtmlProps = HTMLAttributes<HTMLTableRowElement> & {
   "data-oc-recently-saved"?: "true";
 };
-
-const INTERACTIVE_ROW_TARGET =
-  'a[href], button, input, label, select, textarea, summary, [role="button"], [role="link"], [role="checkbox"], [role="menuitem"], [role="combobox"], [role="switch"], [contenteditable="true"]';
 
 function findPrimaryRowTarget(row: HTMLTableRowElement): HTMLElement | null {
   const titleCell = row.querySelector<HTMLTableCellElement>(":scope > td:not(.oc-selection-cell)");
@@ -651,24 +649,12 @@ export function RegisterTable<T extends Record<string, unknown>>({
           htmlProps: {
             ...props.htmlProps,
             onClick: (event) => {
+              const row = event.currentTarget;
+              if (isSyntheticRowDelegation(row)) return;
               prevOnClick?.(event);
-              if (event.defaultPrevented || event.button !== 0) return;
-              if (window.getSelection()?.toString()) return;
-              if (event.target instanceof Element && event.target.closest(INTERACTIVE_ROW_TARGET)) return;
-              const target = findPrimaryRowTarget(event.currentTarget);
+              const target = findPrimaryRowTarget(row);
               if (!target) return;
-              if (target instanceof HTMLAnchorElement && (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) {
-                target.dispatchEvent(new MouseEvent("click", {
-                  bubbles: true,
-                  cancelable: true,
-                  metaKey: event.metaKey,
-                  ctrlKey: event.ctrlKey,
-                  shiftKey: event.shiftKey,
-                  altKey: event.altKey,
-                }));
-                return;
-              }
-              target.click();
+              activateRowTarget(event, row, target);
             },
           },
         };

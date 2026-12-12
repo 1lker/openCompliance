@@ -337,7 +337,8 @@ test("live operator rail renders 16 items with Settings pinned above the account
   await expect(page.getByRole("heading", { level: 1, name: "Frameworks", exact: true })).toBeVisible();
 
   const gdprRow = page.getByRole("row").filter({ has: page.getByRole("link", { name: "GDPR", exact: true }) });
-  await gdprRow.getByRole("button", { name: "Activate GDPR", exact: true }).click();
+  await gdprRow.getByRole("button", { name: "Actions for GDPR", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
   const activateDialog = page.getByRole("alertdialog");
   await expect(activateDialog).toBeVisible();
   await activateDialog.getByRole("button", { name: /^Activate/ }).click();

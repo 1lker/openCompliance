@@ -9,6 +9,7 @@ import {
   operator,
   priya,
 } from "./support/activityMocks";
+import { revealFilterButton, revealFilterCombobox, revealFilterField } from "./support/filterBar";
 import { person } from "./support/people";
 
 const exportPath = /\/api\/workspace\/activity\/export(?:\?|$)/;
@@ -198,7 +199,7 @@ test("filters activity by read mode, actor, record type, custom rule slug, event
   await page.clock.resume();
 
   // Applying an Actor filter resets `before` in the URL and queries page 1.
-  await page.getByRole("button", { name: /Actor|All actors/i }).click();
+  await (await revealFilterButton(page, /Actor|All actors/i)).click();
   await page.getByRole("option", { name: "Omar Haddad", exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/actor=omar-haddad/);
@@ -208,10 +209,10 @@ test("filters activity by read mode, actor, record type, custom rule slug, event
   ).toBe(true);
 
   // Selecting Record type = Custom rule opens the Record picker and accepts dotted rule slugs.
-  await page.getByRole("combobox", { name: /^Record type/ }).click();
+  await (await revealFilterCombobox(page, /^Record type/)).click();
   await page.getByRole("option", { name: "Custom rule", exact: true }).click();
   await expect(page).toHaveURL(/recordType=custom_rule/);
-  const recordCombobox = page.getByRole("combobox", { name: /^Record(?! type)/ });
+  const recordCombobox = await revealFilterCombobox(page, /^Record(?! type)/);
   await expect(recordCombobox).toBeVisible();
   await recordCombobox.click();
   await page.getByRole("option", { name: "Backup restore verified", exact: true }).click();
@@ -223,7 +224,7 @@ test("filters activity by read mode, actor, record type, custom rule slug, event
   ).toBe(true);
 
   // Interactive Event type MultiSelector selects an event kind and syncs `?kind=`.
-  const eventTypeTrigger = page.getByRole("button", { name: /Event type|All event types/i });
+  const eventTypeTrigger = await revealFilterButton(page, /Event type|All event types/i);
   await eventTypeTrigger.click();
   const eventSearch = page.getByPlaceholder("Search event types");
   await expect(eventSearch).toBeVisible();
@@ -237,8 +238,8 @@ test("filters activity by read mode, actor, record type, custom rule slug, event
   await expect(table).not.toContainText("sign_in_throttled");
 
   // Date fields sync `from` and `to` to the URL and API requests.
-  await page.getByLabel("From (UTC)").fill("2026-12-01");
-  await page.getByLabel("To (UTC)").fill("2026-12-07");
+  await (await revealFilterField(page, "From (UTC)")).fill("2026-12-01");
+  await (await revealFilterField(page, "To (UTC)")).fill("2026-12-07");
   await expect(page).toHaveURL(/from=2026-12-01/);
   await expect(page).toHaveURL(/to=2026-12-07/);
   await expect.poll(() =>
@@ -909,22 +910,20 @@ test("gates the record picker by session capability, rejects foreign workspace r
   await page.goto("/activity");
   await expect(page.getByRole("table", { name: "Activity events", exact: true })).toContainText("CI deploy token");
 
-  const recordTypeCombobox = page.getByRole("combobox", { name: /^Record type/ });
-  const recordCombobox = page.getByRole("combobox", { name: /^Record(?! type)/ });
-
   // Pure Administrator lacks control, vendor, policy, and program scope read capabilities: Record picker stays hidden and makes zero requests.
   for (const restrictedType of ["Control", "Vendor", "Policy", "Scope entry"]) {
-    await recordTypeCombobox.click();
+    await (await revealFilterCombobox(page, /^Record type/)).click();
     await page.getByRole("option", { name: restrictedType, exact: true }).click();
-    await expect(recordCombobox).toHaveCount(0);
+    await expect(page.getByRole("combobox", { name: /^Record(?! type)/ })).toHaveCount(0);
   }
   expect(unauthorizedRequests).toEqual([]);
 
   // Permitted record types (API token) render the Record picker with loaded options.
-  await recordTypeCombobox.click();
+  await (await revealFilterCombobox(page, /^Record type/)).click();
   await page.getByRole("option", { name: "API token", exact: true }).click();
-  await expect(recordCombobox).toBeVisible();
-  await recordCombobox.click();
+  const apiTokenRecordPicker = await revealFilterCombobox(page, /^Record(?! type)/);
+  await expect(apiTokenRecordPicker).toBeVisible();
+  await apiTokenRecordPicker.click();
   await expect(page.getByRole("option", { name: "CI deploy token", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
 
@@ -932,12 +931,13 @@ test("gates the record picker by session capability, rejects foreign workspace r
   const sessionsBeforeAccessMismatch = sessionRequests;
   customRulesMode = "foreign-access";
   sessionAccess = otherWorkspaceOperator;
-  await recordTypeCombobox.click();
+  await (await revealFilterCombobox(page, /^Record type/)).click();
   await page.getByRole("option", { name: "Custom rule", exact: true }).click();
   await expect.poll(() => sessionRequests).toBeGreaterThan(sessionsBeforeAccessMismatch);
   await expect(page.getByText("Could not load all custom rules")).toHaveCount(0);
-  await expect(recordCombobox).toBeVisible();
-  await recordCombobox.click();
+  const customRuleRecordPicker = await revealFilterCombobox(page, /^Record(?! type)/);
+  await expect(customRuleRecordPicker).toBeVisible();
+  await customRuleRecordPicker.click();
   await expect(page.getByRole("option", { name: "Other workspace verified rule", exact: true })).toBeVisible();
   await expect(page.getByRole("option", { name: "Foreign workspace secret rule" })).toHaveCount(0);
   await page.keyboard.press("Escape");
@@ -945,17 +945,17 @@ test("gates the record picker by session capability, rejects foreign workspace r
   // Mismatched item `workspaceId` on /api/external-findings rejects foreign titles, avoids the generic warning, and rechecks /api/session.
   const sessionsBeforeFindingsMismatch = sessionRequests;
   sessionAccess = pureAdmin;
-  await recordTypeCombobox.click();
+  await (await revealFilterCombobox(page, /^Record type/)).click();
   await page.getByRole("option", { name: "External finding", exact: true }).click();
   await expect.poll(() => sessionRequests).toBeGreaterThan(sessionsBeforeFindingsMismatch);
   await expect(page.getByText("Foreign workspace finding")).toHaveCount(0);
   await expect(page.getByText("Could not load all external findings")).toHaveCount(0);
-  await expect(recordCombobox).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: /^Record(?! type)/ })).toHaveCount(0);
 
   // Unexpected 403 from a permitted record picker endpoint is not swallowed as an empty list.
   const sessionsBefore403 = sessionRequests;
   customRulesMode = "deny-403";
-  await recordTypeCombobox.click();
+  await (await revealFilterCombobox(page, /^Record type/)).click();
   await page.getByRole("option", { name: "Custom rule", exact: true }).click();
   await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await expect.poll(() => sessionRequests).toBeGreaterThan(sessionsBefore403);
@@ -1103,7 +1103,7 @@ test("never shows raw member IDs as person labels, renders System actor, and mar
   await expect(rows.nth(4)).not.toContainText("Unknown member");
 
   // Actor filter dropdown uses "Name not set" and "Unknown member" instead of raw member IDs.
-  await page.getByRole("button", { name: /Actor|All actors/i }).click();
+  await (await revealFilterButton(page, /Actor|All actors/i)).click();
   await expect(page.getByRole("option", { name: "Name not set", exact: true })).toBeVisible();
   await expect(page.getByRole("option", { name: "Unknown member", exact: true })).toBeVisible();
   await expect(page.getByRole("option", { name: "unnamed-member" })).toHaveCount(0);

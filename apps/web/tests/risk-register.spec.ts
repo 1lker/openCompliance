@@ -4,6 +4,7 @@ import type { components } from "../src/generated/schema";
 import type { Risk as DecodedRisk, RiskException } from "../src/risk-register/transport";
 import { routeChecks } from "./support/checkRoutes";
 import { filterScopeEntries, showTrayItems, trayCount } from "./support/engagementPicker";
+import { revealFilterCombobox } from "./support/filterBar";
 import { person } from "./support/people";
 import { fieldError } from "./support/fields";
 import { expectOneToastOnly, notifications } from "./support/toast";
@@ -1014,8 +1015,9 @@ test("reconciles filtered register caches after create and reassessment without 
   await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText(mitigateRisk.title);
 
   // 1. Filter by Status = Closed (0 rows), create a new open risk -> must NOT inject into Closed list.
-  await page.getByRole("combobox", { name: "Status" }).click();
+  await (await revealFilterCombobox(page, "Status")).click();
   await page.getByRole("option", { name: "Closed", exact: true }).click();
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("heading", { name: "No risks match" })).toBeVisible();
 
   const form = await openForm(page);

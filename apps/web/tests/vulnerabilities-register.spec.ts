@@ -208,7 +208,12 @@ test("persists URL search, facet, and period filters in API requests and clears 
   await expect(table).toContainText(openPastDueFinding.title);
   await expect(table).toContainText(fixedLateFinding.title);
 
-  await page.getByRole("combobox", { name: "Severity", exact: true }).click();
+  const severityCombo = page.getByRole("combobox", { name: "Severity", exact: true });
+  if (!(await severityCombo.isVisible().catch(() => false))) {
+    await page.getByRole("search", { name: "Filter vulnerabilities" }).getByRole("button", { name: /^Filters(?:\s+\(\d+\))?$/ }).click();
+    await expect(severityCombo).toBeVisible();
+  }
+  await severityCombo.click();
   await page.getByRole("option", { name: "High", exact: true }).click();
   await expect(page).toHaveURL(/\/vulnerabilities\?severity=high$/);
   await expect(table).toContainText(openPastDueFinding.title);
