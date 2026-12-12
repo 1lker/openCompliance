@@ -82,6 +82,8 @@ import {
   engagementHref,
   followUpsForTarget,
   formatSelectionLabel,
+  isReviewerInspectableSelection,
+  isTombstonedUnredactedCheck,
   latestDispositionsByTarget,
   parseEngagementSection,
   pinnedSelectionLabel,
@@ -123,6 +125,7 @@ import type {
   FeedbackSelection,
   ManualFeedbackTarget,
   PinnedSelection,
+  ReviewEvidenceKind,
 } from "./types";
 import { useStableRequestId } from "./useStableRequestId";
 import { useEngagementDetail } from "./useEngagementDetail";
@@ -133,6 +136,16 @@ export type { EngagementSectionId } from "./helpers";
 
 const MENU_OR_LISTBOX_SELECTOR =
   '[role="menu"], [role="menubar"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="listbox"], [role="option"]';
+
+const EVIDENCE_REVIEW_KINDS: ReadonlySet<ReviewEvidenceKind> = new Set([
+  "check",
+  "report",
+  "document_version",
+  "evidence_request_upload",
+  "control",
+  "manual_evidence",
+  "prowler_evidence",
+]);
 
 function isEditableTarget(target: EventTarget | null, isComposing = false): boolean {
   if (isComposing) return true;
@@ -669,29 +682,34 @@ export function EngagementDetailSheet({
       || (canReadPinned && (detail.risks?.length ?? 0) > 0),
     );
     const evidenceShown = !hasGovernancePinned || selectedCount > 0;
-    const hasEvidence = evidenceShown || (operator && !locked);
+    const hasEvidence = evidenceShown || (operator && !locked) || isInvalidItem;
     if (!hasEvidence) return false;
     if (requestedSection === "evidence") return true;
     return requestedItem !== undefined && !requestedFollowUpId;
-  }, [access.role, detail, requestedFollowUpId, requestedItem, requestedSection]);
+  }, [access.role, detail, isInvalidItem, requestedFollowUpId, requestedItem, requestedSection]);
 
   const selectableSelections = useMemo(() => {
     if (!detail) return [];
-    return detail.selections.filter((selection) => {
-      if (access.role !== "reviewer") return true;
-      const isWithdrawn = Boolean(selection.withdrawnAt);
-      const isRedactionMissing = selection.kind === "check" && Boolean(selection.redactionMissing);
-      return !isWithdrawn && !isRedactionMissing;
-    });
+    if (access.role !== "reviewer") return detail.selections;
+    return detail.selections.filter(isReviewerInspectableSelection);
   }, [access.role, detail]);
 
   const activeSelectableIndex = activeSelection
     ? selectableSelections.findIndex((item) => selectionMatches(item, activeSelection))
     : -1;
-  const previousSelection = activeSelectableIndex > 0 ? selectableSelections[activeSelectableIndex - 1] : undefined;
+  const activeAllIndex = detail && activeSelection
+    ? detail.selections.findIndex((item) => selectionMatches(item, activeSelection))
+    : -1;
+  const previousSelection = activeSelectableIndex > 0
+    ? selectableSelections[activeSelectableIndex - 1]
+    : activeSelectableIndex === -1 && activeAllIndex > 0 && detail
+      ? [...detail.selections.slice(0, activeAllIndex)].reverse().find(isReviewerInspectableSelection)
+      : undefined;
   const nextSelection = activeSelectableIndex >= 0 && activeSelectableIndex < selectableSelections.length - 1
     ? selectableSelections[activeSelectableIndex + 1]
-    : undefined;
+    : activeSelectableIndex === -1 && activeAllIndex >= 0 && detail
+      ? detail.selections.slice(activeAllIndex + 1).find(isReviewerInspectableSelection)
+      : undefined;
 
   const shouldProbeHandoffSigning = Boolean(detail)
     && access.role === "operator"
@@ -707,13 +725,18 @@ export function EngagementDetailSheet({
       (history) => {
         if (!controller.signal.aborted) setSigningConfigured(history.signingConfigured);
       },
-      () => {
+      (failure: unknown) => {
+        if (controller.signal.aborted) return;
+        if (isAuthError(failure)) {
+          onAuthFailure(failure);
+          return;
+        }
         // Leave Export handoff secondary when signing status cannot be determined;
         // HandoffExportPanel surfaces load failures when opened.
       },
     );
     return () => controller.abort();
-  }, [access.memberId, access.role, access.workspaceId, engagementId, shouldProbeHandoffSigning]);
+  }, [access.memberId, access.role, access.workspaceId, engagementId, onAuthFailure, shouldProbeHandoffSigning]);
 
   useEffect(() => {
     if (!pendingDetailFocus || detailLoading || !detail || !evidenceVisible || evidenceLoading) return;
@@ -725,12 +748,7 @@ export function EngagementDetailSheet({
     }
     const label = pinnedSelectionLabel(activeSelection);
     const frame = window.requestAnimationFrame(() => {
-      if (document.querySelector(ACTIVE_MODAL_SELECTOR)) {
-        scheduleDrawerFocus(() => pinnedHeadingRef.current);
-      } else {
-        const target = pinnedHeadingRef.current;
-        if (target && target.isConnected) target.focus();
-      }
+      scheduleDrawerFocus(() => pinnedHeadingRef.current);
       announce(`Showing ${label}`);
       setPendingDetailFocus((current) =>
         current && current.nonce === pendingDetailFocus.nonce ? null : current,
@@ -750,7 +768,7 @@ export function EngagementDetailSheet({
   ]);
 
   useEffect(() => {
-    if (!evidenceVisible || selectableSelections.length <= 1) return undefined;
+    if (!evidenceVisible || (!previousSelection && !nextSelection)) return undefined;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
       if (isEditableTarget(event.target, event.isComposing)) return;
@@ -767,7 +785,7 @@ export function EngagementDetailSheet({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [evidenceVisible, inspectPinnedSelection, nextSelection, previousSelection, selectableSelections.length]);
+  }, [evidenceVisible, inspectPinnedSelection, nextSelection, previousSelection]);
 
   useEffect(() => {
     if (!focusSelectedEvidence || !evidenceVisible || detailLoading || !detail) return;
@@ -1060,13 +1078,10 @@ export function EngagementDetailSheet({
     </>
   ) : undefined;
 
-  const showPinnedPanel = evidenceShown && (
-    selections.length > 0
-    || isInvalidItem
-  );
+  const showPinnedPanel = selections.length > 0 || isInvalidItem;
   const showReviewerFeedback = access.role === "reviewer" && !locked && activeSelection && !isInvalidItem
-    && !activeSelection.withdrawnAt
-    && !(activeSelection.kind === "check" && activeSelection.redactionMissing);
+    && isReviewerInspectableSelection(activeSelection)
+    && !isTombstonedUnredactedCheck(activeSelection);
 
   const hasNotice = Boolean(
     (detailStale && detailLoadedAt)
@@ -1479,7 +1494,7 @@ export function EngagementDetailSheet({
                 const start = currentIndex >= 0 ? currentIndex + 1 : 0;
                 for (let offset = 0; offset < selectableSelections.length; offset += 1) {
                   const candidate = selectableSelections[(start + offset) % selectableSelections.length];
-                  if (!candidate) continue;
+                  if (!candidate || isTombstonedUnredactedCheck(candidate)) continue;
                   const key = selectionKey(candidate);
                   if (key === currentKey || dispositionsByTarget.has(key)) continue;
                   inspectPinnedSelection(candidate);
@@ -1516,7 +1531,7 @@ export function EngagementDetailSheet({
   );
 
   const hasTeamSection = operator || detail.reviewers.length > 0;
-  const hasEvidenceSection = evidenceShown || canAddEvidence;
+  const hasEvidenceSection = evidenceShown || canAddEvidence || isInvalidItem;
   const hasGovernanceRecords = canReadPinned
     && ((detail.internalAudits?.length ?? 0)
       + (detail.managementReviews?.length ?? 0)
@@ -1575,11 +1590,6 @@ export function EngagementDetailSheet({
   const showGovernance = activeSection === "governance" && hasGovernanceSection;
   const showFeedback = activeSection === "feedback" && hasFeedbackSection;
   const showDetails = activeSection === "details";
-  const keepPinnedEvidenceMounted = !showEvidence
-    && hasEvidenceSection
-    && requestedItem !== undefined
-    && Boolean(activeSelection || isInvalidItem)
-    && showPinnedPanel;
 
   const activeReviewerCount = detail.reviewers.filter((reviewer) => reviewer.removedAt === null).length;
   const removedReviewerCount = detail.reviewers.length - activeReviewerCount;
@@ -1630,12 +1640,42 @@ export function EngagementDetailSheet({
   ].filter((item): item is string => Boolean(item));
 
   const includedRecordParts = [...selectedEvidenceParts, ...governanceParts];
+  const accessEnded = !locked && engagement.state === "access_ended";
+  const accessScheduled = !locked && engagement.state === "access_scheduled";
+  const reviewOpen = !draft && !locked && !accessEnded && !accessScheduled;
   const openFollowUpCount = engagement.openFollowUps ?? 0;
   const flaggedCount = canReadPinned ? (detail.reviewSummary?.flagged ?? 0) : 0;
   const waitingForReviewCount = canReadPinned ? (detail.reviewSummary?.waitingForReview ?? 0) : 0;
-  const missingRedactionsCount = selections.filter(
+  const missingCheckRedactionsCount = selections.filter(
     (selection) => selection.kind === "check" && Boolean(selection.redactionMissing) && !selection.withdrawnAt,
   ).length;
+  const missingDocumentRedactionsCount = documentVersions.filter(
+    (doc) => Boolean(doc.redactionMissing) && !doc.withdrawnAt,
+  ).length;
+  const missingRedactionsCount = missingCheckRedactionsCount + missingDocumentRedactionsCount;
+  const missingRedactionsLabel = missingCheckRedactionsCount > 0 && missingDocumentRedactionsCount > 0
+    ? `${pluralCount(missingRedactionsCount, "item")} missing redacted derivative`
+    : missingCheckRedactionsCount > 0
+      ? `${pluralCount(missingCheckRedactionsCount, "check")} missing redacted derivative`
+      : `${pluralCount(missingDocumentRedactionsCount, "document")} missing redacted derivative`;
+  const missingRedactionsDetail = operator
+    ? missingCheckRedactionsCount > 0 && missingDocumentRedactionsCount === 0
+      ? "Prepare redacted derivatives before reviewers can inspect these checks."
+      : missingDocumentRedactionsCount > 0 && missingCheckRedactionsCount === 0
+        ? "Prepare redacted derivatives before reviewers can download these documents."
+        : "Prepare redacted derivatives before reviewers can access these checks and documents."
+    : "Waiting for redacted derivatives from the operator.";
+  const reviewSummaryByKind = detail.reviewSummary?.byKind ?? [];
+  const hasEvidenceWaitingForReview = reviewSummaryByKind.length > 0
+    ? reviewSummaryByKind.some((entry) => EVIDENCE_REVIEW_KINDS.has(entry.kind) && entry.waitingForReview > 0)
+    : selectedEvidenceCount > 0;
+  const waitingForReviewSection: EngagementSectionId | undefined = hasEvidenceWaitingForReview && hasEvidenceSection
+    ? "evidence"
+    : hasGovernanceSection
+      ? "governance"
+      : hasEvidenceSection
+        ? "evidence"
+        : undefined;
   const hasAnyIncludedRecords = selectedEvidenceCount > 0 || hasGovernancePinned || hasGovernanceRecords;
 
   const overviewBlockers: readonly {
@@ -1649,14 +1689,12 @@ export function EngagementDetailSheet({
       ? [{
         id: "missing-redactions",
         form: "attention" as const,
-        label: `${pluralCount(missingRedactionsCount, "check")} missing redacted derivative`,
-        detail: operator
-          ? "Prepare redacted derivatives before reviewers can inspect these checks."
-          : "Waiting for redacted derivatives from the operator.",
+        label: missingRedactionsLabel,
+        detail: missingRedactionsDetail,
         section: hasEvidenceSection ? ("evidence" as const) : undefined,
       }]
       : []),
-    ...(openFollowUpCount > 0
+    ...(!locked && !accessScheduled && openFollowUpCount > 0
       ? [{
         id: "open-follow-ups",
         form: "attention" as const,
@@ -1667,7 +1705,7 @@ export function EngagementDetailSheet({
         section: hasFeedbackSection ? ("feedback" as const) : undefined,
       }]
       : []),
-    ...(flaggedCount > 0
+    ...(!locked && !accessScheduled && flaggedCount > 0
       ? [{
         id: "flagged-items",
         form: "attention" as const,
@@ -1696,7 +1734,7 @@ export function EngagementDetailSheet({
         section: hasEvidenceSection ? ("evidence" as const) : undefined,
       }]
       : []),
-    ...(!draft && !locked && operator && activeReviewerCount === 0
+    ...(reviewOpen && operator && activeReviewerCount === 0
       ? [{
         id: "no-active-reviewers",
         form: "attention" as const,
@@ -1705,7 +1743,7 @@ export function EngagementDetailSheet({
         section: hasTeamSection ? ("team" as const) : undefined,
       }]
       : []),
-    ...(!draft && !locked && waitingForReviewCount > 0
+    ...(reviewOpen && waitingForReviewCount > 0
       ? [{
         id: "waiting-for-review",
         form: "progress" as const,
@@ -1713,14 +1751,10 @@ export function EngagementDetailSheet({
         detail: operator
           ? "Selected records without a recorded disposition yet."
           : "Records ready for your disposition.",
-        section: selectedEvidenceCount > 0 && hasEvidenceSection
-          ? ("evidence" as const)
-          : hasGovernanceSection
-            ? ("governance" as const)
-            : undefined,
+        section: waitingForReviewSection,
       }]
       : []),
-    ...(!locked && operator && pendingSignInCount > 0
+    ...(!locked && !accessEnded && !accessScheduled && operator && pendingSignInCount > 0
       ? [{
         id: "pending-sign-ins",
         form: "progress" as const,
@@ -1739,6 +1773,32 @@ export function EngagementDetailSheet({
       : []),
   ];
 
+  const lifecycleStatus = revoked ? (
+    <StatusMark
+      form="plain"
+      label="Access revoked"
+      detail="Read-only record of pinned evidence and feedback history."
+    />
+  ) : completed ? (
+    <StatusMark
+      form="done"
+      label="Engagement completed"
+      detail="All access has ended and records are read-only."
+    />
+  ) : accessEnded ? (
+    <StatusMark
+      form="plain"
+      label="Reviewer access ended"
+      detail="Extend access from the actions menu if more review is needed."
+    />
+  ) : accessScheduled ? (
+    <StatusMark
+      form="progress"
+      label="Scheduled for audit team access"
+      detail={engagement.accessStartsOn ? <>Starts <DateText value={engagement.accessStartsOn} /></> : undefined}
+    />
+  ) : undefined;
+
   const engagementNavGroups: readonly InnerNavGroup[] = [
     {
       id: "engagement",
@@ -1751,10 +1811,12 @@ export function EngagementDetailSheet({
     },
   ];
 
-  const itemNavigation = selectableSelections.length > 1 && activeSelectableIndex >= 0 ? (
+  const itemNavigation = activeSelection && !isInvalidItem && (previousSelection || nextSelection) ? (
     <InlineRow aria-label="Pinned evidence navigation">
       <Text type="supporting" color="secondary" hasTabularNumbers>
-        Item {activeSelectableIndex + 1} of {selectableSelections.length}
+        {activeSelectableIndex >= 0
+          ? `Item ${activeSelectableIndex + 1} of ${selectableSelections.length}`
+          : pluralCount(selectableSelections.length, "available item")}
       </Text>
       <IconButton
         label="Previous item"
@@ -1842,6 +1904,7 @@ export function EngagementDetailSheet({
                   </MetadataListItem>
                 )}
               </Facts>
+              {lifecycleStatus}
               {overviewBlockers.length > 0 ? (
                 <Rows aria-label="Status and blockers">
                   {overviewBlockers.map((blocker) => (
@@ -1868,37 +1931,13 @@ export function EngagementDetailSheet({
                     />
                   ))}
                 </Rows>
-              ) : revoked ? (
-                <StatusMark
-                  form="plain"
-                  label="Access revoked"
-                  detail="Read-only record of pinned evidence and feedback history."
-                />
-              ) : completed ? (
-                <StatusMark
-                  form="done"
-                  label="Engagement completed"
-                  detail="All access has ended and records are read-only."
-                />
-              ) : engagement.state === "access_ended" ? (
-                <StatusMark
-                  form="plain"
-                  label="Reviewer access ended"
-                  detail="Extend access from the actions menu if more review is needed."
-                />
-              ) : engagement.state === "access_scheduled" ? (
-                <StatusMark
-                  form="progress"
-                  label="Scheduled for audit team access"
-                  detail={engagement.accessStartsOn ? <>Starts <DateText value={engagement.accessStartsOn} /></> : undefined}
-                />
-              ) : (
+              ) : !lifecycleStatus ? (
                 <StatusMark
                   form="done"
                   label="No open blockers"
                   detail="Selected records and follow-ups are up to date."
                 />
-              )}
+              ) : null}
             </Region>
           )}
 
@@ -2061,7 +2100,7 @@ export function EngagementDetailSheet({
             </Region>
           )}
 
-          {((showEvidence && showPinnedPanel) || keepPinnedEvidenceMounted) && (
+          {showEvidence && showPinnedPanel && (
             <ContentStack>
               <PinnedEvidencePanel
                 engagementId={engagementId}
@@ -2076,17 +2115,7 @@ export function EngagementDetailSheet({
                 headerNavigation={itemNavigation}
                 headerActions={showReviewerFeedback && activeSelection ? (
                   <ReviewerFeedbackForms
-                    access={access}
-                    engagementId={engagement.id}
-                    selection={activeSelection}
-                    selectionLabel={pinnedSelectionLabel(activeSelection)}
                     onOpenMode={(mode) => openFeedbackDrawer(activeSelection, pinnedSelectionLabel(activeSelection), mode)}
-                    onCommitted={() => {
-                      refreshLedger();
-                      refreshDetail();
-                    }}
-                    onEngagementMissing={refreshDetail}
-                    onAuthFailure={onAuthFailure}
                   />
                 ) : undefined}
                 onRetry={retryEvidence}

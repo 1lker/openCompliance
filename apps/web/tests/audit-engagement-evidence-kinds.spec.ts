@@ -746,7 +746,7 @@ test("follow-up without disposition on a pinned control keeps Reviewer feedback 
   await expect(detail.getByRole("region", { name: "Reviewer feedback" })).toContainText("Confirm who signed off Q1 revocations.");
 });
 
-test("Selected evidence count excludes policies and rosters across peek and record page, and shows a non-blank empty state on a policy-only engagement", async ({ page }) => {
+test("Selected evidence count excludes policies and rosters across peek and record page", async ({ page }) => {
   const pinnedPolicyRoster: SelectedPolicyRosterSummary = {
     id: "91",
     policyId: pinnedPolicy.policyId,
@@ -872,8 +872,68 @@ test("Selected evidence count excludes policies and rosters across peek and reco
   await expect(mixedDetail.getByRole("heading", { name: "Selected evidence (2)", exact: true })).toBeVisible();
   await expect(mixedDetail.getByRole("region", { name: "Documents", exact: true })).toContainText(pinnedDoc.documentTitle);
   await expect(mixedDetail.getByRole("region", { name: "Controls (1)", exact: true })).toContainText(pinnedControl.title);
+});
 
-  // 3. Policy-only Selected evidence (0) renders a non-blank empty state linking to Policies & scope.
+test("Policy-only Selected evidence renders empty state linking to Policies & scope and recovers from invalid item deep links", async ({ page }) => {
+  const policyOnlyEngagement = {
+    id: "eng-policy-only",
+    workspaceId: operator.workspaceId,
+    title: "SOC 2 Policy Only",
+    periodFrom: "2026-01-01",
+    periodUntil: "2026-04-01",
+    asOfOn: null,
+    periodState: "ended",
+    assuranceType: "soc2_type2",
+    lifecycle: "active",
+    scopeEntries: [],
+    createdByMemberId: operator.memberId,
+    createdBy: person(operator.memberId, "Priya Shah"),
+    createdAt: "2026-01-01T09:00:00Z",
+    revokedAt: null,
+    revokedByMemberId: null,
+    state: "released",
+    releasedAt: "2026-01-02T09:00:00Z",
+    completedAt: null,
+    accessStartsOn: "2026-01-01",
+    accessEndsOn: "9999-12-31",
+    activeReviewers: 1,
+    removedReviewers: 0,
+    reviewItems: 1,
+    itemsToReview: 1,
+    openFollowUps: 0,
+    invitedByDisplayName: "Priya Shah",
+    restrictedExportClasses: [],
+  };
+
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/workspace/members*", (route) => route.fulfill({
+    json: {
+      access: operator,
+      members: [
+        memberRow(operator.memberId, "Priya Shah", "operator"),
+        memberRow(reviewer.memberId, "Daniel Okafor", "reviewer"),
+      ],
+      nextAfter: null,
+    },
+  }));
+  await page.route(/\/api\/audit-engagements\/eng-policy-only$/, (route) => route.fulfill({
+    json: {
+      access: operator,
+      engagement: policyOnlyEngagement,
+      reviewers: [reviewerRecord(reviewer.memberId, "Daniel Okafor", { lead: true })],
+      selections: [],
+      policies: [pinnedPolicy],
+      hasFeedback: false,
+    },
+  }));
+  await page.route(/\/api\/audit-engagements\/eng-policy-only\/feedback(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, entries: [], nextBefore: null },
+  }));
+  await page.route(/\/api\/audit-engagements\/eng-policy-only\/exports(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, signingConfigured: false, signingFingerprint: null, exports: [], nextAfter: null },
+  }));
+
+  // 1. Policy-only Selected evidence (0) renders a non-blank empty state linking to Policies & scope.
   await page.goto("/?view=engagements&engagement=eng-policy-only&section=evidence");
   const nav = page.getByRole("navigation", { name: "Audit engagement sections" });
   await expect(nav.getByRole("listitem").filter({ has: page.getByRole("link", { name: "Selected evidence", exact: true }) })).toContainText("0");
@@ -882,4 +942,699 @@ test("Selected evidence count excludes policies and rosters across peek and reco
   await selectedRegion.getByRole("link", { name: "Open Policies & scope", exact: true }).click();
   await expect(page).toHaveURL(/section=governance/);
   await expect(page.getByRole("region", { name: "Policies (1)" })).toContainText(pinnedPolicy.title);
+
+  // 2. Policy-only engagement opened with a stale/invalid ?item= renders recovery UI instead of a blank section.
+  await page.goto("/?view=engagements&engagement=eng-policy-only&section=evidence&item=bogus");
+  await expect(page.getByRole("heading", { name: "Selected item unavailable", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Clear item selection", exact: true }).click();
+  await expect(page).not.toHaveURL(/item=/);
+  await expect(selectedRegion.getByRole("heading", { name: "No evidence items selected", exact: true })).toBeVisible();
+});
+
+test("Reviewer journey inspects from follow-up with Back, steps with arrows and J/K, auto-advances on Accepted skipping tombstoned checks, and clears item when opening follow-ups", async ({ page }) => {
+  const check1 = {
+    kind: "check" as const,
+    checkId: "check-1",
+    evidenceRevisionDigest: digestA,
+    title: "Change approval #1",
+    withdrawnAt: null,
+  };
+  const check2Tombstoned = {
+    kind: "check" as const,
+    checkId: "check-2",
+    evidenceRevisionDigest: digestB,
+    title: "Tombstoned change approval #2",
+    tombstonedAt: "2026-03-01T00:00:00Z",
+    redacted: false,
+    withdrawnAt: null,
+  };
+  const check3 = {
+    kind: "check" as const,
+    checkId: "check-3",
+    evidenceRevisionDigest: digestC,
+    title: "Change approval #3",
+    withdrawnAt: null,
+  };
+  const check4 = {
+    kind: "check" as const,
+    checkId: "check-4",
+    evidenceRevisionDigest: digestD,
+    title: "Change approval #4",
+    withdrawnAt: null,
+  };
+
+  function makeCheckPayload(id: string, title: string, digest: string) {
+    return {
+      access: reviewer,
+      evidenceRevisionDigest: digest,
+      captureDigest: digest,
+      evidence: {
+        id,
+        title,
+        description: `Description for ${title}.`,
+        repository: "northwind/payments-api",
+        checkedAt: "2026-02-01T10:00:00Z",
+        status: "passed",
+        rule: "Pull requests require independent review before merge.",
+        observations: [
+          {
+            id: `${id}-obs-1`,
+            label: "Approval verified",
+            detail: "Independent reviewer approved PR before merge.",
+            recordedAt: "2026-02-01T10:00:00Z",
+            source: "github",
+          },
+        ],
+      },
+      exception: null,
+      coveredBy: null,
+    };
+  }
+
+  const checkPayloads = new Map([
+    ["check-1", makeCheckPayload("check-1", check1.title, digestA)],
+    ["check-3", makeCheckPayload("check-3", check3.title, digestC)],
+    ["check-4", makeCheckPayload("check-4", check4.title, digestD)],
+  ]);
+
+  const checkFollowUp: AuditFeedbackEvent = {
+    id: "101",
+    kind: "follow_up",
+    selection: { kind: "check", checkId: check1.checkId, evidenceRevisionDigest: check1.evidenceRevisionDigest },
+    followUpId: null,
+    disposition: null,
+    message: "Please confirm branch protection was active on release day.",
+    authorMemberId: reviewer.memberId,
+    author: person(reviewer.memberId, "Daniel Okafor"),
+    authorRole: "reviewer",
+    recordedAt: "2026-02-05T10:00:00Z",
+  };
+  const controlFollowUp: AuditFeedbackEvent = {
+    id: "102",
+    kind: "follow_up",
+    selection: { kind: "control", controlId: pinnedControl.controlId, revision: pinnedControl.revision },
+    followUpId: null,
+    disposition: null,
+    message: "Confirm who signed off quarterly access recertification.",
+    authorMemberId: reviewer.memberId,
+    author: person(reviewer.memberId, "Daniel Okafor"),
+    authorRole: "reviewer",
+    recordedAt: "2026-02-05T11:00:00Z",
+  };
+
+  const feedbackEntries: AuditFeedbackEvent[] = [controlFollowUp, checkFollowUp];
+  const postedDispositions: Array<{ checkId?: string; disposition?: string }> = [];
+
+  const engagement = {
+    id: "eng-reviewer-journey",
+    workspaceId: reviewer.workspaceId,
+    title: "SOC 2 Reviewer Journey",
+    periodFrom: "2026-01-01",
+    periodUntil: "2026-04-01",
+    asOfOn: null,
+    periodState: "ended",
+    assuranceType: "soc2_type2",
+    lifecycle: "active",
+    scopeEntries: [],
+    createdByMemberId: operator.memberId,
+    createdBy: person(operator.memberId, "Priya Shah"),
+    createdAt: "2026-01-01T09:00:00Z",
+    revokedAt: null,
+    revokedByMemberId: null,
+    state: "in_review",
+    releasedAt: "2026-01-02T09:00:00Z",
+    completedAt: null,
+    accessStartsOn: "2026-01-01",
+    accessEndsOn: "9999-12-31",
+    activeReviewers: 1,
+    removedReviewers: 0,
+    reviewItems: 5,
+    itemsToReview: 4,
+    openFollowUps: 2,
+    invitedByDisplayName: "Priya Shah",
+    restrictedExportClasses: [],
+  };
+
+  await page.route("**/api/session", (route) => route.fulfill({ json: reviewer }));
+  await page.route("**/api/workspace/members*", (route) => route.fulfill({
+    json: {
+      access: reviewer,
+      members: [
+        memberRow(operator.memberId, "Priya Shah", "operator"),
+        memberRow(reviewer.memberId, "Daniel Okafor", "reviewer"),
+      ],
+      nextAfter: null,
+    },
+  }));
+  await page.route(/\/api\/audit-engagements\/eng-reviewer-journey$/, (route) => route.fulfill({
+    json: {
+      access: reviewer,
+      engagement,
+      reviewers: [reviewerRecord(reviewer.memberId, "Daniel Okafor", { lead: true })],
+      selections: [check1, check2Tombstoned, check3, check4],
+      controls: [pinnedControl],
+      hasFeedback: true,
+    },
+  }));
+  await page.route(/\/api\/audit-engagements\/eng-reviewer-journey\/checks\/([^/]+)\/revisions\/.+/, (route) => {
+    const match = route.request().url().match(/\/checks\/([^/]+)\/revisions\//);
+    const payload = match?.[1] ? checkPayloads.get(match[1]) : undefined;
+    if (!payload) return route.fulfill({ status: 404, json: { error: "not_found" } });
+    return route.fulfill({ json: payload });
+  });
+  await page.route(/\/api\/audit-engagements\/eng-reviewer-journey\/feedback\/(101|102)(?:\?|$)/, (route) => {
+    const isCtrl = route.request().url().includes("/feedback/102");
+    return route.fulfill({
+      json: {
+        access: reviewer,
+        followUp: isCtrl ? controlFollowUp : checkFollowUp,
+        resolved: false,
+        entries: [],
+        nextBefore: null,
+      },
+    });
+  });
+  await page.route(/\/api\/audit-engagements\/eng-reviewer-journey\/feedback(?:\?|$)/, async (route) => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({ json: { access: reviewer, entries: feedbackEntries, nextBefore: null } });
+    }
+    const body = route.request().postDataJSON() as {
+      action: "disposition" | "follow_up";
+      selection: AuditFeedbackEvent["selection"];
+      disposition?: AuditFeedbackEvent["disposition"];
+      rationale?: string;
+      prompt?: string;
+    };
+    const nextEvent: AuditFeedbackEvent = {
+      id: String(200 + feedbackEntries.length),
+      kind: body.action,
+      selection: body.selection,
+      followUpId: null,
+      disposition: body.disposition ?? null,
+      message: body.rationale ?? body.prompt ?? null,
+      authorMemberId: reviewer.memberId,
+      author: person(reviewer.memberId, "Daniel Okafor"),
+      authorRole: "reviewer",
+      recordedAt: "2026-02-06T12:00:00Z",
+    };
+    if (body.action === "disposition") {
+      postedDispositions.push({
+        checkId: body.selection.kind === "check" ? body.selection.checkId : undefined,
+        disposition: body.disposition ?? undefined,
+      });
+    }
+    feedbackEntries.unshift(nextEvent);
+    return route.fulfill({ status: 201, json: nextEvent });
+  });
+
+  // 1. Inspect from Follow-up thread clears followUp=, unmounts the thread, focuses #pinned-check-heading, and Back restores it.
+  await page.goto("/?view=engagements&engagement=eng-reviewer-journey&section=feedback&followUp=101");
+  await expect(page.getByRole("heading", { name: "Follow-up thread", exact: true })).toBeVisible();
+  await expect(page.locator("#pinned-check-heading")).toHaveCount(0);
+
+  await page.getByRole("button", { name: `Inspect ${check1.title}`, exact: true }).click();
+  await expect(page).toHaveURL(/section=evidence/);
+  await expect(page).toHaveURL(/check=check-1/);
+  await expect(page).not.toHaveURL(/followUp=/);
+  await expect(page.getByRole("heading", { name: "Follow-up thread", exact: true })).toHaveCount(0);
+  await expect(page.locator("#pinned-check-heading")).toHaveText(check1.title);
+  await expect(page.locator("#pinned-check-heading")).toBeFocused();
+
+  await page.goBack();
+  await expect(page).toHaveURL(/followUp=101/);
+  await expect(page.getByRole("heading", { name: "Follow-up thread", exact: true })).toBeVisible();
+  await expect(page.locator("#pinned-check-heading")).toHaveCount(0);
+
+  // 2. Opening a follow-up thread from a pinned control while item= is set clears item= and does not keep PinnedEvidencePanel mounted.
+  await page.getByRole("button", { name: `Inspect ${check1.title}`, exact: true }).click();
+  await expect(page.locator("#pinned-check-heading")).toHaveText(check1.title);
+  await page.getByRole("button", { name: "Inspect Quarterly Access Review, revision 1", exact: true }).click();
+  const controlDrawer = page.getByRole("dialog", { name: pinnedControl.title });
+  await controlDrawer.getByRole("button", { name: "Open thread", exact: true }).click();
+  await expect(page).toHaveURL(/section=feedback/);
+  await expect(page).toHaveURL(/followUp=102/);
+  await expect(page).not.toHaveURL(/item=/);
+  await expect(page.getByRole("heading", { name: "Follow-up thread", exact: true })).toBeVisible();
+  await expect(page.locator("#pinned-check-heading")).toHaveCount(0);
+
+  // Direct deep link carrying both item= and followUp= keeps PinnedEvidencePanel unmounted on Reviewer feedback.
+  await page.goto(`/?view=engagements&engagement=eng-reviewer-journey&item=check&check=check-1&revision=${digestA}&followUp=101`);
+  await expect(page.getByRole("heading", { name: "Follow-up thread", exact: true })).toBeVisible();
+  await expect(page.locator("#pinned-check-heading")).toHaveCount(0);
+
+  // 3. Stepping via Previous/Next buttons and J/K moves focus to each item heading.
+  await page.getByRole("button", { name: `Inspect ${check1.title}`, exact: true }).click();
+  await expect(page.locator("#pinned-check-heading")).toHaveText(check1.title);
+  await expect(page.locator("#pinned-check-heading")).toBeFocused();
+  const navRow = page.getByLabel("Pinned evidence navigation", { exact: true });
+  await expect(navRow).toContainText("Item 1 of 4");
+
+  await navRow.getByRole("button", { name: "Next item", exact: true }).click();
+  await expect(navRow).toContainText("Item 2 of 4");
+  await expect(page.locator("#pinned-tombstoned-heading")).toHaveText(check2Tombstoned.title);
+  await expect(page.locator("#pinned-tombstoned-heading")).toBeFocused();
+
+  await navRow.getByRole("button", { name: "Previous item", exact: true }).click();
+  await expect(navRow).toContainText("Item 1 of 4");
+  await expect(page.locator("#pinned-check-heading")).toHaveText(check1.title);
+  await expect(page.locator("#pinned-check-heading")).toBeFocused();
+
+  await page.keyboard.press("j");
+  await expect(page.locator("#pinned-tombstoned-heading")).toBeFocused();
+  await page.keyboard.press("j");
+  await expect(navRow).toContainText("Item 3 of 4");
+  await expect(page.locator("#pinned-check-heading")).toHaveText(check3.title);
+  await expect(page.locator("#pinned-check-heading")).toBeFocused();
+
+  await page.keyboard.press("k");
+  await expect(page.locator("#pinned-tombstoned-heading")).toBeFocused();
+  await page.keyboard.press("k");
+  await expect(navRow).toContainText("Item 1 of 4");
+  await expect(page.locator("#pinned-check-heading")).toHaveText(check1.title);
+  await expect(page.locator("#pinned-check-heading")).toBeFocused();
+
+  // 4. Accepted auto-advances past tombstoned check-2 to check-3 and focuses #pinned-check-heading after FormDrawer finishes closing.
+  await page.getByRole("button", { name: "Record disposition", exact: true }).click();
+  const dispDrawer = page.getByRole("dialog", { name: "Record disposition", exact: true });
+  await expect(dispDrawer).toBeVisible();
+  await dispDrawer.getByLabel("Disposition rationale").fill("Verified approval record.");
+  await dispDrawer.getByRole("button", { name: "Record disposition", exact: true }).click();
+  await expect(dispDrawer).toHaveCount(0);
+  await expect(page).toHaveURL(/check=check-3/);
+  await expect(navRow).toContainText("Item 3 of 4");
+  await expect(page.locator("#pinned-check-heading")).toHaveText(check3.title);
+  await expect(page.locator("#pinned-check-heading")).toBeFocused();
+
+  // 5. Follow-up requested stays on check-3 instead of auto-advancing.
+  await page.getByRole("button", { name: "Record disposition", exact: true }).click();
+  await expect(dispDrawer).toBeVisible();
+  await dispDrawer.getByRole("radio", { name: "Follow-up requested", exact: true }).check();
+  await dispDrawer.getByLabel("Disposition rationale").fill("Need deployment ticket link.");
+  await dispDrawer.getByRole("button", { name: "Record disposition", exact: true }).click();
+  await expect(dispDrawer).toHaveCount(0);
+  await expect(page).toHaveURL(/check=check-3/);
+  await expect(page.locator("#pinned-check-heading")).toHaveText(check3.title);
+
+  // 6. Exception noted stays on check-4 instead of auto-advancing.
+  await page.keyboard.press("j");
+  await expect(page).toHaveURL(/check=check-4/);
+  await expect(page.locator("#pinned-check-heading")).toHaveText(check4.title);
+  await expect(page.locator("#pinned-check-heading")).toBeFocused();
+  await page.getByRole("button", { name: "Record disposition", exact: true }).click();
+  await expect(dispDrawer).toBeVisible();
+  await dispDrawer.getByRole("radio", { name: "Exception noted", exact: true }).check();
+  await dispDrawer.getByLabel("Disposition rationale").fill("Emergency hotfix bypass documented.");
+  await dispDrawer.getByRole("button", { name: "Record disposition", exact: true }).click();
+  await expect(dispDrawer).toHaveCount(0);
+  await expect(page).toHaveURL(/check=check-4/);
+  await expect(page.locator("#pinned-check-heading")).toHaveText(check4.title);
+
+  expect(postedDispositions).toEqual([
+    { checkId: "check-1", disposition: "accepted" },
+    { checkId: "check-3", disposition: "follow_up_requested" },
+    { checkId: "check-4", disposition: "exception_noted" },
+  ]);
+});
+
+test("Overview keeps lifecycle states authoritative, counts missing document redactions, routes governance-only waiting items to Policies & scope, and surfaces signing probe auth errors", async ({ page }) => {
+  const baseEngagement = {
+    workspaceId: operator.workspaceId,
+    periodFrom: "2026-01-01",
+    periodUntil: "2026-04-01",
+    asOfOn: null,
+    periodState: "ended",
+    assuranceType: "soc2_type2",
+    lifecycle: "active",
+    scopeEntries: [],
+    createdByMemberId: operator.memberId,
+    createdBy: person(operator.memberId, "Priya Shah"),
+    createdAt: "2026-01-01T09:00:00Z",
+    revokedAt: null,
+    revokedByMemberId: null,
+    releasedAt: "2026-01-02T09:00:00Z",
+    completedAt: null,
+    accessStartsOn: "2026-01-01",
+    accessEndsOn: "9999-12-31",
+    activeReviewers: 1,
+    removedReviewers: 0,
+    reviewItems: 2,
+    itemsToReview: 1,
+    openFollowUps: 0,
+    invitedByDisplayName: "Priya Shah",
+    restrictedExportClasses: [],
+  };
+
+  const docMissingRedaction: SelectedDocumentVersion = {
+    ...pinnedDoc,
+    redactionMissing: true,
+    redacted: false,
+  };
+
+  const detailById: Record<string, Record<string, unknown>> = {
+    "eng-completed": {
+      access: operator,
+      engagement: {
+        ...baseEngagement,
+        id: "eng-completed",
+        title: "Completed Audit",
+        state: "completed",
+        completedAt: "2026-04-02T09:00:00Z",
+        openFollowUps: 1,
+      },
+      reviewers: [reviewerRecord(reviewer.memberId, "Daniel Okafor", { lead: true, signedIn: true })],
+      selections: [],
+      policies: [pinnedPolicy],
+      hasFeedback: true,
+      reviewSummary: {
+        accepted: 0,
+        waitingForReview: 1,
+        flagged: 1,
+        notProvided: 0,
+        byKind: [{ kind: "policy", total: 2, accepted: 0, waitingForReview: 1, flagged: 1, notProvided: 0 }],
+      },
+    },
+    "eng-revoked": {
+      access: operator,
+      engagement: {
+        ...baseEngagement,
+        id: "eng-revoked",
+        title: "Revoked Audit",
+        state: "released",
+        revokedAt: "2026-03-15T09:00:00Z",
+        revokedByMemberId: operator.memberId,
+        openFollowUps: 1,
+      },
+      reviewers: [reviewerRecord(reviewer.memberId, "Daniel Okafor", { lead: true, signedIn: true })],
+      selections: [],
+      policies: [pinnedPolicy],
+      hasFeedback: true,
+      reviewSummary: {
+        accepted: 0,
+        waitingForReview: 1,
+        flagged: 1,
+        notProvided: 0,
+        byKind: [{ kind: "policy", total: 2, accepted: 0, waitingForReview: 1, flagged: 1, notProvided: 0 }],
+      },
+    },
+    "eng-scheduled": {
+      access: operator,
+      engagement: {
+        ...baseEngagement,
+        id: "eng-scheduled",
+        title: "Scheduled Audit",
+        state: "access_scheduled",
+        accessStartsOn: "2027-01-15",
+      },
+      reviewers: [reviewerRecord(reviewer.memberId, "Daniel Okafor", { lead: true, signedIn: false })],
+      selections: [],
+      policies: [pinnedPolicy],
+      hasFeedback: false,
+      reviewSummary: {
+        accepted: 0,
+        waitingForReview: 2,
+        flagged: 0,
+        notProvided: 0,
+        byKind: [{ kind: "policy", total: 2, accepted: 0, waitingForReview: 2, flagged: 0, notProvided: 0 }],
+      },
+    },
+    "eng-ended": {
+      access: operator,
+      engagement: {
+        ...baseEngagement,
+        id: "eng-ended",
+        title: "Access Ended Audit",
+        state: "access_ended",
+        accessEndsOn: "2026-03-01",
+      },
+      reviewers: [reviewerRecord(reviewer.memberId, "Daniel Okafor", { lead: true, signedIn: false })],
+      selections: [],
+      policies: [pinnedPolicy],
+      hasFeedback: false,
+      reviewSummary: {
+        accepted: 0,
+        waitingForReview: 2,
+        flagged: 0,
+        notProvided: 0,
+        byKind: [{ kind: "policy", total: 2, accepted: 0, waitingForReview: 2, flagged: 0, notProvided: 0 }],
+      },
+    },
+    "eng-draft-doc-redaction": {
+      access: operator,
+      engagement: {
+        ...baseEngagement,
+        id: "eng-draft-doc-redaction",
+        title: "Draft Redaction Audit",
+        state: "draft",
+        releasedAt: null,
+        restrictedExportClasses: ["document_versions"],
+      },
+      reviewers: [reviewerRecord(reviewer.memberId, "Daniel Okafor", { lead: true, signedIn: true })],
+      selections: [],
+      documentVersions: [docMissingRedaction],
+      hasFeedback: false,
+    },
+    "eng-gov-waiting": {
+      access: operator,
+      engagement: {
+        ...baseEngagement,
+        id: "eng-gov-waiting",
+        title: "Governance Waiting Audit",
+        state: "in_review",
+      },
+      reviewers: [reviewerRecord(reviewer.memberId, "Daniel Okafor", { lead: true, signedIn: true })],
+      selections: [{ kind: "check", checkId: "check-1", evidenceRevisionDigest: digestA, title: "Approved Check", withdrawnAt: null }],
+      policies: [pinnedPolicy],
+      hasFeedback: true,
+      reviewSummary: {
+        accepted: 1,
+        waitingForReview: 1,
+        flagged: 0,
+        notProvided: 0,
+        byKind: [
+          { kind: "check", total: 1, accepted: 1, waitingForReview: 0, flagged: 0, notProvided: 0 },
+          { kind: "policy", total: 1, accepted: 0, waitingForReview: 1, flagged: 0, notProvided: 0 },
+        ],
+      },
+    },
+  };
+
+  let sessionReads = 0;
+  let rejectExportsAuth: (() => void) | null = null;
+  let exportsReady: Promise<void> | null = null;
+  let failExportsAuthForId: string | null = null;
+
+  await page.route("**/api/session", (route) => {
+    sessionReads += 1;
+    return route.fulfill({ json: operator });
+  });
+  await page.route("**/api/workspace/members*", (route) => route.fulfill({
+    json: {
+      access: operator,
+      members: [
+        memberRow(operator.memberId, "Priya Shah", "operator"),
+        memberRow(reviewer.memberId, "Daniel Okafor", "reviewer"),
+      ],
+      nextAfter: null,
+    },
+  }));
+  await page.route(/\/api\/audit-engagements\/([^/?]+)$/, (route) => {
+    const id = route.request().url().split("/").pop() ?? "";
+    const payload = detailById[id];
+    if (!payload) return route.fulfill({ status: 404, json: { error: "not_found" } });
+    return route.fulfill({ json: payload });
+  });
+  await page.route(/\/api\/audit-engagements\/[^/]+\/feedback(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, entries: [], nextBefore: null },
+  }));
+  await page.route(/\/api\/audit-engagements\/([^/]+)\/exports(?:\?|$)/, async (route) => {
+    const match = route.request().url().match(/\/api\/audit-engagements\/([^/]+)\/exports/);
+    if (match?.[1] && match[1] === failExportsAuthForId) {
+      failExportsAuthForId = null;
+      if (exportsReady) await exportsReady;
+      return route.fulfill({ status: 401, json: { error: "unauthorized" } });
+    }
+    return route.fulfill({
+      json: { access: operator, signingConfigured: false, signingFingerprint: null, exports: [], nextAfter: null },
+    });
+  });
+
+  const overview = page.getByRole("region", { name: "Overview", exact: true });
+
+  // 1. Completed engagement keeps "Engagement completed" authoritative with no active blockers.
+  await page.goto("/?view=engagements&engagement=eng-completed");
+  await expect(overview).toContainText("Engagement completed");
+  await expect(overview.getByRole("list", { name: "Status and blockers" })).toHaveCount(0);
+
+  // 2. Revoked engagement keeps "Access revoked" authoritative with no active blockers.
+  await page.goto("/?view=engagements&engagement=eng-revoked");
+  await expect(overview).toContainText("Access revoked");
+  await expect(overview.getByRole("list", { name: "Status and blockers" })).toHaveCount(0);
+
+  // 3. Scheduled engagement shows "Scheduled for audit team access" without waiting/sign-in blockers.
+  await page.goto("/?view=engagements&engagement=eng-scheduled");
+  await expect(overview).toContainText("Scheduled for audit team access");
+  await expect(overview).not.toContainText("waiting for review");
+  await expect(overview).not.toContainText("not yet signed in");
+
+  // 4. Access-ended engagement shows "Reviewer access ended" without waiting/sign-in blockers.
+  await page.goto("/?view=engagements&engagement=eng-ended");
+  await expect(overview).toContainText("Reviewer access ended");
+  await expect(overview).not.toContainText("waiting for review");
+  await expect(overview).not.toContainText("not yet signed in");
+
+  // 5. Draft engagement with a document version missing redaction blocks readiness and links to Selected evidence.
+  await page.goto("/?view=engagements&engagement=eng-draft-doc-redaction");
+  await expect(overview).not.toContainText("Ready to release");
+  await overview.getByRole("link", { name: "1 document missing redacted derivative", exact: true }).click();
+  await expect(page).toHaveURL(/section=evidence/);
+
+  // 6. Governance-only waiting items link to Policies & scope rather than Selected evidence.
+  await page.goto("/?view=engagements&engagement=eng-gov-waiting");
+  await overview.getByRole("link", { name: "1 item waiting for review", exact: true }).click();
+  await expect(page).toHaveURL(/section=governance/);
+
+  // 7. A 401 from the background signing-status probe triggers session revalidation.
+  exportsReady = new Promise<void>((resolve) => {
+    rejectExportsAuth = resolve;
+  });
+  failExportsAuthForId = "eng-completed";
+  await page.goto("/?view=engagements&engagement=eng-completed");
+  await expect(overview).toContainText("Engagement completed");
+  const readsAfterBoot = sessionReads;
+  rejectExportsAuth?.();
+  await expect.poll(() => sessionReads).toBeGreaterThan(readsAfterBoot);
+});
+
+test("Reviewer defaults to first inspectable pinned selection and keeps stepping reachable from withdrawn deep links", async ({ page }) => {
+  const withdrawnCheck = {
+    kind: "check" as const,
+    checkId: "check-withdrawn",
+    evidenceRevisionDigest: digestA,
+    title: "[Withdrawn]",
+    withdrawnAt: "2026-02-01T10:00:00Z",
+    withdrawnByMemberId: operator.memberId,
+    withdrawnByName: "Priya Shah",
+    withdrawnReason: "Superseded sample.",
+  };
+  const restrictedCheck = {
+    kind: "check" as const,
+    checkId: "check-restricted",
+    evidenceRevisionDigest: digestB,
+    title: "[Redacted]",
+    redactionMissing: true,
+    withdrawnAt: null,
+  };
+  const activeCheck1 = {
+    kind: "check" as const,
+    checkId: "check-active-1",
+    evidenceRevisionDigest: digestC,
+    title: "Active check #1",
+    withdrawnAt: null,
+  };
+  const activeCheck2 = {
+    kind: "check" as const,
+    checkId: "check-active-2",
+    evidenceRevisionDigest: digestD,
+    title: "Active check #2",
+    withdrawnAt: null,
+  };
+
+  function makeCheckResponse(id: string, title: string, digest: string) {
+    return {
+      access: reviewer,
+      evidenceRevisionDigest: digest,
+      captureDigest: digest,
+      evidence: {
+        id,
+        title,
+        description: `Evidence for ${title}.`,
+        repository: "northwind/payments-api",
+        checkedAt: "2026-02-02T10:00:00Z",
+        status: "passed",
+        rule: "Pull requests require independent approval.",
+        observations: [],
+      },
+      exception: null,
+      coveredBy: null,
+    };
+  }
+
+  const engagement = {
+    id: "eng-withdrawn-first",
+    workspaceId: reviewer.workspaceId,
+    title: "Withdrawn First Audit",
+    periodFrom: "2026-01-01",
+    periodUntil: "2026-04-01",
+    asOfOn: null,
+    periodState: "ended",
+    assuranceType: "soc2_type2",
+    lifecycle: "active",
+    scopeEntries: [],
+    createdByMemberId: operator.memberId,
+    createdBy: person(operator.memberId, "Priya Shah"),
+    createdAt: "2026-01-01T09:00:00Z",
+    revokedAt: null,
+    revokedByMemberId: null,
+    state: "released",
+    releasedAt: "2026-01-02T09:00:00Z",
+    completedAt: null,
+    accessStartsOn: "2026-01-01",
+    accessEndsOn: "9999-12-31",
+    activeReviewers: 1,
+    removedReviewers: 0,
+    reviewItems: 4,
+    itemsToReview: 2,
+    openFollowUps: 0,
+    invitedByDisplayName: "Priya Shah",
+    restrictedExportClasses: ["check_receipts"],
+  };
+
+  await page.route("**/api/session", (route) => route.fulfill({ json: reviewer }));
+  await page.route("**/api/workspace/members*", (route) => route.fulfill({
+    json: {
+      access: reviewer,
+      members: [
+        memberRow(operator.memberId, "Priya Shah", "operator"),
+        memberRow(reviewer.memberId, "Daniel Okafor", "reviewer"),
+      ],
+      nextAfter: null,
+    },
+  }));
+  await page.route(/\/api\/audit-engagements\/eng-withdrawn-first$/, (route) => route.fulfill({
+    json: {
+      access: reviewer,
+      engagement,
+      reviewers: [reviewerRecord(reviewer.memberId, "Daniel Okafor", { lead: true })],
+      selections: [withdrawnCheck, restrictedCheck, activeCheck1, activeCheck2],
+      hasFeedback: false,
+    },
+  }));
+  await page.route(/\/api\/audit-engagements\/eng-withdrawn-first\/checks\/check-active-1\/revisions\/.+/, (route) =>
+    route.fulfill({ json: makeCheckResponse("check-active-1", activeCheck1.title, digestC) }),
+  );
+  await page.route(/\/api\/audit-engagements\/eng-withdrawn-first\/checks\/check-active-2\/revisions\/.+/, (route) =>
+    route.fulfill({ json: makeCheckResponse("check-active-2", activeCheck2.title, digestD) }),
+  );
+  await page.route(/\/api\/audit-engagements\/eng-withdrawn-first\/feedback(?:\?|$)/, (route) => route.fulfill({
+    json: { access: reviewer, entries: [], nextBefore: null },
+  }));
+
+  // 1. Opening Selected evidence without ?item= skips withdrawn and redaction-missing checks and enables stepping.
+  await page.goto("/?view=engagements&engagement=eng-withdrawn-first&section=evidence");
+  await expect(page.locator("#pinned-check-heading")).toHaveText(activeCheck1.title);
+  const navRow = page.getByLabel("Pinned evidence navigation", { exact: true });
+  await expect(navRow).toContainText("Item 1 of 2");
+  await page.keyboard.press("j");
+  await expect(navRow).toContainText("Item 2 of 2");
+  await expect(page.locator("#pinned-check-heading")).toHaveText(activeCheck2.title);
+  await expect(page.locator("#pinned-check-heading")).toBeFocused();
+
+  // 2. Deep-linking directly to the withdrawn item keeps stepping into the inspectable list reachable.
+  await page.goto(`/?view=engagements&engagement=eng-withdrawn-first&section=evidence&item=check&check=check-withdrawn&revision=${digestA}`);
+  await expect(page.locator("#pinned-withdrawn-heading")).toBeVisible();
+  await expect(navRow.getByRole("button", { name: "Next item", exact: true })).toBeEnabled();
+  await navRow.getByRole("button", { name: "Next item", exact: true }).click();
+  await expect(navRow).toContainText("Item 1 of 2");
+  await expect(page.locator("#pinned-check-heading")).toHaveText(activeCheck1.title);
+  await expect(page.locator("#pinned-check-heading")).toBeFocused();
 });

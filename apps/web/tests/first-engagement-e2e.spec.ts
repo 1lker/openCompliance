@@ -640,7 +640,7 @@ test(
       // 8b. Audit -> invite the auditor to the engagement; every stage except Systems is now done.
       await clickStageAction(page, "Audit", /\/audits\/engagements$/);
       await openRecord(page, engagementTitle);
-      if ((page.viewportSize()?.width ?? 1440) >= 960) {
+      if ((page.viewportSize()?.width ?? 1440) >= 1024) {
         await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: "Audit team", exact: true }).click();
       } else {
         await chooseSectionPicker(page, "Audit engagement sections", "Audit team");

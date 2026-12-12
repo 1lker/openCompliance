@@ -185,7 +185,6 @@ export default function AuditEngagements({
             buildEngagementsSearch({
               engagementId: recordEngagementId,
               section: "feedback",
-              item: requestedItem === "invalid" ? undefined : requestedItem,
               followUpId,
             }),
             { settled: true },

@@ -139,18 +139,26 @@ export function EngagementPeek({
   const draft = Boolean(engagement && engagement.state === "draft" && !engagement.revokedAt);
 
   useEffect(() => {
-    if (!detailLoaded || access.role !== "operator" || draft) return undefined;
+    if (!detailLoaded || access.role !== "operator" || draft) {
+      setSigningConfigured(false);
+      return undefined;
+    }
     const controller = new AbortController();
     void loadHandoffExports(peekId, withRequestTimeout(controller.signal)).then(
       (history) => {
         if (!controller.signal.aborted) setSigningConfigured(history.signingConfigured);
       },
-      () => {
+      (failure: unknown) => {
+        if (controller.signal.aborted) return;
+        if (isAuthError(failure)) {
+          onAuthFailure(failure);
+          return;
+        }
         // Leave Export handoff secondary if signing status cannot be read; HandoffExportPanel handles failures on open.
       },
     );
     return () => controller.abort();
-  }, [access.memberId, access.role, access.workspaceId, detailLoaded, draft, peekId]);
+  }, [access.memberId, access.role, access.workspaceId, detailLoaded, draft, onAuthFailure, peekId]);
 
   const fullRecordHref = engagementHref({ engagementId: peekId });
   function openSection(section?: EngagementSectionId) {

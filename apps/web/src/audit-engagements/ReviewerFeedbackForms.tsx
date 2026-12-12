@@ -13,7 +13,6 @@ import { invalidateIso27001ReadinessForEngagement } from "./queries";
 import { recordAuditEngagementFeedback } from "./transport";
 import {
   EngagementApiError,
-  type AuditSelection,
   type DispositionSelection,
   type RecordedDisposition,
 } from "./types";
@@ -361,73 +360,22 @@ export function ReviewerFeedbackActions({
 }
 
 export function ReviewerFeedbackForms({
-  access,
-  engagementId,
-  selection,
-  selectionLabel,
-  closeSignal,
-  onOpenDrawer,
   onOpenMode,
-  onCommitted,
-  onEngagementMissing,
-  onAuthFailure,
 }: {
-  access: WorkspaceAccess;
-  engagementId: string;
-  selection: AuditSelection;
-  selectionLabel?: string;
-  closeSignal?: number;
-  onOpenDrawer?: () => void;
-  onOpenMode?: (mode: Exclude<FeedbackDrawerKind, null>) => void;
-  onCommitted: (kind?: Exclude<FeedbackDrawerKind, null>, disposition?: RecordedDisposition) => void;
-  onEngagementMissing: () => void;
-  onAuthFailure: (error?: ApiError) => void;
+  onOpenMode: (mode: Exclude<FeedbackDrawerKind, null>) => void;
 }) {
-  const [activeDrawer, setActiveDrawer] = useState<FeedbackDrawerKind>(null);
-  const item = feedbackSelectionKey(selection);
-
-  useEffect(() => {
-    setActiveDrawer(null);
-  }, [engagementId, item]);
-
-  useEffect(() => {
-    if (closeSignal) setActiveDrawer(null);
-  }, [closeSignal]);
-
-  function openDrawer(kind: Exclude<FeedbackDrawerKind, null>) {
-    if (onOpenMode) {
-      onOpenMode(kind);
-      return;
-    }
-    onOpenDrawer?.();
-    setActiveDrawer(kind);
-  }
-
   return (
     <>
       <Button
         label="Record disposition"
         variant="primary"
-        onClick={() => openDrawer("disposition")}
+        onClick={() => onOpenMode("disposition")}
       />
       <Button
         label="Open follow-up"
         variant="secondary"
-        onClick={() => openDrawer("follow_up")}
+        onClick={() => onOpenMode("follow_up")}
       />
-      {!onOpenMode && (
-        <ReviewerFeedbackDrawers
-          access={access}
-          engagementId={engagementId}
-          selection={selection}
-          selectionLabel={selectionLabel}
-          activeDrawer={activeDrawer}
-          onClose={() => setActiveDrawer(null)}
-          onCommitted={onCommitted}
-          onEngagementMissing={onEngagementMissing}
-          onAuthFailure={onAuthFailure}
-        />
-      )}
     </>
   );
 }

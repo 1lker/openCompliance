@@ -461,6 +461,16 @@ export function selectionMatches(a: AuditSelection, b: AuditSelection): boolean 
   return selectionKey(a) === selectionKey(b);
 }
 
+/** True when a reviewer can inspect a pinned check or external report (not withdrawn or awaiting redaction). */
+export function isReviewerInspectableSelection(selection: PinnedSelection): boolean {
+  return !selection.withdrawnAt && !(selection.kind === "check" && Boolean(selection.redactionMissing));
+}
+
+/** True when a pinned check's original receipt was tombstoned under retention with no redacted derivative. */
+export function isTombstonedUnredactedCheck(selection: PinnedSelection): boolean {
+  return selection.kind === "check" && Boolean(selection.tombstonedAt) && !selection.redacted;
+}
+
 function compareStrings(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
