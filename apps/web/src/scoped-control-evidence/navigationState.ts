@@ -1,4 +1,3 @@
-import type { MouseEvent } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
 import { sameMemberScope } from "../shared/access";
@@ -53,7 +52,9 @@ function decodeSnapshot(value: unknown): ScopedDrillDownSnapshot | undefined {
   };
 }
 
-function isPlainActivation(event: MouseEvent): boolean {
+export type Click = Pick<globalThis.MouseEvent, "defaultPrevented" | "button" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey">;
+
+function isPlainActivation(event: Click): boolean {
   return (
     !event.defaultPrevented
     && event.button === 0
@@ -76,7 +77,7 @@ export function clearScopedDrillDownState(): void {
 
 /** Records actor-bound drill-down return state on the current Overview history entry before navigation. */
 export function recordScopedDrillDown(
-  event: MouseEvent,
+  event: Click,
   access: WorkspaceAccess,
   snapshot: Omit<ScopedDrillDownSnapshot, "workspaceId" | "memberId" | "role">,
 ): void {

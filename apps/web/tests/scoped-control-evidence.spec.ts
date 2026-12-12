@@ -535,6 +535,34 @@ test("opens authorized control detail by keyboard, flags a changed revision, and
   expect(genericCatalogueReads).toBe(0);
 });
 
+test("opens a scoped control from anywhere on its row and returns to its row on Back", async ({ page }) => {
+  await mockOverviewShell(page);
+  await page.route(scopeCatalogPath, (route) =>
+    route.fulfill({ json: { access: actor, entries: [primaryScope], nextBefore: null } }),
+  );
+  await page.route(readinessPath, (route) =>
+    route.fulfill({
+      json: readinessPayload(
+        primaryScope,
+        { currentEvidence: 1, earlierEvidenceOnly: 0, noEvidence: 0, earlierScopeOnly: 0 },
+        [{ ...controlCurrent, owner: person(actor.memberId, "Priya Shah") }],
+      ),
+    }),
+  );
+  await page.route(`**/api/controls/${controlCurrent.id}/revisions`, (route) =>
+    route.fulfill({ json: { access: actor, revisions: [detailControl], nextBefore: null } }),
+  );
+
+  await page.goto("/");
+  const section = panel(page);
+  const row = section.getByRole("list", { name: "Scoped controls", exact: true }).getByRole("listitem").first();
+  await row.getByText("Priya Shah").click();
+  await expect(page.getByRole("heading", { level: 1, name: controlCurrent.title, exact: true })).toBeFocused();
+
+  await page.goBack();
+  await expect(section.getByRole("link", { name: controlCurrent.title, exact: true })).toBeFocused();
+});
+
 test("paginates scoped controls, resets on snapshot changes, and preserves keyboard focus across stale responses", async ({ page }) => {
   await withdrawUnnamedReads(page);
   await mockOverviewShell(page);

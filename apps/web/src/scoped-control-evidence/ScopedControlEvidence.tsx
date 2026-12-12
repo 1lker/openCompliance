@@ -5,7 +5,6 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
@@ -15,7 +14,7 @@ import { LoadedAt, metaLine, useHomeRead } from "../home/homeReads";
 import { MemberPerson } from "../people/useMemberPeople";
 import { scopeKinds } from "../program-scope/transport";
 import { workspaceHref } from "../routes/paths";
-import { Actions, ContentStack, Facts, InlineFacts, InlineRow, ItemLines, Region, Rows } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, InlineRow, ListRow, Region, Rows } from "../ui/layout";
 import { ConnectionSkeletonBody, PendingBox } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { FreshnessText } from "../ui/status/FreshnessText";
@@ -171,11 +170,10 @@ export default function ScopedControlEvidence({
     refreshReadiness,
     retryReadiness,
     loadMoreControls,
-    recordControlDrillDown,
+    controlRowsRef,
     selectorRef,
     loadOlderScopesRef,
     loadMoreRef,
-    controlLinks,
   } = useScopedControlEvidence(access, onAccessChange);
 
   // A failed read is the page's one banner; its Retry reads again what failed: the scope list, older scope entries or the evidence.
@@ -325,7 +323,7 @@ export default function ScopedControlEvidence({
               )}
               {readinessStatus === "error" && !shown && <Text color="secondary">Not available</Text>}
               {shown && (
-                <ContentStack>
+                <ContentStack containerRef={controlRowsRef}>
                   <Facts>{readinessFacts}</Facts>
 
                   <Divider />
@@ -338,23 +336,12 @@ export default function ScopedControlEvidence({
                           <ControlCheckOutcomes outcomes={control.currentCheckOutcomes} />
                         ) : null;
                         return (
-                          <ListItem
+                          <ListRow
                             key={control.id}
-                            label={
-                              <Link
-                                href={scopedControlHref(control.id, control.revision)}
-                                hasUnderline
-                                onClick={(event) => recordControlDrillDown(event, control.id)}
-                                ref={(element) => {
-                                  if (element) controlLinks.current.set(control.id, element);
-                                  else controlLinks.current.delete(control.id);
-                                }}
-                              >
-                                {control.title}
-                              </Link>
-                            }
-                            description={
-                              <ItemLines>
+                            title={control.title}
+                            href={scopedControlHref(control.id, control.revision)}
+                            body={(
+                              <>
                                 <MemberPerson
                                   person={control.owner}
                                   operator={control.ownerActive}
@@ -372,8 +359,8 @@ export default function ScopedControlEvidence({
                                     ]}
                                   />
                                 )}
-                              </ItemLines>
-                            }
+                              </>
+                            )}
                           />
                         );
                       })}
