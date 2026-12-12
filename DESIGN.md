@@ -523,7 +523,7 @@ Registers, overviews, splits, and settings pages keep quiet title-only headers w
 
   | Region | Above 1024 | 640–1024 | Below 640 | Mechanism |
   | --- | --- | --- | --- | --- |
-  | Navigation | Rail | Mobile drawer | Mobile drawer | `AppShell mobileNav.breakpoint` (1024 px) |
+  | Navigation | Rail | Mobile drawer | Bottom bar: Home and My work (each only when the member's rail holds it), then More, which opens the whole rail (Settings and the account row included) in a bottom sheet | `AppShell mobileNav.breakpoint` (1024 px); below 640 px `useIsNarrow` in `WorkspaceShellFrame` |
   | Page header actions | On the title row: the secondary, the `MoreMenu`, the primary last | On the title row, same order | The title and the `MoreMenu` share the first line; the primary fills the line under it; secondaries are items of the menu (one secondary alone stays beside the primary rather than leave a one-item menu) | `useIsNarrow` (`useMediaQuery`) in `PageHeader` |
   | Region heading row | Title with its count beside it, the action at the end | Same | The action (a button, several, a `SegmentedControl`) stays at the end of the title's row when it fits and takes its own line under the title, start-aligned, when it does not; the count goes under the title and no label is cut | `Region` wrapping flex in `ui.css` |
   | Register table | Columns where they fit its box, else stacked rows | Columns where they fit its box, else stacked rows | Stacked rows | `RegisterTable` (`narrowColumns`) measures its own box (§4.3) |
