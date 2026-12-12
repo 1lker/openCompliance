@@ -1037,11 +1037,12 @@ export default function IncidentDetailPage({
   if (detail.unavailable) {
     return (
       <Page type="record" title="Incident" breadcrumbs={crumbs("Unavailable")}>
-        <EmptyState
+        <PageFailure
+          kind="denied"
           headingLevel={2}
           title="Incident unavailable"
           description="Your workspace access changed while reading this incident."
-          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
       </Page>
     );

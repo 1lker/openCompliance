@@ -459,11 +459,12 @@ export default function EmailDomains({ access, onAccessChange }: {
   if (vm.status === "unavailable") {
     return (
       <Page type="connection" mark={EMAIL_MARK} description="" actions={null}>
-        <EmptyState
+        <PageFailure
+          kind="denied"
           title="Email domains unavailable"
           headingLevel={2}
           description="Could not confirm operator access to this workspace."
-          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
       </Page>
     );

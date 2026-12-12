@@ -426,11 +426,12 @@ export default function IncidentsRegister({
   if (list.unavailable) {
     return (
       <Page type="register">
-        <EmptyState
+        <PageFailure
+          kind="denied"
           title="Incidents unavailable"
           headingLevel={2}
           description="Your workspace access changed while loading incidents."
-          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
       </Page>
     );

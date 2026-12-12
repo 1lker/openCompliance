@@ -83,11 +83,11 @@ export default function StatementDetail({
   if (detail.unavailable) {
     return (
       <Page type="record" title="Statement" breadcrumbs={crumbs("Statement")}>
-        <EmptyState
+        <PageFailure
+          kind="denied"
           title="Applicability statements unavailable"
-          description="Recheck access to reload, or ask a workspace administrator to confirm your access."
           headingLevel={2}
-          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
       </Page>
     );

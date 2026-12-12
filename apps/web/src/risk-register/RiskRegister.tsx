@@ -21,7 +21,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
-import { ContentStack, FilterBar, Page, SelectionToolbarFrame, SelectionToolbarSlot } from "../ui/layout";
+import { ContentStack, FilterBar, Page, PageFailure, SelectionToolbarFrame, SelectionToolbarSlot } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { personName } from "../ui/personName";
@@ -471,9 +471,8 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   if (records.status === "unavailable") {
     return (
       <Page type="register">
-        <EmptyState title="Risk register unavailable" headingLevel={2}
-          description="Recheck access to reload, or ask a workspace administrator to confirm your access."
-          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />
+        <PageFailure kind="denied" title="Risk register unavailable" headingLevel={2}
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />
       </Page>
     );
   }

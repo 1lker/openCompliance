@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { TableSelectionToolbar, useTableSelection, useTableSelectionState } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -372,11 +371,7 @@ export default function PolicyLibrary({
   if (records.status === "unavailable") {
     return (
       <Page type="register">
-        <EmptyState
-          title="Policies unavailable"
-          headingLevel={2}
-          description="Policies are not available for your current workspace access. Ask a workspace administrator if you need access."
-        />
+        <PageFailure kind="denied" title="Policies unavailable" headingLevel={2} />
       </Page>
     );
   }

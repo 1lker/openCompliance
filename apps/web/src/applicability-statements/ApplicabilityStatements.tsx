@@ -299,11 +299,11 @@ export default function ApplicabilityStatements({
         description={resolvedDescription}
         breadcrumbs={host?.breadcrumbs}
       >
-        <EmptyState
+        <PageFailure
+          kind="denied"
           title="Applicability statements unavailable"
-          description="Recheck access to reload, or ask a workspace administrator to confirm your access."
           headingLevel={2}
-          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
       </Page>
     );
