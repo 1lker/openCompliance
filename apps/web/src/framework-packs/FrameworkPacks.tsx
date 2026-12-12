@@ -493,11 +493,11 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange }: Pic
   return (
     <Page
       type="register"
-      toolbar={toolbar}
       notice={notice}
       overlays={overlays}
     >
       <ContentStack as="section" aria-label="All frameworks">
+        {toolbar}
         <RegisterTable
           aria-label="Frameworks"
           data={rows}
