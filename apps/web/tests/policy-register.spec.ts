@@ -146,6 +146,19 @@ test("All policies shows state and in-force revision once per row", async ({ pag
   await expect(cell.locator('time[datetime="2026-11-28"]')).toBeVisible();
 });
 
+test("wide All policies rows keep the owner and in-force revision inside the policy cell so the title has the room", async ({ page }) => {
+  await fixture(page);
+  const table = policiesTable(page);
+  const headers = (await table.getByRole("columnheader").allInnerTexts()).map((text) => text.trim());
+  expect(headers).not.toContain("Owner");
+  expect(headers).not.toContain("In force");
+
+  const inReviewRow = table.getByRole("row").filter({ hasText: inReviewPolicy.title });
+  const trigger = inReviewRow.getByRole("button", { name: inReviewPolicy.title, exact: true });
+  await expect(trigger).toHaveAccessibleDescription(/Priya Shah/);
+  await expect(trigger).toHaveAccessibleDescription(/Revision 1 in force/);
+});
+
 // Folded both < 640 px stacked policy row checks (state/revision deduplication, aria-describedby, trigger click, body tap) into one untagged chromium-1440 test.
 test("stacked All policies rows name each state and in-force revision once and open the record", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
