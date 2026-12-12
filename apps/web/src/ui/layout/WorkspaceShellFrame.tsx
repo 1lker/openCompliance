@@ -557,10 +557,26 @@ function RailSelectedItemAligner({
       attachedScroller = scroller;
       containerRef.current = container;
       scrollerRef.current = scroller;
+      const readOuterHeights = () => ({
+        containerHeight: Math.round(container.getBoundingClientRect().height),
+        dockHeight: Math.round(container.querySelector<HTMLElement>(".workspace-rail-dock")?.getBoundingClientRect().height ?? 0),
+      });
+      let outerHeights = readOuterHeights();
+
       scroller.addEventListener("scroll", onScroll, { passive: true });
       if (typeof ResizeObserver !== "undefined") {
         resizeObserver = new ResizeObserver(() => {
-          if (!cancelled) alignSelectedRailItem(container, scroller);
+          if (cancelled) return;
+          const nextHeights = readOuterHeights();
+          if (
+            nextHeights.containerHeight !== outerHeights.containerHeight
+            || nextHeights.dockHeight !== outerHeights.dockHeight
+          ) {
+            outerHeights = nextHeights;
+            alignSelectedRailItem(container, scroller);
+          } else {
+            syncEdges(container, scroller);
+          }
         });
         resizeObserver.observe(scroller);
       }

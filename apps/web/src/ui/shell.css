@@ -82,7 +82,7 @@
 
 .workspace-sidebar-section > div:first-child:not([class*="visually"]) {
   padding-inline: var(--spacing-2);
-  padding-block: 0;
+  padding-block: var(--spacing-0-5) 0;
 }
 
 .workspace-sidebar-section > div:first-child span {

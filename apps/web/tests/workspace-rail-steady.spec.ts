@@ -372,9 +372,9 @@ test("switching to an uncached role removes stale rail overflow attributes while
 
   // While the uncached member's rail skeleton is mounted, stale overflow attributes must be cleared.
   await expect(nav.locator(".workspace-rail-skeleton")).toBeVisible();
-  await expect.poll(() => ({
-    overflowTop: nav.getAttribute("data-oc-rail-overflow-top"),
-    overflowBottom: nav.getAttribute("data-oc-rail-overflow-bottom"),
+  await expect.poll(async () => ({
+    overflowTop: await nav.getAttribute("data-oc-rail-overflow-top"),
+    overflowBottom: await nav.getAttribute("data-oc-rail-overflow-bottom"),
   })).toEqual({ overflowTop: null, overflowBottom: null });
 
   releaseNext();
