@@ -91,16 +91,24 @@ test("RegisterTable whole-row click opens peek, respects text selection and popu
   await page.goto("/controls");
   const row = page.getByRole("row").filter({ hasText: sampleControl.title });
   await expect(row).toBeVisible();
-  const ownerCell = row.getByRole("cell").nth(1);
-  await expect(ownerCell).toContainText("Priya Shah");
+  const ownerCell = row.getByRole("cell").filter({ hasText: "Priya Shah" });
+  await expect(ownerCell).toBeVisible();
+
+  // 0. Clicking the row's selection checkbox toggles selection without opening the peek.
+  const peekDialog = page.getByRole("dialog", { name: sampleControl.title });
+  const checkbox = row.getByRole("checkbox");
+  await checkbox.click();
+  await expect(checkbox).toBeChecked();
+  await expect(peekDialog).toHaveCount(0);
+  await checkbox.click();
+  await expect(checkbox).not.toBeChecked();
 
   // 1. Plain click on row whitespace activates the row's primary link (opens ControlPeek).
   const cellBox = await ownerCell.boundingBox();
   expect(cellBox).not.toBeNull();
   await page.mouse.click(cellBox!.x + cellBox!.width - 6, cellBox!.y + cellBox!.height / 2);
-  const peekDialog = page.getByRole("dialog", { name: sampleControl.title });
   await expect(peekDialog).toBeVisible();
-  await expect(page).toHaveURL(/[?&]peek=12(?:&|$)/);
+  await expect(page).toHaveURL(/[?&]peek=control%3A12(?:&|$)/);
   await page.keyboard.press("Escape");
   await expect(peekDialog).toHaveCount(0);
 
@@ -153,7 +161,7 @@ test("RegisterTable whole-row click opens peek, respects text selection and popu
       }),
     ]);
     await openedPage.waitForLoadState("domcontentloaded");
-    expect(openedPage.url()).toMatch(/\/controls\?peek=12$/);
+    expect(openedPage.url()).toMatch(/\/controls\?peek=control%3A12$/);
     const hasOpener = await openedPage.evaluate(() => window.opener !== null);
     expect(hasOpener).toBe(false);
     await openedPage.close();
