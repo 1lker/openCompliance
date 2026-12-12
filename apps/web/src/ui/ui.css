@@ -605,7 +605,8 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   --oc-row-fill: var(--color-overlay-hover);
 }
 
-.oc-register-table tbody tr:is([aria-selected="true"], [aria-current="true"], :has([aria-current="true"]:not(.oc-row-trigger))) {
+/* As specific as the hover rule above and after it, so a selected row keeps its fill on hover. */
+.oc-register-table[data-oc-kind] tbody tr:is([aria-selected="true"], [aria-current="true"], :has([aria-current="true"]:not(.oc-row-trigger))) {
   --oc-row-fill: var(--color-overlay-pressed);
 }
 
