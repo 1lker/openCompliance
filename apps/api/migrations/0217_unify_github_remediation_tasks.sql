@@ -36,16 +36,35 @@ WHERE (r.workspace_id, r.check_id) = (pr.workspace_id, pr.check_id)
   AND length(r.target_id || '#' || pr.number) <= 256;
 
 -- 2. Keep any existing connector_check tasks for github.change-approval aligned with the new
---    PR-scoped connector_check_subject.
+--    PR-scoped connector_check_subject and realign first_failure_check_id to the earliest
+--    failed capture of the same PR-scoped target (never leaving cross-PR pointers).
 UPDATE remediation_tasks task
-SET source_id = connector_check_subject(task.workspace_id, task.failure_check_id)
+SET source_id = connector_check_subject(task.workspace_id, task.failure_check_id),
+    first_failure_check_id = COALESCE(
+        (
+            SELECT earlier.id
+            FROM connector_check_records earlier_record
+            JOIN checks earlier
+              ON (earlier.workspace_id, earlier.id) = (earlier_record.workspace_id, earlier_record.check_id)
+            JOIN checks failure
+              ON (failure.workspace_id, failure.id) = (task.workspace_id, task.failure_check_id)
+            WHERE (earlier_record.workspace_id, earlier_record.provider, earlier_record.rule_id, earlier_record.target_id)
+                = (record.workspace_id, record.provider, record.rule_id, record.target_id)
+              AND earlier.tombstoned_at IS NULL
+              AND earlier.status = 'failed'
+              AND (earlier.checked_at, earlier.id) <= (failure.checked_at, failure.id)
+              AND connector_check_fixed_by(task.workspace_id, earlier.id) IS NULL
+            ORDER BY earlier.checked_at, earlier.id
+            LIMIT 1
+        ),
+        task.failure_check_id
+    )
 FROM connector_check_records record
 WHERE task.source_kind = 'connector_check'
   AND (record.workspace_id, record.check_id) = (task.workspace_id, task.failure_check_id)
   AND record.provider = 'github'
   AND record.rule_id = 'github.change-approval'
-  AND connector_check_subject(task.workspace_id, task.failure_check_id) IS NOT NULL
-  AND task.source_id IS DISTINCT FROM connector_check_subject(task.workspace_id, task.failure_check_id);
+  AND connector_check_subject(task.workspace_id, task.failure_check_id) IS NOT NULL;
 
 -- 3. Restate remediation_tasks constraints (from 0183_dsr_remediation_tasks.sql) so migrated
 --    connector_check rows (carrying failure_run_id IS NOT NULL) preserve nullable severity / due_on
@@ -94,7 +113,9 @@ ALTER TABLE remediation_tasks
          AND fixed_by IS NULL AND fixed_at IS NULL
          AND verified_by IS NOT NULL AND verified_at IS NOT NULL)
         OR
-        (source_kind IN ('review_disposition', 'external_finding', 'vendor_finding', 'data_subject_request')
+        ((source_kind IN ('review_disposition', 'external_finding', 'vendor_finding', 'data_subject_request')
+          OR (source_kind = 'connector_check'
+              AND starts_with(source_id, '["github", "github.change-approval", ')))
          AND fix_document_id IS NOT NULL AND fix_document_version IS NOT NULL AND closure_note IS NULL
          AND closed_connector_disconnected_at IS NULL
          AND proof_run_id IS NULL AND proof_check_id IS NULL
@@ -102,7 +123,9 @@ ALTER TABLE remediation_tasks
          AND (verified_by IS NULL) = (verified_at IS NULL)
          AND (verified_at IS NULL OR verified_at >= fixed_at))
         OR
-        (source_kind IN ('vendor_finding', 'control_review', 'nonconformity', 'data_subject_request')
+        ((source_kind IN ('vendor_finding', 'control_review', 'nonconformity', 'data_subject_request')
+          OR (source_kind = 'connector_check'
+              AND starts_with(source_id, '["github", "github.change-approval", ')))
          AND closure_note IS NOT NULL AND closed_connector_disconnected_at IS NULL
          AND fix_document_id IS NULL AND fix_document_version IS NULL
          AND proof_run_id IS NULL AND proof_check_id IS NULL AND fixed_by IS NULL AND fixed_at IS NULL
@@ -286,7 +309,8 @@ ALTER TABLE access_events ADD CHECK (kind IN (
 ));
 
 -- 6. Move every existing github_scheduled_check task into connector_check while keeping owner,
---    due date, state, proof links, and history intact, and record one Activity entry per task.
+--    due date, state, proof links, and history intact, align first_failure_check_id to the
+--    earliest failure of the same PR-scoped target, and record one Activity entry per task.
 WITH migrated AS (
     UPDATE remediation_tasks task
     SET source_kind = 'connector_check',
@@ -294,7 +318,27 @@ WITH migrated AS (
             connector_check_subject(task.workspace_id, task.failure_check_id),
             jsonb_build_array('github', 'github.change-approval', task.failure_check_id)::text
         ),
-        first_failure_check_id = COALESCE(task.first_failure_check_id, task.failure_check_id)
+        first_failure_check_id = COALESCE(
+            (
+                SELECT earlier.id
+                FROM connector_check_records record
+                JOIN connector_check_records earlier_record
+                  ON (earlier_record.workspace_id, earlier_record.provider, earlier_record.rule_id, earlier_record.target_id)
+                   = (record.workspace_id, record.provider, record.rule_id, record.target_id)
+                JOIN checks earlier
+                  ON (earlier.workspace_id, earlier.id) = (earlier_record.workspace_id, earlier_record.check_id)
+                JOIN checks failure
+                  ON (failure.workspace_id, failure.id) = (task.workspace_id, task.failure_check_id)
+                WHERE (record.workspace_id, record.check_id) = (task.workspace_id, task.failure_check_id)
+                  AND earlier.tombstoned_at IS NULL
+                  AND earlier.status = 'failed'
+                  AND (earlier.checked_at, earlier.id) <= (failure.checked_at, failure.id)
+                  AND connector_check_fixed_by(task.workspace_id, earlier.id) IS NULL
+                ORDER BY earlier.checked_at, earlier.id
+                LIMIT 1
+            ),
+            task.failure_check_id
+        )
     WHERE task.source_kind = 'github_scheduled_check'
     RETURNING task.workspace_id,
               task.failure_check_id,
@@ -303,3 +347,44 @@ WITH migrated AS (
 INSERT INTO access_events (workspace_id, member_id, kind, check_id)
 SELECT workspace_id, actor_member_id, 'github_remediation_migrated', failure_check_id
 FROM migrated;
+
+-- 7. Deduplicate open connector_check tasks that now share one PR-scoped github.change-approval
+--    subject (for example when the same PR was captured under two distinct check_ids before 0217).
+--    Keep the oldest open task and move all history entries and request receipts onto it.
+CREATE TEMP TABLE _mig_0217_duplicate_open_tasks AS
+WITH ranked AS (
+    SELECT workspace_id,
+           id,
+           first_value(id) OVER (
+               PARTITION BY workspace_id, source_kind, source_id
+               ORDER BY opened_at ASC, id ASC
+           ) AS keep_id,
+           row_number() OVER (
+               PARTITION BY workspace_id, source_kind, source_id
+               ORDER BY opened_at ASC, id ASC
+           ) AS rn
+    FROM remediation_tasks
+    WHERE source_kind = 'connector_check'
+      AND starts_with(source_id, '["github", "github.change-approval", ')
+      AND verified_at IS NULL
+      AND connector_check_fixed_by(workspace_id, failure_check_id) IS NULL
+)
+SELECT workspace_id, keep_id, id AS drop_id
+FROM ranked
+WHERE rn > 1;
+
+UPDATE remediation_task_history history
+SET task_id = dup.keep_id
+FROM _mig_0217_duplicate_open_tasks dup
+WHERE (history.workspace_id, history.task_id) = (dup.workspace_id, dup.drop_id);
+
+UPDATE remediation_task_requests req
+SET task_id = dup.keep_id
+FROM _mig_0217_duplicate_open_tasks dup
+WHERE (req.workspace_id, req.task_id) = (dup.workspace_id, dup.drop_id);
+
+DELETE FROM remediation_tasks task
+USING _mig_0217_duplicate_open_tasks dup
+WHERE (task.workspace_id, task.id) = (dup.workspace_id, dup.drop_id);
+
+DROP TABLE _mig_0217_duplicate_open_tasks;

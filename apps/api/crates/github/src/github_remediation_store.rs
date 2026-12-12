@@ -448,7 +448,9 @@ pub async fn peek_verified_retest(
         "SELECT task.proof_run_id,
                 COALESCE(
                     task.proof_check_id,
-                    CASE WHEN task.source_kind = 'connector_check' AND task.closure_note IS NULL
+                    CASE WHEN task.source_kind = 'connector_check'
+                              AND task.verified_at IS NULL
+                              AND task.closure_note IS NULL
                          THEN connector_check_fixed_by(task.workspace_id, task.failure_check_id)
                     END
                 )
@@ -476,7 +478,9 @@ pub async fn lock_verified_retest(
         "SELECT task.proof_run_id,
                 COALESCE(
                     task.proof_check_id,
-                    CASE WHEN task.source_kind = 'connector_check' AND task.closure_note IS NULL
+                    CASE WHEN task.source_kind = 'connector_check'
+                              AND task.verified_at IS NULL
+                              AND task.closure_note IS NULL
                          THEN connector_check_fixed_by(task.workspace_id, task.failure_check_id)
                     END
                 )
@@ -540,8 +544,9 @@ pub(crate) async fn verify(
     .execute(&mut **tx)
     .await?;
 
-    let verified_at = sqlx::query_scalar::<_, Option<DateTime<Utc>>>(
-        "SELECT verified_at FROM github_remediations WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+    let (verified_at, has_fix_document): (Option<DateTime<Utc>>, bool) = sqlx::query_as(
+        "SELECT verified_at, fix_document_id IS NOT NULL FROM remediation_tasks
+         WHERE workspace_id = $1 AND id = $2 AND failure_run_id IS NOT NULL FOR UPDATE",
     )
     .bind(workspace)
     .bind(id)
@@ -557,7 +562,7 @@ pub(crate) async fn verify(
             Err(Error::Conflict)
         };
     }
-    if verified_at.is_some() {
+    if verified_at.is_some() || has_fix_document {
         return Err(Error::Conflict);
     }
 

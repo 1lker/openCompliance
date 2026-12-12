@@ -26,6 +26,11 @@ pub struct RemediationTask {
     /// The check's connector provider (`github` for GitHub checks); absent for self-reported
     /// checks, checks without a recorded provider, and findings.
     provider: Option<String>,
+    /// Connector rule ID of a `connector_check` task (such as `github.change-approval`); absent
+    /// for non-connector tasks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    rule_id: Option<String>,
     /// True when the task depends on a connector for proof and that connector is currently
     /// disconnected.
     connector_disconnected: bool,

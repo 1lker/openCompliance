@@ -126726,6 +126726,13 @@
             ],
             "description": "The check's connector provider (`github` for GitHub checks); absent for self-reported\nchecks, checks without a recorded provider, and findings."
           },
+          "ruleId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Connector rule ID of a `connector_check` task (such as `github.change-approval`); absent\nfor non-connector tasks."
+          },
           "selfVerified": {
             "type": "boolean",
             "description": "Whether the member who recorded the fix also verified it: allowed only while no other\nmember held program management. A fix closed in one step before fixes were verified\nseparately reads the same way."

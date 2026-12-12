@@ -7,9 +7,10 @@ use crate::{
 };
 
 /// SQL: the first check that proves the connector task `task` fixed, or null. A task already
-/// closed without proof never gains a later proof run retroactively.
+/// closed (by decision, verified fix document, without proof, or a persisted proof check) never
+/// gains a later proof run retroactively.
 const FIXED_BY: &str =
-    "CASE WHEN task.source_kind = 'connector_check' AND task.closure_note IS NULL AND task.proof_check_id IS NULL
+    "CASE WHEN task.source_kind = 'connector_check' AND task.verified_at IS NULL AND task.closure_note IS NULL AND task.proof_check_id IS NULL
     THEN connector_check_fixed_by(task.workspace_id, task.failure_check_id) END";
 
 /// SQL: whether a member of the workspace `$1` other than `member` holds program management, and
@@ -23,9 +24,12 @@ pub fn another_verifier(member: &str) -> String {
 }
 
 /// SQL: whether a fix recorded at `fixed_at` came on or before the due date `due_on`, by the UTC
-/// calendar the overdue rule uses. Such a fix waits for verification without reading overdue.
+/// calendar the overdue rule uses (or had no due date, as on migrated legacy GitHub tasks). Such
+/// a fix waits for verification without reading overdue.
 pub fn fixed_on_time(fixed_at: &str, due_on: &str) -> String {
-    format!("({fixed_at} IS NOT NULL AND ({fixed_at} AT TIME ZONE 'UTC')::date <= {due_on})")
+    format!(
+        "({fixed_at} IS NOT NULL AND ({due_on} IS NULL OR ({fixed_at} AT TIME ZONE 'UTC')::date <= {due_on}))"
+    )
 }
 
 /// SQL: serializes the tasks of one subject. `$1` is the workspace, `$2` the source kind and `$3`
@@ -127,6 +131,12 @@ pub(super) fn task_select() -> String {
                            )
                          THEN 'github' END
                 ) AS provider,
+                COALESCE(
+                    record.rule_id,
+                    CASE WHEN task.source_kind = 'connector_check'
+                          AND starts_with(task.source_id, '[\"github\", \"github.change-approval\", ')
+                         THEN 'github.change-approval' END
+                ) AS rule_id,
                 connector_state.disconnected_at IS NOT NULL AS connector_disconnected,
                 connector_state.disconnected_at AS connector_disconnected_at,
                 task.closed_connector_disconnected_at,
@@ -138,11 +148,11 @@ pub(super) fn task_select() -> String {
                 task.due_on, task.due_reason,
                 COALESCE(closure.proof_id IS NULL AND task.verified_at IS NULL AND {overdue}
                          AND NOT {on_time}, false) AS overdue,
-                CASE WHEN task.source_kind IN ('connector_check', 'github_scheduled_check') AND task.closure_note IS NOT NULL THEN 'closed_without_proof'
+                CASE WHEN task.source_kind IN ('connector_check', 'github_scheduled_check') AND task.closed_connector_disconnected_at IS NOT NULL THEN 'closed_without_proof'
                      WHEN task.verified_at IS NOT NULL OR closure.proof_id IS NOT NULL THEN 'verified'
                      WHEN task.fixed_at IS NOT NULL THEN 'fixed' ELSE 'open' END AS status,
                 CASE WHEN task.source_kind = 'nonconformity' AND task.verified_at IS NOT NULL THEN 'effectiveness_review'
-                     WHEN task.source_kind IN ('connector_check', 'github_scheduled_check') AND task.closure_note IS NOT NULL THEN 'without_proof'
+                     WHEN task.source_kind IN ('connector_check', 'github_scheduled_check') AND task.closed_connector_disconnected_at IS NOT NULL THEN 'without_proof'
                      WHEN task.closure_note IS NOT NULL THEN 'decision'
                      WHEN task.fix_document_id IS NOT NULL AND task.verified_at IS NOT NULL THEN 'evidence'
                      WHEN task.verified_at IS NOT NULL OR closure.proof_id IS NOT NULL THEN 'run' END AS closed_by,
@@ -216,10 +226,10 @@ pub(super) fn task_select() -> String {
              SELECT connector_disconnected_at(
                  task.workspace_id,
                  CASE WHEN task.source_kind = 'connector_check'
+                           AND NOT starts_with(task.source_id, '[\"github\", \"github.change-approval\", ')
                            AND record.provider IS NOT NULL
                            AND record.target_id NOT LIKE 'prowler:%' THEN record.provider
                       WHEN task.source_kind = 'github_scheduled_check'
-                        OR (task.source_kind = 'connector_check' AND task.failure_run_id IS NOT NULL)
                       THEN 'github' END
              ) AS disconnected_at
          ) connector_state

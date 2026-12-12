@@ -665,7 +665,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ),
     ("legal_hold_placed", "Legal hold placed"),
     ("legal_hold_released", "Legal hold released"),
-    ("evidence_redacted", "Redacted derivative created"),
+    ("evidence_redacted", "Redacted copy created"),
     (
         "audit_export_restriction_updated",
         "Audit export restrictions updated",

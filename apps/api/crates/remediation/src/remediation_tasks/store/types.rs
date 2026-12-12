@@ -74,6 +74,11 @@ pub enum SourceKind {
     DataSubjectRequest,
 }
 
+/// Prefix of `remediation_tasks.source_id` for PR-scoped `github.change-approval` tasks
+/// (both newly opened and migrated from `github_scheduled_check` by migration 0217).
+pub(crate) const RETROSPECTIVE_GITHUB_CHANGE_APPROVAL_PREFIX: &str =
+    r#"["github", "github.change-approval", "#;
+
 impl SourceKind {
     /// How a task of this source closes: automated sources by a later complete passing run,
     /// findings and noted exceptions by a recorded fix with evidence, vendor findings and data
@@ -91,6 +96,15 @@ impl SourceKind {
         }
     }
 
+    /// True when this task is a PR-scoped `github.change-approval` failure: a PR merged without
+    /// approval is a past event, so the task closes by a fix document plus independent
+    /// verification, by a recorded decision with a note, or by a later complete passing capture
+    /// of the same PR.
+    pub(crate) fn is_retrospective_connector_check(self, source_id: &str) -> bool {
+        self == Self::ConnectorCheck
+            && source_id.starts_with(RETROSPECTIVE_GITHUB_CHANGE_APPROVAL_PREFIX)
+    }
+
     /// Whether an assignee may upload and record a fix document for program management to verify
     /// or send back.
     pub(crate) const fn supports_fix_document(self) -> bool {
@@ -101,6 +115,17 @@ impl SourceKind {
                 | Self::VendorFinding
                 | Self::DataSubjectRequest
         )
+    }
+
+    /// Whether this specific task supports recording and verifying a fix document.
+    pub(crate) fn supports_fix_document_for(self, source_id: &str) -> bool {
+        self.supports_fix_document() || self.is_retrospective_connector_check(source_id)
+    }
+
+    /// Whether this specific task supports closing by a recorded operator decision with a note
+    /// regardless of connector connection state.
+    pub(crate) fn supports_decision_close_for(self, source_id: &str) -> bool {
+        self.closed_by() == ClosedBy::Decision || self.is_retrospective_connector_check(source_id)
     }
 }
 

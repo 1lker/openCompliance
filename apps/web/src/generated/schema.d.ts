@@ -26832,6 +26832,11 @@ export interface components {
              */
             provider?: string | null;
             /**
+             * @description Connector rule ID of a `connector_check` task (such as `github.change-approval`); absent
+             *     for non-connector tasks.
+             */
+            ruleId?: string | null;
+            /**
              * @description Whether the member who recorded the fix also verified it: allowed only while no other
              *     member held program management. A fix closed in one step before fixes were verified
              *     separately reads the same way.

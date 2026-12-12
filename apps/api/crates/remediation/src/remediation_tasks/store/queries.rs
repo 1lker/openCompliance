@@ -101,7 +101,7 @@ fn settled_without_proof(check_alias: &str, subject_sql: &str, current_org_sql: 
              SELECT 1 FROM remediation_tasks closed
              WHERE closed.workspace_id = $1
                AND closed.source_kind IN ('connector_check', 'github_scheduled_check')
-               AND (closed.closure_note IS NOT NULL OR closed.proof_check_id IS NOT NULL)
+               AND (closed.closure_note IS NOT NULL OR closed.proof_check_id IS NOT NULL OR closed.fix_document_id IS NOT NULL)
                AND closed.verified_at IS NOT NULL
                AND (
                    closed.failure_check_id = {check_alias}.id
@@ -374,6 +374,7 @@ pub async fn closures_without_proof(
          WHERE task.workspace_id = $1
            AND task.source_kind IN ('connector_check', 'github_scheduled_check')
            AND task.closure_note IS NOT NULL
+           AND task.closed_connector_disconnected_at IS NOT NULL
            AND task.verified_at IS NOT NULL
            AND task.failure_check_id IS NOT NULL
            AND (
