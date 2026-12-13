@@ -66,7 +66,6 @@ export function useChangeRegisterQuery(
   const [meta, setMeta] = useState<{
     filterKey: string;
     total: number;
-    hasMore: boolean;
     settings: ChangeSettings;
     loadedAt: string;
   } | null>(null);
@@ -93,7 +92,7 @@ export function useChangeRegisterQuery(
       withRequestTimeout(signal),
     );
     const loadedAt = new Date().toISOString();
-    setMeta({ filterKey, total: page.total, hasMore: page.hasMore, settings: page.settings, loadedAt });
+    setMeta({ filterKey, total: page.total, settings: page.settings, loadedAt });
     keptRef.current = {
       items: page.changes,
       nextAfter: page.nextAfter,
@@ -102,7 +101,7 @@ export function useChangeRegisterQuery(
       settings: page.settings,
       loadedAt,
     };
-    return { items: page.changes, nextBefore: page.nextAfter };
+    return { items: page.changes, nextBefore: page.nextAfter, hasMore: page.hasMore };
   }, [access, filterKey, filters]);
 
   const records = usePagedRecordsQuery<ChangeRecord>(queryKey, read, onAccessError, {
@@ -118,9 +117,10 @@ export function useChangeRegisterQuery(
   const total = records.status === "unavailable"
     ? 0
     : meta?.filterKey === filterKey ? meta.total : (keptRef.current?.total ?? items?.length ?? 0);
+  // A page cached before the one now read still knows whether another page follows it.
   const hasMore = records.status === "unavailable"
     ? false
-    : meta?.filterKey === filterKey ? meta.hasMore : (keptRef.current?.hasMore ?? false);
+    : records.page ? (records.page.hasMore ?? records.page.nextBefore !== null) : (keptRef.current?.hasMore ?? false);
   const settings = records.status === "unavailable"
     ? null
     : meta?.settings ?? keptRef.current?.settings ?? null;

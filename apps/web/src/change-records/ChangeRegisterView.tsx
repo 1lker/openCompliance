@@ -676,6 +676,14 @@ export default function ChangeRegisterView({
               />
             ) : undefined}
           />
+        ) : route.page > 1 && list.total > 0 ? (
+          <EmptyState
+            isCompact
+            headingLevel={2}
+            title="No changes on this page"
+            description="The list changed since this page was opened."
+            actions={<Link href={changeRegisterHref(targetPageRoute(1))}>Go to the first page</Link>}
+          />
         ) : filtered ? (
           <EmptyState
             isCompact

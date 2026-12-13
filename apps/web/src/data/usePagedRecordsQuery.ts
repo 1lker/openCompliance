@@ -5,7 +5,9 @@ import { isScopeFailure, merge } from "../program-scope/useScopeRecords";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useScopeWithdrawal } from "./useScopeWithdrawal";
 
-type PagedData<T> = InfiniteData<ScopePage<T>, string | null>;
+/** A page of records; a list that pages by number carries whether another page follows beside the items. */
+type RecordsPage<T> = ScopePage<T> & { hasMore?: boolean };
+type PagedData<T> = InfiniteData<RecordsPage<T>, string | null>;
 
 /**
  * A newest-first, cursor-paged record list held in the query cache. A failed refetch or
@@ -15,7 +17,7 @@ type PagedData<T> = InfiniteData<ScopePage<T>, string | null>;
  */
 export function usePagedRecordsQuery<T extends { id: string }>(
   queryKey: QueryKey,
-  read: (before: string | null, signal: AbortSignal) => Promise<ScopePage<T>>,
+  read: (before: string | null, signal: AbortSignal) => Promise<RecordsPage<T>>,
   onAccessError?: (failure: unknown) => void,
   { serverOrder = false }: { serverOrder?: boolean } = {},
 ) {
@@ -55,9 +57,10 @@ export function usePagedRecordsQuery<T extends { id: string }>(
   }, [withdraw]);
 
   const data = outOfScope ? undefined : query.data;
-  const page = useMemo<ScopePage<T> | undefined>(() => data && {
+  const page = useMemo<RecordsPage<T> | undefined>(() => data && {
     items: data.pages.reduce<T[]>((items, next) => (serverOrder ? appendUnique(items, next.items) : merge(items, next.items)), []),
     nextBefore: data.pages[data.pages.length - 1]?.nextBefore ?? null,
+    hasMore: data.pages[data.pages.length - 1]?.hasMore,
   }, [data, serverOrder]);
   const status = outOfScope
     ? "unavailable"
