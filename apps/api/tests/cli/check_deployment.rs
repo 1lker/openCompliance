@@ -576,7 +576,11 @@ fn live_output_starts_with_the_offline_report_and_adds_the_probes() {
     );
 }
 
-fn oidc_settings<'a>(issuer: &'a str, store: &'a str, acr: &'a str) -> Vec<(&'a str, &'a str)> {
+pub(super) fn oidc_settings<'a>(
+    issuer: &'a str,
+    store: &'a str,
+    acr: &'a str,
+) -> Vec<(&'a str, &'a str)> {
     vec![
         ("OPEN_COMPLIANCE_AUTH_MODE", "oidc"),
         ("OPEN_COMPLIANCE_OIDC_ALLOW_LOOPBACK_HTTP", "true"),
@@ -588,8 +592,8 @@ fn oidc_settings<'a>(issuer: &'a str, store: &'a str, acr: &'a str) -> Vec<(&'a 
     ]
 }
 
-struct Issuer {
-    base: String,
+pub(super) struct Issuer {
+    pub(super) base: String,
     task: JoinHandle<()>,
 }
 
@@ -599,7 +603,7 @@ impl Drop for Issuer {
     }
 }
 
-async fn issuer(acr: &'static [&'static str]) -> Issuer {
+pub(super) async fn issuer(acr: &'static [&'static str]) -> Issuer {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}/realms/fixture", listener.local_addr().unwrap());
     let document = json!({

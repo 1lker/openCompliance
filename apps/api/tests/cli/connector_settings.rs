@@ -1,10 +1,12 @@
 //! A connector whose settings the server refuses leaves the server running: the built binary
 //! starts, answers its readiness check, and logs which connector is off and why, without the
-//! connector's secret.
+//! connector's secret or its secret file's path. Shared sign-in is configured, so the refusal
+//! comes from the connector's own settings and not from missing sign-in.
 
 use std::{
     fs,
     os::unix::fs::PermissionsExt,
+    path::Path,
     process::{Command, Stdio},
     time::{Duration, Instant},
 };
@@ -12,8 +14,89 @@ use std::{
 use open_compliance_core::scratch_database::ScratchDatabase;
 use url::Url;
 
+use super::check_deployment::{issuer, oidc_settings};
+
 const TEST_DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 const STARTUP_BOUND: Duration = Duration::from_secs(90);
+
+struct Boot {
+    ready: bool,
+    still_running: bool,
+    log: String,
+}
+
+impl Boot {
+    /// The one log line that says a connector's settings were refused.
+    fn refusal(&self) -> &str {
+        self.log
+            .lines()
+            .find(|line| line.contains("settings were refused"))
+            .unwrap_or_else(|| panic!("no log line names a refused connector: {}", self.log))
+    }
+
+    fn assert_stayed_up(&self) {
+        assert!(
+            self.ready && self.still_running,
+            "the server did not stay up: {}",
+            self.log
+        );
+    }
+}
+
+/// Starts the built server on `database` with shared sign-in and `connector` settings, waits for
+/// its readiness check, stops it and returns what it logged.
+async fn boot(database: &Url, directory: &Path, name: &str, connector: &[(&str, &str)]) -> Boot {
+    let provider = issuer(&["fixture-acr"]).await;
+    let store = directory.join(format!("{name}-evidence"));
+    fs::create_dir(&store).unwrap();
+    fs::set_permissions(&store, fs::Permissions::from_mode(0o700)).unwrap();
+    let log = directory.join(format!("{name}.log"));
+    let bind = {
+        let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        free.local_addr().unwrap().to_string()
+    };
+
+    let mut server = Command::new(env!("CARGO_BIN_EXE_open-compliance-api"))
+        .env_clear()
+        .env("DATABASE_URL", database.as_str())
+        .env("APP_BIND", &bind)
+        .envs(oidc_settings(
+            &provider.base,
+            store.to_str().unwrap(),
+            "fixture-acr",
+        ))
+        .envs(connector.iter().copied())
+        .stdout(Stdio::null())
+        .stderr(fs::File::create(&log).unwrap())
+        .spawn()
+        .unwrap();
+    let started = Instant::now();
+    let ready = loop {
+        if server.try_wait().unwrap().is_some() {
+            break false;
+        }
+        let healthy = Command::new(env!("CARGO_BIN_EXE_open-compliance-api"))
+            .arg("healthcheck")
+            .env_clear()
+            .env("APP_BIND", &bind)
+            .output()
+            .unwrap()
+            .status
+            .success();
+        if healthy || started.elapsed() > STARTUP_BOUND {
+            break healthy;
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    };
+    let still_running = server.try_wait().unwrap().is_none();
+    let _ = server.kill();
+    let _ = server.wait();
+    Boot {
+        ready,
+        still_running,
+        log: fs::read_to_string(&log).unwrap(),
+    }
+}
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
@@ -29,61 +112,63 @@ async fn a_refused_connector_setting_leaves_the_server_running_and_names_the_con
             let mut database = base;
             database.set_path(&format!("/{}", options.get_database().unwrap()));
             let temp = tempfile::tempdir().unwrap();
-            let sentinel = "ian757-supabase-token-sentinel-must-not-leak";
-            let token = temp.path().join("supabase-token");
-            fs::write(&token, format!("{sentinel}\n")).unwrap();
-            fs::set_permissions(&token, fs::Permissions::from_mode(0o600)).unwrap();
-            let log = temp.path().join("server.log");
-            let bind = {
-                let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-                free.local_addr().unwrap().to_string()
-            };
+            let sentinel = "ian757-token-sentinel-must-not-leak";
+            let secrets = temp.path().join(sentinel);
+            fs::create_dir(&secrets).unwrap();
 
-            let mut server = Command::new(env!("CARGO_BIN_EXE_open-compliance-api"))
-                .env_clear()
-                .env("DATABASE_URL", database.as_str())
-                .env("APP_BIND", &bind)
-                .env("OPEN_COMPLIANCE_SUPABASE_WORKSPACE", "northwind")
-                .env("OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE", &token)
-                .stdout(Stdio::null())
-                .stderr(fs::File::create(&log).unwrap())
-                .spawn()
-                .unwrap();
-            let started = Instant::now();
-            let ready = loop {
-                if server.try_wait().unwrap().is_some() {
-                    break false;
-                }
-                let healthy = Command::new(env!("CARGO_BIN_EXE_open-compliance-api"))
-                    .arg("healthcheck")
-                    .env_clear()
-                    .env("APP_BIND", &bind)
-                    .output()
-                    .unwrap()
-                    .status
-                    .success();
-                if healthy || started.elapsed() > STARTUP_BOUND {
-                    break healthy;
-                }
-                tokio::time::sleep(Duration::from_millis(250)).await;
-            };
-            let still_running = server.try_wait().unwrap().is_none();
-            let _ = server.kill();
-            let _ = server.wait();
-            let output = fs::read_to_string(&log).unwrap();
-
-            assert!(
-                ready && still_running,
-                "the server did not stay up: {output}"
-            );
-            let refusal = output
-                .lines()
-                .find(|line| line.contains("settings were refused"))
-                .unwrap_or_else(|| panic!("no log line names a refused connector: {output}"));
+            // Supabase reads its token file at run time, so the file's content and path never
+            // reach the refusal of another of its settings: the organization slug is missing.
+            let supabase_token = secrets.join("supabase-token");
+            fs::write(&supabase_token, format!("{sentinel}\n")).unwrap();
+            fs::set_permissions(&supabase_token, fs::Permissions::from_mode(0o600)).unwrap();
+            let supabase = boot(
+                &database,
+                temp.path(),
+                "supabase",
+                &[
+                    ("OPEN_COMPLIANCE_SUPABASE_WORKSPACE", "northwind"),
+                    (
+                        "OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE",
+                        supabase_token.to_str().unwrap(),
+                    ),
+                ],
+            )
+            .await;
+            supabase.assert_stayed_up();
+            let refusal = supabase.refusal();
             assert!(refusal.contains("WARN"), "{refusal}");
-            assert!(refusal.contains("Supabase connector"), "{refusal}");
-            assert!(!output.contains(sentinel));
-            assert!(!output.contains(token.to_str().unwrap()));
+            assert!(refusal.contains("connector=\"Supabase\""), "{refusal}");
+            assert!(
+                refusal.contains("OPEN_COMPLIANCE_SUPABASE_ORG_SLUG"),
+                "{refusal}"
+            );
+            assert!(!supabase.log.contains(sentinel), "{}", supabase.log);
+
+            // Heroku reads its token file when the server starts: a file it cannot use turns
+            // Heroku off, the log names the setting, never the file, and the server stays up.
+            let heroku_token = secrets.join("heroku-token");
+            let heroku = boot(
+                &database,
+                temp.path(),
+                "heroku",
+                &[
+                    ("OPEN_COMPLIANCE_HEROKU_WORKSPACE", "northwind"),
+                    (
+                        "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE",
+                        heroku_token.to_str().unwrap(),
+                    ),
+                ],
+            )
+            .await;
+            heroku.assert_stayed_up();
+            let refusal = heroku.refusal();
+            assert!(refusal.contains("WARN"), "{refusal}");
+            assert!(refusal.contains("connector=\"Heroku\""), "{refusal}");
+            assert!(
+                refusal.contains("OPEN_COMPLIANCE_HEROKU_TOKEN_FILE"),
+                "{refusal}"
+            );
+            assert!(!heroku.log.contains(sentinel), "{}", heroku.log);
         },
     )
     .await;
