@@ -11961,6 +11961,8 @@ export interface components {
         ChangeRecordPage: {
             access: components["schemas"]["Member"];
             changes: components["schemas"]["ChangeRecord"][];
+            /** @description Whether another page follows under the active period, filters and sort. */
+            hasMore: boolean;
             nextAfter: string | null;
             settings: components["schemas"]["ChangeSettings"];
             /** Format: int64 */
@@ -19444,6 +19446,8 @@ export interface components {
             access: components["schemas"]["Member"];
             /** Format: date-time */
             asOf: string;
+            /** @description Whether another page follows under the active search, filters and sort. */
+            hasMore: boolean;
             incidents: components["schemas"]["IncidentSummary"][];
             nextBefore: string | null;
             settings: components["schemas"]["IncidentWorkspaceSettings"];
@@ -31874,6 +31878,8 @@ export interface components {
         };
         VendorPage: {
             access: components["schemas"]["Member"];
+            /** @description Whether another page follows under the active view, search, filters and sort. */
+            hasMore: boolean;
             nextBefore: string | null;
             /** @description Every member who owns a vendor in this view, for the owner filter. */
             owners: components["schemas"]["PersonRef"][];
@@ -32311,6 +32317,8 @@ export interface components {
         VulnerabilityImportSource: "scanner_import" | "penetration_test";
         VulnerabilityPage: {
             access: components["schemas"]["Member"];
+            /** @description Whether another page follows under the active search, filters and sort. */
+            hasMore: boolean;
             nextBefore: string | null;
             summary: components["schemas"]["VulnerabilitySummary"];
             vulnerabilities: components["schemas"]["Vulnerability"][];
@@ -36803,8 +36811,15 @@ export interface operations {
                 systemId?: string;
                 source?: "manual" | "csv_import" | "automation_api";
                 q?: string;
-                /** @description Copy nextAfter from the preceding page. */
+                /**
+                 * @description Copy nextAfter from the preceding page (default newest order only; cannot be combined with
+                 *     page).
+                 */
                 after?: string;
+                /** @description Order of the page: newest (default), title_asc, title_desc, date_desc or date_asc. */
+                sort?: "newest" | "title_asc" | "title_desc" | "date_desc" | "date_asc";
+                /** @description 1-based page number; cannot be combined with after. */
+                page?: string;
             };
             header?: never;
             path?: never;
@@ -36812,7 +36827,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 non-code change records matching the period and filters, newest first, with source metadata and workspace emergency-approval settings */
+            /** @description Up to 30 non-code change records matching the period and filters, ordered by sort (newest first by default), with source metadata and workspace emergency-approval settings */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -36821,7 +36836,7 @@ export interface operations {
                     "application/json": components["schemas"]["ChangeRecordPage"];
                 };
             };
-            /** @description Invalid period, filter or cursor */
+            /** @description Invalid period, filter, cursor, sort or page */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -60159,7 +60174,7 @@ export interface operations {
     listIncidents: {
         parameters: {
             query?: {
-                /** @description Cursor from nextBefore on the preceding page */
+                /** @description Cursor from nextBefore on the preceding page (default newest order only; cannot be combined with page) */
                 before?: string;
                 /** @description Case-insensitive substring search (title and reference for reviewers; also description for operators) */
                 search?: string;
@@ -60177,6 +60192,10 @@ export interface operations {
                 owner?: string;
                 /** @description Filter to incidents pinned to this audit engagement */
                 engagementId?: string;
+                /** @description Order of the page: newest (default), severity_desc, severity_asc or deadline_asc */
+                sort?: "newest" | "severity_desc" | "severity_asc" | "deadline_asc";
+                /** @description 1-based page number; cannot be combined with before */
+                page?: string;
             };
             header?: never;
             path?: never;
@@ -60184,7 +60203,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 incidents newest first with real-incident summary counts and workspace settings; reviewers see only incidents pinned to their open engagements */
+            /** @description Up to 30 incidents ordered by sort (newest first by default) with real-incident summary counts and workspace settings; reviewers see only incidents pinned to their open engagements */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -60193,7 +60212,7 @@ export interface operations {
                     "application/json": components["schemas"]["IncidentPage"];
                 };
             };
-            /** @description Invalid filter or page cursor */
+            /** @description Invalid filter, page cursor, sort or page */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -79803,7 +79822,7 @@ export interface operations {
     listVendors: {
         parameters: {
             query?: {
-                /** @description Use nextBefore from the preceding page */
+                /** @description Use nextBefore from the preceding page (default newest order only; cannot be combined with page) */
                 before?: string;
                 /** @description Text the vendor name contains, ignoring case */
                 search?: string;
@@ -79817,6 +79836,10 @@ export interface operations {
                 tier?: string;
                 /** @description Comma-separated owner member IDs */
                 owner?: string;
+                /** @description Order of the page: newest (default), name_asc, name_desc, next_review_asc or next_review_desc */
+                sort?: "newest" | "name_asc" | "name_desc" | "next_review_asc" | "next_review_desc";
+                /** @description 1-based page number; cannot be combined with before */
+                page?: string;
             };
             header?: never;
             path?: never;
@@ -79824,7 +79847,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 vendors, newest first; a reviewer sees only vendors selected in their open engagements */
+            /** @description Up to 30 vendors, ordered by sort (newest first by default); a reviewer sees only vendors selected in their open engagements */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -79833,7 +79856,7 @@ export interface operations {
                     "application/json": components["schemas"]["VendorPage"];
                 };
             };
-            /** @description Invalid page cursor, view, filter or catalog vendor ID */
+            /** @description Invalid page cursor, view, filter, catalog vendor ID, sort or page */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -81191,7 +81214,10 @@ export interface operations {
     listVulnerabilities: {
         parameters: {
             query?: {
-                /** @description Use `nextBefore` from the preceding page. */
+                /**
+                 * @description Use `nextBefore` from the preceding page (default newest order only; cannot be combined
+                 *     with page).
+                 */
                 before?: string;
                 /** @description Case-insensitive text search across title, description, external key, scanner and references. */
                 q?: string;
@@ -81203,6 +81229,10 @@ export interface operations {
                 ownerMemberId?: string;
                 foundFrom?: string;
                 foundTo?: string;
+                /** @description Order of the page: newest (default), severity_desc, severity_asc, due_asc or due_desc. */
+                sort?: "newest" | "severity_desc" | "severity_asc" | "due_asc" | "due_desc";
+                /** @description 1-based page number; cannot be combined with before. */
+                page?: string;
             };
             header?: never;
             path?: never;
@@ -81210,7 +81240,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 vulnerabilities visible to this member, newest first, with summary counts */
+            /** @description Up to 30 vulnerabilities visible to this member, ordered by sort (newest first by default), with summary counts */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -81219,7 +81249,7 @@ export interface operations {
                     "application/json": components["schemas"]["VulnerabilityPage"];
                 };
             };
-            /** @description Invalid cursor, filter or date range */
+            /** @description Invalid cursor, filter, date range, sort or page */
             400: {
                 headers: {
                     [name: string]: unknown;

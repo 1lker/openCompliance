@@ -5446,7 +5446,33 @@
           {
             "name": "after",
             "in": "query",
-            "description": "Copy nextAfter from the preceding page.",
+            "description": "Copy nextAfter from the preceding page (default newest order only; cannot be combined with\npage).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Order of the page: newest (default), title_asc, title_desc, date_desc or date_asc.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Sort order of the change register page.",
+              "enum": [
+                "newest",
+                "title_asc",
+                "title_desc",
+                "date_desc",
+                "date_asc"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number; cannot be combined with after.",
             "required": false,
             "schema": {
               "type": "string"
@@ -5455,7 +5481,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 non-code change records matching the period and filters, newest first, with source metadata and workspace emergency-approval settings",
+            "description": "Up to 30 non-code change records matching the period and filters, ordered by sort (newest first by default), with source metadata and workspace emergency-approval settings",
             "content": {
               "application/json": {
                 "schema": {
@@ -5465,7 +5491,7 @@
             }
           },
           "400": {
-            "description": "Invalid period, filter or cursor",
+            "description": "Invalid period, filter, cursor, sort or page",
             "content": {
               "application/json": {
                 "schema": {
@@ -33791,7 +33817,7 @@
           {
             "name": "before",
             "in": "query",
-            "description": "Cursor from nextBefore on the preceding page",
+            "description": "Cursor from nextBefore on the preceding page (default newest order only; cannot be combined with page)",
             "required": false,
             "schema": {
               "type": "string"
@@ -33868,11 +33894,36 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Order of the page: newest (default), severity_desc, severity_asc or deadline_asc",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Sort order of the incident register page.",
+              "enum": [
+                "newest",
+                "severity_desc",
+                "severity_asc",
+                "deadline_asc"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number; cannot be combined with before",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 incidents newest first with real-incident summary counts and workspace settings; reviewers see only incidents pinned to their open engagements",
+            "description": "Up to 30 incidents ordered by sort (newest first by default) with real-incident summary counts and workspace settings; reviewers see only incidents pinned to their open engagements",
             "content": {
               "application/json": {
                 "schema": {
@@ -33882,7 +33933,7 @@
             }
           },
           "400": {
-            "description": "Invalid filter or page cursor",
+            "description": "Invalid filter, page cursor, sort or page",
             "content": {
               "application/json": {
                 "schema": {
@@ -59028,7 +59079,7 @@
           {
             "name": "before",
             "in": "query",
-            "description": "Use nextBefore from the preceding page",
+            "description": "Use nextBefore from the preceding page (default newest order only; cannot be combined with page)",
             "required": false,
             "schema": {
               "type": "string"
@@ -59087,11 +59138,37 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Order of the page: newest (default), name_asc, name_desc, next_review_asc or next_review_desc",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Sort order of the vendor register page.",
+              "enum": [
+                "newest",
+                "name_asc",
+                "name_desc",
+                "next_review_asc",
+                "next_review_desc"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number; cannot be combined with before",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 vendors, newest first; a reviewer sees only vendors selected in their open engagements",
+            "description": "Up to 30 vendors, ordered by sort (newest first by default); a reviewer sees only vendors selected in their open engagements",
             "content": {
               "application/json": {
                 "schema": {
@@ -59101,7 +59178,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor, view, filter or catalog vendor ID",
+            "description": "Invalid page cursor, view, filter, catalog vendor ID, sort or page",
             "content": {
               "application/json": {
                 "schema": {
@@ -60764,7 +60841,7 @@
           {
             "name": "before",
             "in": "query",
-            "description": "Use `nextBefore` from the preceding page.",
+            "description": "Use `nextBefore` from the preceding page (default newest order only; cannot be combined\nwith page).",
             "required": false,
             "schema": {
               "type": "string"
@@ -60875,11 +60952,37 @@
               "type": "string",
               "format": "date"
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Order of the page: newest (default), severity_desc, severity_asc, due_asc or due_desc.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Sort order of the vulnerability register page.",
+              "enum": [
+                "newest",
+                "severity_desc",
+                "severity_asc",
+                "due_asc",
+                "due_desc"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number; cannot be combined with before.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 vulnerabilities visible to this member, newest first, with summary counts",
+            "description": "Up to 30 vulnerabilities visible to this member, ordered by sort (newest first by default), with summary counts",
             "content": {
               "application/json": {
                 "schema": {
@@ -60889,7 +60992,7 @@
             }
           },
           "400": {
-            "description": "Invalid cursor, filter or date range",
+            "description": "Invalid cursor, filter, date range, sort or page",
             "content": {
               "application/json": {
                 "schema": {
@@ -72821,6 +72924,7 @@
           "changes",
           "total",
           "nextAfter",
+          "hasMore",
           "settings"
         ],
         "properties": {
@@ -72832,6 +72936,10 @@
             "items": {
               "$ref": "#/components/schemas/ChangeRecord"
             }
+          },
+          "hasMore": {
+            "type": "boolean",
+            "description": "Whether another page follows under the active period, filters and sort."
           },
           "nextAfter": {
             "type": [
@@ -99433,6 +99541,7 @@
           "asOf",
           "total",
           "nextBefore",
+          "hasMore",
           "summary",
           "settings",
           "incidents"
@@ -99444,6 +99553,10 @@
           "asOf": {
             "type": "string",
             "format": "date-time"
+          },
+          "hasMore": {
+            "type": "boolean",
+            "description": "Whether another page follows under the active search, filters and sort."
           },
           "incidents": {
             "type": "array",
@@ -144564,11 +144677,16 @@
           "vendors",
           "total",
           "nextBefore",
+          "hasMore",
           "owners"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "hasMore": {
+            "type": "boolean",
+            "description": "Whether another page follows under the active view, search, filters and sort."
           },
           "nextBefore": {
             "type": [
@@ -146195,11 +146313,16 @@
           "access",
           "vulnerabilities",
           "nextBefore",
+          "hasMore",
           "summary"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "hasMore": {
+            "type": "boolean",
+            "description": "Whether another page follows under the active search, filters and sort."
           },
           "nextBefore": {
             "type": [
