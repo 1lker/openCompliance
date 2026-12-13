@@ -29,6 +29,7 @@ import {
 import { Mark } from "../ui/marks/Mark";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { PageHeaderMenu } from "../ui/PageHeader";
+import { personFact } from "../ui/Person";
 import { OwnerField } from "../ui/people/OwnerField";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -158,12 +159,13 @@ export default function VulnerabilitiesView({
     list.invalidateLists();
   });
   // The owner changes where "Edit vulnerability" would: operators, while the vulnerability is open or in progress.
+  const canChangeOwner = (item: Vulnerability) => operator && (item.status === "open" || item.status === "in_progress");
   const ownerField = (item: Vulnerability, size?: "supporting") => (
     <OwnerField
       access={access}
       owner={item.owner}
       operator={item.ownerActive}
-      canChange={operator && (item.status === "open" || item.status === "in_progress")}
+      canChange={canChangeOwner(item)}
       onSave={(memberId, requestId) => ownerSave.save(item, memberId, requestId)}
       onReload={() => ownerSave.reload(item.id)}
       size={size}
@@ -391,7 +393,7 @@ export default function VulnerabilitiesView({
       <RowSummary
         title={titleLink(item)}
         status={<VulnerabilityStatusText status={item.status} />}
-        meta={(
+        meta={canChangeOwner(item) ? (
           // The owner selector is a control, not phrasing text, so it leads the line beside the facts (as the row did
           // before) instead of inside their sentence.
           <InlineRow wrap="nowrap">
@@ -403,6 +405,14 @@ export default function VulnerabilitiesView({
               ]}
             />
           </InlineRow>
+        ) : (
+          <InlineFacts
+            items={[
+              personFact(item.owner, [], item.ownerActive),
+              <VulnerabilitySeverityFact key="severity" severity={item.severity} />,
+              foundIn(item),
+            ]}
+          />
         )}
         date={<VulnerabilityDeadlineFact vulnerability={item} />}
         menu={operator ? (
