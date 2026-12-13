@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::*;
 use crate::server_secret::EncryptionSecret;
@@ -11,36 +11,202 @@ fn read_repo_file(rel: &str) -> String {
     std::fs::read_to_string(repo_root().join(rel)).unwrap_or_else(|error| panic!("{rel}: {error}"))
 }
 
-fn compose_app_env_keys(compose_yaml: &str) -> BTreeSet<String> {
-    let app_section = compose_yaml
-        .split_once("\n  db:")
-        .expect("compose.yaml defines app before db")
-        .0;
-    let env_section = app_section
-        .split_once("\n    environment:\n")
-        .expect("compose.yaml app service defines environment")
-        .1
-        .split_once("\n    depends_on:")
-        .expect("compose.yaml app service defines depends_on after environment")
-        .0;
-    env_section
-        .lines()
-        .filter_map(|line| {
-            let trimmed = line.trim();
-            if trimmed.is_empty() || trimmed.starts_with('#') {
-                return None;
+fn compose_service_env_entries(compose_yaml: &str) -> BTreeMap<String, String> {
+    let mut in_services = false;
+    let mut in_app = false;
+    let mut in_env = false;
+    let mut entries = BTreeMap::new();
+
+    for line in compose_yaml.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let indent = line.len() - line.trim_start_matches(' ').len();
+        if !in_services {
+            if indent == 0 && trimmed == "services:" {
+                in_services = true;
             }
-            trimmed
-                .split_once(':')
-                .map(|(key, _)| key.trim().to_owned())
-        })
+            continue;
+        }
+        if indent == 0 {
+            break;
+        }
+        if !in_app {
+            if indent == 2 && trimmed == "app:" {
+                in_app = true;
+            }
+            continue;
+        }
+        if indent <= 2 {
+            break;
+        }
+        if !in_env {
+            if indent == 4 && trimmed == "environment:" {
+                in_env = true;
+            }
+            continue;
+        }
+        if indent <= 4 {
+            break;
+        }
+        let (key, value) = trimmed
+            .split_once(':')
+            .unwrap_or_else(|| panic!("invalid compose environment line: {trimmed}"));
+        let key = key.trim().to_owned();
+        let value = value.trim().to_owned();
+        assert!(
+            entries.insert(key.clone(), value).is_none(),
+            "duplicate compose environment key in app service: {key}"
+        );
+    }
+
+    assert!(in_app, "compose file does not define services.app");
+    assert!(in_env, "compose file app service does not define environment");
+    entries
+}
+
+fn is_self_passthrough(key: &str, raw_value: &str) -> bool {
+    let value = raw_value.trim();
+    value.is_empty() || value == format!("\"${{{key}:-}}\"") || value == format!("${{{key}:-}}")
+}
+
+fn assert_self_passthrough(file: &str, entries: &BTreeMap<String, String>, key: &str) {
+    let Some(value) = entries.get(key) else {
+        panic!("{file} app service does not forward {key}");
+    };
+    assert!(
+        is_self_passthrough(key, value),
+        "{file} app service entry {key} must be a bare passthrough (`{key}:`) or self-passthrough (`\"${{{key}:-}}\"`), found `{value}`"
+    );
+}
+
+fn compose_app_forwarded_keys(compose_yaml: &str) -> BTreeSet<String> {
+    compose_service_env_entries(compose_yaml)
+        .into_iter()
+        .filter(|(key, value)| is_self_passthrough(key, value))
+        .map(|(key, _)| key)
         .collect()
+}
+
+#[test]
+fn compose_passthrough_parser_rejects_hardcoded_or_mismatched_values() {
+    let sample = "\
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_GOOD_BARE:
+      OPEN_COMPLIANCE_GOOD_INTERP: \"${OPEN_COMPLIANCE_GOOD_INTERP:-}\"
+      OPEN_COMPLIANCE_BAD_EMPTY: \"\"
+      OPEN_COMPLIANCE_BAD_LITERAL: \"hardcoded\"
+      OPEN_COMPLIANCE_BAD_WRONG_VAR: \"${OPEN_COMPLIANCE_OTHER:-}\"
+";
+    let entries = compose_service_env_entries(sample);
+    let forwarded = compose_app_forwarded_keys(sample);
+    for (key, expected) in [
+        ("OPEN_COMPLIANCE_GOOD_BARE", true),
+        ("OPEN_COMPLIANCE_GOOD_INTERP", true),
+        ("OPEN_COMPLIANCE_BAD_EMPTY", false),
+        ("OPEN_COMPLIANCE_BAD_LITERAL", false),
+        ("OPEN_COMPLIANCE_BAD_WRONG_VAR", false),
+    ] {
+        assert_eq!(
+            is_self_passthrough(key, &entries[key]),
+            expected,
+            "unexpected passthrough classification for {key}"
+        );
+        assert_eq!(
+            forwarded.contains(key),
+            expected,
+            "unexpected forwarded set membership for {key}"
+        );
+    }
+}
+
+#[test]
+fn compose_base_omits_ambient_cloud_credentials_and_aws_overlays_opt_in() {
+    let compose = read_repo_file("compose.yaml");
+    let base_entries = compose_service_env_entries(&compose);
+
+    assert!(
+        !base_entries.contains_key("GOOGLE_APPLICATION_CREDENTIALS"),
+        "compose.yaml must not forward bare GOOGLE_APPLICATION_CREDENTIALS; keep it in compose.google-cloud.yaml"
+    );
+    let leaked_aws: Vec<&String> = base_entries
+        .keys()
+        .filter(|key| key.starts_with("AWS_"))
+        .collect();
+    assert!(
+        leaked_aws.is_empty(),
+        "compose.yaml must not forward unprefixed AWS_* variables: {leaked_aws:?}"
+    );
+
+    let aws_overlay = read_repo_file("compose.aws.yaml");
+    let aws_entries = compose_service_env_entries(&aws_overlay);
+    let expected_aws_env: &[&str] = &[
+        "AWS_REGION",
+        "AWS_DEFAULT_REGION",
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
+        "AWS_SESSION_TOKEN",
+        "AWS_PROFILE",
+        "AWS_ROLE_ARN",
+        "AWS_ROLE_SESSION_NAME",
+        "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI",
+        "AWS_CONTAINER_CREDENTIALS_FULL_URI",
+        "AWS_CONTAINER_AUTHORIZATION_TOKEN",
+    ];
+    for key in expected_aws_env {
+        assert_self_passthrough("compose.aws.yaml", &aws_entries, key);
+    }
+    let unmounted_file_vars: Vec<&String> = aws_entries
+        .keys()
+        .filter(|key| key.ends_with("_FILE"))
+        .collect();
+    assert!(
+        unmounted_file_vars.is_empty(),
+        "compose.aws.yaml must not forward unmounted *_FILE host paths: {unmounted_file_vars:?}"
+    );
+    assert_eq!(
+        aws_entries.len(),
+        expected_aws_env.len(),
+        "compose.aws.yaml should only forward the documented non-file AWS_* SDK variables"
+    );
+
+    let guide = read_repo_file("docs/connector-setup.md");
+    let aws_section = guide
+        .split_once("\n## AWS account setup\n")
+        .expect("docs/connector-setup.md defines AWS account setup")
+        .1
+        .split_once("\n## Google Workspace setup\n")
+        .expect("docs/connector-setup.md defines Google Workspace setup after AWS")
+        .0;
+    let aws_overlays = [
+        "compose.aws.yaml",
+        "compose.aws-config.yaml",
+        "compose.aws-credentials.yaml",
+    ];
+    for overlay in aws_overlays {
+        assert!(
+            aws_section.contains(overlay),
+            "docs/connector-setup.md AWS account setup section does not document {overlay}"
+        );
+    }
 }
 
 #[test]
 fn compose_forwards_all_missing_connectors_and_gcp_settings() {
     let compose = read_repo_file("compose.yaml");
-    let forwarded = compose_app_env_keys(&compose);
+    let entries = compose_service_env_entries(&compose);
+
+    for (key, value) in &entries {
+        if key.starts_with("OPEN_COMPLIANCE_") {
+            assert!(
+                is_self_passthrough(key, value),
+                "compose.yaml app service entry {key} must be a bare passthrough or self-passthrough, found `{value}`"
+            );
+        }
+    }
 
     let required_settings: &[&str] = &[
         // Google Cloud
@@ -60,8 +226,7 @@ fn compose_forwards_all_missing_connectors_and_gcp_settings() {
         "OPEN_COMPLIANCE_GCP_PUBLIC_FUNCTIONS",
         "OPEN_COMPLIANCE_GCP_FUNCTIONS_NON_PUBLIC_INGRESS",
         "OPEN_COMPLIANCE_GCP_SQL_MIN_RETAINED_BACKUPS",
-        "GOOGLE_APPLICATION_CREDENTIALS",
-        // AWS + AWS SDK
+        // AWS
         "OPEN_COMPLIANCE_AWS_WORKSPACE",
         "OPEN_COMPLIANCE_AWS_ACCOUNT_ID",
         "OPEN_COMPLIANCE_AWS_ROLE_ARN",
@@ -71,21 +236,6 @@ fn compose_forwards_all_missing_connectors_and_gcp_settings() {
         "OPEN_COMPLIANCE_AWS_PASSWORD_MINIMUM_LENGTH",
         "OPEN_COMPLIANCE_AWS_PASSWORD_REUSE_PREVENTION",
         "OPEN_COMPLIANCE_AWS_PASSWORD_MAX_AGE_DAYS",
-        "AWS_REGION",
-        "AWS_DEFAULT_REGION",
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN",
-        "AWS_PROFILE",
-        "AWS_CONFIG_FILE",
-        "AWS_SHARED_CREDENTIALS_FILE",
-        "AWS_WEB_IDENTITY_TOKEN_FILE",
-        "AWS_ROLE_ARN",
-        "AWS_ROLE_SESSION_NAME",
-        "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI",
-        "AWS_CONTAINER_CREDENTIALS_FULL_URI",
-        "AWS_CONTAINER_AUTHORIZATION_TOKEN",
-        "AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE",
         // Azure
         "OPEN_COMPLIANCE_AZURE_WORKSPACE",
         "OPEN_COMPLIANCE_AZURE_TENANT_ID",
@@ -192,10 +342,7 @@ fn compose_forwards_all_missing_connectors_and_gcp_settings() {
     ];
 
     for setting in required_settings {
-        assert!(
-            forwarded.contains(*setting),
-            "compose.yaml app service does not forward {setting}"
-        );
+        assert_self_passthrough("compose.yaml", &entries, setting);
     }
 
     // Also cross-check public SETTINGS constants exposed by connector crates.
@@ -213,10 +360,7 @@ fn compose_forwards_all_missing_connectors_and_gcp_settings() {
         .chain(crate::jira::SETTINGS.iter())
         .chain(crate::linear::auth::SETTINGS.iter())
     {
-        assert!(
-            forwarded.contains(*setting),
-            "compose.yaml app service does not forward crate setting {setting}"
-        );
+        assert_self_passthrough("compose.yaml", &entries, setting);
     }
 }
 
@@ -226,6 +370,22 @@ type OverlaySpec = (&'static str, &'static [SecretMount]);
 #[test]
 fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
     let overlays: &[OverlaySpec] = &[
+        (
+            "compose.aws-config.yaml",
+            &[(
+                "AWS_CONFIG_FILE",
+                "aws_config",
+                "/run/secrets/aws_config",
+            )],
+        ),
+        (
+            "compose.aws-credentials.yaml",
+            &[(
+                "AWS_SHARED_CREDENTIALS_FILE",
+                "aws_shared_credentials",
+                "/run/secrets/aws_shared_credentials",
+            )],
+        ),
         (
             "compose.azure.yaml",
             &[(
@@ -498,7 +658,7 @@ fn compose_google_cloud_overlay_does_not_require_service_account() {
     // Simulating Compose forwarding from compose.yaml without _SERVICE_ACCOUNT enables GCP via
     // OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE.
     let compose = read_repo_file("compose.yaml");
-    let forwarded = compose_app_env_keys(&compose);
+    let forwarded = compose_app_forwarded_keys(&compose);
     let policy = AccessPolicy::new("https://compliance.example", false, false).unwrap();
     let key_file_env: &[(&str, &str)] = &[
         ("OPEN_COMPLIANCE_GCP_WORKSPACE", "northwind"),
@@ -535,7 +695,7 @@ fn with_forwarded<'a>(
 #[test]
 fn compose_forwarded_env_enables_all_19_connectors() {
     let compose = read_repo_file("compose.yaml");
-    let forwarded = compose_app_env_keys(&compose);
+    let forwarded = compose_app_forwarded_keys(&compose);
     let policy = AccessPolicy::new("https://compliance.example", false, false).unwrap();
     let enc = || Ok(Some(EncryptionSecret::from_bytes(&[7u8; 32])));
 
