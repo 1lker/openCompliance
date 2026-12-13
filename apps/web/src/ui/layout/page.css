@@ -229,7 +229,8 @@
   .oc-divider-row:is(:hover, :focus-within) .oc-row-hover-actions,
   .oc-divider-row:has([aria-expanded="true"]) .oc-row-hover-actions,
   .oc-list-row-item:is(:hover, :focus-within) .oc-row-hover-actions,
-  .oc-list-row-item:has([aria-expanded="true"]) .oc-row-hover-actions {
+  .oc-list-row-item:has([aria-expanded="true"]) .oc-row-hover-actions,
+  .oc-list-row-menu[data-shown="true"] .oc-row-hover-actions {
     opacity: 1;
   }
 }

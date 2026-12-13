@@ -181,6 +181,8 @@ export type RowSummaryProps = {
   date?: ReactNode;
   /** The row's "⋯" menu, last on the title line, shown on hover and focus; adds no height. */
   menu?: ReactNode;
+  /** Shows the "⋯" menu at rest too (quiet ghost button), for rows whose actions must not wait for hover. */
+  isMenuShown?: boolean;
 };
 
 /**
@@ -188,14 +190,14 @@ export type RowSummaryProps = {
  * one muted metadata line. `ListRow` renders it inside its `<li>`; a register renders it inside its
  * title cell, so a stacked register row and a list row are the same two lines.
  */
-export function RowSummary({ title, status, meta, metaTitle, date, menu }: RowSummaryProps) {
+export function RowSummary({ title, status, meta, metaTitle, date, menu, isMenuShown = false }: RowSummaryProps) {
   return (
     <div className="oc-list-row-summary">
       <div className="oc-list-row-head">
         <div className="oc-list-row-title">{title}</div>
         {status && <span className="oc-list-row-status">{status}</span>}
         {menu && (
-          <div className="oc-list-row-menu">
+          <div className="oc-list-row-menu" data-shown={isMenuShown ? "true" : undefined}>
             <RowHoverActions>{menu}</RowHoverActions>
           </div>
         )}

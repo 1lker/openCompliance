@@ -1,7 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useState, type MouseEvent } from "react";
@@ -15,7 +14,7 @@ import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError"
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { clearToasts } from "../ui/feedback";
-import { Facts, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
+import { Facts, InlineRow, ListRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -344,24 +343,27 @@ export function EngagementPeek({
               {detail && (
                 <>
                   {reviewSummaryTotal > 0 && detail.reviewSummary && (
-                    <Text type="supporting" color="secondary" hasTabularNumbers>
-                      Accepted {detail.reviewSummary.accepted} · Waiting for review {detail.reviewSummary.waitingForReview} · Flagged {detail.reviewSummary.flagged}
-                      {detail.reviewSummary.notProvided > 0 ? ` · Not provided ${detail.reviewSummary.notProvided}` : ""}
-                    </Text>
+                    <Facts
+                      placement="page"
+                      aria-label="Review summary"
+                      items={[
+                        { label: "Accepted", value: <Text hasTabularNumbers>{detail.reviewSummary.accepted}</Text> },
+                        { label: "Waiting for review", value: <Text hasTabularNumbers>{detail.reviewSummary.waitingForReview}</Text> },
+                        { label: "Flagged", value: <Text hasTabularNumbers>{detail.reviewSummary.flagged}</Text> },
+                        ...(detail.reviewSummary.notProvided > 0
+                          ? [{ label: "Not provided", value: <Text hasTabularNumbers>{detail.reviewSummary.notProvided}</Text> }]
+                          : []),
+                      ]}
+                    />
                   )}
                   <Rows aria-label="Engagement sections">
                     {sections.map((section) => (
-                      <ListItem
+                      <ListRow
                         key={section.label}
-                        label={(
-                          <Link
-                            href={engagementHref({ engagementId: peekId, section: section.section })}
-                            onClick={openSection(section.section)}
-                          >
-                            {section.label}
-                          </Link>
-                        )}
-                        endContent={<Text type="supporting" color="secondary" hasTabularNumbers>{section.count}</Text>}
+                        title={section.label}
+                        href={engagementHref({ engagementId: peekId, section: section.section })}
+                        onActivate={() => onOpenFullRecord(section.section)}
+                        status={<Text type="supporting" color="secondary" hasTabularNumbers>{section.count}</Text>}
                       />
                     ))}
                   </Rows>

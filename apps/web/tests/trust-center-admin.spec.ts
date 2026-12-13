@@ -112,6 +112,10 @@ function makeOverview(overrides: Partial<TrustCenterOverview> = {}): TrustCenter
   };
 }
 
+function statusTab(page: Page, name: "All" | "Published" | "Withdrawn") {
+  return page.getByRole("navigation", { name: "Document status" }).getByRole("link", { name, exact: true });
+}
+
 async function signedInAs(page: Page, access: WorkspaceAccess) {
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
@@ -574,7 +578,7 @@ test("opens and closes document peek and persists status filter in the URL", asy
   await expect(withdrawnRow.locator(`time[datetime="${withdrawnDoc.publishedAt}"]`)).toBeVisible();
 
   // Filter to withdrawn and confirm URL preserves filter across reload.
-  await page.getByRole("radio", { name: "Withdrawn", exact: true }).click();
+  await statusTab(page, "Withdrawn").click();
   await expect(page).toHaveURL("/trust-center?status=withdrawn");
   await expect(table.getByRole("link", { name: withdrawnDoc.publicTitle })).toBeVisible();
   await expect(table.getByRole("link", { name: publishedDoc.publicTitle })).toHaveCount(0);
@@ -585,13 +589,13 @@ test("opens and closes document peek and persists status filter in the URL", asy
   await expect(table.getByRole("link", { name: publishedDoc.publicTitle })).toHaveCount(0);
 
   // Filter to published and confirm only published documents remain.
-  await page.getByRole("radio", { name: "Published", exact: true }).click();
+  await statusTab(page, "Published").click();
   await expect(page).toHaveURL("/trust-center?status=published");
   await expect(table.getByRole("link", { name: publishedDoc.publicTitle })).toBeVisible();
   await expect(table.getByRole("link", { name: withdrawnDoc.publicTitle })).toHaveCount(0);
 
   // Switch back to All, open peek, reload, and close peek.
-  await page.getByRole("radio", { name: "All", exact: true }).click();
+  await statusTab(page, "All").click();
   await expect(page).toHaveURL("/trust-center");
   await table.getByRole("link", { name: publishedDoc.publicTitle }).click();
   await expect(page).toHaveURL(`/trust-center?document=${publishedDoc.id}`);
@@ -664,9 +668,9 @@ test("withdraws a published document via MoreMenu with confirm AlertDialog and r
   await page.keyboard.press("Escape");
   await expect(viewDetailsItem).toBeHidden();
 
-  await page.getByRole("radio", { name: "Withdrawn", exact: true }).click();
+  await statusTab(page, "Withdrawn").click();
   await expect(table.getByRole("link", { name: publishedDoc.publicTitle })).toBeVisible();
-  await page.getByRole("radio", { name: "Published", exact: true }).click();
+  await statusTab(page, "Published").click();
   await expect(table.getByRole("link", { name: publishedDoc.publicTitle })).toHaveCount(0);
 });
 
@@ -1121,17 +1125,10 @@ test("shows original publisher and last updater in the admin table and peek, inc
   await page.goto("/trust-center");
   const table = page.getByRole("table", { name: "Trust Center documents" });
 
-  // Section row shows original publisher alongside the updater and update timestamp.
+  // Rows show the published date; who published and who updated it are read in the peek.
   const updatedRow = table.getByRole("row").filter({ hasText: updatedPublishedDoc.publicTitle });
-  await expect(updatedRow).toContainText("Priya Shah");
-  await expect(updatedRow).toContainText("Omar Haddad");
   await expect(updatedRow.locator(`time[datetime="${updatedPublishedDoc.publishedAt}"]`)).toBeVisible();
-  await expect(updatedRow.locator(`time[datetime="${updatedPublishedDoc.updatedAt}"]`)).toBeVisible();
-
-  // Unedited document row shows only the original publisher and omits updater attribution.
-  const uneditedRow = table.getByRole("row").filter({ hasText: uneditedPublishedDoc.publicTitle });
-  await expect(uneditedRow).toContainText("Priya Shah");
-  await expect(uneditedRow).not.toContainText("Omar Haddad");
+  await expect(updatedRow).not.toContainText("Omar Haddad");
 
   // Published peek shows both original publisher and updater with timestamp, plus fingerprint in Details.
   await table.getByRole("link", { name: updatedPublishedDoc.publicTitle }).click();
@@ -1288,7 +1285,7 @@ test("navigates to Trust Center from the workspace navigation and opens a docume
   await (await openNavigation(page)).getByRole("link", { name: "Trust Center", exact: true }).click();
   await expect(page).toHaveURL("/trust-center");
   await expect(page.getByRole("dialog", { name: "Navigation", exact: true })).toBeHidden();
-  await expect(table.getByRole("columnheader")).toHaveCount(2);
+  await expect(table.getByRole("columnheader")).toHaveCount(1);
   await expect(page.getByRole("table", { name: "Subprocessors" }).getByRole("columnheader")).toHaveCount(1);
   await expect(table.locator(`time[datetime="${publishedDoc.publishedAt}"]`)).toBeVisible();
 
