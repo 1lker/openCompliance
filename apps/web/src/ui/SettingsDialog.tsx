@@ -144,6 +144,16 @@ export type SettingsDialogProps = {
  * short dividers), and the section on the right, scrolling inside the dialog. Below 640 px it is a full-screen sheet
  * that shows the list first and the section after it, with a back row.
  */
+const LAYER_SELECTOR = 'dialog, [role="dialog"], [role="alertdialog"]';
+
+/** A peek, drawer or dialog open over Settings; the still copy of the page behind is inert and does not count. */
+function hasOpenLayerOver(): boolean {
+  for (const layer of document.querySelectorAll("dialog[open]")) {
+    if (!layer.closest("[inert]")) return true;
+  }
+  return false;
+}
+
 export function SettingsDialog({
   sections,
   groups: groupList,
@@ -204,10 +214,12 @@ export function SettingsDialog({
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
       const dialog = dialogRef.current;
-      // Keys pressed in a peek, drawer or menu a section opened reach here through React; those layers own them.
+      // Keys pressed in a peek, drawer, confirm or menu a section opened reach here through React; those layers own them.
       if (!dialog || event.defaultPrevented || !dialog.contains(event.target as Node)) return;
+      if ((event.target as Element).closest(LAYER_SELECTOR) !== dialog) return;
       if (event.key === "Escape") {
-        if (hasOpenMenuOrListbox()) return;
+        // Escape closes the top layer first: an open menu, or a peek or drawer drawn over Settings.
+        if (hasOpenMenuOrListbox() || hasOpenLayerOver()) return;
         event.preventDefault();
         onClose();
         return;
