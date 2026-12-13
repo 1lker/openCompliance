@@ -8,6 +8,7 @@ import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -17,13 +18,11 @@ import {
   ContentStack,
   Facts,
   FilterBar,
-  InlineFact,
   InlineFacts,
-  InlineRow,
-  ItemLines,
   Page,
   PageFailure,
   RegisterTable,
+  RowSummary,
 } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -39,6 +38,7 @@ import type { GovernanceRegisterShellProps } from "./InternalAuditsView";
 import { AUDIT_STATUS_LABELS } from "./constants";
 import { governanceKeys, internalAuditDetailQuery, useGovernancePagedList } from "./queries";
 import { governanceHref, internalAuditHref, type GovernanceRoute } from "./route";
+import { auditDateFact } from "./rowFacts";
 import { AuditStatusText } from "./StatusBadges";
 import { listInternalAudits } from "./transport";
 import type { InternalAudit, InternalAuditStatus } from "./types";
@@ -249,118 +249,53 @@ export default function InternalAuditsSection({
     }
   }
 
-  const columns: TableColumn<InternalAudit>[] = [
-    {
-      key: "title",
-      header: "Audit",
-      width: proportional(2.4, { minWidth: 0 }),
-      renderCell: (audit) => (
-        <ItemLines
-          lead={(
-            <Link
-              href={governanceHref({
-                ...route,
-                section: "audits",
-                auditId: null,
-                reviewId: null,
-                nonconformityId: null,
-                peek: { kind: "audit", id: audit.id },
-              })}
-              aria-current={peekId === audit.id ? "true" : undefined}
-              onClick={(event) => {
-                if (!isPlainLinkClick(event)) return;
-                event.preventDefault();
-                openRow(audit);
-              }}
-            >
-              {audit.title}
-            </Link>
-          )}
-          supporting={(
-            <InlineFacts>
-              <InlineFact>IA-{audit.id}</InlineFact>
-              <InlineFact>{audit.auditor ? personFact(audit.auditor) : audit.auditorName}</InlineFact>
-              {(audit.status !== "planned" || audit.findingCount > 0) && (
-                <InlineFact>{audit.findingCount} {audit.findingCount === 1 ? "finding" : "findings"}</InlineFact>
-              )}
-              {audit.independenceConflictControlIds.length > 0 && <InlineFact>Independence acknowledged</InlineFact>}
-            </InlineFacts>
-          )}
-        />
-      ),
-    },
-    {
-      key: "status",
-      header: "Status",
-      width: proportional(1.1, { minWidth: 0 }),
-      renderCell: (audit) => <AuditStatusText status={audit.status} />,
-    },
-    {
-      key: "date",
-      header: "Planned / held",
-      width: proportional(1.2, { minWidth: 0 }),
-      renderCell: (audit) => (
-        audit.auditDate
-          ? <DateText value={audit.auditDate} />
-          : (
-            <DueText
-              date={audit.plannedDate}
-              state={audit.status !== "completed" && audit.overdue ? "overdue" : "none"}
-            />
-          )
-      ),
-    },
-  ];
+  // Wide: the title opens the peek in place; narrow: it opens the record, as before.
+  const titleLink = (audit: InternalAudit) => (
+    <Link
+      href={narrow ? internalAuditHref(audit.id) : governanceHref({
+        ...route,
+        section: "audits",
+        auditId: null,
+        reviewId: null,
+        nonconformityId: null,
+        peek: { kind: "audit", id: audit.id },
+      })}
+      aria-current={peekId === audit.id ? "true" : undefined}
+      onClick={(event) => {
+        if (!isPlainLinkClick(event)) return;
+        event.preventDefault();
+        openRow(audit);
+      }}
+    >
+      {audit.title}
+    </Link>
+  );
 
-  const narrowColumns: TableColumn<InternalAudit>[] = [
-    {
-      key: "audit",
-      header: "Internal audit",
-      width: proportional(1),
-      renderCell: (audit) => (
-        <ItemLines
-          lead={(
-            <Link
-              href={internalAuditHref(audit.id)}
-              aria-current={peekId === audit.id ? "true" : undefined}
-              onClick={(event) => {
-                if (!isPlainLinkClick(event)) return;
-                event.preventDefault();
-                openRow(audit);
-              }}
-            >
-              {audit.title}
-            </Link>
-          )}
-          supporting={(
-            <InlineFacts>
-              <InlineFact>IA-{audit.id}</InlineFact>
-              <InlineFact>{audit.auditor ? personName(audit.auditor) : audit.auditorName}</InlineFact>
-              {(audit.status !== "planned" || audit.findingCount > 0) && (
-                <InlineFact>{audit.findingCount} {audit.findingCount === 1 ? "finding" : "findings"}</InlineFact>
-              )}
-            </InlineFacts>
-          )}
-          body={(
-            <InlineRow>
-              <AuditStatusText status={audit.status} />
-              {audit.auditDate ? (
-                <Text type="supporting" color="secondary">
-                  Held <DateText value={audit.auditDate} />
-                </Text>
-              ) : (
-                <DueText
-                  date={audit.plannedDate}
-                  state={audit.status !== "completed" && audit.overdue ? "overdue" : "none"}
-                  prefix={audit.status === "planned" ? undefined : "Planned"}
-                />
-              )}
-            </InlineRow>
-          )}
-        />
-      ),
-    },
-  ];
+  // One column of two-line rows at every width (list-row spec): the title with its status at the end of the title
+  // line, over reference, auditor and findings, with the audit's one date at the end of that line, under the status.
+  const columns: TableColumn<InternalAudit>[] = [{
+    key: "audit",
+    header: "Internal audit",
+    width: proportional(1, { minWidth: 0 }),
+    renderCell: (audit) => (
+      <RowSummary
+        title={titleLink(audit)}
+        status={<AuditStatusText status={audit.status} />}
+        meta={(
+          <InlineFacts
+            items={[
+              `IA-${audit.id}`,
+              audit.auditor ? personFact(audit.auditor) : audit.auditorName,
+              (audit.status !== "planned" || audit.findingCount > 0)
+                ? `${audit.findingCount} ${audit.findingCount === 1 ? "finding" : "findings"}`
+                : null,
+            ]}
+          />
+        )}
+        date={auditDateFact(audit)}
+      />
+    ),
+  }];
 
   const hasFilters = route.status.length > 0 || Boolean(route.q.trim());
   const statusSummary = !list.loaded
@@ -368,11 +303,11 @@ export default function InternalAuditsSection({
     : list.isDraining
       ? (list.isSearching ? "Searching internal audits" : "Loading internal audit page")
       : list.totalCount > list.items.length && list.rangeStart > 0
-        ? `Showing ${list.rangeStart}–${list.rangeEnd} of ${list.totalCount} audits · newest first`
-        : `Showing ${list.totalCount} ${list.totalCount === 1 ? "audit" : "audits"} · newest first`;
+        ? `${list.rangeStart}–${list.rangeEnd} of ${list.totalCount} audits`
+        : `${list.totalCount} ${list.totalCount === 1 ? "audit" : "audits"}`;
 
   const filterBar = (
-    <FilterBar count={statusSummary}>
+    <FilterBar count={narrow ? <VisuallyHidden role="status">{statusSummary}</VisuallyHidden> : statusSummary}>
       <TextInput
         label="Search internal audits"
         isLabelHidden
@@ -384,7 +319,7 @@ export default function InternalAuditsSection({
       <MultiSelector
         label="Status"
         isLabelHidden
-        placeholder="Any status"
+        placeholder="Status"
         hasClear
         options={STATUS_OPTIONS}
         value={route.status}
@@ -432,8 +367,7 @@ export default function InternalAuditsSection({
               data={list.items}
               idKey="id"
               columns={columns}
-              narrowColumns={narrowColumns}
-              verticalAlign="middle"
+              isOneColumnList
               recentlySavedRowId={recentlySavedRowId}
               onRecentlySavedEnd={onRecentlySavedEnd}
               pagination={(route.page > 1 || list.hasMore) ? (

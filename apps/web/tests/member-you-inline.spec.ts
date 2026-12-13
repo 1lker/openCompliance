@@ -521,7 +521,7 @@ test(
 );
 
 test(
-  "a long member name stays whole on the register meta line and truncates beside You in the peek and record, with the full name available",
+  "a long member name stays on one register meta line with the whole name on hover, and truncates beside You in the peek and record, with the full name available",
   { tag: ["@narrow", "@tablet", "@webkit"] },
   async ({ page }) => {
     const danielOperator: WorkspaceAccess = {
@@ -586,7 +586,7 @@ test(
       expect(overflow).toBeLessThanOrEqual(0);
     };
 
-    // 1. External findings register: the whole name and You stay readable on the row's meta line at every width.
+    // 1. External findings register: the facts keep the whole name and You, on one meta line at every width.
     await page.goto("/external-findings");
     const table = page.getByRole("table", { name: "Findings" });
     await expect(table).toBeVisible();
@@ -596,20 +596,17 @@ test(
       `${alexandra.displayName} (tester, you)`,
       `${alexandra.displayName} (owner, you)`,
     ]);
-    const clippedTexts = await longRow.locator(".oc-facts-line").evaluate((meta) => {
-      const bounds = meta.getBoundingClientRect();
-      const clipped: string[] = [];
-      const walker = document.createTreeWalker(meta, NodeFilter.SHOW_TEXT);
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        if (!(node.nodeValue ?? "").trim()) continue;
-        const range = document.createRange();
-        range.selectNodeContents(node);
-        const outside = Array.from(range.getClientRects()).some((rect) => rect.left < bounds.left - 1 || rect.right > bounds.right + 1);
-        if (outside) clipped.push(node.nodeValue ?? "");
-      }
-      return clipped;
-    });
-    expect(clippedTexts, "no part of the long name, role or You is cut off").toEqual([]);
+    // The meta is one line; where the whole name does not fit it ends in an ellipsis, and the row's meta keeps the whole
+    // names, roles and You on hover.
+    const longMeta = longRow.locator(".oc-list-row-meta");
+    await expect(longMeta).toHaveAttribute(
+      "title",
+      `${alexandra.displayName} (tester, you), ${alexandra.displayName} (owner, you)`,
+    );
+    const isOneLine = await longRow.locator(".oc-facts-line").evaluate((meta) => (
+      meta.getBoundingClientRect().height < Number.parseFloat(getComputedStyle(meta).fontSize) * 2
+    ));
+    expect(isOneLine, "the meta stays on one line").toBe(true);
     await expectNoHorizontalOverflow();
 
     // 2. Peek side panel (narrow 360 px truncates; wide 768/1440 keeps one line).
