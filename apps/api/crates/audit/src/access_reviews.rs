@@ -883,7 +883,7 @@ pub async fn decide(
         (status = 200, description = "Removal recorded, or the same removal was already recorded; the review as it stands now", body = AccessReviewDetail),
         (status = 400, description = "Invalid removal, or a removal day before the review started or after today", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "The session does not match", body = ApiError),
+        (status = 403, description = "The viewer's own account (access_review_own_account), or the session does not match", body = ApiError),
         (status = 404, description = "Access review or account unavailable in this scope", body = ApiError),
         (status = 409, description = "The review is signed off (access_review_completed), the account is not revoked (access_review_account_not_revoked), or another removal is recorded (access_review_removal_recorded)", body = ApiError),
         (status = 500, description = "Removal could not be stored", body = ApiError)
@@ -904,6 +904,9 @@ pub async fn record_removal(
         validation::single_line_text(&input.reference, TITLE_MAX).ok_or_else(errors::invalid)?;
     lock_open_review(&mut tx, &member, id).await?;
     let account = lock_account(&mut tx, &member, id, account_id).await?;
+    if account.member_id.as_deref() == Some(member.member_id.as_str()) {
+        return Err(errors::forbidden(ErrorCode::AccessReviewOwnAccount));
+    }
     if account.decision != Some(AccessDecision::Revoke) {
         return Err(errors::conflict(ErrorCode::AccessReviewAccountNotRevoked));
     }

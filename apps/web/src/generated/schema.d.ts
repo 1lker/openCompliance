@@ -33246,7 +33246,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The session does not match; or the route does not admit the member's role */
+            /** @description The viewer's own account (access_review_own_account), or the session does not match; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;

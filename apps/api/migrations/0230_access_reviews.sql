@@ -53,6 +53,9 @@ CREATE TABLE access_review_accounts (
     CHECK ((decision IS NULL) = (decided_at IS NULL)),
     CHECK (decision IS DISTINCT FROM 'revoke' OR reason IS NOT NULL),
     CHECK (decided_by_member_id IS NULL OR member_id IS NULL OR decided_by_member_id <> member_id),
+    -- Nor records the removal of their own account.
+    CHECK (removal_recorded_by_member_id IS NULL OR member_id IS NULL
+           OR removal_recorded_by_member_id <> member_id),
     CHECK ((removed_on IS NULL) = (removal_reference IS NULL)),
     CHECK ((removed_on IS NULL) = (removal_recorded_by_member_id IS NULL)),
     CHECK ((removed_on IS NULL) = (removal_recorded_at IS NULL)),

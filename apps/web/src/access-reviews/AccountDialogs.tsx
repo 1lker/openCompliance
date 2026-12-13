@@ -157,7 +157,8 @@ export function RecordRemovalDialog({ access, reviewId, account, label, onClose,
       (failure: unknown) => {
         if (controller.signal.aborted) return;
         const code = apiErrorCode(failure);
-        if (code === "access_review_completed" || code === "access_review_account_not_revoked"
+        if (code === "access_review_own_account") setError("Another member records the removal of your own account.");
+        else if (code === "access_review_completed" || code === "access_review_account_not_revoked"
           || code === "access_review_removal_recorded") onStale();
         else if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAuthFailure(failure);
         else if (failure instanceof ControlScopeError) onAuthFailure();

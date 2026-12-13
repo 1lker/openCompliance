@@ -310,6 +310,42 @@ async fn nobody_decides_on_their_own_account() {
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["error"], "access_review_own_account");
 
+    // Nor records the removal of their own account, through the API or in the database.
+    let (status, body) = fixture
+        .decide(
+            &fixture.priya,
+            "priya",
+            &review,
+            &dana,
+            "revoke",
+            Some("Left the project"),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let today = fixture.today().await;
+    let (status, body) = fixture
+        .record_removal(&fixture.dana, "dana", &review, &dana, &today)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["error"], "access_review_own_account");
+    let refused = sqlx::query(
+        "UPDATE access_review_accounts
+         SET removed_on = (statement_timestamp() AT TIME ZONE 'UTC')::date,
+             removal_reference = 'CHG-1', removal_recorded_by_member_id = 'dana',
+             removal_recorded_at = statement_timestamp()
+         WHERE workspace_id = $1 AND review_id = $2 AND id = $3",
+    )
+    .bind(&fixture.workspace)
+    .bind(review.parse::<i64>().unwrap())
+    .bind(dana.parse::<i64>().unwrap())
+    .execute(&fixture.pool)
+    .await;
+    assert_eq!(sqlstate(refused), "23514");
+    let (status, body) = fixture
+        .record_removal(&fixture.priya, "priya", &review, &dana, &today)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
     // A pasted account whose identifier is a member's contact email is that member's own.
     let (status, pasted) = fixture
         .start(
