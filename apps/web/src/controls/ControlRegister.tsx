@@ -38,6 +38,7 @@ import {
   RowSummary,
   SelectionToolbarFrame,
   SelectionToolbarSlot,
+  ViewTabs,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -713,7 +714,21 @@ export default function ControlRegister({
     </FilterBar>
   ) : undefined;
 
-  const selectionToolbar = canBulkActions && selectionState.hasSelection ? (
+  const scope = route.owner === access.memberId ? "yours" : "all";
+  const scopeRow = filterBar ? (
+    <ViewTabs
+      label="Control scope"
+      tabs={[
+        { id: "all", label: "All", href: controlsRegisterHref({ ...route, owner: undefined, page: 1, peek: undefined }) },
+        { id: "yours", label: "Yours", href: controlsRegisterHref({ ...route, owner: access.memberId, page: 1, peek: undefined }) },
+      ]}
+      currentId={scope}
+      onSelect={(id) => updateFilters({ owner: id === "yours" ? access.memberId : undefined })}
+      end={filterBar}
+    />
+  ) : undefined;
+
+  const selectionToolbar = canBulkActions && !narrow && selectionState.hasSelection ? (
     <SelectionToolbarFrame aria-label="Bulk control actions">
       <TableSelectionToolbar
         selection={selectionState}
@@ -738,9 +753,9 @@ export default function ControlRegister({
     </SelectionToolbarFrame>
   ) : undefined;
 
-  const toolbar = filterBar || (!isAutoHeight && selectionToolbar) ? (
+  const toolbar = scopeRow || (!isAutoHeight && selectionToolbar) ? (
     <SelectionToolbarSlot
-      filterBar={filterBar}
+      filterBar={scopeRow}
       selectionToolbar={!isAutoHeight ? selectionToolbar : undefined}
     />
   ) : undefined;

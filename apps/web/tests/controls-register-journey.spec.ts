@@ -182,7 +182,7 @@ test("filters the controls register by framework, shows the total, and opens an 
   await expect(frameworkFilter).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Owner", exact: true })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Review", exact: true })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Evidence state", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Filters/ }), "the remaining filters fold behind Filters beside the scope tabs").toBeVisible();
   await frameworkFilter.click();
   await page.getByRole("option", { name: iso27001.name, exact: true }).click();
 
