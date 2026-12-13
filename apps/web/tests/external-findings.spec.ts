@@ -243,7 +243,7 @@ test("operator lists findings with cursor pagination, creates with stable reques
 
   await page.goto("/?view=findings");
 
-  await expect(page.getByRole("heading", { name: "External findings", exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
   const list = page.getByRole("table", { name: "Findings", exact: true });
   await expect(list.getByRole("link", { name: sampleFinding1.title, exact: true })).toBeVisible();
   // No inline detail panel or peek opens automatically on load.

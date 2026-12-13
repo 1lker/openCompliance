@@ -684,24 +684,24 @@ test("finding record page suppresses the list PageHeader during loading, 500 err
   // Loading state: record breadcrumbs are mounted and the list PageHeader is NOT rendered above them.
   await page.goto("/external-findings?finding=finding-loading");
   await expect(page.getByRole("navigation", { name: "Finding navigation" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "External findings", level: 1 })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Audits", level: 1, exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "New finding" })).toHaveCount(0);
 
   // 500 error state: still no list PageHeader above record breadcrumbs.
   releaseLoadingDetail();
   await expect(page.getByRole("heading", { name: "Could not load finding details", level: 2 })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "External findings", level: 1 })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Audits", level: 1, exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "New finding" })).toHaveCount(0);
 
   // 404 unavailable state: still no list PageHeader above record breadcrumbs.
   await page.goto("/external-findings?finding=finding-missing");
   await expect(page.getByRole("heading", { name: "Finding unavailable", level: 2 })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "External findings", level: 1 })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Audits", level: 1, exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "New finding" })).toHaveCount(0);
 
-  // Returning to the list restores the External findings PageHeader cleanly.
+  // Returning to the list restores the Audits PageHeader cleanly.
   await page.getByRole("link", { name: "Back to findings", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "External findings", level: 1, exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Audits", level: 1, exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "New finding", exact: true })).toBeVisible();
 });
 
